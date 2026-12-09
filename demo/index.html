@@ -35,6 +35,12 @@
 
   <div class="field-wrap">
     <canvas id="field" width="750" height="440" aria-label="战斗画面"></canvas>
+    <div class="focus-tag" id="focus-tag" hidden>集火 · <b id="focus-name"></b></div>
+    <button class="formation" id="btn-formation" title="切换阵型（3 秒冷却）">
+      <span class="k">阵</span>
+      <b id="form-name">锋矢</b>
+      <em id="form-cd"></em>
+    </button>
     <div class="field-overlay" id="field-overlay">
       <div class="hint" id="hint">
         <b id="hint-title">第 1 难 · 双叉岭</b>

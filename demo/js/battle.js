@@ -1,4 +1,4 @@
-/* 战斗引擎：自动推进 + 自动普攻 + 手动技能圈 + Boss 三阶段 */
+/* 战斗引擎：自动推进 + 自动普攻 + AI 技能圈 + 四阵型 + 集火 + Boss 三阶段 */
 XY.Battle = (function () {
   var W = 375, H = 440;
   var HERO_POS = {
@@ -9,17 +9,40 @@ XY.Battle = (function () {
   };
   var ENEMY_STOP = 202;
 
+  /* 四阵型：位置 + 承伤/攻击修正（演示版把 AOE 减免近似为全队受伤修正） */
+  var POS_SETS = [
+    HERO_POS,
+    { wukong: { x: 158, y: 240 }, sha: { x: 158, y: 344 }, bajie: { x: 92, y: 200 }, tang: { x: 58, y: 328 } },
+    { wukong: { x: 104, y: 256 }, sha: { x: 104, y: 318 }, bajie: { x: 94, y: 270 }, tang: { x: 80, y: 300 } },
+    { wukong: { x: 162, y: 268 }, sha: { x: 128, y: 336 }, bajie: { x: 84, y: 228 }, tang: { x: 70, y: 304 } }
+  ];
+  var FORMATIONS = [
+    { id: 'fengshi', name: '锋矢', k: '矢', desc: '前排承伤 -10%', taken: { wukong: 0.9, sha: 0.9 }, front: ['wukong', 'sha', 'bajie', 'tang'] },
+    { id: 'yanxing', name: '雁行', k: '雁', desc: '全队受伤 -15%', taken: { wukong: 0.85, sha: 0.85, bajie: 0.85, tang: 0.85 }, front: ['wukong', 'sha', 'tang', 'bajie'] },
+    { id: 'guijia', name: '龟甲', k: '龟', desc: '全队受伤 -12%，攻击 -8%', taken: { wukong: 0.88, sha: 0.88, bajie: 0.88, tang: 0.88 }, atk: 0.92, front: ['wukong', 'sha', 'bajie', 'tang'] },
+    { id: 'zhuixing', name: '锥形', k: '锥', desc: '全队攻击 +15%，承伤 +10%', taken: { wukong: 1.1, sha: 1.1, bajie: 1.1, tang: 1.1 }, atk: 1.15, front: ['wukong', 'sha', 'bajie', 'tang'] }
+  ];
+
   var S = {
     active: false, over: false, stage: null, lv: 1,
     waves: [], waveIndex: 0, waveDelay: 0,
     units: [], enemies: [],
     teamCd: { relic: 0, mount: 0, pet: 0, relicUses: 0 },
     floaters: [], t: 0, speed: 1,
-    hooks: { hud: null, log: null, end: null, toast: null }
+    formation: 0, formCd: 0, focusUid: null,
+    hooks: { hud: null, log: null, end: null, toast: null, cast: null, focus: null }
   };
   var raf = null, lastTs = 0;
 
   function log(text) { if (S.hooks.log) S.hooks.log(text); }
+  function form() { return FORMATIONS[S.formation]; }
+  function posOf(heroId) {
+    var p = (POS_SETS[S.formation] || HERO_POS)[heroId] || HERO_POS[heroId] || { x: 200, y: 280 };
+    return { x: p.x, y: p.y };
+  }
+  function notifyCast(heroId, slot) {
+    if (S.hooks.cast) S.hooks.cast(heroId, slot);
+  }
 
   function mkUnit(heroId) {
     var h = XY.HEROES[heroId];
@@ -29,9 +52,9 @@ XY.Battle = (function () {
       hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, mdef: st.mdef,
       magic: h.magic, coef: h.coef, crit: st.crit,
       interval: st.interval, atkTimer: 0.6,
-      skillCd: 0, rage: 0,
+      skillCd: 0, rage: 0, aiT: Math.random() * 0.6,
       slowT: 0, guardT: 0, hasteT: 0, bleed: null,
-      pos: HERO_POS[heroId] || { x: 200, y: 280 },
+      pos: posOf(heroId), tx: posOf(heroId).x, ty: posOf(heroId).y,
       alive: true, hurtT: 0
     };
   }
@@ -59,6 +82,7 @@ XY.Battle = (function () {
     S.waves = XY.buildWaves(stage);
     S.enemies = []; S.floaters = []; S.t = 0;
     S.teamCd = { relic: 0, mount: 0, pet: 0, relicUses: 0 };
+    S.formCd = 0; S.focusUid = null;
     var st = XY.State.get();
     S.units = [];
     XY.HERO_ORDER.forEach(function (id) {
@@ -86,8 +110,17 @@ XY.Battle = (function () {
   }
 
   function front() {
+    var order = form().front || ['wukong', 'sha', 'bajie', 'tang'];
+    for (var i = 0; i < order.length; i++) {
+      var u = byId(order[i]);
+      if (u && u.alive) return u;
+    }
+    return null;
+  }
+
+  function byId(heroId) {
     for (var i = 0; i < S.units.length; i++) {
-      if (S.units[i].alive) return S.units[i];
+      if (S.units[i].id === heroId) return S.units[i];
     }
     return null;
   }
@@ -95,7 +128,18 @@ XY.Battle = (function () {
   function aliveUnits() { return S.units.filter(function (u) { return u.alive; }); }
   function aliveEnemies() { return S.enemies.filter(function (e) { return e.alive; }); }
 
+  function focusEnemy() {
+    if (S.focusUid == null) return null;
+    for (var i = 0; i < S.enemies.length; i++) {
+      var e = S.enemies[i];
+      if (e.alive && e.uid === S.focusUid && e.x <= 400) return e;
+    }
+    return null;
+  }
+
   function nearestEnemy(x) {
+    var locked = focusEnemy();
+    if (locked) return locked;
     var list = aliveEnemies().filter(function (e) { return e.x <= 400; });
     if (!list.length) return null;
     list.sort(function (a, b) { return Math.abs(a.x - x) - Math.abs(b.x - x); });
@@ -106,7 +150,7 @@ XY.Battle = (function () {
     opts = opts || {};
     var def = (opts.magic ? e.mdef : e.def) * (e.pierceT > 0 ? 0.7 : 1);
     var red = 1 - def / (def + 300 + 30 * S.lv);
-    var val = raw * Math.max(0.12, red) * XY.elemRate(elem, e.elem);
+    var val = raw * Math.max(0.12, red) * XY.elemRate(elem, e.elem) * (form().atk || 1);
     var crit = Math.random() * 100 < (opts.crit || 0);
     if (crit) val *= 1.6;
     if (e.shield > 0) {
@@ -123,6 +167,8 @@ XY.Battle = (function () {
     if (!u.alive) return 0;
     var red = 1 - u.def / (u.def + 260);
     var val = raw * Math.max(0.15, red) * XY.elemRate(elem, u.elem);
+    var taken = form().taken || {};
+    if (taken[u.id]) val *= taken[u.id];
     if (u.guardT > 0) val *= 0.6;
     u.hp -= val; u.hurtT = 0.18;
     u.rage = Math.min(100, u.rage + 4);
@@ -176,6 +222,7 @@ XY.Battle = (function () {
     }
     u.skillCd = sk.cd;
     u.rage = Math.min(100, u.rage + 8);
+    notifyCast(unitId, 0);
     return true;
   }
 
@@ -202,6 +249,7 @@ XY.Battle = (function () {
       });
       log(h.name + ' · ' + ult.name);
     }
+    notifyCast(unitId, -1);
     return true;
   }
 
@@ -227,7 +275,93 @@ XY.Battle = (function () {
       log('宠物 · 哪吒：乾坤圈');
     }
     S.teamCd[kind] = cfg.cd;
+    notifyCast('tang', kind === 'relic' ? 1 : kind === 'mount' ? 2 : 3);
     return true;
+  }
+
+  /* ---------- 技能 AI（U1 选 a：保命优先） ---------- */
+  function lowestAlly() {
+    var list = aliveUnits();
+    if (!list.length) return null;
+    list.sort(function (a, b) { return a.hp / a.maxHp - b.hp / b.maxHp; });
+    return list[0];
+  }
+
+  function bossAlive() {
+    return aliveEnemies().some(function (e) { return e.boss; });
+  }
+
+  function aiCast() {
+    if (!aliveEnemies().length) return;
+    var low = lowestAlly();
+    var lowHp = low ? low.hp / low.maxHp : 1;
+    // 1 保命：唐僧甘露，任一队友血量 <70%
+    var tang = byId('tang');
+    if (tang && tang.alive && tang.skillCd <= 0 && lowHp < 0.7) castSkill('tang');
+    // 2 异宝：压到妖王波再开
+    if (bossAlive()) {
+      ['relic', 'mount', 'pet'].forEach(function (k) {
+        if (S.teamCd[k] <= 0) castTeam(k);
+      });
+    }
+    // 3 大招：怒气满就放；唐僧的免伤留到有人半血以下
+    S.units.forEach(function (u) {
+      if (!u.alive || u.rage < 100 || u.aiT > 0) return;
+      if (u.id === 'tang' && lowHp >= 0.5) return;
+      if (castUlt(u.id)) u.aiT = 0.5 + Math.random() * 0.4;
+    });
+    // 4 输出型原生技：见怪就放
+    S.units.forEach(function (u) {
+      if (u.id === 'tang' || !u.alive || u.skillCd > 0 || u.aiT > 0) return;
+      if (castSkill(u.id)) u.aiT = 0.45 + Math.random() * 0.35;
+    });
+  }
+
+  /* ---------- 阵型 / 集火 ---------- */
+  function cycleFormation() {
+    if (S.formCd > 0) return { ok: false, msg: '阵型冷却中' };
+    S.formation = (S.formation + 1) % FORMATIONS.length;
+    var f = form();
+    S.units.forEach(function (u) {
+      var p = posOf(u.id);
+      u.tx = p.x; u.ty = p.y;
+    });
+    if (S.active) {
+      S.formCd = 3;
+      log('变阵 · ' + f.name + '：' + f.desc);
+    }
+    return { ok: true, formation: { id: f.id, name: f.name, index: S.formation, desc: f.desc } };
+  }
+
+  function toggleFocus(uid) {
+    if (S.focusUid === uid) {
+      S.focusUid = null;
+      if (S.hooks.focus) S.hooks.focus(null);
+      log('取消集火');
+      return null;
+    }
+    S.focusUid = uid;
+    var name = '';
+    S.enemies.forEach(function (e) { if (e.uid === uid) name = e.name; });
+    if (S.hooks.focus) S.hooks.focus(name);
+    log('集火：' + name);
+    return uid;
+  }
+
+  function onCanvasClick(ev) {
+    if (!S.active || !canvas) return;
+    var r = canvas.getBoundingClientRect();
+    // 按当前 DOM 尺寸重算 letterbox，不依赖绘制时的 save/restore 状态
+    var s = Math.min(r.width / W, r.height / H);
+    var lx = (ev.clientX - r.left - (r.width - W * s) / 2) / s;
+    var ly = (ev.clientY - r.top - (r.height - H * s) / 2) / s;
+    var hit = null;
+    S.enemies.forEach(function (e) {
+      if (!e.alive || e.x > W) return;
+      var rr = (e.boss ? 30 : 20) + 10;
+      if (Math.hypot(e.x - lx, e.y - ly) <= rr) hit = e;
+    });
+    if (hit) toggleFocus(hit.uid);
   }
 
   /* ---------- 每帧 ---------- */
@@ -256,6 +390,7 @@ XY.Battle = (function () {
     ['relic', 'mount', 'pet'].forEach(function (k) {
       if (S.teamCd[k] > 0) S.teamCd[k] = Math.max(0, S.teamCd[k] - dt);
     });
+    if (S.formCd > 0) S.formCd = Math.max(0, S.formCd - dt);
 
     // 敌人
     S.enemies.forEach(function (e) {
@@ -297,6 +432,13 @@ XY.Battle = (function () {
     // 英雄
     S.units.forEach(function (u) {
       if (!u.alive) return;
+      if (u.aiT > 0) u.aiT -= dt;
+      // 变阵时平滑走到新位置
+      if (u.tx != null) {
+        var k = Math.min(1, 7 * dt);
+        u.pos.x += (u.tx - u.pos.x) * k;
+        u.pos.y += (u.ty - u.pos.y) * k;
+      }
       u.atkTimer -= dt;
       if (u.atkTimer > 0) return;
       var iv = u.interval * (u.hasteT > 0 ? 0.6 : 1) * (u.slowT > 0 ? 1.5 : 1);
@@ -307,6 +449,15 @@ XY.Battle = (function () {
       hitEnemy(t, raw, u.elem, { magic: u.magic, crit: u.crit });
       u.rage = Math.min(100, u.rage + 9);
     });
+
+    // 技能圈 AI：自动放技能 / 异宝 / 大招
+    aiCast();
+
+    // 集火目标死亡后自动解锁
+    if (S.focusUid != null && !focusEnemy()) {
+      S.focusUid = null;
+      if (S.hooks.focus) S.hooks.focus(null);
+    }
 
     // 飘字
     for (var i = S.floaters.length - 1; i >= 0; i--) {
@@ -390,8 +541,11 @@ XY.Battle = (function () {
   function bind(el) {
     canvas = el;
     ctx = canvas.getContext('2d');
+    canvas.addEventListener('click', onCanvasClick);
     resize();
     window.addEventListener('resize', resize);
+    // 布局变化（日志/HUD 高度变化）时同步画布尺寸与 letterbox
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas.parentNode);
   }
 
   function draw() {
@@ -494,6 +648,12 @@ XY.Battle = (function () {
       c.fillStyle = '#a8322a'; c.fillRect(e.x - w / 2, e.y + r + 23, w * hpR, 3);
       if (e.slowT > 0) { c.fillStyle = 'rgba(51,86,111,.7)'; c.font = '10px monospace'; c.fillText('缓', e.x - r - 10, e.y); }
       if (e.shield > 0) { c.strokeStyle = 'rgba(138,106,28,.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(e.x, e.y, r + 5, 0, Math.PI * 2); c.stroke(); }
+      if (e.uid === S.focusUid) {
+        c.strokeStyle = 'rgba(168,50,42,.9)'; c.lineWidth = 2;
+        c.beginPath(); c.arc(e.x, e.y, r + 9, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = '#a8322a'; c.font = 'bold 10px serif'; c.textAlign = 'center';
+        c.fillText('集火', e.x, e.y - r - 10);
+      }
     });
 
     // 飘字
@@ -511,17 +671,25 @@ XY.Battle = (function () {
   function hudState() {
     var boss = null;
     S.enemies.forEach(function (e) { if (e.alive && e.boss) boss = e; });
+    var f = form();
+    var focus = focusEnemy();
     return {
       active: S.active, over: S.over, t: S.t,
       wave: S.waveIndex + 1, waves: S.waves.length,
-      units: S.units, boss: boss, teamCd: S.teamCd, stage: S.stage
+      units: S.units, boss: boss, teamCd: S.teamCd, stage: S.stage,
+      formation: { index: S.formation, id: f.id, name: f.name, desc: f.desc, cd: S.formCd },
+      focus: focus ? { uid: focus.uid, name: focus.name } : null,
+      view: { scale: scale, ox: ox, oy: oy, dpr: dpr, vw: vw, vh: vh },
+      enemies: S.enemies.filter(function (e) { return e.alive; }).map(function (e) {
+        return { uid: e.uid, name: e.name, x: e.x, y: e.y, r: e.boss ? 30 : 20, boss: e.boss, hp: e.hp, maxHp: e.maxHp };
+      })
     };
   }
 
   return {
     bind: bind, start: start, stop: stop,
     castSkill: castSkill, castUlt: castUlt, castTeam: castTeam,
-    hud: hudState,
+    cycleFormation: cycleFormation, hud: hudState,
     setSpeed: function (v) { S.speed = v; },
     getSpeed: function () { return S.speed; },
     hooks: S.hooks,

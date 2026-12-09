@@ -1,4 +1,4 @@
-/* UI：HUD 技能圈 / 行囊强化 / 关卡 / 结算 / 日志 */
+/* UI：HUD 技能圈（自动）/ 阵型 / 集火 / 行囊强化 / 关卡 / 结算 / 日志 */
 XY.UI = (function () {
   var $ = function (id) { return document.getElementById(id); };
   var hudEls = {};
@@ -34,13 +34,13 @@ XY.UI = (function () {
       unit.className = 'unit locked';
       unit.dataset.hero = id;
       unit.innerHTML =
-        '<div class="portrait"><span class="short">' + h.short + '</span>' +
+        '<div class="portrait" title="怒满自动放大招"><span class="short">' + h.short + '</span>' +
           '<span class="elem e-' + h.elem + '">' + h.elem + '</span><i></i></div>' +
         '<div class="name">' + (index === 0 ? h.name : '?') + '</div>' +
         '<div class="rage"><i></i></div>' +
-        '<div class="skills">' +
+        '<div class="skills" title="技能圈由 AI 自动放（保命优先）">' +
           [0, 1, 2, 3].map(function (i) {
-            return '<button class="skill' + (i ? ' empty' : '') + '" data-slot="' + i + '">' +
+            return '<button class="skill' + (i ? ' empty' : '') + '" data-slot="' + i + '" disabled tabindex="-1">' +
               '<span class="t">' + (i === 0 ? h.skill.short : '·') + '</span>' +
               '<span class="cd"></span><span class="cdtext"></span></button>';
           }).join('') +
@@ -55,52 +55,6 @@ XY.UI = (function () {
         skills: unit.querySelectorAll('.skill')
       };
     });
-    bindHudClicks();
-  }
-
-  function bindHudClicks() {
-    Object.keys(hudEls).forEach(function (id) {
-      var box = hudEls[id];
-      box.portrait.addEventListener('click', function () {
-        if (!XY.State.get().heroes.includes(id)) { toast('第 ' + XY.HEROES[id].unlockAt + ' 难收服该角色'); return; }
-        if (!XY.Battle.castUlt(id)) toast('怒气未满');
-      });
-      box.skills.forEach(function (btn) {
-        btn.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          var slot = parseInt(btn.dataset.slot, 10);
-          if (!XY.State.get().heroes.includes(id)) { toast('第 ' + XY.HEROES[id].unlockAt + ' 难收服该角色'); return; }
-          var ok = slot === 0 ? XY.Battle.castSkill(id) : castTeamSlot(id, slot);
-          if (!ok) {
-            if (slot === 0) toast('冷却中');
-          } else {
-            btn.classList.add('cast');
-            setTimeout(function () { btn.classList.remove('cast'); }, 360);
-          }
-        });
-      });
-    });
-  }
-
-  function castTeamSlot(heroId, slot) {
-    if (heroId !== 'tang') { toast('异宝由唐僧佩戴'); return false; }
-    if (slot === 1) {
-      if (!XY.State.get().relic) { toast('第 7 难点亮法宝格'); return false; }
-      var r = XY.Battle.castTeam('relic');
-      if (!r) toast(XY.Battle.hud().teamCd.relicUses >= 3 ? '本场次数用尽' : '冷却中');
-      return r;
-    }
-    if (slot === 2) {
-      if (!XY.State.get().mount) { toast('第 8 难收服坐骑'); return false; }
-      if (!XY.Battle.castTeam('mount')) toast('冷却中');
-      return true;
-    }
-    if (slot === 3) {
-      if (!XY.State.get().pet) { toast('第 9 难请到宠物'); return false; }
-      if (!XY.Battle.castTeam('pet')) toast('冷却中');
-      return true;
-    }
-    return false;
   }
 
   function renderHud() {
@@ -173,6 +127,22 @@ XY.UI = (function () {
     $('stage-no').textContent = '第 ' + stageInfo.id + ' 难';
     $('stage-name').textContent = stageInfo.name;
     $('stage-boss').textContent = '妖王 ' + stageInfo.boss;
+
+    // 阵型按钮（3 秒冷却）
+    var f = h.formation || { name: '锋矢', cd: 0 };
+    $('form-name').textContent = f.name;
+    $('form-cd').textContent = f.cd > 0 ? Math.ceil(f.cd) + 's' : '';
+    $('btn-formation').classList.toggle('cooling', f.cd > 0);
+    $('btn-formation').title = '切换阵型（3 秒冷却）· ' + (f.desc || '');
+
+    // 集火标记
+    var ft = $('focus-tag');
+    if (h.focus) {
+      ft.hidden = false;
+      $('focus-name').textContent = h.focus.name;
+    } else {
+      ft.hidden = true;
+    }
 
     // 波次
     if (h.active) {
@@ -314,7 +284,8 @@ XY.UI = (function () {
     var st = XY.State.get();
     var s = XY.STAGES[st.stage - 1];
     $('hint-title').textContent = '第 ' + s.id + ' 难 · ' + s.name;
-    $('hint-sub').textContent = s.note + ' · 队伍战力 ' + XY.State.teamPower() + '（' + XY.State.get().heroes.length + ' 人）';
+    $('hint-sub').textContent = s.note + ' · 队伍战力 ' + XY.State.teamPower() + '（' + XY.State.get().heroes.length + ' 人）' +
+      ' · 技能自动放，点敌人集火 / 右下角切阵型';
     $('field-overlay').hidden = false;
     $('btn-fight').textContent = '出 发';
     renderHud();
@@ -369,6 +340,7 @@ XY.UI = (function () {
     $('btn-next').hidden = !result.win || result.stage.id >= XY.STAGES.length;
     // 战斗己结束，把顶部波次条恢复
     $('bossbar').hidden = true;
+    $('focus-tag').hidden = true;
     $('wave-label').hidden = false;
     $('wave-label').textContent = result.win ? '已通关' : '团灭';
     $('wave-progress').style.width = '0%';
@@ -399,8 +371,24 @@ XY.UI = (function () {
     XY.Battle.hooks.toast = toast;
     XY.Battle.hooks.end = onEnd;
     XY.Battle.hooks.hud = function () { tickHud(performance.now()); };
+    XY.Battle.hooks.cast = function (id, slot) {
+      var box = hudEls[id];
+      if (!box) return;
+      var el = slot < 0 ? box.portrait : box.skills[slot];
+      if (!el) return;
+      el.classList.add('cast');
+      setTimeout(function () { el.classList.remove('cast'); }, 360);
+    };
+    XY.Battle.hooks.focus = function () {
+      /* 集火反馈由画面红圈 + 左上角标签承担，不再弹 toast 遮技能圈 */
+    };
 
     $('btn-fight').addEventListener('click', startBattle);
+    $('btn-formation').addEventListener('click', function () {
+      var r = XY.Battle.cycleFormation();
+      if (!r.ok) { toast(r.msg); return; }
+      renderHud();
+    });
     $('btn-bag').addEventListener('click', function () { renderBag(); openSheet('sheet-bag'); });
     $('btn-stages').addEventListener('click', function () { renderStages(); openSheet('sheet-stages'); });
     $('btn-reset').addEventListener('click', function () {

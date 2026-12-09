@@ -89,6 +89,19 @@ button{font-family:inherit;color:inherit;background:none;border:none;cursor:poin
 .skill .cdtext{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:9px;color:#fff;pointer-events:none;}
 .skill.cast{animation:cast .35s ease;}
 @keyframes cast{0%{transform:scale(.8);box-shadow:0 0 0 0 rgba(168,50,42,.5);}100%{transform:scale(1);box-shadow:0 0 0 8px rgba(168,50,42,0);}}
+.skills{pointer-events:none;}
+.skill[disabled]{cursor:default;}
+
+/* field 内：阵型按钮 + 集火标记 */
+.formation{position:absolute;right:8px;bottom:8px;width:52px;height:52px;border:1px solid var(--ink);border-radius:50%;background:rgba(251,248,241,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;z-index:3;box-shadow:0 1px 4px rgba(30,27,22,.12);}
+.formation .k{font-size:8px;line-height:1;color:var(--muted);letter-spacing:.1em;}
+.formation b{font-weight:400;font-size:12px;line-height:1;letter-spacing:.06em;}
+.formation em{font-style:normal;font-family:var(--mono);font-size:9px;line-height:1;color:var(--accent);min-height:9px;}
+.formation.cooling{border-color:var(--rule);color:var(--muted);}
+.formation:active{transform:translateY(1px);}
+.focus-tag{position:absolute;left:8px;top:8px;z-index:3;font-size:10px;letter-spacing:.08em;color:#f8f4ea;background:rgba(168,50,42,.92);padding:2px 7px;border-radius:2px;}
+.focus-tag b{font-weight:400;}
+.focus-tag[hidden]{display:none;}
 
 /* ---------- dock ---------- */
 .dock{display:flex;gap:8px;padding-top:6px;border-top:1px solid var(--rule);margin-top:auto;}
