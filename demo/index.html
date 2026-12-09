@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ea">
+<title>西游 · 八十一难 — 可玩 Demo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='%23a8322a'/><text x='32' y='46' font-size='38' text-anchor='middle' fill='%23f6f3ea'>难</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="stage-info">
+      <span class="no" id="stage-no">第 1 难</span>
+      <b id="stage-name">双叉岭</b>
+      <span class="boss" id="stage-boss">寅将军</span>
+    </div>
+    <div class="wallet">
+      <span class="coin" title="银两">银两 <b id="silver">0</b></span>
+      <span class="charm" title="强化符">符 <b id="charm">0</b></span>
+      <button id="btn-speed" class="chip" title="战斗速度">×1</button>
+    </div>
+  </header>
+
+  <div class="wavebar">
+    <div class="wave" id="wave-label">准备出发</div>
+    <div class="progress"><i id="wave-progress" style="width:0%"></i></div>
+    <div class="bossbar" id="bossbar" hidden>
+      <em id="boss-name">寅将军</em>
+      <div class="track"><i id="boss-hp" style="width:100%"></i><span class="p1"></span><span class="p2"></span></div>
+    </div>
+  </div>
+
+  <div class="field-wrap">
+    <canvas id="field" width="750" height="440" aria-label="战斗画面"></canvas>
+    <div class="field-overlay" id="field-overlay">
+      <div class="hint" id="hint">
+        <b id="hint-title">第 1 难 · 双叉岭</b>
+        <span id="hint-sub">你只有唐僧一人。出发，试试自动战斗。</span>
+      </div>
+      <button class="primary" id="btn-fight">出 发</button>
+    </div>
+  </div>
+
+  <div class="log" id="log" aria-live="polite"></div>
+
+  <div class="hud" id="hud"><!-- 4 个单位卡，JS 生成 --></div>
+
+  <div class="dock">
+    <button class="ghost" id="btn-bag">行 囊</button>
+    <button class="ghost" id="btn-stages">关 卡</button>
+    <button class="ghost" id="btn-reset">重 来</button>
+  </div>
+
+  <!-- 行囊 / 强化 -->
+  <div class="sheet" id="sheet-bag" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <b>行囊 · 强化（等级跟槽位走）</b>
+        <button class="x" data-close="sheet-bag">✕</button>
+      </div>
+      <div class="sheet-body" id="bag-body"></div>
+      <div class="sheet-foot">
+        <span class="note" id="bag-note">强化失败不掉级，只消耗银两与符。</span>
+        <button class="primary small" id="btn-auto">自动强化</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 关卡选择 -->
+  <div class="sheet" id="sheet-stages" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <b>关卡 · 首卷 9 难</b>
+        <button class="x" data-close="sheet-stages">✕</button>
+      </div>
+      <div class="sheet-body">
+        <ol class="stage-list" id="stage-list"></ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- 结算 -->
+  <div class="sheet" id="sheet-result" hidden>
+    <div class="sheet-card narrow">
+      <div class="sheet-head"><b id="result-title">第 1 难 · 通过</b></div>
+      <div class="sheet-body" id="result-body"></div>
+      <div class="sheet-foot center">
+        <button class="ghost" id="btn-retry">再来一次</button>
+        <button class="primary" id="btn-next">下一难</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 收徒 / 剧情提示 -->
+  <div class="toast" id="toast" hidden></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/state.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
