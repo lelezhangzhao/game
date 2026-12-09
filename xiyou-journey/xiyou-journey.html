@@ -200,7 +200,7 @@ footer .sources li{margin-bottom:.6rem;overflow-wrap:break-word;}
   <p class="sub">
     以《西游记》取经路为骨架的竖屏推进式小队 ARPG。不做布阵守点，而是带着师徒四人<b>沿一张长地图一路向西</b>：
     自动行走与出手，手动放大招、放异宝、切目标。九卷八十一难，一难必掉一宝；
-    六件装备加法宝、坐骑、元神共九槽，靠五行相克与剧情异宝破局。
+    六件装备加法宝、坐骑、宠物共九槽，靠五行相克与剧情异宝破局。
     本文档覆盖<b>整体方案、队伍与战斗、八十一难关卡、九槽与三异宝、养成与经济、多人玩法、技术方案、排期与风险</b>八个部分。
   </p>
   <div class="meta">
@@ -254,7 +254,7 @@ footer .sources li{margin-bottom:.6rem;overflow-wrap:break-word;}
         <tr><td><b>策略来源</b></td><td>塔位、射程、建造成本</td><td>站位阵型、五行克制、异宝钥匙、技能时机</td></tr>
         <tr><td><b>失败条件</b></td><td>妖到达终点</td><td>队伍团灭（可原地复活或回营地）</td></tr>
         <tr><td><b>单局节奏</b></td><td>2～4 分钟守 10 波</td><td>5～8 分钟走完一段路，三场遭遇，可断点续战</td></tr>
-        <tr><td><b>成长载体</b></td><td>角色升级 + 塔进阶</td><td>九槽装备（六部位 + 法宝 / 坐骑 / 元神）</td></tr>
+        <tr><td><b>成长载体</b></td><td>角色升级 + 塔进阶</td><td>九槽装备（六部位 + 法宝 / 坐骑 / 宠物）</td></tr>
         <tr><td><b>情绪</b></td><td>守成的紧张</td><td>西行的漫长与"越走越强"的确定感</td></tr>
       </tbody>
     </table>
@@ -265,7 +265,7 @@ footer .sources li{margin-bottom:.6rem;overflow-wrap:break-word;}
     <div class="card">
       <span class="k">DIFF 01</span>
       <h4>一难一宝（规则已改）</h4>
-      <p>81 关、每关必出一件装备，但<b>出一件随机</b>——不再保证是你要的那件。凑齐一套要靠重复刷，具体池子与期望场次待定（strategy E4）。</p>
+      <p>81 关、每关必出一件装备，但<b>出一件随机</b>：按怪物等级在其等级范围内按概率掉，可重复、<b>无保底、无目标场次</b>；掉到已拥有或低于自身等级的装备，直接折成银两。</p>
     </div>
     <div class="card">
       <span class="k">DIFF 02</span>
@@ -275,13 +275,13 @@ footer .sources li{margin-bottom:.6rem;overflow-wrap:break-word;}
     <div class="card">
       <span class="k">DIFF 03</span>
       <h4>强化不设惩罚</h4>
-      <p>按你的新意见：<b>每件装备各自强化</b>，不再全槽共享；自动强化、失败不掉级。换装后的继承规则待定（strategy E5）。</p>
+      <p>按你的新意见：<b>每件装备各自强化</b>，不再全槽共享；自动强化、失败不掉级；换装时可继承，收 10–20% 手续费。</p>
     </div>
   </div>
 
   <div class="stats">
     <div class="stat"><div class="num">81<small>难</small></div><div class="lbl">9 卷 × 9 关，逐关点名</div></div>
-    <div class="stat"><div class="num">9<small>槽</small></div><div class="lbl">六部位 + 法宝 / 坐骑 / 元神</div></div>
+    <div class="stat"><div class="num">9<small>槽</small></div><div class="lbl">六部位 + 法宝 / 坐骑 / 宠物</div></div>
     <div class="stat"><div class="num">4<small>人</small></div><div class="lbl">唐僧开局，一路收徒成队</div></div>
     <div class="stat"><div class="num">5–8<small>分钟</small></div><div class="lbl">单关时长，随时断点</div></div>
   </div>
@@ -298,7 +298,7 @@ flowchart LR
   B --> C{"是否团灭"}
   C -- 否 --> D["结算<br/>装备 + 银两 + 材料"]
   C -- 是 --> E["回营地<br/>复活 / 换装"]
-  D --> F["换装 / 强化<br/>法宝 / 坐骑 / 元神"]
+  D --> F["换装 / 强化<br/>法宝 / 坐骑 / 宠物"]
   F --> G{"战力够吗"}
   G -- 够 --> A
   G -- 不够 --> H["刷词条 / 秘境 / 挂机"]
@@ -344,13 +344,13 @@ flowchart LR
         <tr>
           <td><b>MVP</b><br><span style="color:var(--muted);font-size:.82rem">验证手感</span></td>
           <td>跑通"走路—遭遇—掉落—换装"闭环</td>
-          <td>首卷 9 难、4 名角色、白龙马、9 件首卷装备、1 件法宝、1 个元神</td>
+          <td>首卷 9 难、4 名角色、白龙马、9 件首卷装备、1 件法宝、1 个宠物</td>
           <td>无</td>
         </tr>
         <tr>
           <td><b>v1.0</b><br><span style="color:var(--muted);font-size:.82rem">上线</span></td>
           <td>验证留存与付费</td>
-          <td>全 9 卷 81 难、81 件装备、9 件法宝、9 只坐骑、9 个元神、图鉴</td>
+          <td>全 9 卷 81 难、81 件装备、9 件法宝、9 只坐骑、9 个宠物、图鉴</td>
           <td>激励视频（复活 / 双倍 / 补体力替代物）+ 月卡 + 战令</td>
         </tr>
         <tr>
@@ -399,7 +399,7 @@ flowchart LR
           <td><span class="tag">金</span></td>
         </tr>
         <tr>
-          <td><b>猪八戒</b></td><td>法攻 / 软控</td><td>后排左</td>
+          <td><b>猪八戒</b></td><td>法术单体 / 软控</td><td>后排左</td>
           <td>钉耙横扫：小范围法术，系数 0.9</td>
           <td>天蓬咒：前方扇形 220% 法伤并减速 40%（9 秒，1.2 秒前摇）</td>
           <td>九齿钉耙：全屏 260% 法伤 + 击退，对护盾目标伤害翻倍</td>
@@ -417,8 +417,8 @@ flowchart LR
   </div>
   <div class="callout">
     <span class="lab">八戒是法攻、沙僧是群攻（已按你的意见改）</span>
-    <p>八戒回到<b>法术伤害</b>，沙僧负责<b>物理群攻收残血</b>。但八戒是单体法攻还是群体法攻还没定（strategy E3）：
-    若也群体，就与沙僧重叠，得另找区分；若做单体，则与悟空形成「物理单体 / 法术单体」的对照——法伤吃法防、可越盾，对付高物防的妖王更有效。</p>
+    <p>八戒定位为<b>法术单体爆发</b>，沙僧负责<b>物理群攻收残血</b>。三人形成「悟空物理单体 / 八戒法术单体 / 沙僧物理群攻」的三角：法伤吃法防、可越盾，专治高物防妖王。
+    下表里八戒的技能还是按群攻写的，L1 会按单体定位重写。</p>
   </div>
 
   <h3>2.2 阵型与站位</h3>
@@ -450,8 +450,8 @@ flowchart LR
         <tr><td>移动</td><td>沿路点自动前进</td><td>点路标停靠、退回营地</td><td>可提前换装打下一关</td></tr>
         <tr><td>普攻 / 小技能</td><td>按 AI 优先级自动释放</td><td>可关闭，改全手动</td><td>避免技能空放</td></tr>
         <tr><td>原生技（大招）</td><td>怒气满自动放</td><td>技能圈第 1 格，手动选时机与目标</td><td>躲 Boss 爆发、卡破甲窗口</td></tr>
-        <tr><td>技能圈</td><td>不自动</td><td>四个头像上的三格技能环，最多 3 个技能</td><td>留保命技、卡克制窗口</td></tr>
-        <tr><td>法宝</td><td>不自动</td><td>屏幕右侧独立按钮</td><td>克制钥匙必须手动开</td></tr>
+        <tr><td>技能圈</td><td>不自动</td><td>四个头像上的四格技能环，最多 4 个技能</td><td>留保命技、卡克制窗口</td></tr>
+        <tr><td>法宝</td><td>不自动</td><td>技能圈第 2 格（仅佩戴者亮）</td><td>克制钥匙必须手动开</td></tr>
         <tr><td>集火</td><td>默认打最近的</td><td>点头像锁定目标</td><td>先杀治疗型精英</td></tr>
         <tr><td>阵型</td><td>不自动</td><td>四阵型切换</td><td>减伤或规避 AOE</td></tr>
       </tbody>
@@ -459,22 +459,22 @@ flowchart LR
   </div>
   <p>辅助系统：2 倍速、自动拾取、断点续战、离线挂机（按最高已通关卡结算 60% 收益，上限 12 小时）。</p>
 
-  <h3>2.4 战斗界面：四个头像，三格技能圈</h3>
+  <h3>2.4 战斗界面：四个头像，四格技能圈</h3>
   <p>
-    屏幕底部并排四个角色头像，就是全部的操作入口。每个头像外圈是一层技能环，<b>最多三格</b>：
-    第 1 格是角色原生技，天生可用；第 2 格来自坐骑，没装就是灰色空环；第 3 格来自元神，请神后才亮。
-    法宝不占技能格，它走屏幕右侧的独立按钮——它是"一场用一次"的钥匙，不是角色的常驻技能。
+    屏幕底部并排四个角色头像，就是全部的操作入口。每个头像外圈一层技能环，<b>最多四格</b>（你 Q1 选的 c 方案），四格各对应一条养成线：
+    第 1 格原生技，天生可用；第 2 格法宝，装上才亮；第 3 格坐骑，收服才亮；第 4 格宠物，天庭试炼请神后才亮。
+    法宝不再走右侧独立按钮，而是进了技能圈——但全队只有<b>一件</b>法宝：佩给谁，那一格才亮，其余三人显示“未佩法宝”。
   </p>
   <figure class="diagram">
     <pre class="mermaid">
 flowchart LR
-  N["原生技<br/>固定 1 格"] --> R["角色技能圈<br/>最多 3 格"]
-  M["坐骑技<br/>装上即亮"] --> R
-  S["元神技<br/>请神后亮"] --> R
+  N["原生技<br/>固定 1 格"] --> R["角色技能圈<br/>最多 4 格"]
+  F["法宝技<br/>佩给谁谁亮"] --> R
+  M["坐骑技<br/>收服即亮"] --> R
+  S["宠物技<br/>请神后亮"] --> R
   R --> C["点击释放<br/>扇形冷却遮罩"]
-  F["法宝<br/>不占格"] --> G["右侧独立按钮"]
     </pre>
-    <figcaption>图 2-1：三格技能圈的来源，以及法宝的独立位置</figcaption>
+    <figcaption>图 2-1：四格技能圈的四个来源（原生 / 法宝 / 坐骑 / 宠物）</figcaption>
   </figure>
   <div class="table-wrap">
     <table>
@@ -482,23 +482,23 @@ flowchart LR
       <tbody>
         <tr><td><b>四个头像</b></td><td>屏幕底部，左起：悟空 / 沙僧 / 八戒 / 唐僧</td><td>未收徒显示剪影</td><td>点头像切集火目标，长按看属性</td></tr>
         <tr><td>技能圈 · 第 1 格</td><td>头像外环正上方</td><td>初始可用</td><td>点击释放原生技（即大招）</td></tr>
-        <tr><td>技能圈 · 第 2 格</td><td>头像外环右下</td><td>灰色空环，标注"需坐骑"</td><td>点击释放坐骑技（45 秒冷却）</td></tr>
-        <tr><td>技能圈 · 第 3 格</td><td>头像外环左下</td><td>灰色空环，标注"需元神"</td><td>点击释放元神技（60 秒冷却）</td></tr>
-        <tr><td>法宝按钮</td><td>屏幕右侧中部</td><td>未获得则不显示</td><td>点击使用，进入 40 秒冷却</td></tr>
+        <tr><td>技能圈 · 第 2 格</td><td>头像外环右侧</td><td>灰色空环，标注"未佩法宝"</td><td>点击释放法宝技（40 秒冷却）</td></tr>
+        <tr><td>技能圈 · 第 3 格</td><td>头像外环右下</td><td>灰色空环，标注"需坐骑"</td><td>点击释放坐骑技（50 秒冷却）</td></tr>
+        <tr><td>技能圈 · 第 4 格</td><td>头像外环左下</td><td>灰色空环，标注"需宠物"</td><td>点击释放宠物技（60 秒冷却）</td></tr>
         <tr><td>阵型按钮</td><td>屏幕右侧下方</td><td>初始可用</td><td>四阵型循环切换，3 秒冷却</td></tr>
       </tbody>
     </table>
   </div>
   <div class="callout">
     <span class="lab">为什么普攻不占格</span>
-    <p>手机上四个人如果都要手动点普攻，操作量翻倍且全是无效劳动。所以普攻、走位、寻路全自动，玩家只做三个决定：<b>什么时候放哪个技能、什么时候开法宝、站成什么阵型</b>。
-    三个技能格也是三条养成线的可视化——玩家看着灰环，自然知道下一步该去收坐骑还是去请神。</p>
+    <p>手机上四个人如果都要手动点普攻，操作量翻倍且全是无效劳动。所以普攻、走位 、寻路全自动，玩家只做三个决定：<b>什么时候放哪个技能、法宝要不要现在开、站成什么 阵型</b>。
+    四格也是四条养成线的可视化——看着灰环，玩家自然知道下一步该去收坐骑还是去请神。</p>
   </div>
 
   <div class="callout">
-    <span class="lab">待定：坐骑技放不进这三格（strategy E2）</span>
-    <p>你在 B5 里说：原生 + 法宝 + 元神 = 最多 3 格；但「装备设计」里又说：法宝、坐骑、宠物都可以有自己的技能。三格已经被占满，坐骑技无处安放。
-    三种解法：a) 坐骑只给地图加速与被动，不进技能圈；b) 法宝退回右侧独立按钮，第 2 格让给坐骑；c) 技能圈扩到 4 格。这条定了我再重画 HUD。</p>
+    <span class="lab">法宝只有一件：携带者是一个决策</span>
+    <p>法宝是“一场用一次”的钥匙，全队只带一件。佩给唐僧，则奶妈多一个救场手段；佩给悟空，则斩杀线更高。
+    换佩只需在营地花 10 秒，但选错会让整场少一条命——这是 4 格化后新增的唯一操作负担。</p>
   </div>
 
   <h3>2.5 伤害与数值框架</h3>
@@ -540,7 +540,7 @@ flowchart LR
         <tr><td><b>锐流</b></td><td>金 + 水</td><td>全队暴击率 +8%</td><td>悟空为核心的爆发队</td></tr>
         <tr><td><b>厚土</b></td><td>土 + 水 + 木</td><td>全队生命 +12%</td><td>开荒苟活队</td></tr>
         <tr><td><b>炎上</b></td><td>木 + 火</td><td>法术伤害 +15%</td><td>八戒为核心的群攻队</td></tr>
-        <tr><td><b>归元</b></td><td>五行齐（含元神补位）</td><td>五行克制效果额外 +10%</td><td>中后期克制特化队</td></tr>
+        <tr><td><b>归元</b></td><td>五行齐（含宠物补位）</td><td>五行克制效果额外 +10%</td><td>中后期克制特化队</td></tr>
       </tbody>
     </table>
   </div>
@@ -563,7 +563,7 @@ flowchart LR
     <span class="lab">示例链路</span>
   <p>第 21 难击败<b>铁扇公主</b> → 掉落法宝<b>芭蕉扇</b> → 第 24 难面对<b>红孩儿</b>，其特性"三昧真火"使全场持续灼烧、火伤减免 80%；
     携带芭蕉扇时按钮亮起，扇灭真火并使全队获得 30% 火伤加成，战斗难度从"不可能" 变成"刚好能打"。</p>
-    <p>注意：这一处<b>提前了铁扇公主的原著顺序</b>，与你要的「81 关全部对应原著」相冲（strategy E8）。要么保留这个梗、只改这一处；要么换一个"先拿钥匙再打"的例子（如定风丹克黄风怪）；要么把芭蕉扇改成支线提前获取。</p>
+    <p>这一处会<b>提前铁扇公主的原著顺序</b>。解法（你已定）：一章内含多个场景、<b>玩家可自选场景顺序</b>——火云章里把翠云山排在火云洞之前，既保住芭蕉扇梗，也不违反原著回目集合。</p>
   </div>
 
   <h3>2.9 失败、复活与挫败控制</h3>
@@ -582,7 +582,7 @@ flowchart LR
 
   <h3>3.1 一卷一循环，九难满九槽</h3>
   <p>
-    9 卷 × 9 关 = 81 难。每一卷都按固定节奏走完九关：<b>六件装备（头 / 衣 / 鞋 / 武器 / 项链 / 戒指）→ 一件法宝 → 一只坐骑 → 一个元神</b>。
+    9 卷 × 9 关 = 81 难。每一卷都按固定节奏走完九关：<b>六件装备（头 / 衣 / 鞋 / 武器 / 项链 / 戒指）→ 一件法宝 → 一只坐骑 → 一个宠物</b>。
     一卷就是一个完整的养成周期，九关打完，恰好换满全身九槽。这是本作最核心的结构承诺：<mark class="key">每一次推进都有确定的名字</mark>。
   </p>
   <figure class="diagram">
@@ -591,7 +591,7 @@ flowchart LR
   A["难 1–6<br/>六部位装备"] --> B["难 7<br/>法宝"]
   B --> C["难 8<br/>坐骑收服"]
   C --> D["难 9<br/>妖王 + 天庭试炼"]
-  D --> E["元神入槽<br/>九槽毕业"]
+  D --> E["宠物入槽<br/>九槽毕业"]
   E --> F["下一卷<br/>难度 +40%"]
     </pre>
     <figcaption>图 3-1：单卷养成节奏（九关一套九槽）</figcaption>
@@ -621,8 +621,8 @@ flowchart LR
   </p>
 
   <h3>3.3 八十一难总表</h3>
-  <p>按你的新意见：<b>每关的妖王只掉一件，且是随机的</b>——不再保证是本行标注的那件。下表的「掉落池」是该关能出的范围，
-  能不能凑齐看脸，重复挑战要打几场、首通有没有保底都还没定（strategy E4）。</p>
+  <p>按你的新意见：<b>每关的妖王只掉一件，且是随机的</b>——不再保证是本行标注的那件。掉落按怪物等级在等级范围内按概率抽，可重复、无保底；
+  掉到已拥有或低于自身等级的装备，直接折成银两。下表列出的是每关的<b>标志装备</b>，代表这一关的设计主题，不是必掉。</p>
   <div class="table-wrap">
     <table>
       <thead><tr><th>难</th><th>关卡 / 场景</th><th>类型</th><th>五行</th><th>本关标志装备</th></tr></thead>
@@ -636,7 +636,7 @@ flowchart LR
         <tr><td>6</td><td>黄风岭 · 黄风怪</td><td><span class="tag">精英</span></td><td>木</td><td>戒指 · 定风环</td></tr>
         <tr><td>7</td><td>白虎岭 · 白骨夫人</td><td><span class="tag hot">妖王</span></td><td>金</td><td>法宝 · 照妖镜</td></tr>
         <tr><td>8</td><td>蛇盘山 · 鹰愁涧</td><td><span class="tag gold">坐骑</span></td><td>水</td><td>坐骑 · 白龙马</td></tr>
-        <tr><td>9</td><td>波月洞 · 黄袍怪</td><td><span class="tag hot">卷末</span></td><td>土</td><td>元神 · 哪吒</td></tr>
+        <tr><td>9</td><td>波月洞 · 黄袍怪</td><td><span class="tag hot">卷末</span></td><td>土</td><td>宠物 · 哪吒</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷二 · 火云（10–18 难）　套装「火云」　卷末试炼：二郎神</td></tr>
         <tr><td>10</td><td>宝象国 · 百花羞</td><td><span class="tag">精英</span></td><td>木</td><td>头 · 百花簪</td></tr>
@@ -647,7 +647,7 @@ flowchart LR
         <tr><td>15</td><td>莲花洞 · 幌金绳</td><td><span class="tag">精英</span></td><td>金</td><td>戒指 · 金刚镯</td></tr>
         <tr><td>16</td><td>翠云山 · 铁扇公主</td><td><span class="tag hot">妖王</span></td><td>火</td><td>法宝 · 芭蕉扇</td></tr>
         <tr><td>17</td><td>号山 · 六健将</td><td><span class="tag gold">坐骑</span></td><td>火</td><td>坐骑 · 避火金睛兽</td></tr>
-        <tr><td>18</td><td>火云洞 · 红孩儿</td><td><span class="tag hot">卷末</span></td><td>火</td><td>元神 · 二郎神</td></tr>
+        <tr><td>18</td><td>火云洞 · 红孩儿</td><td><span class="tag hot">卷末</span></td><td>火</td><td>宠物 · 二郎神</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷三 · 黑水（19–27 难）　套装「黑水」　卷末试炼：持国天王</td></tr>
         <tr><td>19</td><td>黑水河 · 鼍龙</td><td><span class="tag">精英</span></td><td>水</td><td>头 · 鼍龙冠</td></tr>
@@ -658,7 +658,7 @@ flowchart LR
         <tr><td>24</td><td>金兜山 · 独角兕大王</td><td><span class="tag">精英</span></td><td>土</td><td>戒指 · 金刚圈</td></tr>
         <tr><td>25</td><td>毒敌山 · 琵琶洞前哨</td><td><span class="tag hot">妖王</span></td><td>木</td><td>法宝 · 倒马毒钩</td></tr>
         <tr><td>26</td><td>金兜山 · 独角青牛</td><td><span class="tag gold">坐骑</span></td><td>土</td><td>坐骑 · 独角青牛</td></tr>
-        <tr><td>27</td><td>琵琶洞 · 蝎子精</td><td><span class="tag hot">卷末</span></td><td>火</td><td>元神 · 持国天王</td></tr>
+        <tr><td>27</td><td>琵琶洞 · 蝎子精</td><td><span class="tag hot">卷末</span></td><td>火</td><td>宠物 · 持国天王</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷四 · 女儿（28–36 难）　套装「女儿」　卷末试炼：观音</td></tr>
         <tr><td>28</td><td>西梁女国 · 迎阳驿</td><td><span class="tag">精英</span></td><td>水</td><td>头 · 凤翅金冠</td></tr>
@@ -669,7 +669,7 @@ flowchart LR
         <tr><td>33</td><td>落伽山 · 真假之辨</td><td><span class="tag">精英</span></td><td>金</td><td>戒指 · 同心结</td></tr>
         <tr><td>34</td><td>小雷音前 · 黄眉童子</td><td><span class="tag hot">妖王</span></td><td>土</td><td>法宝 · 人种袋</td></tr>
         <tr><td>35</td><td>落伽山 · 金毛犼</td><td><span class="tag gold">坐骑</span></td><td>金</td><td>坐骑 · 金毛犼</td></tr>
-        <tr><td>36</td><td>小雷音寺 · 黄眉老佛</td><td><span class="tag hot">卷末</span></td><td>土</td><td>元神 · 观音</td></tr>
+        <tr><td>36</td><td>小雷音寺 · 黄眉老佛</td><td><span class="tag hot">卷末</span></td><td>土</td><td>宠物 · 观音</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷五 · 盘丝（37–45 难）　套装「盘丝」　卷末试炼：太上老君</td></tr>
         <tr><td>37</td><td>盘丝洞 · 蜘蛛精</td><td><span class="tag">精英</span></td><td>木</td><td>头 · 蛛丝冠</td></tr>
@@ -680,7 +680,7 @@ flowchart LR
         <tr><td>42</td><td>狮驼岭 · 白象</td><td><span class="tag">精英</span></td><td>水</td><td>戒指 · 象王环</td></tr>
         <tr><td>43</td><td>狮驼岭 · 大鹏</td><td><span class="tag hot">妖王</span></td><td>金</td><td>法宝 · 阴阳二气瓶</td></tr>
         <tr><td>44</td><td>狮驼国 · 金翅雕</td><td><span class="tag gold">坐骑</span></td><td>金</td><td>坐骑 · 金翅雕</td></tr>
-        <tr><td>45</td><td>狮驼岭 · 三魔合击</td><td><span class="tag hot">卷末</span></td><td>金</td><td>元神 · 太上老君</td></tr>
+        <tr><td>45</td><td>狮驼岭 · 三魔合击</td><td><span class="tag hot">卷末</span></td><td>金</td><td>宠物 · 太上老君</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷六 · 灭法（46–54 难）　套装「灭法」　卷末试炼：如来</td></tr>
         <tr><td>46</td><td>比丘国 · 白鹿精</td><td><span class="tag">精英</span></td><td>木</td><td>头 · 鹿角冠</td></tr>
@@ -691,7 +691,7 @@ flowchart LR
         <tr><td>51</td><td>隐雾山 · 豹子精</td><td><span class="tag">精英</span></td><td>金</td><td>戒指 · 铁背环</td></tr>
         <tr><td>52</td><td>隐雾山 · 折岳连环洞</td><td><span class="tag hot">妖王</span></td><td>土</td><td>法宝 · 分瓣梅花计</td></tr>
         <tr><td>53</td><td>凤仙郡 · 亢金龙</td><td><span class="tag gold">坐骑</span></td><td>金</td><td>坐骑 · 亢金龙</td></tr>
-        <tr><td>54</td><td>凤仙郡 · 三事归天</td><td><span class="tag hot">卷末</span></td><td>土</td><td>元神 · 如来</td></tr>
+        <tr><td>54</td><td>凤仙郡 · 三事归天</td><td><span class="tag hot">卷末</span></td><td>土</td><td>宠物 · 如来</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷七 · 金平（55–63 难）　套装「金平」　卷末试炼：地藏王</td></tr>
         <tr><td>55</td><td>玉华县 · 黄狮精</td><td><span class="tag">精英</span></td><td>土</td><td>头 · 狮头冠</td></tr>
@@ -702,7 +702,7 @@ flowchart LR
         <tr><td>60</td><td>青龙山 · 玄英洞</td><td><span class="tag">精英</span></td><td>水</td><td>戒指 · 犀角环</td></tr>
         <tr><td>61</td><td>金平府 · 三犀合力</td><td><span class="tag hot">妖王</span></td><td>土</td><td>法宝 · 犀照镜</td></tr>
         <tr><td>62</td><td>天竺国 · 玉兔</td><td><span class="tag gold">坐骑</span></td><td>木</td><td>坐骑 · 玉兔</td></tr>
-        <tr><td>63</td><td>天竺国 · 玉兔精</td><td><span class="tag hot">卷末</span></td><td>木</td><td>元神 · 地藏王</td></tr>
+        <tr><td>63</td><td>天竺国 · 玉兔精</td><td><span class="tag hot">卷末</span></td><td>木</td><td>宠物 · 地藏王</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷八 · 灵山（64–72 难）　套装「灵山」　卷末试炼：燃灯古佛</td></tr>
         <tr><td>64</td><td>铜台府 · 寇员外冤</td><td><span class="tag">精英</span></td><td>金</td><td>头 · 冤魂冠</td></tr>
@@ -713,7 +713,7 @@ flowchart LR
         <tr><td>69</td><td>藏经阁 · 无字真经</td><td><span class="tag gold">剧情</span></td><td>无</td><td>戒指 · 无字环</td></tr>
         <tr><td>70</td><td>大雷音 · 护法金刚</td><td><span class="tag hot">妖王</span></td><td>金</td><td>法宝 · 金刚琢</td></tr>
         <tr><td>71</td><td>灵山 · 金毛狮</td><td><span class="tag gold">坐骑</span></td><td>金</td><td>坐骑 · 金毛狮</td></tr>
-        <tr><td>72</td><td>燃灯佛塔 · 燃灯古佛</td><td><span class="tag hot">卷末</span></td><td>火</td><td>元神 · 燃灯古佛</td></tr>
+        <tr><td>72</td><td>燃灯佛塔 · 燃灯古佛</td><td><span class="tag hot">卷末</span></td><td>火</td><td>宠物 · 燃灯古佛</td></tr>
 
         <tr class="vol-row"><td colspan="5">卷九 · 归真（73–81 难）　套装「归真」　卷末试炼：无相</td></tr>
         <tr><td>73</td><td>通天河畔 · 老鼋</td><td><span class="tag">精英</span></td><td>水</td><td>头 · 归真冠</td></tr>
@@ -724,7 +724,7 @@ flowchart LR
         <tr><td>78</td><td>通天河 · 经卷落水</td><td><span class="tag gold">剧情</span></td><td>水</td><td>戒指 · 护经环</td></tr>
         <tr><td>79</td><td>晒经石 · 补经</td><td><span class="tag hot">妖王</span></td><td>土</td><td>法宝 · 补经笔</td></tr>
         <tr><td>80</td><td>灵山 · 无相心魔</td><td><span class="tag hot">妖王</span></td><td>无</td><td>坐骑 · 九品莲台</td></tr>
-        <tr><td>81</td><td>大雷音 · 万法归真</td><td><span class="tag hot">终局</span></td><td>无</td><td>元神 · 无相佛</td></tr>
+        <tr><td>81</td><td>大雷音 · 万法归真</td><td><span class="tag hot">终局</span></td><td>无</td><td>宠物 · 无相佛</td></tr>
       </tbody>
     </table>
   </div>
@@ -808,7 +808,7 @@ flowchart LR
         <tr><td><b>戒指</b></td><td>装备</td><td>暴击、穿透</td><td>攻速、命中、破甲</td><td>每卷难 6</td></tr>
         <tr><td><b>法宝</b></td><td>异宝</td><td>主动技 + 被动</td><td>不可洗练，靠碎片进阶</td><td>每卷难 7（妖王）</td></tr>
         <tr><td><b>坐骑</b></td><td>异宝</td><td>移速、探索加成</td><td>不可洗练，靠喂养进化</td><td>每卷难 8（收服）</td></tr>
-        <tr><td><b>元神</b></td><td>异宝</td><td>技能 + 光环</td><td>不可洗练，靠香火提升神格</td><td>每卷难 9（天庭试炼）</td></tr>
+        <tr><td><b>宠物</b></td><td>异宝</td><td>技能 + 光环</td><td>不可洗练，靠香火提升神格</td><td>每卷难 9（天庭试炼）</td></tr>
       </tbody>
     </table>
   </div>
@@ -822,8 +822,11 @@ flowchart LR
   </div>
   <p>
     <b>每件装备单独强化</b>（按你的新意见改，不再全槽共享）：自动强化、失败不掉级，玩家不会因为一次失败废掉一件好装备。
-    但独立强化带出一个新问题——<b>换上新装备时，旧装备的等级要不要继承</b>？不继承，每换一件就从零开始，玩家会很痛；
-    可继承，就得定转移手续费。这条规则待你定（strategy E5）。
+    换新装备时，旧装备的强化等级<b>可继承</b>，收 10–20% 手续费；自动强化一直点到当前资源上限。
+  </p>
+  <p>
+    新掉落规则还带来一个新字段：<b>装备等级</b>。每件装备带等级，怪物只掉"等级范围内"的装备，掉到已拥有或低于自身等级的则拆成银子。
+    等级怎么涨还没定（随强化涨 / 掉落时定死 / 分等级段），定了再补表（strategy R1）。
   </p>
   <div class="table-wrap">
     <table>
@@ -885,7 +888,7 @@ flowchart LR
   </div>
 
   <h3>4.5 坐骑：九只脚程</h3>
-  <p>坐骑不只是腿。它提供<b>地图推进速度</b>（直接减少重复跑图时间）、技能圈第 2 格的一项主动技、一条探索加成，并能三阶进化。</p>
+  <p>坐骑不只是腿。它提供<b>地图推进速度</b>（直接减少重复跑图时间）、技能圈第 3 格的一项主动技、一条探索加成，并能三阶进化。</p>
   <div class="table-wrap">
     <table>
       <thead><tr><th>坐骑</th><th>收服关</th><th>五行</th><th>主动技</th><th>探索加成</th></tr></thead>
@@ -903,14 +906,14 @@ flowchart LR
     </table>
   </div>
 
-  <h3>4.6 元神：请神入体</h3>
+  <h3>4.6 宠物：请神入体</h3>
   <p>
-    元神是"挑战神仙，赢了请他上身"。每卷最后一关打完妖王后，会开启一段<b>天庭试炼</b>：与一位神仙单挑，胜利即请神入槽。
-    元神只能附身一名角色，提供属性、技能圈第 3 格的一项主动技和一条全队光环，神格 1–10 级靠香火提升。
+    宠物是"挑战神仙，赢了请他上身"。每卷最后一关打完妖王后，会开启一段<b>天庭试炼</b>：与一位神仙单挑，胜利即请神入槽。
+    宠物只能附身一名角色，提供属性、技能圈第 4 格的一项主动技和一条全队光环 ，神格 1–10 级靠香火提升。
   </p>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>元神</th><th>试炼</th><th>附身推荐</th><th>主动技</th><th>全队光环</th></tr></thead>
+      <thead><tr><th>宠物</th><th>试炼</th><th>附身推荐</th><th>主动技</th><th>全队光环</th></tr></thead>
       <tbody>
         <tr><td><b>哪吒</b></td><td>卷末 · 波月洞</td><td>孙悟空</td><td>三头六臂：攻速 +30%，持续 8 秒</td><td>全队暴击 +5%</td></tr>
         <tr><td><b>二郎神</b></td><td>卷末 · 火云洞</td><td>孙悟空</td><td>天眼：识破隐身，并对目标造成 300% 真伤</td><td>全队暴伤 +15%</td></tr>
@@ -927,8 +930,8 @@ flowchart LR
 
   <div class="callout">
     <span class="lab">三异宝的分工</span>
-    <p><b>法宝</b>解决"这一关怎么打"，是一次性钥匙；<b>坐骑</b>解决"路怎么走"， 是长期效率；<b>元神</b>解决"队伍变成什么样"，是流派选择。三者互不重叠，玩家不会 因为养了坐骑而后悔没养法宝。</p>
-    <p>命名待统一：你在「装备设计」里叫<b>宠物</b>，在「游戏画面」里叫<b>元神</b>，本文档暂时用「元神」，定了之后全局改（strategy E1）。</p>
+    <p><b>法宝</b>解决"这一关怎么打"，是一次性钥匙；<b>坐骑</b>解决"路怎么走"， 是长期效率；<b>宠物</b>解决"队伍变成什么样"，是流派选择。三者互不重叠，玩家不会 因为养了坐骑而后悔没养法宝。</p>
+    <p>命名已统一叫<b>宠物</b>（你 Q7 定的），全文不再出现“元神”。</p>
   </div>
 </section>
 
@@ -946,7 +949,7 @@ flowchart LR
         <tr><td><b>银两</b></td><td>每关结算、挂机、分解装备</td><td>单件强化（+1 到 +100）</td><td>快，天天见涨</td></tr>
         <tr><td><b>灵石</b></td><td>重复挑战、秘境洞窟</td><td>词条精炼与洗练</td><td>中，刷词条的主力</td></tr>
         <tr><td><b>仙魄</b></td><td>妖王首通、周常妖王</td><td>法宝进阶（1–5 阶）</td><td>慢，按周计</td></tr>
-        <tr><td><b>香火</b></td><td>日常任务、图鉴收集、试炼</td><td>元神神格（1–10 级）、复活</td><td>慢，按月计</td></tr>
+        <tr><td><b>香火</b></td><td>日常任务、图鉴收集、试炼</td><td>宠物神格（1–10 级）、复活</td><td>慢，按月计</td></tr>
       </tbody>
     </table>
   </div>
@@ -965,7 +968,7 @@ flowchart LR
         <tr><td>词条精炼</td><td>单件装备词条 60% → 100%</td><td>刷 3–5 次副本</td><td>目标明确的短期冲刺</td></tr>
         <tr><td>法宝进阶</td><td>主动技效果 +20% / 阶，冷却 -4%</td><td>每周 1–2 阶</td><td>卡关时的"钥匙升级"</td></tr>
         <tr><td>坐骑进化</td><td>移速与探索加成 +15% / 阶</td><td>每周 1 阶</td><td>减少重复劳动，不直接影响战斗</td></tr>
-        <tr><td>元神神格</td><td>光环效果 +5% / 级</td><td>每月 2–3 级</td><td>长期追求的终极目标</td></tr>
+        <tr><td>宠物神格</td><td>光环效果 +5% / 级</td><td>每月 2–3 级</td><td>长期追求的终极目标</td></tr>
       </tbody>
     </table>
   </div>
@@ -1004,8 +1007,8 @@ flowchart LR
     <li><b>不做体力墙</b>：用推荐战力做软墙，而不是用次数拦截玩家。</li>
     <li><b>不让资源通胀</b>：强化后期消耗指数上升，分解返还 70%，避免旧装备变成 垃圾。</li>
     <li><b>不让付费直接跳过克制</b>：商城不卖法宝本体，只卖碎片与外观。花钱能变 强，但打不过的机制还得去换装。</li>
-    <li><b>付费与抽卡（待定）</b>：你已定「纯内购、不做广告、某些付费 BOSS 可打、允许少量抽卡」。
-      抽卡占比、抽卡获得装备的战力上限、付费 BOSS 是门票还是买断、会不会挡主线，都还未定（strategy E6 / E7）。</li>
+    <li><b>付费与抽卡（已定）</b>：纯内购、不做广告；抽卡只出稀有宠物/装备/坐骑，占比 <10%、增益 <5%，人民币直购、重复转碎片；
+      <b>付费 BOSS 走门票制，1 元起，不挡主线</b>。门票与“无保底反复刷”的冲突待拍板（strategy R3）。</li>
   </ul>
 </section>
 
@@ -1016,7 +1019,7 @@ flowchart LR
 
   <h3>6.1 组队打妖王</h3>
   <p>
-    3–4 人组队，每人只能出<b>一名角色 + 一件法宝 + 一个元神</b>，天然形成分工：谁打前排、谁奶、谁控、谁破机制。
+    3–4 人组队，每人只能出<b>一名角色 + 一件法宝 + 一个宠物</b>，天然形成分工：谁打前排、谁奶、谁控、谁破机制。
     周常妖王是主要载体，单场 3–5 分钟，奖励按贡献分配，不按伤害排名——避免"抢输出"把辅助玩家挤走。
   </p>
   <div class="card-grid">
@@ -1042,10 +1045,10 @@ flowchart LR
     </div>
   </div>
 
-  <h3>6.2 异步对战</h3>
+  <h3>6.2 异步对战（v2.0 再谈）</h3>
   <div class="callout">
-    <span class="lab">待定（strategy E9）</span>
-    <p>PVP 你还没答：不做 / 异步防守（以下方案）/ 实时对攻。公会你已说「需要」，但人数规模、要不要聊天与好友助战也还没定。</p>
+    <span class="lab">PVP 先不做（你 Q9 定的）</span>
+    <p>v1.0 不做 PVP，本章内容仅作为后续储备。公会是另一件事，你之前说“需要”，是否保留见 strategy R5。</p>
   </div>
   <ul>
     <li><b>防守阵容</b>：玩家布置四人 + 三异宝的防守阵，其他玩家挑战时由 AI 控制。</li>
@@ -1096,7 +1099,7 @@ flowchart TB
   UI["UI 层<br/>关卡地图 / 背包 / 养成"] --> MG["战斗管理<br/>状态机 / 波次 / 结算"]
   MG --> UNIT["单位层<br/>角色 / 敌人 / 召唤物"]
   MG --> SKILL["技能系统<br/>CD / 怒气 / 克制判定"]
-  MG --> DROP["掉落系统<br/>首通表 / 词条 roll"]
+  MG --> DROP["掉落系统<br/>等级筛选 / 概率 roll"]
   UNIT --> CFG["配置表 JSON"]
   SKILL --> CFG
   DROP --> CFG
@@ -1116,9 +1119,9 @@ flowchart TB
         <tr><td><code>equipment.json</code></td><td>81 件装备的槽位、品阶、主属性、词条池</td><td>81</td></tr>
         <tr><td><code>relics.json</code></td><td>9 件法宝的主动技、被动、克制标签</td><td>9</td></tr>
         <tr><td><code>mounts.json</code></td><td>9 只坐骑的技能、进化曲线</td><td>9</td></tr>
-        <tr><td><code>souls.json</code></td><td>9 个元神的技能、光环、神格曲线</td><td>9</td></tr>
+        <tr><td><code>souls.json</code></td><td>9 个宠物的技能、光环、神格曲线</td><td>9</td></tr>
         <tr><td><code>enemies.json</code></td><td>杂兵 / 精英 / 妖王的基础模板与特性标签</td><td>约 120</td></tr>
-        <tr><td><code>drop.json</code></td><td>首通保底、重复掉落权重、品阶分布</td><td>1</td></tr>
+        <tr><td><code>drop.json</code></td><td>等级区间、掉落概率、已拥有/低阶折银、品阶分布</td><td>1</td></tr>
       </tbody>
     </table>
   </div>
