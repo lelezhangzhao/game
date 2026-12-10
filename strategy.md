@@ -7,6 +7,7 @@
 
 - 详细方案：`xiyou-journey/xiyou-journey.html`（8 章，含 81 关表、克制表、4 张图表）
 - UI 提案：`xiyou-journey/ui-proposal.html`（宣纸墨戏五屏画板 + 组件状态规范）
+- 部署方案：`xiyou-journey/deploy-plan.md`（腾讯云 tencent 服务器，前后端并部署，D 轮待拍板）
 - 可玩原型：`demo/index.html`（H5，App 化的基础）
 - 图表脚本：`xiyou-journey/assets/charts.js`
 - 本地预览：仓库根跑 `python3 -m http.server 8788` → `/xiyou-journey/xiyou-journey.html`、`/demo/index.html`
@@ -169,6 +170,17 @@
 
 **下一层**：L1 战斗层（四人完整技能表 + 4 格技能圈 HUD 线框 + 一场妖王战逐秒时序）。回 `开始 L1` 就交付；HUD 线框按“技能自动 + 阵型/集火”画，并补上“全手动接管”开关；W 轮定稿的圆形阵型钮与圆形头像一并落地。V 轮答完我顺手补 L6 的 App 打包与上架清单。
 
+### X 轮（待答 · 前后端部署）
+
+服务器已确认：与 stock 同一台腾讯云（SSH 别名 `tencent`，Ubuntu 24.04，4 核 3.6G，nginx + MySQL 在跑，8000 等端口已被 stock 占用，无 Docker）。完整方案见 `xiyou-journey/deploy-plan.md`，4 个待拍板：
+
+| # | 问题 | 选项 | 我的建议 |
+|---|---|---|---|
+| D1 | 公网入口 | a `/xiyou/` 子路径（复用现有证书）；b `xiyou.makefuturable.xyz` 子域名（加 DNS + 重签证书）；c 暂不公网 | **a** |
+| D2 | 后端第一批范围 | a 健康 + 公告 + 配置版本；b a + 账号 + 云存档；c 再加排行榜 | **b** |
+| D3 | 数据库 | a 复用 MySQL 新建 `xiyou` 库；b SQLite 起步 | **a** |
+| D4 | 发布方式 | a 本地脚本 scp 手动发；b GitHub Actions 自动发 | **a** |
+
 ---
 
 ## 五、执行方式：写一层，对一层（OPP）
@@ -189,7 +201,7 @@
 | L5 多人 | 组队规则、分工、公会、同步方案（PVP 暂不做） | 无 | 能想象跟 3 个朋友开一局 |
 | L6 工程 | 配置表、模块图、原型范围、**App 打包与上架清单**、里程碑 | 无 | 能打出一个可安装的 APK |
 
-**当前状态**：L0 完成（41 条口径，含“先做手机 App 小游戏”与 UI 基调）+ U 轮、W 轮已答；V 轮（App 化）待答；L1 / L2 / L3 已解锁。demo 已按“自动技能 + 阵型/集火”重做并通过 headless 验收；UI 美化提案已按 W 轮定稿（`xiyou-journey/ui-proposal.html`），P0 等 L1 HUD 线框定完一起改。下一步：答 V 轮、交付 L1 战斗层（含 HUD 线框 + UI P0）。
+**当前状态**：L0 完成（41 条口径，含“先做手机 App 小游戏”与 UI 基调）+ U 轮、W 轮已答；V 轮（App 化）与 D 轮（部署）待答；L1 / L2 / L3 已解锁。demo 已按“自动技能 + 阵型/集火”重做并通过 headless 验收；UI 美化提案已按 W 轮定稿（`xiyou-journey/ui-proposal.html`），P0 等 L1 HUD 线框定完一起改；前后端部署方案已出（`xiyou-journey/deploy-plan.md`）。下一步：答 V/D 轮、交付 L1 战斗层（含 HUD 线框 + UI P0）。
 
 ---
 
@@ -198,7 +210,7 @@
 ```
 /home/zhaozhang/source/game/          # git 仓库根（origin: lelezhangzhao/game）
 ├── strategy.md                       # 本文件（唯一主文档）
-├── xiyou-journey/                    # 方案：xiyou-journey.html / ui-proposal.html / ui-shots/
+├── xiyou-journey/                    # 方案：xiyou-journey.html / ui-proposal.html / deploy-plan.md / ui-shots/
 ├── demo/                             # 可玩 H5 原型（App 化的基础）
 └── xiyou-tower-defense/              # 历史：旧塔防方案（不再更新）
 ```
