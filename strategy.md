@@ -200,7 +200,7 @@
 | L5 多人 | 组队规则、分工、公会、同步方案（PVP 暂不做） | 无 | 能想象跟 3 个朋友开一局 |
 | L6 工程 | 配置表、模块图、原型范围、**App 打包与上架清单**、里程碑 | 无 | 能打出一个可安装的 APK |
 
-**当前状态**：L0 完成（42 条口径，含“先做手机 App 小游戏”、UI 基调与部署形态）+ U / W / D 轮已答；V 轮（App 化）待答；L1 / L2 / L3 已解锁。demo 已按“自动技能 + 阵型/集火”重做并通过 headless 验收；UI 美化提案已按 W 轮定稿（`xiyou-journey/ui-proposal.html`），P0 等 L1 HUD 线框定完一起改；**前后端已上线**（`xiyou-journey/deploy-plan.md`）：Web `https://makefuturable.xyz/xiyou/`、API `/xiyou/api/v1/*`（FastAPI 全部接口 + MySQL `xiyou` 库，公网冒烟 8 项 PASS，8010 只绑本机）；GitHub Actions 自动发布就绪（push 即发，待仓库配 secrets）。下一步：交付 L1 战斗层（含 HUD 线框 + UI P0），V 轮随 L6 收尾。
+**当前状态**：L0 完成（42 条口径，含“先做手机 App 小游戏”、UI 基调与部署形态）+ U / W / D 轮已答；V 轮（App 化）待答；L1 / L2 / L3 已解锁。demo 已按“自动技能 + 阵型/集火”重做并通过 headless 验收；已接云端面板（账号 / 云存档 / 战力榜 / 公告，`demo/js/cloud.js`），公网 web 全流程验收通过；UI 美化提案已按 W 轮定稿（`xiyou-journey/ui-proposal.html`），P0 等 L1 HUD 线框定完一起改；**前后端已上线**（`xiyou-journey/deploy-plan.md`）：Web `https://makefuturable.xyz/xiyou/`、API `/xiyou/api/v1/*`（FastAPI 全部接口 + MySQL `xiyou` 库，公网冒烟 8 项 PASS，8010 只绑本机）；GitHub Actions 自动发布就绪（push 即发，待仓库配 secrets）。下一步：交付 L1 战斗层（含 HUD 线框 + UI P0），V 轮随 L6 收尾。
 
 ---
 

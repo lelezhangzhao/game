@@ -57,6 +57,7 @@
   <div class="dock">
     <button class="ghost" id="btn-bag">行 囊</button>
     <button class="ghost" id="btn-stages">关 卡</button>
+    <button class="ghost" id="btn-cloud">云 端</button>
     <button class="ghost" id="btn-reset">重 来</button>
   </div>
 
@@ -88,6 +89,25 @@
     </div>
   </div>
 
+  <!-- 云端：账号 / 云存档 / 排行 -->
+  <div class="sheet" id="sheet-cloud" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <b>云端 · 账号 / 存档 / 排行</b>
+        <button class="x" data-close="sheet-cloud">✕</button>
+      </div>
+      <div class="cloud-tabs" id="cloud-tabs">
+        <button data-tab="account" class="on">账 号</button>
+        <button data-tab="save">存 档</button>
+        <button data-tab="rank">排 行</button>
+      </div>
+      <div class="sheet-body" id="cloud-body"></div>
+      <div class="sheet-foot">
+        <span class="note" id="cloud-note">配置版本加载中…</span>
+      </div>
+    </div>
+  </div>
+
   <!-- 结算 -->
   <div class="sheet" id="sheet-result" hidden>
     <div class="sheet-card narrow">
@@ -108,6 +128,7 @@
 <script src="js/state.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

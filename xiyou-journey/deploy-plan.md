@@ -148,3 +148,4 @@ location ^~ /xiyou/api/ {
 - **验收**：公网冒烟 8 项 PASS（health / register / login / save PUT rev1 / save GET / leaderboard report / top），测试账号已清理（users=0）；stock 三入口（首页 / `/stock/` / API health）回归 200。
 - **自动发布**：`.github/workflows/deploy.yml`（master push 命中 `server/**` `demo/**` `deploy/**` 或手动 Run）。专用 deploy key `~/.ssh/xiyou_deploy` 公钥已入服务器 `authorized_keys`；仓库配置 secrets `TENCENT_HOST` / `TENCENT_USER` / `TENCENT_SSH_KEY` 后生效，未配置时 workflow 自动 skip（不报红）。
 - **发布链路**：`deploy/pack.sh` → `dist/xiyou-release.tar.gz`（约 33K，排除 `.env` / 截图）→ `deploy/release.sh`（备份 → 解压 → 同步 /var/www/xiyou → pip → alembic → restart → health 20 次重试 → 失败自动回滚）。
+- **前端接入（同日）**：demo 新增「云端」面板（`demo/js/cloud.js`）：账号注册/登录（401 自动 refresh）、云存档上传/恢复（revision 乐观锁 + 冲突双向选择，通关自动上传）、战力榜上报/Top10、公告 toast + 面板展示、配置版本脚注。验收：本地同构代理 e2e 10 项 PASS、公网 headless 回归 11 项 PASS（战斗/阵型/行囊/关卡/云端未登录态，0 console 错误）、公网后端冒烟 8 项 PASS；3 个浏览器 agent 交叉验证账号/存档/排行/375px 布局全部通过（共用浏览器进程导致登录态互相覆盖，属测试环境限制）。测试数据已清理（users=0）。
