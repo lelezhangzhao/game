@@ -185,13 +185,13 @@ tr.hi td{background:rgba(168,50,42,.045);}
 /* 阵型印 */
 .m-form{position:absolute;right:9px;bottom:9px;display:flex;flex-direction:column;align-items:center;gap:3px;}
 .m-seal{
-  width:54px;height:54px;border-radius:2px;background:var(--accent);color:#f8f4ea;
+  width:54px;height:54px;border-radius:50%;background:var(--accent);color:#f8f4ea;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
-  box-shadow:inset 0 0 0 2px rgba(248,244,234,.5), inset 0 0 0 3px rgba(168,50,42,.9), 0 2px 6px rgba(30,27,22,.2);
+  box-shadow:inset 0 0 0 2px rgba(248,244,234,.42), 0 2px 6px rgba(30,27,22,.2);
 }
 .m-seal .k{font-size:18px;line-height:1;letter-spacing:.02em;}
 .m-seal .n{font-size:7.5px;letter-spacing:.14em;opacity:.92;}
-.m-seal.cool{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px rgba(30,27,22,.25);position:relative;}
+.m-seal.cool{background:#fbf8f1;color:var(--accent);box-shadow:inset 0 0 0 1.5px rgba(168,50,42,.8);position:relative;}
 .m-seal.cool::before{
   content:'';position:absolute;inset:-4px;border-radius:50%;
   background:conic-gradient(var(--accent) 0deg 240deg, rgba(168,50,42,.14) 240deg 360deg);
@@ -216,12 +216,15 @@ tr.hi td{background:rgba(168,50,42,.045);}
 .m-card.locked{opacity:.36;filter:grayscale(1);}
 .m-card.dead{opacity:.55;filter:grayscale(.85);}
 .m-card.dead .m-av{filter:grayscale(1);}
+.m-av.locked{opacity:.4;filter:grayscale(1);border-style:dashed;}
 .m-av{
-  width:34px;height:34px;border-radius:2px;border:1px solid rgba(168,50,42,.75);color:var(--accent);
-  display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;
-  background:#fbf8f1;box-shadow:inset 0 0 0 2px rgba(251,248,241,.9), inset 0 0 0 3px rgba(168,50,42,.18);
+  width:34px;height:34px;border-radius:50%;border:1px solid var(--ink);color:#4a4337;
+  display:flex;align-items:flex-end;justify-content:center;padding-bottom:1px;
+  background:radial-gradient(circle at 50% 32%, #fdfaf3, #eee6d5);
+  box-shadow:inset 0 0 0 2px rgba(251,248,241,.9), inset 0 0 0 3px rgba(30,27,22,.1);
   position:relative;
 }
+.m-av svg{width:26px;height:26px;display:block;}
 .m-av i{position:absolute;right:-5px;top:-5px;width:13px;height:13px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:7.5px;font-style:normal;font-family:var(--mono);display:flex;align-items:center;justify-content:center;}
 .m-cname{font-size:9.5px;letter-spacing:.08em;line-height:1;}
 .m-card .m-hp{width:calc(100% - 8px);height:4px;margin-top:0;}
@@ -376,7 +379,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
 <section id="tokens">
   <span class="tag">01 / 设计基元</span>
   <h2 class="ch">一套纸、一管墨、一方印</h2>
-  <p>现在 demo 的问题是<b>元素各画各的</b>：圆形头像、方形卡片、圆角 boss 血条、纯文字按钮，风格不成体系。改造的原则是：<mark class="key">全部收敛成“纸上的东西”</mark>——纸是底，墨是结构，朱砂是操作，金是奖励。</p>
+  <p>现在 demo 的问题是<b>元素各画各的</b>：头像里只有一个字、卡片一律小圆角、boss 血条是普通圆角条、按钮是纯文字，风格不成体系。改造的原则是：<mark class="key">全部收敛成“纸上的东西”</mark>——纸是底，墨是结构，朱砂是操作，金是奖励。</p>
 
   <h3>色板（沿用现有五色，只重排职责）</h3>
   <div class="swatches">
@@ -409,7 +412,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
   <h3>三种质感，别再加第四种</h3>
   <ul>
     <li><b>双线框（立轴）</b>：外 1px 墨 + 3px 纸缝 + 内 1px 淡金。战斗区、结算卡、面板统一用它，替代现在的“单线 + 圆角”。</li>
-    <li><b>印章</b>：2px 朱边、1px 内白线、2px 圆角、字距拉开。<b>阳文</b>（朱底白字）用于阵型这类“可按”的；<b>阴文</b>（白底朱字）用于“状态/结果”这类只读的（如结算“通过”）。</li>
+    <li><b>印章</b>只留给“结果”与“编号”：2px 朱边、1px 内白线、2px 圆角、字距拉开。阴文（白底朱字）用于结算“通过”，阳文（朱底白字）用于关卡编号。<b>阵型钮与角色头像按你定的不走印章</b>——阵型是圆形只换色，头像用圆形人物头像。</li>
     <li><b>卷轴</b>：血条两端各加一个 2px 轴头，条身用纸色凹槽。一屏 4 条，靠轴头就能读出“这是一条血”，不用再画方块。</li>
   </ul>
 </section>
@@ -506,7 +509,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
 
         <div class="m-hud">
           <div class="m-card">
-            <div class="m-av">悟<i>金</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div>
             <span class="m-cname">悟空</span>
             <div class="m-hp"><i style="width:82%"></i><u><b style="width:64%"></b></u></div>
             <div class="m-ring">
@@ -516,7 +519,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card">
-            <div class="m-av">沙<i>土</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="4.4" fill="currentColor"/><path d="M8.6 11.2c.6 2.4 1.8 3.6 3.4 3.6s2.8-1.2 3.4-3.6z" fill="#5a5142"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>土</i></div>
             <span class="m-cname">沙僧</span>
             <div class="m-hp"><i style="width:68%"></i><u><b style="width:22%"></b></u></div>
             <div class="m-ring">
@@ -526,7 +529,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card">
-            <div class="m-av">八<i>火</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="6.3" cy="8.4" rx="2" ry="3" fill="currentColor"/><ellipse cx="17.7" cy="8.4" rx="2" ry="3" fill="currentColor"/><circle cx="12" cy="8.8" r="4.4" fill="currentColor"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>火</i></div>
             <span class="m-cname">八戒</span>
             <div class="m-hp"><i style="width:45%"></i><u><b style="width:100%"></b></u></div>
             <div class="m-ring">
@@ -536,7 +539,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card">
-            <div class="m-av">唐<i>木</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.4 4.4h7.2l1.2-1.9H7.2z" fill="currentColor"/><circle cx="12" cy="9.2" r="4.3" fill="currentColor"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>木</i></div>
             <span class="m-cname">唐僧</span>
             <div class="m-hp"><i style="width:91%"></i><u><b style="width:38%"></b></u></div>
             <div class="m-ring">
@@ -552,7 +555,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
       <figcaption class="cap">
         <b>A · 战斗主界面（锋矢）</b>
         <p><b>现状：</b>战斗区是一块浅色矩形，角色是圆点，底部 4 张圆角卡各塞 4 个 26px 圆环，红边框到处闪；阵型按钮是圆形白底，和技能格撞形。</p>
-        <p><b>改法：</b>战斗区换双线立轴 + 四角云纹 + 山水淡墨；双方角色统一成“印形头像 + 卷轴血条 + 金色怒气”，元气用头像右上角五行小印表示；技能格改铜钱环，<b>就绪=朱环实心、冷却=墨色扇形遮罩 + 秒数</b>；阵型改方形阳文朱印，与圆环技能格在形状上彻底分开。</p>
+        <p><b>改法：</b>战斗区换双线立轴 + 四角云纹 + 山水淡墨；双方角色统一成“圆形头像 + 卷轴血条 + 金色怒气”，头像内放人物剪影（美术到位后换成头像图），五行用右上角小印表示；技能格改铜钱环，<b>就绪=朱环实心、冷却=墨色扇形遮罩 + 秒数</b>；阵型钮保持圆形、只换色——可切=朱砂实心，冷却=纸底朱边 + 环形读秒，与技能环靠尺寸和位置区分。</p>
       </figcaption>
     </figure>
 
@@ -646,7 +649,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
 
         <div class="m-hud">
           <div class="m-card">
-            <div class="m-av">悟<i>金</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div>
             <span class="m-cname">悟空</span>
             <div class="m-hp low"><i style="width:36%"></i><u><b style="width:100%"></b></u></div>
             <div class="m-ring">
@@ -656,7 +659,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card dead">
-            <div class="m-av">沙<i>土</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="4.4" fill="currentColor"/><path d="M8.6 11.2c.6 2.4 1.8 3.6 3.4 3.6s2.8-1.2 3.4-3.6z" fill="#5a5142"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>土</i></div>
             <span class="m-cname">沙僧</span>
             <div class="m-hp"><i style="width:0"></i></div>
             <div class="m-ring">
@@ -666,7 +669,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card">
-            <div class="m-av">八<i>火</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="6.3" cy="8.4" rx="2" ry="3" fill="currentColor"/><ellipse cx="17.7" cy="8.4" rx="2" ry="3" fill="currentColor"/><circle cx="12" cy="8.8" r="4.4" fill="currentColor"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>火</i></div>
             <span class="m-cname">八戒</span>
             <div class="m-hp low"><i style="width:21%"></i><u><b style="width:54%"></b></u></div>
             <div class="m-ring">
@@ -676,7 +679,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card">
-            <div class="m-av">唐<i>木</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.4 4.4h7.2l1.2-1.9H7.2z" fill="currentColor"/><circle cx="12" cy="9.2" r="4.3" fill="currentColor"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>木</i></div>
             <span class="m-cname">唐僧</span>
             <div class="m-hp"><i style="width:64%"></i><u><b style="width:12%"></b></u></div>
             <div class="m-ring">
@@ -692,7 +695,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
       <figcaption class="cap">
         <b>B · 妖王战（集火 + 阵型冷却）</b>
         <p><b>现状：</b>boss 血条挤在波次行里，只有 6px 高、没有阶段刻度；集火只有一圈线，妖王阶段的“狂/暴”只在日志里。</p>
-        <p><b>改法：</b>妖王血条独占一行、7px 高、带 <b>33% / 66% 两条阶段刻线</b>，进入阶段时整条闪一次金；妖王头像加金边 + 罗马数字阶段；集火用<b>双圈（实线 + 虚线）</b>，一眼区分“锁定”与“选中”；阵型印冷却时把朱印翻成纸印，外圈补 3 秒环状读秒。</p>
+        <p><b>改法：</b>妖王血条独占一行、7px 高、带 <b>33% / 66% 两条阶段刻线</b>，进入阶段时整条闪一次金；妖王头像加金边 + 罗马数字阶段；集火用<b>双圈（实线 + 虚线）</b>，一眼区分“锁定”与“选中”；阵型钮冷却时朱底翻纸底、仍用朱边，外圈补 3 秒环状读秒。</p>
       </figcaption>
     </figure>
 
@@ -752,7 +755,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
 
         <div class="m-hud">
           <div class="m-card">
-            <div class="m-av">唐<i>木</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.4 4.4h7.2l1.2-1.9H7.2z" fill="currentColor"/><circle cx="12" cy="9.2" r="4.3" fill="currentColor"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>木</i></div>
             <span class="m-cname">唐僧</span>
             <div class="m-hp"><i style="width:100%"></i><u><b style="width:0%"></b></u></div>
             <div class="m-ring">
@@ -762,7 +765,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto">自动</span>
           </div>
           <div class="m-card locked">
-            <div class="m-av">悟<i>金</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div>
             <span class="m-cname">悟空</span>
             <div class="m-hp"><i style="width:0"></i></div>
             <div class="m-ring">
@@ -772,7 +775,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto" style="color:#b7ac96">未收徒</span>
           </div>
           <div class="m-card locked">
-            <div class="m-av">八<i>火</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="6.3" cy="8.4" rx="2" ry="3" fill="currentColor"/><ellipse cx="17.7" cy="8.4" rx="2" ry="3" fill="currentColor"/><circle cx="12" cy="8.8" r="4.4" fill="currentColor"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>火</i></div>
             <span class="m-cname">八戒</span>
             <div class="m-hp"><i style="width:0"></i></div>
             <div class="m-ring">
@@ -782,7 +785,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
             <span class="m-auto" style="color:#b7ac96">未收徒</span>
           </div>
           <div class="m-card locked">
-            <div class="m-av">沙<i>土</i></div>
+            <div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.6" r="4.4" fill="currentColor"/><path d="M8.6 11.2c.6 2.4 1.8 3.6 3.4 3.6s2.8-1.2 3.4-3.6z" fill="#5a5142"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>土</i></div>
             <span class="m-cname">沙僧</span>
             <div class="m-hp"><i style="width:0"></i></div>
             <div class="m-ring">
@@ -947,6 +950,8 @@ tr.hi td{background:rgba(168,50,42,.045);}
     <div class="spec"><div class="m-r lock">锁</div><em>未佩戴</em></div>
     <div class="spec"><div class="m-seal"><span class="k">阵</span><span class="n">锋矢</span></div><em>可切</em></div>
     <div class="spec"><div class="m-seal cool"><span class="k">2</span><span class="n">龟甲</span></div><em>冷却中</em></div>
+    <div class="spec"><div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div><em>头像</em></div>
+    <div class="spec"><div class="m-av locked"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div><em>未收徒</em></div>
     <div class="spec"><div class="m-hp" style="width:46px"><i style="width:82%"></i><u><b style="width:60%"></b></u></div><em>血条 + 怒气</em></div>
     <div class="spec"><div class="m-hp low" style="width:46px"><i style="width:22%"></i><u><b style="width:0"></b></u></div><em>危险</em></div>
   </div>
@@ -955,14 +960,15 @@ tr.hi td{background:rgba(168,50,42,.045);}
   <table>
     <thead><tr><th>组件</th><th>状态</th><th>视觉规则</th><th>动效</th></tr></thead>
     <tbody>
+      <tr><td><b>角色头像</b><br><span class="mono">34px 圆</span></td><td>已入队 / 未收徒</td><td>圆形 + 人物头像（暂用剪影占位），右上角五行小印；未收徒=虚线圆 + 灰度</td><td>收徒时外圈闪一次金</td></tr>
       <tr><td rowspan="4"><b>技能环</b><br><span class="mono">25–30px 圆</span></td><td>就绪</td><td>朱环 + 朱字 + 内白线；无填充</td><td>就绪瞬间环外扩 8px 淡出（复用现有 cast）</td></tr>
       <tr><td>冷却</td><td>纸底 + 墨色扇形遮罩按时长旋转，数字居中（等宽）</td><td>遮罩线性随冷却推进，不额外动画</td></tr>
       <tr><td>未佩戴</td><td>虚线细环 + 灰字“锁”，无阴影</td><td>无</td></tr>
       <tr><td>施放</td><td>环内闪一次朱色实心再退回</td><td>240ms，scale .92→1.06→1</td></tr>
-      <tr><td rowspan="3"><b>阵型印</b><br><span class="mono">54px 方</span></td><td>可切</td><td>阳文：朱底白字“阵 + 阵名”，内描 2px + 1px 白线</td><td>按下 scale .96，变阵时印晃 4°</td></tr>
-      <tr><td>冷却</td><td>翻成纸印，外圈 conic-gradient 读秒，文字换秒数</td><td>环形读秒 3s 归零后闪朱一次</td></tr>
-      <tr><td>战前</td><td>同“可切”，但不显示读秒行</td><td>无</td></tr>
-      <tr><td rowspan="3"><b>集火标记</b></td><td>已锁</td><td>敌人外双击 1.5px 朱圈（实线 9px 外 + 虚线内圈），下方小字“集火”</td><td>锁定 260ms 描边绘制（dashoffset）</td></tr>
+      <tr><td rowspan="3"><b>阵型钮</b><br><span class="mono">54px 圆</span></td><td>可切</td><td>圆形、只换色：朱砂实心圆 + 白字“阵 / 阵名”，内描 1.5px 白线</td><td>按下 scale .96，变阵时轻晃 4°</td></tr>
+      <tr><td>冷却</td><td>纸底 + 1.5px 朱边，中心换等宽秒数，外圈 conic-gradient 读秒</td><td>读秒 3s 归零后圈闪朱一次</td></tr>
+      <tr><td>战前</td><td>同“可切”，不显示读秒环</td><td>无</td></tr>
+      <tr><td rowspan="3"><b>集火标记</b></td><td>已锁</td><td>敌人外双圈（实线 + 虚线内圈），不压名字；左上标签显示“集 · 名字”</td><td>锁定 260ms 描边绘制（dashoffset）</td></tr>
       <tr><td>取消</td><td>双圈 160ms 缩回消失</td><td>同时左上标签淡出</td></tr>
       <tr><td>自动解除</td><td>目标倒下时圈碎成 3 段散开（可省略）</td><td>300ms</td></tr>
       <tr><td rowspan="3"><b>卷轴血条</b></td><td>健康</td><td>苔绿填充，两端轴头 2×6px 线色</td><td>数值变化 180ms ease-out</td></tr>
@@ -1012,15 +1018,15 @@ tr.hi td{background:rgba(168,50,42,.045);}
 
 <section id="plan">
   <span class="tag">05 / 落地</span>
-  <h2 class="ch">分三批改，第一批只动 CSS</h2>
-  <p class="lead">P0 不动任何游戏逻辑，改完 UI 立起来；P1 才开始加装饰与动效；P2 属于“打磨”，可以和 L1 战斗层一起排。</p>
+  <h2 class="ch">分三批改，P0 等 L1 定完一起动</h2>
+  <p class="lead">P0 不动任何游戏逻辑，按你定的等 L1 HUD 线框定完一起改；P1 开始加装饰与动效；P2 属于“打磨”，随 L1 排。</p>
 
   <div class="tbl-wrap">
   <table>
     <thead><tr><th>批次</th><th>内容</th><th>改动文件</th><th>工时</th></tr></thead>
     <tbody>
-      <tr class="hi"><td><span class="pill p0">P0</span></td><td>色板职责收敛；战斗区双线框 + 四角云纹；卷轴血条 + 金怒气；技能环三态（就绪/冷却/未佩戴）；阵型改方形朱印 + 环形读秒；集火双圈 + 左上“集”字签；出发/结算两卡改版；未收徒卡虚线化</td><td class="mono">demo/css/style.css<br>demo/index.html（仅 class）<br>demo/js/ui.js（读秒文案）</td><td>约 0.5 天</td></tr>
-      <tr><td><span class="pill p1">P1</span></td><td>山水淡墨背景（内联 SVG，一张 ~2KB）；印章式头像 + 五行小印；妖王阶段刻线 + 闪金；伤害飘字分级（普通墨 / 暴击金 / 治疗绿 / 承伤朱）；纸纹噪点（CSS 叠加，opacity .035）</td><td class="mono">style.css<br>battle.js（draw 内）</td><td>1–1.5 天</td></tr>
+      <tr class="hi"><td><span class="pill p0">P0</span></td><td>色板职责收敛；战斗区双线框 + 四角云纹；卷轴血条 + 金怒气；技能环三态（就绪/冷却/未佩戴）；阵型钮只换色 + 环形读秒；集火双圈 + 左上“集”字签；出发/结算两卡改版；未收徒卡虚线化</td><td class="mono">demo/css/style.css<br>demo/index.html（仅 class）<br>demo/js/ui.js（读秒文案）</td><td>约 0.5 天，排在 L1 之后</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>山水淡墨背景（内联 SVG，一张 ~2KB）；圆形人物头像（剪影占位）+ 五行小印；妖王阶段刻线 + 闪金；伤害飘字分级（普通墨 / 暴击金 / 治疗绿 / 承伤朱）；纸纹噪点（CSS 叠加，opacity .035）</td><td class="mono">style.css<br>battle.js（draw 内）</td><td>1–1.5 天</td></tr>
       <tr><td><span class="pill p2">P2</span></td><td>变阵墨涟漪；技能环施放闪；结算盖章；妖王阶段压暗；HUD 死亡过渡；配套音效另议</td><td class="mono">style.css（keyframes）<br>battle.js（hooks 触发）</td><td>1 天，随 L1 排</td></tr>
     </tbody>
   </table>
@@ -1028,15 +1034,15 @@ tr.hi td{background:rgba(168,50,42,.045);}
 
   <h3>明确不做（防止把水墨做成国潮贴纸）</h3>
   <ul>
-    <li>不加角色立绘、不加半透明 PNG 云纹素材——全部用线条与几何。</li>
+    <li>不做场景立绘与半透明 PNG 云纹素材——背景全部用线条与几何；角色头像只做 128px 小图。</li>
     <li>不加粒子、发光、屏幕震动；伤害只靠数字与颜色分级。</li>
     <li>不引入图标库；技能格用单字（棒/铲/耙/露/镜），比 12px 图标更清楚。</li>
     <li>不新增字体文件；衬线用系统字体，等宽用现有 JetBrains Mono。</li>
   </ul>
 
   <div class="callout">
-    <span class="lab">待你拍板的三件</span>
-    <p>1）<b>阵型按钮</b>用方形朱印（本方案）还是保留圆形、只换配色？<br>2）<b>角色头像</b>用单字印章（悟/沙/八/唐）还是保持圆形轮廓 + 名字？<br>3）<b>P0 现在改</b>，还是等 L1 战斗层 HUD 线框定完一起改？</p>
+    <span class="lab">已定（W 轮）</span>
+    <p>1）<b>阵型按钮</b>：圆形、只换色——可切朱砂实心，冷却纸底朱边 + 环形读秒。<br>2）<b>角色头像</b>：圆形 + 人物头像；美术未到位前用剪影占位，不用单字。<br>3）<b>P0</b>：等 L1 HUD 线框定完一起改，不单独立项。</p>
   </div>
 </section>
 
