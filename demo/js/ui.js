@@ -120,8 +120,8 @@ XY.UI = (function () {
       });
     });
 
-    // 顶栏
-    var stageInfo = h.stage || XY.STAGES[st.stage - 1];
+    // 顶栏（战斗中跟实际关卡，否则跟存档当前关）
+    var stageInfo = (h.active && h.stage) || XY.STAGES[st.stage - 1];
     $('silver').textContent = fmt(st.silver);
     $('charm').textContent = Object.keys(st.charms).reduce(function (a, k) { return a + st.charms[k]; }, 0);
     $('stage-no').textContent = '第 ' + stageInfo.id + ' 难';
@@ -415,6 +415,10 @@ XY.UI = (function () {
     });
     $('btn-next').addEventListener('click', nextStage);
     $('btn-retry').addEventListener('click', retry);
+    $('btn-result-close').addEventListener('click', function () {
+      closeSheet('sheet-result');
+      showOverlay();
+    });
 
     document.querySelectorAll('[data-close]').forEach(function (btn) {
       btn.addEventListener('click', function () { closeSheet(btn.dataset.close); });
