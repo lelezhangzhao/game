@@ -1,0 +1,1050 @@
+<!-- 西游 · 八十一难 — UI 美化提案 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>西游 · 八十一难 — UI 美化提案（宣纸上的墨戏）</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='8' fill='%23a8322a'/><text x='32' y='45' font-size='38' text-anchor='middle' fill='%23f6f3ea'>墨</text></svg>">
+<style>
+@font-face{font-family:'PlexSerif';src:url('./_shared/fonts/IBMPlexSerif-Regular.ttf') format('truetype');font-weight:400;font-display:swap;}
+@font-face{font-family:'PlexSerif';src:url('./_shared/fonts/IBMPlexSerif-Bold.ttf') format('truetype');font-weight:700;font-display:swap;}
+@font-face{font-family:'JetMono';src:url('./_shared/fonts/JetBrainsMono-Regular.ttf') format('truetype');font-weight:400;font-display:swap;}
+
+:root{
+  --paper:#f5f1e4;
+  --paper2:#efe8d8;
+  --ink:#1f1b16;
+  --muted:#6d6454;
+  --rule:#d6cbb4;
+  --accent:#a8322a;   /* 朱砂 */
+  --gold:#8a6a1c;     /* 鎏金 */
+  --jade:#3f6b52;     /* 苔绿 */
+  --blue:#33566f;     /* 石青 */
+  --font:'PlexSerif','Songti SC','Noto Serif SC','Source Han Serif SC',serif;
+  --mono:'JetMono',ui-monospace,monospace;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{font-size:16px;scroll-behavior:smooth;-webkit-text-size-adjust:100%;}
+body{
+  font-family:var(--font);color:var(--ink);
+  background:var(--paper);
+  background-image:
+    radial-gradient(circle at 10% 4%, rgba(168,50,42,.05), transparent 38%),
+    radial-gradient(circle at 92% 96%, rgba(138,106,28,.06), transparent 44%);
+  line-height:1.85;padding:0 1.15rem 5rem;letter-spacing:.01em;
+}
+article.page{max-width:1000px;margin:0 auto;}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(168,50,42,.35);}
+a:hover{border-bottom-color:var(--accent);}
+code{font-family:var(--mono);font-size:.86em;background:var(--paper2);padding:.12em .4em;border-radius:3px;color:#5c4a20;}
+
+/* ---------- 封面 ---------- */
+.cover{padding:4.6rem 0 3rem;border-bottom:1px solid var(--rule);}
+.cover .seal{
+  display:inline-block;font-family:var(--mono);font-size:.72rem;letter-spacing:.28em;
+  color:var(--accent);border:1px solid var(--accent);padding:.32rem .7rem;border-radius:2px;
+  margin-bottom:1.7rem;
+}
+.cover h1{font-size:clamp(2.1rem,5.4vw,3.4rem);line-height:1.18;letter-spacing:.02em;margin-bottom:.8rem;}
+.cover h1 .thin{font-weight:400;color:var(--muted);}
+.cover .sub{font-size:clamp(.98rem,2vw,1.12rem);color:var(--muted);max-width:42rem;}
+.cover .meta{
+  margin-top:2rem;display:flex;flex-wrap:wrap;gap:.5rem 1.6rem;
+  font-family:var(--mono);font-size:.74rem;color:var(--muted);
+}
+.cover .meta b{color:var(--ink);font-weight:400;}
+
+/* ---------- 通用 ---------- */
+section{margin-top:4rem;scroll-margin-top:1.5rem;}
+.tag{font-family:var(--mono);font-size:.7rem;letter-spacing:.24em;color:var(--accent);display:block;margin-bottom:.45rem;}
+h2.ch{font-size:clamp(1.45rem,3.4vw,1.95rem);line-height:1.32;padding-bottom:.7rem;border-bottom:1px solid var(--rule);margin-bottom:1.5rem;}
+h3{font-size:1.12rem;margin:2.1rem 0 .8rem;padding-left:.75rem;border-left:3px solid var(--gold);line-height:1.5;}
+h4{font-size:.98rem;margin:1.4rem 0 .45rem;}
+p{margin-bottom:.9rem;}
+p.lead{font-size:1.02rem;color:#3a352c;}
+ul,ol{margin:0 0 1rem 1.2rem;}
+li{margin-bottom:.38rem;}
+li::marker{color:var(--gold);}
+.callout{background:var(--paper2);border-left:3px solid var(--accent);padding:1rem 1.25rem;margin:1.4rem 0;border-radius:2px;}
+.callout .lab{font-family:var(--mono);font-size:.68rem;letter-spacing:.18em;color:var(--accent);display:block;margin-bottom:.35rem;}
+.callout p:last-child{margin-bottom:0;}
+mark.key{background:none;color:var(--accent);font-weight:700;}
+
+table{width:100%;border-collapse:collapse;margin:1.1rem 0 1.5rem;font-size:.86rem;}
+th,td{text-align:left;padding:.55rem .6rem;border-bottom:1px solid var(--rule);vertical-align:top;line-height:1.6;}
+th{font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;color:var(--muted);font-weight:400;border-bottom:1px solid var(--ink);}
+td.mono,th.mono{font-family:var(--mono);font-size:.78rem;}
+tr.hi td{background:rgba(168,50,42,.045);}
+.tbl-wrap{overflow-x:auto;}
+
+/* ---------- 色板 ---------- */
+.swatches{display:flex;flex-wrap:wrap;gap:14px;margin:1.2rem 0 1.6rem;}
+.sw{width:132px;}
+.sw .chipbox{height:66px;border:1px solid rgba(30,27,22,.14);border-radius:2px;position:relative;overflow:hidden;}
+.sw .chipbox span{position:absolute;left:6px;bottom:4px;font-family:var(--mono);font-size:.62rem;color:rgba(248,244,234,.9);letter-spacing:.06em;}
+.sw .chipbox.dark span{color:rgba(30,27,22,.55);}
+.sw b{display:block;font-size:.82rem;margin-top:.4rem;font-weight:400;}
+.sw em{display:block;font-style:normal;font-size:.72rem;color:var(--muted);line-height:1.5;}
+
+/* ---------- 原型画板 ---------- */
+.boards{display:flex;flex-wrap:wrap;gap:30px;margin:1.4rem 0 .6rem;}
+.board{width:375px;flex:none;}
+.phone{
+  width:375px;height:742px;background:var(--paper);
+  border:1px solid var(--rule);border-radius:15px;
+  box-shadow:0 22px 46px -26px rgba(30,27,22,.5), inset 0 1px 0 rgba(255,255,255,.65);
+  overflow:hidden;display:flex;flex-direction:column;padding:0 12px 10px;position:relative;
+  background-image:radial-gradient(circle at 20% 0%, rgba(168,50,42,.05), transparent 46%),
+                   radial-gradient(circle at 90% 100%, rgba(138,106,28,.05), transparent 50%);
+}
+.cap{margin-top:.8rem;}
+.cap b{font-size:.92rem;font-weight:700;letter-spacing:.04em;}
+.cap p{font-size:.79rem;color:var(--muted);line-height:1.7;margin:.3rem 0 0;}
+.cap p b{color:var(--ink);font-weight:400;}
+
+/* 手机内：顶栏 */
+.m-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;padding:13px 1px 8px;border-bottom:1px solid var(--rule);position:relative;}
+.m-top::after{content:'';position:absolute;left:0;right:0;bottom:-4px;height:1px;background:var(--rule);opacity:.55;}
+.m-stage{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;min-width:0;}
+.m-no{font-size:9px;letter-spacing:.16em;color:#f8f4ea;background:var(--accent);padding:2px 5px;border-radius:1px;}
+.m-name{font-size:15px;font-weight:700;letter-spacing:.1em;}
+.m-boss{font-size:10px;color:var(--muted);letter-spacing:.04em;}
+.m-wallet{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:10px;color:var(--muted);flex:none;}
+.m-wallet b{color:var(--ink);font-weight:400;}
+.m-chip{border:1px solid var(--rule);border-radius:1px;padding:1px 5px;}
+
+/* 手机内：波次条 */
+.m-wave{display:flex;align-items:center;gap:8px;padding:8px 1px 4px;}
+.m-wave .t{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;color:var(--muted);white-space:nowrap;}
+.m-ticks{display:flex;gap:3px;flex:1;}
+.m-ticks i{height:3px;flex:1;background:var(--rule);border-radius:1px;}
+.m-ticks i.on{background:var(--accent);}
+.m-bossline{display:flex;align-items:center;gap:6px;flex:1;}
+.m-bossline .n{font-size:10px;color:var(--accent);white-space:nowrap;letter-spacing:.04em;}
+.m-track{position:relative;flex:1;height:7px;background:#e6ddc8;border-radius:1px;overflow:hidden;box-shadow:inset 0 1px 1px rgba(30,27,22,.12);}
+.m-track i{display:block;height:100%;background:linear-gradient(90deg,#8f2a24,#c05a3c);}
+.m-track u{position:absolute;top:0;bottom:0;width:1px;background:rgba(248,244,234,.8);}
+.m-track b{position:absolute;top:0;bottom:0;width:1px;background:rgba(30,27,22,.3);}
+
+/* 手机内：战斗框（双线立轴） */
+.m-frame{padding:3px;border:1px solid var(--ink);border-radius:2px;margin-top:6px;background:var(--paper);}
+.m-frame.grow{flex:1;display:flex;flex-direction:column;min-height:0;}
+.m-frame.grow .m-field{flex:1;height:auto;min-height:0;}
+.m-field{
+  position:relative;height:326px;border:1px solid rgba(138,106,28,.55);border-radius:1px;
+  background:linear-gradient(180deg,#f8f4e9 0%,#f2ebdb 62%,#eee6d3 100%);
+  overflow:hidden;
+}
+.m-land{position:absolute;inset:0;width:100%;height:100%;}
+.m-corner{position:absolute;width:22px;height:22px;border-top:1px solid rgba(138,106,28,.55);border-left:1px solid rgba(138,106,28,.55);border-radius:10px 0 0 0;}
+.m-corner.tl{left:5px;top:5px;}
+.m-corner.tr{right:5px;top:5px;transform:rotate(90deg);}
+.m-corner.br{right:5px;bottom:5px;transform:rotate(180deg);}
+.m-corner.bl{left:5px;bottom:5px;transform:rotate(270deg);}
+
+/* 手机内：单位 */
+.m-hero,.m-foe{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;}
+.m-shadow{position:absolute;left:50%;top:26px;transform:translateX(-50%);width:44px;height:12px;border-radius:50%;background:rgba(30,27,22,.09);}
+.m-body{
+  width:36px;height:36px;border-radius:50%;border:1px solid var(--ink);background:#fbf8f1;
+  display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;position:relative;
+  box-shadow:inset 0 0 0 3px rgba(251,248,241,.9), inset 0 0 0 4px rgba(30,27,22,.12);
+}
+.m-body.elem::after{
+  content:attr(data-elem);position:absolute;right:-7px;top:-7px;width:15px;height:15px;border-radius:50%;
+  background:var(--ink);color:var(--paper);font-size:8px;font-family:var(--mono);
+  display:flex;align-items:center;justify-content:center;
+}
+.m-nm{font-size:9.5px;color:var(--muted);letter-spacing:.08em;margin-top:3px;white-space:nowrap;}
+.m-hp{width:40px;height:4px;margin-top:3px;background:#e6ddc8;border-radius:2px;position:relative;}
+.m-hp::before,.m-hp::after{content:'';position:absolute;top:-1px;width:2px;height:6px;background:#cbbfa4;border-radius:1px;}
+.m-hp::before{left:-3px;}
+.m-hp::after{right:-3px;}
+.m-hp i{display:block;height:100%;background:var(--jade);border-radius:2px;}
+.m-hp.low i{background:var(--accent);}
+.m-hp u{position:absolute;left:0;right:0;bottom:-4px;height:2px;background:rgba(138,106,28,.16);border-radius:1px;}
+.m-hp u b{display:block;height:100%;background:var(--gold);border-radius:1px;}
+
+/* 敌方 */
+.m-foe .m-body{width:34px;height:34px;background:var(--ink);border-color:var(--ink);color:var(--paper);font-size:13px;box-shadow:inset 0 0 0 3px rgba(31,27,22,.9), inset 0 0 0 4px rgba(245,241,228,.35);}
+.m-foe .m-nm{color:#544c3e;}
+.m-foe .m-hp{width:44px;}
+.m-foe .m-hp i{background:var(--accent);}
+.m-foe.boss .m-body{width:52px;height:52px;font-size:19px;border:1px solid var(--gold);box-shadow:inset 0 0 0 3px rgba(31,27,22,.95), inset 0 0 0 5px rgba(138,106,28,.5);}
+.m-foe.boss .m-hp{width:70px;height:5px;}
+
+/* 集火标记 */
+.m-lock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:62px;height:62px;border-radius:50%;border:1.5px solid rgba(168,50,42,.85);}
+.m-lock::before{content:'';position:absolute;inset:4px;border-radius:50%;border:1px dashed rgba(168,50,42,.5);}
+
+.m-focus-tag{position:absolute;left:9px;top:9px;display:flex;align-items:center;gap:5px;padding:2px 7px 2px 3px;background:rgba(245,241,228,.95);border:1px solid rgba(168,50,42,.6);border-radius:1px;}
+.m-focus-tag b{width:15px;height:15px;background:var(--accent);color:#f8f4ea;font-size:9px;font-weight:400;display:flex;align-items:center;justify-content:center;border-radius:1px;}
+.m-focus-tag span{font-size:9.5px;letter-spacing:.08em;color:var(--accent);}
+
+/* 阵型印 */
+.m-form{position:absolute;right:9px;bottom:9px;display:flex;flex-direction:column;align-items:center;gap:3px;}
+.m-seal{
+  width:54px;height:54px;border-radius:2px;background:var(--accent);color:#f8f4ea;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  box-shadow:inset 0 0 0 2px rgba(248,244,234,.5), inset 0 0 0 3px rgba(168,50,42,.9), 0 2px 6px rgba(30,27,22,.2);
+}
+.m-seal .k{font-size:18px;line-height:1;letter-spacing:.02em;}
+.m-seal .n{font-size:7.5px;letter-spacing:.14em;opacity:.92;}
+.m-seal.cool{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px rgba(30,27,22,.25);position:relative;}
+.m-seal.cool::before{
+  content:'';position:absolute;inset:-4px;border-radius:50%;
+  background:conic-gradient(var(--accent) 0deg 240deg, rgba(168,50,42,.14) 240deg 360deg);
+  -webkit-mask:radial-gradient(circle, transparent 19px, #000 20px);
+          mask:radial-gradient(circle, transparent 19px, #000 20px);
+}
+.m-seal.cool .k{font-size:15px;color:var(--accent);}
+.m-seal.cool .n{color:var(--accent);font-family:var(--mono);font-size:8px;letter-spacing:0;}
+.m-form .lab{font-family:var(--mono);font-size:7.5px;letter-spacing:.16em;color:var(--muted);margin-top:2px;}
+
+/* 手机内：日志 */
+.m-log{height:26px;display:flex;align-items:center;gap:6px;padding-top:5px;font-family:var(--mono);font-size:9.5px;color:var(--muted);overflow:hidden;white-space:nowrap;}
+.m-log em{font-style:normal;color:var(--gold);}
+.m-log .cur{color:var(--ink);}
+
+/* 手机内：HUD 角色卡 */
+.m-hud{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding-top:7px;}
+.m-card{
+  position:relative;border:1px solid var(--rule);border-radius:2px;padding:7px 3px 5px;
+  background:linear-gradient(180deg,#fbf7ec,#f3ecdc);display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.m-card.locked{opacity:.36;filter:grayscale(1);}
+.m-card.dead{opacity:.55;filter:grayscale(.85);}
+.m-card.dead .m-av{filter:grayscale(1);}
+.m-av{
+  width:34px;height:34px;border-radius:2px;border:1px solid rgba(168,50,42,.75);color:var(--accent);
+  display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;
+  background:#fbf8f1;box-shadow:inset 0 0 0 2px rgba(251,248,241,.9), inset 0 0 0 3px rgba(168,50,42,.18);
+  position:relative;
+}
+.m-av i{position:absolute;right:-5px;top:-5px;width:13px;height:13px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:7.5px;font-style:normal;font-family:var(--mono);display:flex;align-items:center;justify-content:center;}
+.m-cname{font-size:9.5px;letter-spacing:.08em;line-height:1;}
+.m-card .m-hp{width:calc(100% - 8px);height:4px;margin-top:0;}
+.m-card .m-hp u{bottom:-3px;height:2px;}
+.m-ring{display:grid;grid-template-columns:repeat(2,25px);grid-auto-rows:25px;gap:3px;margin-top:2px;}
+.m-r{
+  width:25px;height:25px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:9px;line-height:1;position:relative;
+  border:1px solid rgba(168,50,42,.5);color:var(--accent);background:#fdf6f2;
+  box-shadow:inset 0 0 0 2px rgba(253,246,242,.9), inset 0 0 0 3px rgba(168,50,42,.16);
+}
+.m-r.cool{border-color:var(--rule);color:#8d8371;background:#f3ecdc;box-shadow:inset 0 0 0 2px rgba(243,236,220,.9);}
+.m-r.cool::after{content:'';position:absolute;inset:0;border-radius:50%;background:conic-gradient(rgba(31,27,22,.42) 0deg 200deg, transparent 200deg 360deg);}
+.m-r.cool b{position:relative;z-index:1;font-family:var(--mono);font-size:8px;font-weight:400;color:#f8f4ea;mix-blend-mode:normal;}
+.m-r.lock{border-style:dashed;border-color:var(--rule);color:#b7ac96;background:transparent;box-shadow:none;font-size:8px;}
+.m-auto{font-family:var(--mono);font-size:7px;letter-spacing:.12em;color:rgba(138,106,28,.85);display:flex;align-items:center;gap:2px;}
+.m-auto::before{content:'';width:3px;height:3px;border-radius:50%;background:var(--gold);}
+
+/* 手机内：底部 dock */
+.m-dock{display:flex;gap:7px;margin-top:7px;padding-top:7px;border-top:1px solid var(--rule);}
+.m-dock button{
+  flex:1;font-family:var(--font);font-size:11px;letter-spacing:.2em;color:var(--muted);
+  border:1px solid var(--rule);border-radius:1px;padding:7px 0;background:transparent;
+}
+.m-dock button.on{border-color:var(--accent);color:var(--accent);}
+
+/* 出发前 overlay */
+.m-veil{position:absolute;inset:0;background:rgba(245,241,228,.88);backdrop-filter:blur(2px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;}
+.m-hint{text-align:center;padding:0 30px;}
+.m-hint .no{font-family:var(--mono);font-size:9px;letter-spacing:.26em;color:var(--gold);display:block;margin-bottom:8px;}
+.m-hint b{display:block;font-size:25px;letter-spacing:.24em;margin-bottom:7px;}
+.m-hint span{font-size:11px;color:var(--muted);line-height:1.75;display:block;}
+.m-big{
+  font-family:var(--font);background:var(--accent);color:#f8f4ea;font-size:14px;letter-spacing:.3em;
+  padding:10px 30px 10px 34px;border:1px solid #8f2a24;border-radius:1px;box-shadow:inset 0 0 0 2px rgba(248,244,234,.28), 0 3px 8px rgba(168,50,42,.24);
+  position:relative;
+}
+.m-big::after{content:'';position:absolute;inset:3px;border:1px solid rgba(248,244,234,.22);border-radius:1px;}
+.m-tip{font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:var(--muted);}
+
+/* 行囊 sheet */
+.m-sheet{position:absolute;left:0;right:0;bottom:0;background:var(--paper);border-top:2px solid var(--accent);border-radius:5px 5px 0 0;box-shadow:0 -14px 30px -18px rgba(30,27,22,.5);}
+.m-sheet-h{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;border-bottom:1px solid var(--rule);}
+.m-sheet-h b{font-size:12px;letter-spacing:.08em;}
+.m-x{width:20px;height:20px;border:1px solid var(--rule);border-radius:1px;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted);}
+.m-slot{padding:9px 13px;border-bottom:1px solid rgba(214,203,180,.6);}
+.m-slot-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:5px;}
+.m-slot-h .t{font-size:11px;letter-spacing:.12em;}
+.m-slot-h .lv{font-family:var(--mono);font-size:9.5px;color:var(--accent);}
+.m-gear{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:9.5px;color:var(--muted);padding:2px 0;}
+.m-gear b{font-weight:400;color:var(--ink);}
+.m-gear .tag{font-family:var(--mono);font-size:8px;border:1px solid var(--rule);padding:0 3px;border-radius:1px;}
+.m-gear .tag.on{border-color:var(--accent);color:var(--accent);}
+.m-rate{display:flex;align-items:center;gap:6px;margin-top:7px;}
+.m-rate .bar{flex:1;height:4px;background:#e2d9c3;border-radius:1px;position:relative;overflow:hidden;}
+.m-rate .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--accent));}
+.m-rate .num{font-family:var(--mono);font-size:9px;color:var(--muted);}
+.m-mini{font-size:9.5px;letter-spacing:.08em;border:1px solid var(--accent);color:var(--accent);border-radius:1px;padding:2px 7px;}
+.m-mini.ghost{border-color:var(--rule);color:var(--muted);}
+.m-sheet-f{display:flex;align-items:center;justify-content:space-between;padding:9px 13px;border-top:1px solid var(--rule);}
+.m-sheet-f .note{font-size:9px;color:var(--muted);}
+
+/* 结算 */
+.m-result{position:absolute;inset:0;background:rgba(31,27,22,.42);display:flex;align-items:center;justify-content:center;padding:16px;}
+.m-card2{width:100%;background:var(--paper);border:1px solid var(--rule);border-top:2px solid var(--accent);border-radius:3px;padding:16px 16px 14px;position:relative;}
+.m-stamp{
+  position:absolute;right:14px;top:-14px;width:56px;height:56px;border:2px solid rgba(168,50,42,.85);border-radius:2px;
+  color:rgba(168,50,42,.9);display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-size:15px;letter-spacing:.1em;line-height:1.1;transform:rotate(-7deg);background:rgba(245,241,228,.6);
+  box-shadow:inset 0 0 0 2px rgba(245,241,228,.7), inset 0 0 0 3px rgba(168,50,42,.28);
+}
+.m-stamp em{font-style:normal;font-family:var(--mono);font-size:7px;letter-spacing:.18em;margin-top:2px;opacity:.8;}
+.m-card2 h4{font-size:14px;letter-spacing:.1em;margin:0 0 3px;}
+.m-card2 .sub{font-family:var(--mono);font-size:9px;color:var(--muted);margin-bottom:12px;}
+.m-line{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);padding:3px 0;border-bottom:1px dashed rgba(214,203,180,.7);}
+.m-line b{font-weight:400;color:var(--ink);font-family:var(--mono);}
+.m-drop{margin-top:10px;border:1px solid rgba(138,106,28,.5);border-radius:2px;padding:8px 9px;background:rgba(138,106,28,.05);}
+.m-drop .t{font-size:9px;letter-spacing:.16em;color:var(--gold);margin-bottom:3px;}
+.m-drop .g{font-size:11px;letter-spacing:.04em;}
+.m-drop .g span{font-family:var(--mono);font-size:8.5px;color:var(--muted);margin-left:4px;}
+.m-btns{display:flex;gap:8px;margin-top:13px;}
+.m-btns .m-mini{flex:1;text-align:center;padding:7px 0;letter-spacing:.2em;font-size:10.5px;}
+.m-btns .solid{background:var(--accent);color:#f8f4ea;border-color:var(--accent);box-shadow:inset 0 0 0 2px rgba(248,244,234,.35);}
+
+/* 现状对比 */
+.shots{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start;margin:1.2rem 0;}
+.shot{width:300px;}
+.shot img{width:100%;display:block;border:1px solid var(--rule);border-radius:3px;background:#fff;}
+.shot figcaption{font-family:var(--mono);font-size:.72rem;color:var(--muted);margin-top:.45rem;letter-spacing:.06em;}
+.shot.col{position:relative;}
+
+/* 状态标本 */
+.specimens{display:flex;flex-wrap:wrap;gap:18px;align-items:center;background:var(--paper2);border:1px solid var(--rule);border-radius:3px;padding:16px 18px;margin:1rem 0 1.4rem;}
+.spec{display:flex;flex-direction:column;align-items:center;gap:5px;}
+.spec em{font-style:normal;font-family:var(--mono);font-size:.66rem;letter-spacing:.1em;color:var(--muted);}
+.spec .m-r{width:30px;height:30px;font-size:10px;}
+.spec .m-seal{width:48px;height:48px;}
+.spec .m-seal .k{font-size:16px;}
+
+/* 优先级 */
+.pill{font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;border:1px solid;border-radius:2px;padding:1px 5px;white-space:nowrap;}
+.pill.p0{border-color:var(--accent);color:var(--accent);}
+.pill.p1{border-color:var(--gold);color:var(--gold);}
+.pill.p2{border-color:var(--muted);color:var(--muted);}
+
+.foot{margin-top:3.4rem;padding-top:1.2rem;border-top:1px solid var(--rule);font-family:var(--mono);font-size:.72rem;color:var(--muted);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;}
+
+@media (max-width:430px){
+  .phone,.board{width:100%;}
+  .phone{height:auto;}
+  .m-field{height:300px;}
+}
+</style>
+</head>
+<body>
+<article class="page">
+
+<div class="cover">
+  <span class="seal">UI · PROPOSAL · v1</span>
+  <h1>宣纸上的墨戏<br><span class="thin">战斗界面美化提案</span></h1>
+  <p class="sub">不改玩法、不改交互，只重画一遍「看得见的部分」：把现在的通用卡片界面，统一成宣纸、墨线、朱砂印、卷轴血条的一套语言，让「西游」在手感和观感上都立得住。</p>
+  <div class="meta">
+    <span>对象 <b>demo 可玩原型 · 375px 竖屏</b></span>
+    <span>范围 <b>战斗 / 出发 / 行囊 / 结算</b></span>
+    <span>前置 <b>strategy.md L0 39 条 + U 轮</b></span>
+  </div>
+</div>
+
+<section id="why">
+  <span class="tag">00 / 用什么画</span>
+  <h2 class="ch">推荐：单文件 HTML 高保真原型文档</h2>
+  <p class="lead">游戏 UI 的特点是<mark class="key">状态多、动效具体、尺寸敏感</mark>——一个技能格有就绪/冷却/锁定三种样子，一个阵型按钮有可切/读秒两种样子。这类东西用静态线框图说不清，用 Figma 又得来回导。所以这份文档本身就是一份能跑的原型：单文件、无外链、可进 git，开发照着改 CSS 就能落地。</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>形式</th><th>擅长</th><th>成本</th><th>在本项目里的位置</th></tr></thead>
+    <tbody>
+      <tr class="hi"><td><b>单文件 HTML</b><br><span class="mono">本文档</span></td><td>多状态并排、真实字号与间距、动效可演示、能 diff 能进版本库</td><td>零成本，一个文件</td><td><b>主文档</b>：UI 方案、组件规范、验收基准</td></tr>
+      <tr><td>Figma</td><td>多人协作出视觉稿、切图标注、设计系统组件</td><td>需账号与订阅</td><td>P1 请美术出正式视觉稿时用，本方案当输入</td></tr>
+      <tr><td>Axure RP</td><td>复杂点击流程、跨页跳转演示</td><td>重、导出大、不适合逐帧动效</td><td>只在做“付费/登录”流程时可能用到</td></tr>
+      <tr><td>墨刀 / 即时设计</td><td>快速拼页面、手机预览</td><td>云端、易漂移，难与代码同源</td><td>不推荐：状态一多就维护不动</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="callout">
+    <span class="lab">判断口径</span>
+    <p>原型是给<b>开发</b>看的，不是给投资人看的：能直接对着改 <code>style.css</code> 的，才算合格原型。这份文档里所有画板都是真 DOM + CSS，不是图片。</p>
+  </div>
+</section>
+
+<section id="tokens">
+  <span class="tag">01 / 设计基元</span>
+  <h2 class="ch">一套纸、一管墨、一方印</h2>
+  <p>现在 demo 的问题是<b>元素各画各的</b>：圆形头像、方形卡片、圆角 boss 血条、纯文字按钮，风格不成体系。改造的原则是：<mark class="key">全部收敛成“纸上的东西”</mark>——纸是底，墨是结构，朱砂是操作，金是奖励。</p>
+
+  <h3>色板（沿用现有五色，只重排职责）</h3>
+  <div class="swatches">
+    <div class="sw"><div class="chipbox" style="background:#f5f1e4"><span style="color:#6d6454">#F5F1E4</span></div><b>宣纸</b><em>底、面板、按钮底</em></div>
+    <div class="sw"><div class="chipbox" style="background:#efe8d8"></div><b>旧纸</b><em>凹槽、进度底、禁用</em></div>
+    <div class="sw"><div class="chipbox" style="background:#1f1b16"><span>#1F1B16</span></div><b>墨</b><em>文字、边框、敌人</em></div>
+    <div class="sw"><div class="chipbox" style="background:#a8322a"><span>#A8322A</span></div><b>朱砂</b><em>唯一操作色：主按钮、集火、就绪、危险</em></div>
+    <div class="sw"><div class="chipbox" style="background:#8a6a1c"><span>#8A6A1C</span></div><b>鎏金</b><em>奖励：怒气、掉落、暴击、妖王框</em></div>
+    <div class="sw"><div class="chipbox" style="background:#3f6b52"><span>#3F6B52</span></div><b>苔绿</b><em>安全：血量健康、治疗、免伤</em></div>
+    <div class="sw"><div class="chipbox" style="background:#33566f"><span>#33566F</span></div><b>石青</b><em>减速、水行、次级信息</em></div>
+    <div class="sw"><div class="chipbox dark" style="background:#d6cbb4"><span>#D6CBB4</span></div><b>线</b><em>所有 1px 分隔与描边</em></div>
+  </div>
+  <p><b>用色纪律：</b>一屏之内朱砂不超过 3 处可见（主按钮 / 集火 / 危险血条），金只在“给奖励”时出现，其余全部纸墨两色。现在 demo 的问题恰恰是红色到处点，重点反而不突出。</p>
+
+  <h3>字阶</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>层级</th><th>字号 / 字重</th><th>字距</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td>关名</td><td class="mono">15–22px / 700</td><td class="mono">.10em</td><td>顶栏地名、出发前大标题</td></tr>
+      <tr><td>正文</td><td class="mono">12–13px / 400</td><td class="mono">.04em</td><td>段落、行囊条目</td></tr>
+      <tr><td>标签</td><td class="mono">9.5–11px / 400</td><td class="mono">.08em</td><td>角色名、敌人名、按钮</td></tr>
+      <tr><td>数值</td><td class="mono">9–11px JetMono</td><td class="mono">0</td><td>银两、冷却秒数、伤害、强化率</td></tr>
+      <tr><td>微标</td><td class="mono">7–8.5px JetMono</td><td class="mono">.14em</td><td>“自动”“集火”“阴文印”内的副字</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>中文一律衬线（宋/明体），数字与单位一律等宽。<b>不新增字体</b>，用系统 Songti/Noto Serif 即可，包体为零。</p>
+
+  <h3>三种质感，别再加第四种</h3>
+  <ul>
+    <li><b>双线框（立轴）</b>：外 1px 墨 + 3px 纸缝 + 内 1px 淡金。战斗区、结算卡、面板统一用它，替代现在的“单线 + 圆角”。</li>
+    <li><b>印章</b>：2px 朱边、1px 内白线、2px 圆角、字距拉开。<b>阳文</b>（朱底白字）用于阵型这类“可按”的；<b>阴文</b>（白底朱字）用于“状态/结果”这类只读的（如结算“通过”）。</li>
+    <li><b>卷轴</b>：血条两端各加一个 2px 轴头，条身用纸色凹槽。一屏 4 条，靠轴头就能读出“这是一条血”，不用再画方块。</li>
+  </ul>
+</section>
+
+<section id="screens">
+  <span class="tag">02 / 五屏原型</span>
+  <h2 class="ch">画板：战斗 · 妖王 · 出发 · 行囊 · 结算</h2>
+  <p class="lead">全部按 375×742 画，就是 demo 的真实可视区。每屏下面写“现在什么样 → 为什么不好 → 怎么改”，可以直接当改稿单用。</p>
+
+  <div class="boards">
+
+    <!-- ============ A 战斗主界面 ============ -->
+    <figure class="board">
+      <div class="phone">
+        <div class="m-top">
+          <div class="m-stage">
+            <span class="m-no">第 2 难</span>
+            <span class="m-name">黄风岭</span>
+            <span class="m-boss">妖王 · 虎先锋</span>
+          </div>
+          <div class="m-wallet"><span>银 320</span><span>符 2</span><span class="m-chip">×2</span></div>
+        </div>
+
+        <div class="m-wave">
+          <span class="t">第 2 波 / 4</span>
+          <div class="m-ticks"><i class="on"></i><i class="on"></i><i></i><i></i></div>
+        </div>
+
+        <div class="m-frame grow">
+          <div class="m-field">
+            <svg class="m-land" viewBox="0 0 345 320" preserveAspectRatio="none" aria-hidden="true">
+              <circle cx="286" cy="46" r="19" fill="rgba(168,50,42,.06)"/>
+              <path d="M-10 118 L40 76 L78 106 L112 78 L152 120 Z" fill="rgba(31,27,22,.055)"/>
+              <path d="M120 128 L176 80 L216 116 L256 86 L320 126 Z" fill="rgba(31,27,22,.04)"/>
+              <path d="M-4 214 Q80 200 172 214 T350 208" stroke="rgba(31,27,22,.16)" fill="none"/>
+              <path d="M-4 230 Q110 218 226 232 T350 226" stroke="rgba(63,107,82,.13)" fill="none"/>
+              <path d="M-4 246 Q96 236 200 248" stroke="rgba(31,27,22,.07)" fill="none"/>
+            </svg>
+            <span class="m-corner tl"></span><span class="m-corner tr"></span>
+            <span class="m-corner br"></span><span class="m-corner bl"></span>
+
+            <div class="m-focus-tag"><b>集</b><span>黑熊精</span></div>
+
+            <!-- 己方 -->
+            <div class="m-hero" style="left:104px;top:190px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="金">悟</div>
+              <span class="m-nm">悟空</span>
+              <div class="m-hp"><i style="width:82%"></i><u><b style="width:64%"></b></u></div>
+            </div>
+            <div class="m-hero" style="left:104px;top:288px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="土">沙</div>
+              <span class="m-nm">沙僧</span>
+              <div class="m-hp"><i style="width:68%"></i><u><b style="width:22%"></b></u></div>
+            </div>
+            <div class="m-hero" style="left:54px;top:164px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="火">八</div>
+              <span class="m-nm">八戒</span>
+              <div class="m-hp"><i style="width:45%"></i><u><b style="width:100%"></b></u></div>
+            </div>
+            <div class="m-hero" style="left:52px;top:262px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="木">唐</div>
+              <span class="m-nm">唐僧</span>
+              <div class="m-hp"><i style="width:91%"></i><u><b style="width:38%"></b></u></div>
+            </div>
+
+            <!-- 敌方 -->
+            <div class="m-foe" style="left:266px;top:190px">
+              <span class="m-shadow" style="width:38px"></span>
+              <div class="m-body">黑</div>
+              <span class="m-nm">黑熊精</span>
+              <div class="m-hp"><i style="width:54%"></i></div>
+              <div class="m-lock"></div>
+            </div>
+            <div class="m-foe" style="left:286px;top:272px">
+              <span class="m-shadow" style="width:34px"></span>
+              <div class="m-body">狼</div>
+              <span class="m-nm">狼妖</span>
+              <div class="m-hp"><i style="width:88%"></i></div>
+            </div>
+
+            <!-- 阵型印 -->
+            <div class="m-form">
+              <div class="m-seal"><span class="k">阵</span><span class="n">锋矢</span></div>
+              <span class="lab">变阵 3s</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="m-log"><span>悟空 · 金箍棒</span><em>-142</em><span>暴击</span><span class="cur">沙僧 · 月牙铲 击倒 狼妖</span></div>
+
+        <div class="m-hud">
+          <div class="m-card">
+            <div class="m-av">悟<i>金</i></div>
+            <span class="m-cname">悟空</span>
+            <div class="m-hp"><i style="width:82%"></i><u><b style="width:64%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">棒</div><div class="m-r cool"><b>6</b></div>
+              <div class="m-r cool"><b>34</b></div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card">
+            <div class="m-av">沙<i>土</i></div>
+            <span class="m-cname">沙僧</span>
+            <div class="m-hp"><i style="width:68%"></i><u><b style="width:22%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">铲</div><div class="m-r cool"><b>9</b></div>
+              <div class="m-r cool"><b>41</b></div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card">
+            <div class="m-av">八<i>火</i></div>
+            <span class="m-cname">八戒</span>
+            <div class="m-hp"><i style="width:45%"></i><u><b style="width:100%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">耙</div><div class="m-r cool"><b>3</b></div>
+              <div class="m-r cool"><b>52</b></div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card">
+            <div class="m-av">唐<i>木</i></div>
+            <span class="m-cname">唐僧</span>
+            <div class="m-hp"><i style="width:91%"></i><u><b style="width:38%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">露</div><div class="m-r">镜</div>
+              <div class="m-r cool"><b>27</b></div><div class="m-r cool"><b>48</b></div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+        </div>
+
+        <div class="m-dock"><button>行 囊</button><button>关 卡</button><button>重 来</button></div>
+      </div>
+      <figcaption class="cap">
+        <b>A · 战斗主界面（锋矢）</b>
+        <p><b>现状：</b>战斗区是一块浅色矩形，角色是圆点，底部 4 张圆角卡各塞 4 个 26px 圆环，红边框到处闪；阵型按钮是圆形白底，和技能格撞形。</p>
+        <p><b>改法：</b>战斗区换双线立轴 + 四角云纹 + 山水淡墨；双方角色统一成“印形头像 + 卷轴血条 + 金色怒气”，元气用头像右上角五行小印表示；技能格改铜钱环，<b>就绪=朱环实心、冷却=墨色扇形遮罩 + 秒数</b>；阵型改方形阳文朱印，与圆环技能格在形状上彻底分开。</p>
+      </figcaption>
+    </figure>
+
+    <!-- ============ B 妖王战 ============ -->
+    <figure class="board">
+      <div class="phone">
+        <div class="m-top">
+          <div class="m-stage">
+            <span class="m-no">第 3 难</span>
+            <span class="m-name">白骨岭</span>
+            <span class="m-boss">妖王 · 白骨夫人</span>
+          </div>
+          <div class="m-wallet"><span>银 640</span><span>符 5</span><span class="m-chip on" style="border-color:#a8322a;color:#a8322a">×2</span></div>
+        </div>
+
+        <div class="m-wave">
+          <div class="m-bossline">
+            <span class="n">白骨夫人</span>
+            <div class="m-track">
+              <i style="width:58%"></i>
+              <b style="left:33%"></b><b style="left:66%"></b>
+            </div>
+          </div>
+        </div>
+
+        <div class="m-frame grow">
+          <div class="m-field" style="background:linear-gradient(180deg,#f7f2e5 0%,#f0e7d4 60%,#ebe1cb 100%)">
+            <svg class="m-land" viewBox="0 0 345 320" preserveAspectRatio="none" aria-hidden="true">
+              <circle cx="80" cy="52" r="21" fill="rgba(168,50,42,.09)"/>
+              <path d="M-10 124 L36 74 L74 110 L108 72 L150 122 Z" fill="rgba(31,27,22,.07)"/>
+              <path d="M130 132 L188 76 L228 118 L268 82 L330 130 Z" fill="rgba(31,27,22,.05)"/>
+              <path d="M-4 212 Q84 198 170 214 T350 206" stroke="rgba(31,27,22,.2)" fill="none"/>
+              <path d="M-4 230 Q116 218 230 234 T350 226" stroke="rgba(168,50,42,.12)" fill="none"/>
+              <path d="M56 240 l4 -26 M64 238 l-2 -18" stroke="rgba(31,27,22,.14)"/>
+              <path d="M300 236 l5 -22 M308 238 l-1 -15" stroke="rgba(31,27,22,.12)"/>
+            </svg>
+            <span class="m-corner tl"></span><span class="m-corner tr"></span>
+            <span class="m-corner br"></span><span class="m-corner bl"></span>
+
+            <div class="m-focus-tag"><b>集</b><span>白骨夫人</span></div>
+
+            <div class="m-hero" style="left:98px;top:200px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="金">悟</div>
+              <span class="m-nm">悟空</span>
+              <div class="m-hp"><i style="width:36%"></i><u><b style="width:100%"></b></u></div>
+            </div>
+            <div class="m-hero" style="left:96px;top:286px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="土" style="opacity:.34">沙</div>
+              <span class="m-nm" style="opacity:.5">沙僧</span>
+              <div class="m-hp"><i style="width:0%"></i></div>
+            </div>
+            <div class="m-hero" style="left:50px;top:178px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="火">八</div>
+              <span class="m-nm">八戒</span>
+              <div class="m-hp low"><i style="width:21%"></i><u><b style="width:54%"></b></u></div>
+            </div>
+            <div class="m-hero" style="left:48px;top:254px">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="木">唐</div>
+              <span class="m-nm">唐僧</span>
+              <div class="m-hp"><i style="width:64%"></i><u><b style="width:12%"></b></u></div>
+            </div>
+
+            <div class="m-foe boss" style="left:262px;top:210px">
+              <span class="m-shadow" style="width:56px"></span>
+              <div class="m-body">骨</div>
+              <span class="m-nm">白骨夫人 <span style="color:#a8322a;font-family:'JetMono',monospace;font-size:8px">Ⅱ</span></span>
+              <div class="m-hp"><i style="width:58%"></i></div>
+              <div class="m-lock" style="width:78px;height:78px"></div>
+            </div>
+            <div class="m-foe" style="left:300px;top:132px">
+              <span class="m-shadow" style="width:30px"></span>
+              <div class="m-body">骷</div>
+              <span class="m-nm">骷髅</span>
+              <div class="m-hp"><i style="width:72%"></i></div>
+            </div>
+
+            <div class="m-form">
+              <div class="m-seal cool"><span class="k">2</span><span class="n">龟甲</span></div>
+              <span class="lab">冷却中</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="m-log">
+          <em>白骨夫人 暴怒：出手更快</em>
+        </div>
+
+        <div class="m-hud">
+          <div class="m-card">
+            <div class="m-av">悟<i>金</i></div>
+            <span class="m-cname">悟空</span>
+            <div class="m-hp low"><i style="width:36%"></i><u><b style="width:100%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">棒</div><div class="m-r cool"><b>2</b></div>
+              <div class="m-r cool"><b>18</b></div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card dead">
+            <div class="m-av">沙<i>土</i></div>
+            <span class="m-cname">沙僧</span>
+            <div class="m-hp"><i style="width:0"></i></div>
+            <div class="m-ring">
+              <div class="m-r cool"><b>—</b></div><div class="m-r cool"><b>18</b></div>
+              <div class="m-r cool"><b>33</b></div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card">
+            <div class="m-av">八<i>火</i></div>
+            <span class="m-cname">八戒</span>
+            <div class="m-hp low"><i style="width:21%"></i><u><b style="width:54%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">耙</div><div class="m-r">水</div>
+              <div class="m-r cool"><b>11</b></div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card">
+            <div class="m-av">唐<i>木</i></div>
+            <span class="m-cname">唐僧</span>
+            <div class="m-hp"><i style="width:64%"></i><u><b style="width:12%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">露</div><div class="m-r cool"><b>4</b></div>
+              <div class="m-r cool"><b>9</b></div><div class="m-r cool"><b>21</b></div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+        </div>
+
+        <div class="m-dock"><button>行 囊</button><button>关 卡</button><button>重 来</button></div>
+      </div>
+      <figcaption class="cap">
+        <b>B · 妖王战（集火 + 阵型冷却）</b>
+        <p><b>现状：</b>boss 血条挤在波次行里，只有 6px 高、没有阶段刻度；集火只有一圈线，妖王阶段的“狂/暴”只在日志里。</p>
+        <p><b>改法：</b>妖王血条独占一行、7px 高、带 <b>33% / 66% 两条阶段刻线</b>，进入阶段时整条闪一次金；妖王头像加金边 + 罗马数字阶段；集火用<b>双圈（实线 + 虚线）</b>，一眼区分“锁定”与“选中”；阵型印冷却时把朱印翻成纸印，外圈补 3 秒环状读秒。</p>
+      </figcaption>
+    </figure>
+
+    <!-- ============ C 出发前 ============ -->
+    <figure class="board">
+      <div class="phone">
+        <div class="m-top">
+          <div class="m-stage">
+            <span class="m-no">第 1 难</span>
+            <span class="m-name">双叉岭</span>
+            <span class="m-boss">妖王 · 寅将军</span>
+          </div>
+          <div class="m-wallet"><span>银 0</span><span>符 0</span><span class="m-chip">×1</span></div>
+        </div>
+
+        <div class="m-wave">
+          <span class="t">准备出发</span>
+          <div class="m-ticks"><i></i><i></i><i></i><i></i></div>
+        </div>
+
+        <div class="m-frame grow">
+          <div class="m-field">
+            <svg class="m-land" viewBox="0 0 345 320" preserveAspectRatio="none" aria-hidden="true">
+              <circle cx="268" cy="58" r="18" fill="rgba(168,50,42,.07)"/>
+              <path d="M-10 126 L42 78 L80 112 L114 80 L156 126 Z" fill="rgba(31,27,22,.055)"/>
+              <path d="M132 136 L190 82 L230 122 L272 88 L334 132 Z" fill="rgba(31,27,22,.04)"/>
+              <path d="M-4 216 Q86 202 176 216 T350 210" stroke="rgba(31,27,22,.16)" fill="none"/>
+              <path d="M-4 232 Q112 220 228 234 T350 228" stroke="rgba(63,107,82,.13)" fill="none"/>
+            </svg>
+            <span class="m-corner tl"></span><span class="m-corner tr"></span>
+            <span class="m-corner br"></span><span class="m-corner bl"></span>
+
+            <div class="m-hero" style="left:92px;top:238px;opacity:.55">
+              <span class="m-shadow"></span>
+              <div class="m-body elem" data-elem="木">唐</div>
+              <span class="m-nm">唐僧</span>
+            </div>
+            <div class="m-foe" style="left:286px;top:226px;opacity:.45">
+              <span class="m-shadow" style="width:34px"></span>
+              <div class="m-body">虎</div>
+              <span class="m-nm">寅将军</span>
+            </div>
+
+            <div class="m-veil">
+              <div class="m-hint">
+                <span class="no">第 一 难</span>
+                <b>双 叉 岭</b>
+                <span>你只有唐僧一人。<br>妖王寅将军在前方等你。</span>
+              </div>
+              <button class="m-big">出 发</button>
+              <span class="m-tip">技能自动放 · 点敌人集火 · 右下变阵</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="m-log"><span class="cur">行囊里有 0 件装备，先去打一关吧</span></div>
+
+        <div class="m-hud">
+          <div class="m-card">
+            <div class="m-av">唐<i>木</i></div>
+            <span class="m-cname">唐僧</span>
+            <div class="m-hp"><i style="width:100%"></i><u><b style="width:0%"></b></u></div>
+            <div class="m-ring">
+              <div class="m-r">露</div><div class="m-r lock">锁</div>
+              <div class="m-r lock">锁</div><div class="m-r lock">锁</div>
+            </div>
+            <span class="m-auto">自动</span>
+          </div>
+          <div class="m-card locked">
+            <div class="m-av">悟<i>金</i></div>
+            <span class="m-cname">悟空</span>
+            <div class="m-hp"><i style="width:0"></i></div>
+            <div class="m-ring">
+              <div class="m-r lock">—</div><div class="m-r lock">—</div>
+              <div class="m-r lock">—</div><div class="m-r lock">—</div>
+            </div>
+            <span class="m-auto" style="color:#b7ac96">未收徒</span>
+          </div>
+          <div class="m-card locked">
+            <div class="m-av">八<i>火</i></div>
+            <span class="m-cname">八戒</span>
+            <div class="m-hp"><i style="width:0"></i></div>
+            <div class="m-ring">
+              <div class="m-r lock">—</div><div class="m-r lock">—</div>
+              <div class="m-r lock">—</div><div class="m-r lock">—</div>
+            </div>
+            <span class="m-auto" style="color:#b7ac96">未收徒</span>
+          </div>
+          <div class="m-card locked">
+            <div class="m-av">沙<i>土</i></div>
+            <span class="m-cname">沙僧</span>
+            <div class="m-hp"><i style="width:0"></i></div>
+            <div class="m-ring">
+              <div class="m-r lock">—</div><div class="m-r lock">—</div>
+              <div class="m-r lock">—</div><div class="m-r lock">—</div>
+            </div>
+            <span class="m-auto" style="color:#b7ac96">未收徒</span>
+          </div>
+        </div>
+
+        <div class="m-dock"><button>行 囊</button><button>关 卡</button><button>重 来</button></div>
+      </div>
+      <figcaption class="cap">
+        <b>C · 出发前</b>
+        <p><b>现状：</b>遮罩是一层半透明纸色，大字和按钮都是普通字重；未收徒的角色只是灰掉，读不出“还差一个人”。</p>
+        <p><b>改法：</b>关名放大到 22px、字距 .24em，上方一枚“第 一 难”细体小印；<b>出发键做成阳文朱印</b>（内描白线 + 投影），是全屏唯一朱色块；未收徒卡片换成虚线框 + “未收徒”三字，代替灰化后仍像可点的样子。</p>
+      </figcaption>
+    </figure>
+
+    <!-- ============ D 行囊 · 强化 ============ -->
+    <figure class="board">
+      <div class="phone">
+        <div class="m-top">
+          <div class="m-stage">
+            <span class="m-no">第 2 难</span>
+            <span class="m-name">黄风岭</span>
+          </div>
+          <div class="m-wallet"><span>银 320</span><span>符 2</span></div>
+        </div>
+
+        <div class="m-frame" style="margin-top:8px">
+          <div class="m-field" style="height:150px;filter:saturate(.8)">
+            <svg class="m-land" viewBox="0 0 345 150" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M-10 96 L42 58 L80 86 L114 60 L156 96 Z" fill="rgba(31,27,22,.05)"/>
+              <path d="M-4 126 Q86 118 176 128 T350 122" stroke="rgba(31,27,22,.14)" fill="none"/>
+            </svg>
+            <span class="m-corner tl"></span><span class="m-corner tr"></span>
+            <span class="m-corner br"></span><span class="m-corner bl"></span>
+            <div class="m-hero" style="left:110px;top:74px;opacity:.7">
+              <div class="m-body elem" data-elem="金">悟</div>
+            </div>
+            <div class="m-foe" style="left:268px;top:82px;opacity:.6">
+              <div class="m-body">狼</div>
+            </div>
+            <div class="m-veil" style="background:rgba(31,27,22,.34);backdrop-filter:none"></div>
+          </div>
+        </div>
+
+        <div class="m-sheet">
+          <div class="m-sheet-h">
+            <b>行囊 · 强化<span style="font-size:8.5px;color:#6d6454;letter-spacing:.06em;margin-left:6px">等级跟槽位走</span></b>
+            <span class="m-x">✕</span>
+          </div>
+
+          <div class="m-slot">
+            <div class="m-slot-h"><span class="t">金箍棒</span><span class="lv">Lv.6 · 攻 +38</span></div>
+            <div class="m-gear"><b>金箍棒 · 如意</b><span class="tag on">已装备</span></div>
+            <div class="m-rate"><span class="bar"><i style="width:42%"></i></span><span class="num">42%</span></div>
+            <div class="m-gear" style="margin-top:6px"><span>银 80 · 符 1</span><span style="display:flex;gap:5px"><span class="m-mini">强 化</span><span class="m-mini ghost">连 强</span></span></div>
+          </div>
+
+          <div class="m-slot">
+            <div class="m-slot-h"><span class="t">虎皮裙</span><span class="lv">Lv.4 · 防 +12</span></div>
+            <div class="m-gear"><b>虎皮裙 · 御风</b><span class="tag on">已装备</span></div>
+            <div class="m-rate"><span class="bar"><i style="width:38%"></i></span><span class="num">38%</span></div>
+            <div class="m-gear" style="margin-top:6px"><span>银 60 · 符 1</span><span style="display:flex;gap:5px"><span class="m-mini">强 化</span><span class="m-mini ghost">连 强</span></span></div>
+          </div>
+
+          <div class="m-slot">
+            <div class="m-slot-h"><span class="t">藕丝步云履</span><span class="lv">Lv.3 · 速 +6%</span></div>
+            <div class="m-gear"><b>藕丝步云履</b><span class="tag">备用</span></div>
+            <div class="m-rate"><span class="bar"><i style="width:51%"></i></span><span class="num">51%</span></div>
+            <div class="m-gear" style="margin-top:6px"><span>银 45 · 符 1</span><span style="display:flex;gap:5px"><span class="m-mini">强 化</span><span class="m-mini ghost">连 强</span></span></div>
+          </div>
+
+          <div class="m-sheet-f">
+            <span class="note">失败不掉级，只耗银两与符</span>
+            <span class="m-mini">自动强化</span>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap">
+        <b>D · 行囊 · 强化</b>
+        <p><b>现状：</b>每行是“标题 + 一堆灰字 + 两个小按钮”，成功率只是一句数字，玩家感受不到“99% 一路掉到 1%”的焦虑。</p>
+        <p><b>改法：</b>每槽一行三栏——<b>装备名（墨）· 等级（朱砂等宽）· 成功率（金→朱渐变条）</b>；成功率做成条，1% 时只剩一丝，视觉上就能传达后期之难；按钮统一“描边小印”，主操作朱边、次操作线边。面板顶部保留 2px 朱线，明确这是“临时层”。</p>
+      </figcaption>
+    </figure>
+
+    <!-- ============ E 结算 ============ -->
+    <figure class="board">
+      <div class="phone">
+        <div class="m-top">
+          <div class="m-stage">
+            <span class="m-no">第 3 难</span>
+            <span class="m-name">白骨岭</span>
+            <span class="m-boss">妖王 · 白骨夫人</span>
+          </div>
+          <div class="m-wallet"><span>银 865</span><span>符 6</span></div>
+        </div>
+        <div class="m-wave">
+          <span class="t">第 4 波 / 4</span>
+          <div class="m-ticks"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        </div>
+        <div class="m-frame" style="margin-top:6px">
+          <div class="m-field" style="height:300px">
+            <svg class="m-land" viewBox="0 0 345 300" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M-4 200 Q86 188 176 202 T350 196" stroke="rgba(31,27,22,.14)" fill="none"/>
+              <path d="M-4 218 Q112 206 228 220 T350 214" stroke="rgba(63,107,82,.1)" fill="none"/>
+            </svg>
+            <div class="m-hero" style="left:104px;top:158px;opacity:.6">
+              <div class="m-body elem" data-elem="金">悟</div>
+            </div>
+            <div class="m-hero" style="left:52px;top:196px;opacity:.6">
+              <div class="m-body elem" data-elem="木">唐</div>
+            </div>
+          </div>
+        </div>
+        <div class="m-result">
+          <div class="m-card2">
+            <div class="m-stamp">通 过<em>PASS</em></div>
+            <h4>第 3 难 · 白骨岭</h4>
+            <p class="sub">用时 27s · 4 波 · 妖王白骨夫人</p>
+            <div class="m-line"><span>银两</span><b>+225</b></div>
+            <div class="m-line"><span>强化符</span><b>×1</b></div>
+            <div class="m-line"><span>收徒</span><b>沙僧</b></div>
+            <div class="m-drop">
+              <div class="t">掉 落</div>
+              <div class="g">虎皮裙 <span>Lv.5 · 防具 · 御风</span></div>
+            </div>
+            <div class="m-btns">
+              <span class="m-mini ghost">再 来 一 次</span>
+              <span class="m-mini solid">下 一 难</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap">
+        <b>E · 结算</b>
+        <p><b>现状：</b>标题加几条横线，装备用虚线框一裹，没有“打赢了”的权重；通过/失败只差一行字。</p>
+        <p><b>改法：</b>右上角加一枚<b>盖歪 7° 的阴文印</b>（通过=朱，失败=墨），这是全屏唯一的“结果符号”；奖励行等宽右对齐，掉落单独做成鎏金细框；主按钮“下一难”用阳文朱印，次按钮只描边——玩家的手只会往右下走。</p>
+      </figcaption>
+    </figure>
+
+  </div>
+
+  <h3>现状实拍（改前）</h3>
+  <div class="shots">
+    <figure class="shot"><img src="ui-shots/before-battle.png" alt="改前战斗界面"><figcaption>before · 战斗（第 3 波，集火标签在左上）</figcaption></figure>
+    <figure class="shot"><img src="ui-shots/before-boss.png" alt="改前妖王战"><figcaption>before · 妖王战（boss 血条挤在波次行）</figcaption></figure>
+  </div>
+  <p>对比看三件事就够了：<b>框没有内外层次</b>、<b>红边到处都是导致重点丢失</b>、<b>圆点角色读不出“谁是谁”</b>。上面五屏修的正是这三件。</p>
+</section>
+
+<section id="spec">
+  <span class="tag">03 / 组件规范</span>
+  <h2 class="ch">每个元件只允许有这几种样子</h2>
+  <p>下面这一排是可直接照抄的标本（真 DOM）。开发实现时，状态名照这个写 class，别再造新词。</p>
+
+  <div class="specimens">
+    <div class="spec"><div class="m-r">棒</div><em>就绪</em></div>
+    <div class="spec"><div class="m-r cool"><b>6</b></div><em>冷却</em></div>
+    <div class="spec"><div class="m-r lock">锁</div><em>未佩戴</em></div>
+    <div class="spec"><div class="m-seal"><span class="k">阵</span><span class="n">锋矢</span></div><em>可切</em></div>
+    <div class="spec"><div class="m-seal cool"><span class="k">2</span><span class="n">龟甲</span></div><em>冷却中</em></div>
+    <div class="spec"><div class="m-hp" style="width:46px"><i style="width:82%"></i><u><b style="width:60%"></b></u></div><em>血条 + 怒气</em></div>
+    <div class="spec"><div class="m-hp low" style="width:46px"><i style="width:22%"></i><u><b style="width:0"></b></u></div><em>危险</em></div>
+  </div>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>组件</th><th>状态</th><th>视觉规则</th><th>动效</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="4"><b>技能环</b><br><span class="mono">25–30px 圆</span></td><td>就绪</td><td>朱环 + 朱字 + 内白线；无填充</td><td>就绪瞬间环外扩 8px 淡出（复用现有 cast）</td></tr>
+      <tr><td>冷却</td><td>纸底 + 墨色扇形遮罩按时长旋转，数字居中（等宽）</td><td>遮罩线性随冷却推进，不额外动画</td></tr>
+      <tr><td>未佩戴</td><td>虚线细环 + 灰字“锁”，无阴影</td><td>无</td></tr>
+      <tr><td>施放</td><td>环内闪一次朱色实心再退回</td><td>240ms，scale .92→1.06→1</td></tr>
+      <tr><td rowspan="3"><b>阵型印</b><br><span class="mono">54px 方</span></td><td>可切</td><td>阳文：朱底白字“阵 + 阵名”，内描 2px + 1px 白线</td><td>按下 scale .96，变阵时印晃 4°</td></tr>
+      <tr><td>冷却</td><td>翻成纸印，外圈 conic-gradient 读秒，文字换秒数</td><td>环形读秒 3s 归零后闪朱一次</td></tr>
+      <tr><td>战前</td><td>同“可切”，但不显示读秒行</td><td>无</td></tr>
+      <tr><td rowspan="3"><b>集火标记</b></td><td>已锁</td><td>敌人外双击 1.5px 朱圈（实线 9px 外 + 虚线内圈），下方小字“集火”</td><td>锁定 260ms 描边绘制（dashoffset）</td></tr>
+      <tr><td>取消</td><td>双圈 160ms 缩回消失</td><td>同时左上标签淡出</td></tr>
+      <tr><td>自动解除</td><td>目标倒下时圈碎成 3 段散开（可省略）</td><td>300ms</td></tr>
+      <tr><td rowspan="3"><b>卷轴血条</b></td><td>健康</td><td>苔绿填充，两端轴头 2×6px 线色</td><td>数值变化 180ms ease-out</td></tr>
+      <tr><td>危险</td><td>&lt;40% 转朱砂，条身微微脉动（2s 循环）</td><td>只脉动，不闪白</td></tr>
+      <tr><td>倒下</td><td>整卡去饱和 + 头像降到 34% 不透明</td><td>180ms</td></tr>
+      <tr><td><b>怒气</b></td><td>积累 / 满</td><td>2px 金条贴血条下沿；满时改 3px 并加内发光</td><td>满的瞬间金条扫过一道高光</td></tr>
+      <tr><td rowspan="2"><b>按钮</b></td><td>主 / 次</td><td>主=阳文朱印（字距 .3em）；次=1px 线框、纸底</td><td>按下 y+1px，无水波纹</td></tr>
+      <tr><td>禁用</td><td>整块 40% 不透明，去朱色</td><td>无</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="motion">
+  <span class="tag">04 / 动效与文案</span>
+  <h2 class="ch">只用“纸上会发生的事”</h2>
+  <p class="lead">水墨 UI 的动效不该是发光和粒子，而是纸、墨、印三者的物理：盖下去、晕开、卷起、翻面。下面五条够用了，再多就吵。</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>时机</th><th>动效</th><th>参数</th></tr></thead>
+    <tbody>
+      <tr><td>点“出发”</td><td>朱印按下：先压到 96%，再回弹并向外扩一圈墨晕</td><td class="mono">320ms cubic-bezier(.2,.9,.25,1)</td></tr>
+      <tr><td>变阵生效</td><td>四人位置 lerp + 脚下起一圈淡墨涟漪（半径 0→28，240ms）</td><td class="mono">走位 400ms，涟漪滞后 120ms</td></tr>
+      <tr><td>集火锁定</td><td>朱圈按顺时针“画”出来，末尾多画 12° 再回正</td><td class="mono">260ms ease-out</td></tr>
+      <tr><td>妖王进入阶段</td><td>血条整条扫一道金光 + 头像外金环扩 4px；屏幕只轻微压暗 3%</td><td class="mono">420ms，不震屏</td></tr>
+      <tr><td>结算</td><td>印章从 1.6 倍砸到 1 倍，落下时纸面抖 1px；掉落行随后上浮 6px 淡入</td><td class="mono">印章 380ms，掉落延迟 220ms</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>文案：动词开头，去掉“系统腔”</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>位置</th><th>现在</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td>波次</td><td>第 2 波 · 妖兵 来了</td><td>第二波 · 妖兵</td></tr>
+      <tr><td>妖王</td><td>妖王现身：白骨夫人</td><td>白骨夫人 现身</td></tr>
+      <tr><td>阵型</td><td>变阵 · 龟甲：全队受伤 -12%，攻击 -8%</td><td>龟甲 · 减伤 -12%，攻击 -8%</td></tr>
+      <tr><td>失败</td><td>全队倒下，挑战失败</td><td>此难未过 · 回行囊强化再来</td></tr>
+      <tr><td>强化失败</td><td>强化失败</td><td>火候未到 · 银两已耗</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>原则：保留“难 / 妖 / 阵 / 符”这些词，但删掉“系统提示”式的解释；一句话不超过 14 个字，超出就拆行。</p>
+</section>
+
+<section id="plan">
+  <span class="tag">05 / 落地</span>
+  <h2 class="ch">分三批改，第一批只动 CSS</h2>
+  <p class="lead">P0 不动任何游戏逻辑，改完 UI 立起来；P1 才开始加装饰与动效；P2 属于“打磨”，可以和 L1 战斗层一起排。</p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>批次</th><th>内容</th><th>改动文件</th><th>工时</th></tr></thead>
+    <tbody>
+      <tr class="hi"><td><span class="pill p0">P0</span></td><td>色板职责收敛；战斗区双线框 + 四角云纹；卷轴血条 + 金怒气；技能环三态（就绪/冷却/未佩戴）；阵型改方形朱印 + 环形读秒；集火双圈 + 左上“集”字签；出发/结算两卡改版；未收徒卡虚线化</td><td class="mono">demo/css/style.css<br>demo/index.html（仅 class）<br>demo/js/ui.js（读秒文案）</td><td>约 0.5 天</td></tr>
+      <tr><td><span class="pill p1">P1</span></td><td>山水淡墨背景（内联 SVG，一张 ~2KB）；印章式头像 + 五行小印；妖王阶段刻线 + 闪金；伤害飘字分级（普通墨 / 暴击金 / 治疗绿 / 承伤朱）；纸纹噪点（CSS 叠加，opacity .035）</td><td class="mono">style.css<br>battle.js（draw 内）</td><td>1–1.5 天</td></tr>
+      <tr><td><span class="pill p2">P2</span></td><td>变阵墨涟漪；技能环施放闪；结算盖章；妖王阶段压暗；HUD 死亡过渡；配套音效另议</td><td class="mono">style.css（keyframes）<br>battle.js（hooks 触发）</td><td>1 天，随 L1 排</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>明确不做（防止把水墨做成国潮贴纸）</h3>
+  <ul>
+    <li>不加角色立绘、不加半透明 PNG 云纹素材——全部用线条与几何。</li>
+    <li>不加粒子、发光、屏幕震动；伤害只靠数字与颜色分级。</li>
+    <li>不引入图标库；技能格用单字（棒/铲/耙/露/镜），比 12px 图标更清楚。</li>
+    <li>不新增字体文件；衬线用系统字体，等宽用现有 JetBrains Mono。</li>
+  </ul>
+
+  <div class="callout">
+    <span class="lab">待你拍板的三件</span>
+    <p>1）<b>阵型按钮</b>用方形朱印（本方案）还是保留圆形、只换配色？<br>2）<b>角色头像</b>用单字印章（悟/沙/八/唐）还是保持圆形轮廓 + 名字？<br>3）<b>P0 现在改</b>，还是等 L1 战斗层 HUD 线框定完一起改？</p>
+  </div>
+</section>
+
+<div class="foot">
+  <span>西游 · 八十一难 — UI 提案 v1</span>
+  <span>对应 demo v 5bd2a65</span>
+</div>
+
+</article>
+</body>
+</html>
