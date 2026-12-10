@@ -1,0 +1,53 @@
+name: deploy
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'server/**'
+      - 'demo/**'
+      - 'deploy/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets
+        id: gate
+        run: |
+          if [ -z "${{ secrets.TENCENT_HOST }}" ]; then
+            echo "TENCENT_HOST secret not set; skip deploy"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pack release
+        if: steps.gate.outputs.skip != '1'
+        run: bash deploy/pack.sh
+
+      - name: Setup SSH
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.TENCENT_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${{ secrets.TENCENT_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Upload package
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          scp -i ~/.ssh/deploy_key dist/xiyou-release.tar.gz \
+            "${{ secrets.TENCENT_USER }}@${{ secrets.TENCENT_HOST }}:/home/ubuntu/xiyou/releases/xiyou-release.tar.gz"
+
+      - name: Release on server
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          ssh -i ~/.ssh/deploy_key "${{ secrets.TENCENT_USER }}@${{ secrets.TENCENT_HOST }}" \
+            'bash /home/ubuntu/xiyou/deploy/release.sh /home/ubuntu/xiyou/releases/xiyou-release.tar.gz'

@@ -1,6 +1,6 @@
 # 前后端部署方案（腾讯云 · tencent 服务器）
 
-> 状态：草案（待拍板 D1–D4）· 2026-12-10
+> 状态：**已定稿并上线**（D1 a / D2 全部接口 / D3 MySQL 新库 / D4 GitHub Actions）· 2026-12-10 拍板并完成首次部署
 > 服务器信息来自 stock 项目 `wiki/02-服务与部署.md` 与 `stock-domain-deploy` skill，并已 SSH 实查。
 
 ## 0. 现状（实查）
@@ -34,18 +34,20 @@ Web 试玩 https://makefuturable.xyz/xiyou/（nginx 静态）        │
 
 ```
 /home/ubuntu/xiyou/
-├── app/            # 后端 FastAPI（.venv + alembic/）
-├── web/            # 前端静态产物（demo/ 导出，含 version.json）
+├── server/         # 后端 FastAPI（alembic/ 在内；.env 只在服务器，永不覆盖）
+├── web/            # 前端静态产物（打包暂存；发布时同步到 /var/www/xiyou）
+├── venv/           # Python 虚拟环境（不打进发布包）
 ├── releases/       # 每次发布的压缩包留档
 └── backups/        # 发布前代码备份 + 每日数据库导出
 ```
 
 - API 端口 **8010**（当前空闲，只绑 127.0.0.1）；静态文件由 nginx 直出，不新增监听端口。
 - systemd `--user` 单元 `xiyou-api.service`，模板渲染方式沿用 stock（`@ROOT@/@PY@`），`TimeoutStopSec=10`；`loginctl enable-linger` 已就绪。
+- 静态站目录 **/var/www/xiyou**（nginx worker 为 www-data，无权读 /home/ubuntu；发布时由 release.sh 同步并保持 `ubuntu:www-data 750`）。
 
 ## 3. 前端部署
 
-- **Web 试玩**：nginx 子路径 `/xiyou/`，alias 到 `/home/ubuntu/xiyou/web/`；`index.html` 走 `no-cache`，hash/静态资源长缓存；开 gzip。
+- **Web 试玩**：nginx 子路径 `/xiyou/`，`root /var/www` 直出 `/var/www/xiyou`（每次发布由 release.sh 同步）；`index.html` 走 `no-cache`；gzip 沿用 nginx 全局配置。
 - **App**：Capacitor 打包同一份 `web/` 进 assets（`appassets` 本地加载），离线可玩；联网时按需调 `/xiyou/api/v1/*`。
 - 版本标识：`web/version.json`（build 时间 + git sha）；App 启动可选比对，提示「有新版本」。
 - demo 资源全部相对路径（`./css`、`./js`），子路径部署与 App 内嵌都不用改代码。
@@ -64,30 +66,44 @@ Web 试玩 https://makefuturable.xyz/xiyou/（nginx 静态）        │
 | GET / PUT | `/api/v1/save` | 云存档：整包 JSON 快照 + 版本号乐观锁，冲突取新并留旧 |
 | GET | `/api/v1/config/manifest` | 数值配置表版本 + 下载地址（热更不动包） |
 | GET | `/api/v1/notice` | 公告 |
+| POST / GET | `/api/v1/leaderboard/report` · `/api/v1/leaderboard` | 排行榜：上报取最大值（upsert max），Top N 带用户名 |
 
 - 存档模型：`user_id + slot（1–3）+ payload(JSON) + revision + device_id + updated_at`；客户端离线优先，联网后双向合并。
 - 支付 / 内购等 V3 拍板后再设计，服务端只预留票据校验位。
 
-## 5. Nginx（新增独立 `xiyou.conf`，不动 stock 三文件）
+## 5. Nginx（独立 location 文件 + 一行 include）
+
+域名 443 server 已由 `stock-website.conf` 定义，nginx 不允许重复 server_name，游戏路由用独立 location 文件挂进去：
+
+- 新文件 `/etc/nginx/xiyou-locations.conf`（仓库模板 `deploy/nginx/xiyou-locations.conf`）。
+- `stock-website.conf` 的 443 server 内加一行 `include /etc/nginx/xiyou-locations.conf;`（**唯一侵入点**，改前备份、`nginx -t` 失败即回滚）。
+- 限流复用已有 `stock_website` zone（5r/s，burst 20），不新增 zone。
 
 ```nginx
 location = /xiyou { return 301 /xiyou/; }
 
-location /xiyou/ {
-    alias /home/ubuntu/xiyou/web/;
+location ^~ /xiyou/ {
+    root /var/www;                            # 静态发布在 /var/www/xiyou
     index index.html;
     try_files $uri $uri/ /xiyou/index.html;   # SPA 回退
+    add_header Cache-Control "no-cache" always;
 }
 
-location /xiyou/api/ {
-    proxy_pass http://127.0.0.1:8010/;
+location ^~ /xiyou/api/ {
+    proxy_pass http://127.0.0.1:8010/api/;    # 前缀替换：/xiyou/api/ → /api/
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
     proxy_read_timeout 30s;
-    limit_req zone=api burst=20 nodelay;       # 复用或新建限流 zone
+    limit_req zone=stock_website burst=20 nodelay;
+    limit_req_status 429;
+    client_max_body_size 2m;
 }
 ```
 
 - HTTPS 复用 `makefuturable.xyz` 现有证书（2027-03-10 到期），**零新增证书成本**。
-- 不做 `xiyou.` 子域名：当前证书 SAN 只有 apex + www，新子域名要重签证书，子路径够用。
 - `/xiyou/api/` 之外不开放任何代理；8010 永不暴露公网。
 
 ## 6. 发布流程（沿用 stock 纪律）
@@ -111,13 +127,24 @@ location /xiyou/api/ {
 | 存档安全 | 云端只存 JSON 快照 + revision，防覆盖；客户端本地永远保留最近一份 |
 | 证书 2027-03 到期 | 到期前按 stock skill 的换证流程重签，同时覆盖 xiyou 路径 |
 
-## 8. 待拍板（D1–D4）
+## 8. 已拍板（2026-12-10）
 
-| # | 问题 | 选项 | 建议 |
-|---|---|---|---|
-| D1 | 公网入口 | a `/xiyou/` 子路径；b `xiyou.makefuturable.xyz` 子域名（要加 DNS + 重签证书）；c 暂不公网，只内网预览 | **a**：证书现成、不动 stock 入口 |
-| D2 | 后端第一批范围 | a 健康 + 公告 + 配置版本；b a + 账号 + 云存档；c 再加排行榜 | **b**：v1.x 最需要的联网能力就是「换机不丢档」 |
-| D3 | 数据库 | a 复用 MySQL 新建 `xiyou` 库；b SQLite 起步，之后再迁 | **a**：多用户与定时备份都成熟，省一次迁移 |
-| D4 | 发布方式 | a 本地脚本 scp 手动发；b GitHub Actions 自动发（服务器开拉取权限） | **a**：单人项目，手动可控，先不引 CI 凭据 |
+| # | 决定 |
+|---|---|
+| D1 | **a**：`/xiyou/` 子路径，复用现有证书 |
+| D2 | **后端全部接口一次做全**：健康 / 公告 / 配置版本 / 账号 / 云存档 / 排行榜，不分批 |
+| D3 | **MySQL 新建 `xiyou` 库**，`xiyou_app`（DML）/ `xiyou_migrator`（迁移）账号分离 |
+| D4 | **b GitHub Actions 自动发**：master push 打包 → scp → `release.sh`（备份、迁移、重启、健康检查、失败回滚） |
 
-拍板后按 OPP 只交付一层：先出 `deploy/` 下的 nginx 模板 + systemd 单元 + pack/发布脚本，跑通「health 200 + 空前端页」最小闭环，再灌真实接口。
+交付顺序：`deploy/` 脚手架（nginx / systemd / pack / release / setup）→ `server/` 全部接口 → 服务器初始化 + 首次发布 → 公网验收。
+
+## 9. 上线记录（2026-12-10）
+
+- **入口**：Web `https://makefuturable.xyz/xiyou/`（`/xiyou` 301）；API `https://makefuturable.xyz/xiyou/api/v1/*`。
+- **静态**：发布到 `/var/www/xiyou`（`ubuntu:www-data` 750），首页/CSS/JS 全 200；`/home/ubuntu` 下不再对外（www-data 不可读，首验 500 后改为 /var/www）。
+- **API**：systemd --user `xiyou-api` active，`127.0.0.1:8010` 单 worker；公网直连 8010 不可达（curl 000）。
+- **MySQL**：`xiyou` 库（utf8mb4）+ `xiyou_app`（DML）/ `xiyou_migrator`（迁移）；Alembic 0001 已应用（users / saves / notices / scores / alembic_version）。凭据只在 `~/xiyou/mysql-credentials.json`（600）与 `server/.env`（600），不入库。
+- **nginx**：唯一侵入点 = `stock-website.conf` 443 server 内一行 `include /etc/nginx/xiyou-locations.conf;`（备份 `/root/stock-website.conf.bak-xiyou`，`nginx -t` 通过后 reload）；限流复用 `stock_website` zone。
+- **验收**：公网冒烟 8 项 PASS（health / register / login / save PUT rev1 / save GET / leaderboard report / top），测试账号已清理（users=0）；stock 三入口（首页 / `/stock/` / API health）回归 200。
+- **自动发布**：`.github/workflows/deploy.yml`（master push 命中 `server/**` `demo/**` `deploy/**` 或手动 Run）。专用 deploy key `~/.ssh/xiyou_deploy` 公钥已入服务器 `authorized_keys`；仓库配置 secrets `TENCENT_HOST` / `TENCENT_USER` / `TENCENT_SSH_KEY` 后生效，未配置时 workflow 自动 skip（不报红）。
+- **发布链路**：`deploy/pack.sh` → `dist/xiyou-release.tar.gz`（约 33K，排除 `.env` / 截图）→ `deploy/release.sh`（备份 → 解压 → 同步 /var/www/xiyou → pip → alembic → restart → health 20 次重试 → 失败自动回滚）。

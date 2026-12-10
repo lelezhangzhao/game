@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-10",
+  "notes": "数值配置热更清单；改数值先把表从 demo/js/data.js 拆到 files 里，再升 version。",
+  "files": []
+}
