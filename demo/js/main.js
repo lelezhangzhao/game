@@ -8,6 +8,7 @@
 
   /* 全局错误兜底：异常不再静默冻结 */
   window.onerror = function (msg) {
+    try { if (window.XY) window.XY.LAST_ERROR = String(msg); } catch (e) {}
     safeToast('出了点状况：' + msg);
   };
   window.addEventListener('unhandledrejection', function (ev) {
@@ -93,6 +94,28 @@
     app: !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
   };
 
+  /* 本地设置：音效 / 震动，持久化到 localStorage（震动只存状态，暂不接逻辑） */
+  var SETTINGS_KEY = 'xy_settings_v1';
+  var settings = { sound: true, vibrate: true };
+  XY.Settings = {
+    get: function () { return settings; },
+    load: function () {
+      try {
+        var raw = localStorage.getItem(SETTINGS_KEY);
+        var o = raw ? JSON.parse(raw) : null;
+        if (o && typeof o.sound === 'boolean') settings.sound = o.sound;
+        if (o && typeof o.vibrate === 'boolean') settings.vibrate = o.vibrate;
+      } catch (e) {}
+      return settings;
+    },
+    save: function () {
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+    },
+    apply: function () {
+      try { if (XY.Sound && XY.Sound.setOn) XY.Sound.setOn(settings.sound); } catch (e) {}
+    }
+  };
+
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) onHide(); else onShow();
   });
@@ -112,11 +135,56 @@
   document.addEventListener('mousedown', unlockSound);
   document.addEventListener('keydown', unlockSound);
 
+  /* 性能观测：?fps=1 时右上角显示 fps / 近 5 秒帧时间 p95 / JS 堆 */
+  function initFpsMeter() {
+    if (!/[?&]fps=1(?:&|$)/.test(location.search)) return;
+    var el = document.createElement('div');
+    el.style.cssText = 'position:fixed;top:4px;right:4px;z-index:9999;font-family:ui-monospace,Menlo,monospace;font-size:10px;line-height:1.4;color:#2b2620;background:rgba(246,243,234,.72);border:1px solid rgba(138,106,28,.35);padding:2px 5px;pointer-events:none;white-space:pre;text-align:right;';
+    document.body.appendChild(el);
+
+    var frames = [];
+    var last = 0;
+    function loop(ts) {
+      if (last) frames.push({ t: ts, d: ts - last });
+      last = ts;
+      if (frames.length > 600) frames.shift();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    setInterval(function () {
+      var now = performance.now();
+      var recent = [], span5 = [];
+      for (var i = 0; i < frames.length; i++) {
+        var age = now - frames[i].t;
+        if (age <= 1000) recent.push(frames[i].d);
+        if (age <= 5000) span5.push(frames[i].d);
+      }
+      var fps = 0;
+      if (recent.length) {
+        var sum = 0;
+        for (var j = 0; j < recent.length; j++) sum += recent[j];
+        fps = Math.round(1000 / (sum / recent.length));
+      }
+      span5.sort(function (a, b) { return a - b; });
+      var p95 = span5.length ? span5[Math.min(span5.length - 1, Math.ceil(span5.length * 0.95) - 1)] : 0;
+      var text = 'FPS ' + fps + ' · p95 ' + p95.toFixed(1) + 'ms';
+      if (window.performance && performance.memory && performance.memory.usedJSHeapSize) {
+        text += ' · 堆 ' + (performance.memory.usedJSHeapSize / 1048576).toFixed(1) + 'MB';
+      }
+      el.textContent = text;
+    }, 500);
+  }
+
   function boot() {
     XY.State.load();
+    XY.Settings.load();
+    XY.Settings.apply();
     XY.UI.init();
     XY.Cloud.init();
     XY.Balance.check();
+    initFpsMeter();
+    try { XY.Scene.preload(XY.State.get().stage || 1); } catch (e) {}
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);

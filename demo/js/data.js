@@ -210,3 +210,13 @@ XY.buildRoute = function (stage) {
 XY.power = function (stats) {
   return Math.round(stats.hp / 10 + stats.atk * 2 + stats.magic * 1.6 + stats.def * 1.5 + (stats.crit || 0) * 30);
 };
+
+/* 后端 api 前缀：本地开发 / 线上 / App 壳统一从这里取，避免各处配置漂移 */
+XY.apiBase = function () {
+  var path = location.pathname || '';
+  if (path.indexOf('/xiyou') === 0) return '/xiyou/api/v1';
+  if (/makefuturable\.xyz$/.test(location.hostname || '')) return '/xiyou/api/v1';
+  // Capacitor App 壳：https://localhost / capacitor://localhost
+  if (location.hostname === 'localhost' && (location.protocol === 'https:' || location.protocol === 'capacitor:')) return 'https://makefuturable.xyz/xiyou/api/v1';
+  return 'http://127.0.0.1:8010/api/v1';
+};

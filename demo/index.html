@@ -60,15 +60,16 @@
     <button class="ghost" id="btn-bag">行 囊</button>
     <button class="ghost" id="btn-stages">关 卡</button>
     <button class="ghost" id="btn-cloud">云 端</button>
+    <button class="ghost" id="btn-settings">设 置</button>
     <button class="ghost" id="btn-reset">重 来</button>
   </div>
 
   <!-- 行囊 / 强化 -->
-  <div class="sheet" id="sheet-bag" hidden>
+  <div class="sheet" id="sheet-bag" role="dialog" aria-modal="true" aria-label="行囊 · 强化（等级跟槽位走）" hidden>
     <div class="sheet-card">
       <div class="sheet-head">
         <b>行囊 · 强化（等级跟槽位走）</b>
-        <button class="x" data-close="sheet-bag">✕</button>
+        <button class="x" data-close="sheet-bag" aria-label="关闭">✕</button>
       </div>
       <div class="sheet-body" id="bag-body"></div>
       <div class="sheet-foot">
@@ -78,25 +79,39 @@
     </div>
   </div>
 
-  <!-- 关卡选择 -->
-  <div class="sheet" id="sheet-stages" hidden>
-    <div class="sheet-card">
+  <!-- 关卡选择：取经图世界地图 -->
+  <div class="sheet" id="sheet-stages" role="dialog" aria-modal="true" aria-label="取经图 · 首卷 9 难" hidden>
+    <div class="sheet-card map-card">
       <div class="sheet-head">
-        <b>关卡 · 首卷 9 难</b>
-        <button class="x" data-close="sheet-stages">✕</button>
+        <b>取经图 · 首卷 9 难</b>
+        <button class="x" data-close="sheet-stages" aria-label="关闭">✕</button>
       </div>
-      <div class="sheet-body">
-        <ol class="stage-list" id="stage-list"></ol>
+      <div class="sheet-body map-body">
+        <div class="map-scroll" id="map-scroll">
+          <div class="map-canvas" id="map-canvas">
+            <img class="map-bg" id="map-bg" src="assets/map/world.webp" alt="取经图">
+            <i class="map-snap" style="left:0"></i>
+            <i class="map-snap" style="left:33.3333%"></i>
+            <i class="map-snap" style="left:66.6666%"></i>
+            <ol class="map-nodes" id="stage-list"></ol>
+          </div>
+        </div>
+        <div class="map-nav">
+          <button class="map-arrow" id="map-prev" title="上一卷">‹</button>
+          <span class="map-dots" id="map-dots"><i class="on"></i><i></i><i></i></span>
+          <button class="map-arrow" id="map-next" title="下一卷">›</button>
+        </div>
+        <div class="map-detail" id="stage-detail"></div>
       </div>
     </div>
   </div>
 
   <!-- 云端：账号 / 云存档 / 排行 -->
-  <div class="sheet" id="sheet-cloud" hidden>
+  <div class="sheet" id="sheet-cloud" role="dialog" aria-modal="true" aria-label="云端 · 账号 / 存档 / 排行" hidden>
     <div class="sheet-card">
       <div class="sheet-head">
         <b>云端 · 账号 / 存档 / 排行</b>
-        <button class="x" data-close="sheet-cloud">✕</button>
+        <button class="x" data-close="sheet-cloud" aria-label="关闭">✕</button>
       </div>
       <div class="cloud-tabs" id="cloud-tabs">
         <button data-tab="account" class="on">账 号</button>
@@ -110,8 +125,34 @@
     </div>
   </div>
 
+  <!-- 设置：音效 / 震动 / 诊断 -->
+  <div class="sheet" id="sheet-settings" role="dialog" aria-modal="true" aria-label="设 置" hidden>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <b>设 置</b>
+        <button class="x" data-close="sheet-settings" aria-label="关闭">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="set-row">
+          <span>音效</span>
+          <button class="ghost" id="set-sound">开</button>
+        </div>
+        <div class="set-row">
+          <span>震动</span>
+          <button class="ghost" id="set-vibrate">开</button>
+        </div>
+        <div class="note" id="set-vibrate-tip" hidden>设备不支持</div>
+        <div class="set-actions">
+          <button class="ghost" id="btn-copy-diag">复制诊断信息</button>
+          <button class="primary small" id="btn-feedback">反 馈</button>
+        </div>
+        <div class="note" style="margin-top:8px">诊断信息含版本、浏览器、屏幕与当前关卡，便于反馈排查。</div>
+      </div>
+    </div>
+  </div>
+
   <!-- 自绘确认（替代原生 confirm） -->
-  <div class="sheet" id="sheet-confirm" hidden>
+  <div class="sheet" id="sheet-confirm" role="dialog" aria-modal="true" aria-label="确 认" hidden>
     <div class="sheet-card narrow confirm-card">
       <div class="sheet-head"><b>确 认</b></div>
       <div class="sheet-body" id="confirm-text"></div>
@@ -123,9 +164,9 @@
   </div>
 
   <!-- 结算 -->
-  <div class="sheet" id="sheet-result" hidden>
+  <div class="sheet" id="sheet-result" role="dialog" aria-modal="true" aria-label="战斗结算" hidden>
     <div class="sheet-card narrow">
-      <div class="sheet-head"><b id="result-title">第 1 难 · 通过</b><button class="x" id="btn-result-close" title="关闭">✕</button></div>
+      <div class="sheet-head"><b id="result-title">第 1 难 · 通过</b><button class="x" id="btn-result-close" title="关闭" aria-label="关闭">✕</button></div>
       <div class="sheet-body" id="result-body"></div>
       <div class="sheet-foot center">
         <button class="ghost" id="btn-retry">再来一次</button>

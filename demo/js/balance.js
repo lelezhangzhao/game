@@ -3,12 +3,7 @@ XY.Balance = (function () {
   var LS_KEY = 'xy_balance_cache_v1';
 
   function apiBase() {
-    var path = location.pathname || '';
-    if (path.indexOf('/xiyou') === 0) return '/xiyou/api/v1';
-    if (/makefuturable\.xyz$/.test(location.hostname || '')) return '/xiyou/api/v1';
-    // Capacitor App 壳：https://localhost / capacitor://localhost
-    if (location.hostname === 'localhost' && (location.protocol === 'https:' || location.protocol === 'capacitor:')) return 'https://makefuturable.xyz/xiyou/api/v1';
-    return 'http://127.0.0.1:8011/api/v1';
+    return XY.apiBase();
   }
 
   function num(v) { return typeof v === 'number' && isFinite(v); }

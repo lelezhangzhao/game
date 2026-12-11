@@ -183,15 +183,57 @@ XY.UI = (function () {
   /* 面板即暂停：战斗中开任意面板停帧，全部关掉后恢复 */
   function battling() { return !!(XY.Battle && XY.Battle.isBattling && XY.Battle.isBattling()); }
   function anySheetOpen() { return !!document.querySelector('.sheet:not([hidden])'); }
+  var sheetFocus = {};
+  function firstFocusable(root) {
+    var list = root.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+    return list.length ? list[0] : null;
+  }
   function openSheet(id) {
-    $(id).hidden = false;
+    sheetFocus[id] = document.activeElement;
+    var el = $(id);
+    el.hidden = false;
     if (battling() && XY.Battle.pause) XY.Battle.pause();
+    try {
+      var f = firstFocusable(el);
+      if (f) f.focus();
+    } catch (e) {}
   }
   function closeSheet(id) {
     $(id).hidden = true;
+    var back = sheetFocus[id];
+    delete sheetFocus[id];
     if (battling() && XY.Battle.isPaused && XY.Battle.isPaused() && !anySheetOpen()) {
       XY.Battle.resume();
     }
+    try { if (back && back.focus) back.focus(); } catch (e) {}
+  }
+
+  /* ---------- 诊断信息（设置面板） ---------- */
+  function diagText() {
+    var st = (XY.State && XY.State.get && XY.State.get()) || {};
+    return [
+      '版本：' + ((window.XY && XY.BUILD) || 'dev'),
+      'UA：' + navigator.userAgent,
+      '屏幕：' + screen.width + '×' + screen.height + ' @' + (window.devicePixelRatio || 1) + 'x',
+      '关卡：第 ' + (st.stage || 1) + ' 难',
+      '最近错误：' + ((window.XY && XY.LAST_ERROR) || '无')
+    ].join('\n');
+  }
+
+  function copyDiag() {
+    var text = diagText();
+    function fail() { toast('复制失败，请手动截图'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('诊断信息已复制'); }, fail);
+    } else {
+      fail();
+    }
+  }
+
+  function feedback() {
+    var subject = encodeURIComponent('西游反馈');
+    var body = encodeURIComponent(diagText());
+    location.href = 'mailto:feedback@makefuturable.xyz?subject=' + subject + '&body=' + body;
   }
 
   /* ---------- 自绘确认（替代原生 confirm） ---------- */
@@ -280,30 +322,102 @@ XY.UI = (function () {
     renderBag(); renderHud();
   }
 
-  /* ---------- 关卡 ---------- */
+  /* ---------- 关卡：取经图世界地图 ---------- */
+  var MAP_POS = {
+    1: [8, 22], 2: [18, 36], 3: [44, 26], 4: [60, 23], 5: [73, 32],
+    6: [88, 26], 7: [50, 57], 8: [80, 58], 9: [93, 64]
+  };
+  var MAP_PAGES = 3;
+  var mapSel = 0;
+  var mapPage = 0;
+
+  function mapPageOf(id) {
+    var p = MAP_POS[id] || [50, 50];
+    return Math.min(MAP_PAGES - 1, Math.floor(p[0] / (100 / MAP_PAGES)));
+  }
+
+  function setMapDots(page) {
+    mapPage = page;
+    var dots = $('map-dots');
+    if (!dots) return;
+    var els = dots.querySelectorAll('i');
+    for (var i = 0; i < els.length; i++) els[i].className = i === page ? 'on' : '';
+  }
+
+  function mapScrollTo(page, quick) {
+    var sc = $('map-scroll');
+    if (!sc) return;
+    var left = page * sc.clientWidth;
+    try { sc.scrollTo({ left: left, behavior: quick ? 'auto' : 'smooth' }); }
+    catch (e) { sc.scrollLeft = left; }
+    setMapDots(page);
+  }
+
+  function selectMapStage(id) {
+    mapSel = id;
+    renderStages();
+    mapScrollTo(mapPageOf(id));
+  }
+
   function renderStages() {
     var st = XY.State.get();
     var list = $('stage-list');
+    if (!mapSel || mapSel > XY.STAGES.length) mapSel = st.stage;
     list.innerHTML = '';
     XY.STAGES.forEach(function (s) {
       var li = document.createElement('li');
+      var pos = MAP_POS[s.id] || [50, 50];
+      li.style.left = pos[0] + '%';
+      li.style.top = pos[1] + '%';
       var unlocked = s.id <= st.maxStage;
       var cleared = !!st.cleared[s.id];
-      li.className = (unlocked ? '' : 'lock') + (s.id === st.stage ? ' cur' : '');
+      var cur = s.id === st.stage;
       li.innerHTML =
-        '<span class="n">' + s.id + '</span>' +
-        '<span class="nm">' + s.name + ' · ' + s.boss + (s.note ? '（' + s.note + '）' : '') + '</span>' +
-        '<span class="st">' + (cleared ? '已过' : unlocked ? '可打' : '未解锁') + '</span>';
-      if (unlocked) {
-        li.addEventListener('click', function () {
-          if (XY.Battle.hud().active) { toast('战斗中不能换关'); return; }
-          st.stage = s.id; XY.State.save();
-          closeSheet('sheet-stages');
-          showOverlay();
-          renderHud();
-        });
-      }
+        '<button class="map-node' + (unlocked ? '' : ' locked') + (cleared ? ' done' : '') +
+          (cur ? ' cur' : '') + (s.id === mapSel ? ' sel' : '') + '"' +
+          ' data-stage="' + s.id + '" aria-label="第 ' + s.id + ' 难 ' + s.name + '，' +
+          (cleared ? '已渡' : unlocked ? '可战' : '未至') + '">' +
+          '<span class="seal">' + s.name + '</span>' +
+          (cleared ? '<em class="stamp">渡</em>' : '') +
+          (cur ? '<i class="tag">战</i>' : '') +
+          (unlocked ? '' : '<span class="fog">未至</span>') +
+        '</button>';
+      li.addEventListener('click', function () {
+        if (XY.Battle.hud().active) { toast('战斗中不能换关'); return; }
+        selectMapStage(s.id);
+      });
       list.appendChild(li);
+    });
+    renderMapDetail();
+  }
+
+  function renderMapDetail() {
+    var el = $('stage-detail');
+    if (!el) return;
+    var st = XY.State.get();
+    var s = XY.STAGES[mapSel - 1] || XY.STAGES[0];
+    var unlocked = s.id <= st.maxStage;
+    var cleared = !!st.cleared[s.id];
+    var rec = [700, 900, 1500, 2200, 3000, 3800, 4600, 5400, 6200][s.id - 1] || 700;
+    var silver = (XY.BALANCE.econ.clearBase || 90) + (XY.BALANCE.econ.clearLv || 45) * s.lv;
+    el.innerHTML =
+      '<div class="md-head"><b>第 ' + s.id + ' 难 · ' + s.name + '</b>' +
+        '<span class="md-state' + (unlocked ? '' : ' off') + '">' +
+          (cleared ? '已渡' : unlocked ? '可战' : '未至') + '</span></div>' +
+      '<div class="md-line">妖王 <b>' + s.boss + '</b> · ' + s.elem + '属 · 推荐战力 <b>' + rec +
+        '</b>（当前 ' + XY.State.teamPower() + '）' + (s.note ? ' · ' + s.note : '') + '</div>' +
+      '<div class="md-line">掉落：银两 ' + silver + ' 起 · 装备 / 强化符随机' + (cleared ? ' · 已渡可再战' : '') + '</div>' +
+      '<div class="md-actions">' +
+        (unlocked
+          ? '<button class="primary" id="map-go">' + (cleared ? '再 战' : '出 发') + '</button>'
+          : '<button disabled>先渡第 ' + st.maxStage + ' 难</button>') +
+      '</div>';
+    var go = $('map-go');
+    if (go) go.addEventListener('click', function () {
+      st.stage = s.id; XY.State.save();
+      closeSheet('sheet-stages');
+      showOverlay();
+      renderHud();
     });
   }
 
@@ -418,7 +532,18 @@ XY.UI = (function () {
       renderHud();
     });
     $('btn-bag').addEventListener('click', function () { renderBag(); openSheet('sheet-bag'); });
-    $('btn-stages').addEventListener('click', function () { renderStages(); openSheet('sheet-stages'); });
+    $('btn-stages').addEventListener('click', function () {
+      openSheet('sheet-stages');
+      renderStages();
+      mapScrollTo(mapPageOf(mapSel || XY.State.get().stage), true);
+    });
+    $('map-prev').addEventListener('click', function () { mapScrollTo(Math.max(0, mapPage - 1)); });
+    $('map-next').addEventListener('click', function () { mapScrollTo(Math.min(MAP_PAGES - 1, mapPage + 1)); });
+    $('map-scroll').addEventListener('scroll', function () {
+      var sc = $('map-scroll');
+      if (!sc || !sc.clientWidth) return;
+      setMapDots(Math.round(sc.scrollLeft / sc.clientWidth));
+    });
     $('btn-reset').addEventListener('click', function () {
       confirmSheet('清空存档，从头再来？', function () {
         XY.Battle.stop();
@@ -461,6 +586,38 @@ XY.UI = (function () {
       confirmCb = null;
       if (cb) cb();
     });
+
+    /* 设置面板：音效 / 震动 / 诊断 */
+    function renderSettings() {
+      var s = XY.Settings.get();
+      $('set-sound').textContent = s.sound ? '开' : '关';
+      $('set-sound').classList.toggle('on', s.sound);
+      var vib = $('set-vibrate');
+      var supported = typeof navigator.vibrate === 'function';
+      vib.disabled = !supported;
+      vib.textContent = supported ? (s.vibrate ? '开' : '关') : '不支持';
+      vib.classList.toggle('on', supported && s.vibrate);
+      $('set-vibrate-tip').hidden = supported;
+    }
+    $('btn-settings').addEventListener('click', function () {
+      renderSettings();
+      openSheet('sheet-settings');
+    });
+    $('set-sound').addEventListener('click', function () {
+      var s = XY.Settings.get();
+      s.sound = !s.sound;
+      XY.Settings.save();
+      XY.Settings.apply();
+      renderSettings();
+    });
+    $('set-vibrate').addEventListener('click', function () {
+      var s = XY.Settings.get();
+      s.vibrate = !s.vibrate;
+      XY.Settings.save();
+      renderSettings();
+    });
+    $('btn-copy-diag').addEventListener('click', copyDiag);
+    $('btn-feedback').addEventListener('click', feedback);
 
     document.querySelectorAll('[data-close]').forEach(function (btn) {
       btn.addEventListener('click', function () { closeSheet(btn.dataset.close); });
