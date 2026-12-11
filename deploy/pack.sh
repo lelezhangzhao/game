@@ -10,9 +10,13 @@ mkdir -p "$OUT/xiyou-release"
 
 rsync -a \
   --exclude '.env' --exclude '__pycache__' --exclude '*.pyc' --exclude '.venv' \
+  --exclude 'tests/' --exclude '.venv/' \
   server/ "$OUT/xiyou-release/server/"
 
 rsync -a --exclude 'screenshots/' demo/ "$OUT/xiyou-release/web/"
+
+# 隐私政策对外URL：https://makefuturable.xyz/xiyou/privacy.html
+install -m 644 docs/privacy.html "$OUT/xiyou-release/web/privacy.html"
 
 rsync -a deploy/ "$OUT/xiyou-release/deploy/"
 

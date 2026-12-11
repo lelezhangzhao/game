@@ -7,6 +7,8 @@ on:
       - 'server/**'
       - 'demo/**'
       - 'deploy/**'
+      - 'tools/**'
+      - 'server/tests/**'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
@@ -15,7 +17,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r server/requirements.txt -r server/requirements-dev.txt
+
+      - name: Run pytest
+        run: cd server && python -m pytest -q
+
+      - name: Smoke test demo
+        run: bash tools/smoke.sh
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

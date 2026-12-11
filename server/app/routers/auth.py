@@ -1,10 +1,11 @@
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import ratelimit
 from ..db import get_db
 from ..models import User, utcnow
 from ..security import decode_token, hash_password, issue_token, verify_password
@@ -39,7 +40,8 @@ def _token_pair(user: User) -> dict:
 
 
 @router.post("/register")
-def register(body: Credentials, db: Session = Depends(get_db)) -> dict:
+def register(body: Credentials, request: Request, db: Session = Depends(get_db)) -> dict:
+    ratelimit.check("register", request, body.username)
     if not USERNAME_RE.match(body.username):
         raise HTTPException(status_code=400, detail="用户名需 3–32 位字母数字下划线")
     if db.scalar(select(User).where(User.username == body.username)) is not None:
@@ -52,7 +54,8 @@ def register(body: Credentials, db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/login")
-def login(body: Credentials, db: Session = Depends(get_db)) -> dict:
+def login(body: Credentials, request: Request, db: Session = Depends(get_db)) -> dict:
+    ratelimit.check("login", request, body.username)
     user = db.scalar(select(User).where(User.username == body.username))
     if user is None or user.disabled or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="用户名或密码不正确")

@@ -4,5 +4,6 @@
 .tmp-check/
 dist/
 server/.env
+server/.venv/
 __pycache__/
 *.pyc

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# 前端冒烟测试：静态起服务 + headless Chrome 渲染 + 基础断言
+# 零额外依赖：bash / python3 / google-chrome(或 chromium) / curl / grep
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="${PORT:-8790}"
+BASE="http://127.0.0.1:${PORT}"
+
+TMP_DIR="$(mktemp -d)"
+SERVER_PID=""
+SERVER_LOG="${TMP_DIR}/http.log"
+DOM_FILE="${TMP_DIR}/dom.html"
+ERR_FILE="${TMP_DIR}/chrome.err"
+
+cleanup() {
+  if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMP_DIR"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+cd "$ROOT"
+
+# 1. 启动临时静态服务
+python3 -m http.server "$PORT" --bind 127.0.0.1 >"$SERVER_LOG" 2>&1 &
+SERVER_PID=$!
+
+READY=0
+for _ in $(seq 1 50); do
+  if curl -fsS "$BASE/demo/index.html" >/dev/null 2>&1; then
+    READY=1
+    break
+  fi
+  sleep 0.1
+done
+[ "$READY" -eq 1 ] || fail "静态服务未能在 127.0.0.1:${PORT} 启动"
+
+# 2. 用 headless Chrome 渲染页面
+CHROME="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+[ -n "$CHROME" ] || fail "找不到 google-chrome / chromium"
+
+"$CHROME" \
+  --headless=new \
+  --no-sandbox \
+  --disable-gpu \
+  --disable-dev-shm-usage \
+  --virtual-time-budget=8000 \
+  --enable-logging=stderr \
+  --dump-dom \
+  "$BASE/demo/index.html" >"$DOM_FILE" 2>"$ERR_FILE"
+CHROME_RC=$?
+[ "$CHROME_RC" -eq 0 ] || fail "无头 Chrome 退出码 ${CHROME_RC}"
+[ -s "$DOM_FILE" ] || fail "无头 Chrome 未输出 DOM"
+
+# 3. 断言
+if ! grep -q '八十一难' "$DOM_FILE"; then
+  fail "页面 title/内容未包含「八十一难」"
+fi
+
+UNIT_COUNT="$(grep -o 'class="unit[^"]*"' "$DOM_FILE" | wc -l | tr -d ' ')"
+[ "$UNIT_COUNT" -eq 4 ] || fail "class=\"unit\" 元素数量为 ${UNIT_COUNT}（期望 4）"
+
+if grep -Eq 'Uncaught|ReferenceError' "$ERR_FILE"; then
+  echo "浏览器错误日志片段：" >&2
+  grep -E 'Uncaught|ReferenceError' "$ERR_FILE" | head -5 >&2
+  fail "浏览器控制台出现 Uncaught / ReferenceError"
+fi
+
+JS_COUNT=0
+for js in demo/js/*.js; do
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/${js}")"
+  [ "$CODE" = "200" ] || fail "${js} 返回 HTTP ${CODE}"
+  JS_COUNT=$((JS_COUNT + 1))
+done
+[ "$JS_COUNT" -gt 0 ] || fail "未找到 demo/js/*.js"
+
+echo "PASS: title 含「八十一难」，class=\"unit\" 元素 ${UNIT_COUNT} 个，"
+echo "PASS: 无 Uncaught/ReferenceError，demo/js/*.js 全部 ${JS_COUNT} 个返回 200。"

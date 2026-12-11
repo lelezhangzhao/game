@@ -1,4 +1,12 @@
-from fastapi import APIRouter, Depends, Query
+"""排行榜接口。
+
+注意：value 由客户端上报，客户端上报值不可信，正式防作弊需服务端校验
+（如战斗回放校验、分数增长速率风控等），当前仅做范围截断与格式约束。
+"""
+
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
@@ -8,6 +16,8 @@ from ..models import Score, User, utcnow
 from ..security import current_user_id
 
 router = APIRouter(prefix="/leaderboard", tags=["leaderboard"])
+METRIC_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+VALUE_MAX = 1_000_000_000
 
 
 class ReportBody(BaseModel):
@@ -22,8 +32,11 @@ def report(
     user_id: int = Depends(current_user_id),
     db: Session = Depends(get_db),
 ) -> dict:
+    if not METRIC_RE.match(body.metric):
+        raise HTTPException(status_code=400, detail="metric 格式非法")
     metric = body.metric[:32]
     season = body.season[:16]
+    value = min(max(body.value, 0), VALUE_MAX)
     row = db.scalar(
         select(Score).where(
             Score.user_id == user_id,
@@ -32,10 +45,10 @@ def report(
         )
     )
     if row is None:
-        row = Score(user_id=user_id, metric=metric, season=season, value=max(0, body.value))
+        row = Score(user_id=user_id, metric=metric, season=season, value=value)
         db.add(row)
-    elif body.value > row.value:
-        row.value = body.value
+    elif value > row.value:
+        row.value = value
         row.updated_at = utcnow()
     db.commit()
     return {"metric": metric, "season": season, "value": row.value}
