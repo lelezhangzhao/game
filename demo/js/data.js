@@ -167,6 +167,45 @@ XY.buildWaves = function (stage) {
   return waves;
 };
 
+/* 主卷行军路线（世界宽 1480）：沿途三处遭遇 = 山道伏兵 / 巡山小队 / 妖王
+ * 设计要点：第一组先主动后被动（教学）；第二组三面压上 + 身后埋伏；妖王殿前决战。
+ * type: aggro 主动冲脸 / stand 站桩被动（近身或挨打才动）/ ambush 埋伏（延迟从暗处杀出） */
+XY.WORLD = { W: 1480, START_X: 168 };
+
+XY.buildRoute = function (stage) {
+  var lv = stage.lv;
+  var es = XY.BALANCE.enemyScale;
+  var hp = 240 * (1 + 0.6 * (lv - 1) + 0.055 * (lv - 1) * (lv - 1)) * es.hp;
+  var atk = 26 * (1 + 0.34 * (lv - 1)) * es.atk;
+  var def = 30 * (1 + 0.22 * (lv - 1)) * es.def;
+  var mdef = 24 * (1 + 0.22 * (lv - 1)) * es.def;
+  var mob = function (tag) {
+    return { name: tag || '小妖', hp: hp * 0.75, atk: atk, def: def, mdef: mdef, interval: 1.65, elem: stage.elem, boss: false };
+  };
+  var hpMult = lv <= 3 ? 5 - lv * 0.35 : 9 + (lv - 4) * 1.4;
+  var atkMult = lv <= 3 ? 1.5 : 1.8 + (lv - 4) * 0.16;
+  var bossSrc = {
+    name: stage.boss, hp: hp * hpMult, atk: atk * atkMult, def: def * 1.3, mdef: mdef * 1.3,
+    interval: 1.45, elem: stage.elem, boss: true
+  };
+  var m = function (src, lane, type, delay, slot) {
+    return { src: src, lane: lane, type: type || 'aggro', delay: delay || 0, slot: slot || 0 };
+  };
+  var g2 = lv <= 3
+    ? [m(mob('巡山小妖'), 'near', 'aggro', 0, 0), m(mob('巡山小妖'), 'mid', 'aggro', 0, 1),
+       m(mob('伏地妖'), 'mid', 'ambush', 0.6, 2)]
+    : [m(mob('巡山小妖'), 'near', 'aggro', 0, 0), m(mob('巡山小妖'), 'mid', 'aggro', 0, 1),
+       m(mob('巡山小妖'), 'far', 'stand', 0, 2), m(mob('伏地妖'), 'mid', 'ambush', 0.6, 3)];
+  var last = [m(bossSrc, 'mid', 'aggro', 0, 1)];
+  if (lv >= 6) last.push(m(mob('护法'), 'far', 'stand', 0, 2));
+  return [
+    { id: 'g1', label: '山道伏兵', triggerX: 436, boss: false,
+      wave: [m(mob(), 'mid', 'aggro', 0, 0), m(mob(), 'far', 'stand', 0, 1)] },
+    { id: 'g2', label: '巡山小队', triggerX: 896, boss: false, wave: g2 },
+    { id: 'boss', label: '妖王', triggerX: 1213, boss: true, wave: last }
+  ];
+};
+
 /* 战力：只做参考尺 */
 XY.power = function (stats) {
   return Math.round(stats.hp / 10 + stats.atk * 2 + stats.magic * 1.6 + stats.def * 1.5 + (stats.crit || 0) * 30);

@@ -18,6 +18,18 @@ XY.Depth = {
     return 0.76 + 0.30 * this.norm(y);
   },
 
+  // 贴地景物横向流速（世界滚动速度感）：战区≈1.0，底缘加速到 1.95
+  gx: function (y) {
+    var n = this.norm(y);
+    var k = Math.max(0, (y - 360) / 80);
+    return 0.94 + 0.06 * n + 0.95 * k * k;
+  },
+
+  // 贴地景物缩放（透视 + 流速放大）
+  gscale: function (y) {
+    return Math.pow(this.gx(y), 1.3);
+  },
+
   // 地面软阴影（ellipse 扩散），r 为基准半径
   shadow: function (c, x, y, r) {
     var s = this.scale(y);

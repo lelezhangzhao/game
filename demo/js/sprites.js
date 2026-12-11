@@ -1,12 +1,13 @@
-/* 立绘：程序化水墨人物 / 妖怪（2.5D：锚点=脚点，身体按纵深缩放，文字/血条/环保持屏幕字号）
- * 契约：XY.Sprites.hero(c, u, t) / enemy(c, e, t, focusUid)
- * 缩放栈：save → translate(ax+dx, ay+dy) → scale(s,s) → translate(-ax,-ay) → 身体 → restore
- * 动量（bob/lunge/shake）在缩放外层叠加；影子/名/血条/环均出缩放栈。
+/* 立绘与特效：程序化水墨人物/妖怪 + 战斗特效池 + 行军尘土
+ * 契约：XY.Sprites.hero(c, u, t, camX) / XY.Sprites.enemy(c, e, t, focusUid, camX)
+ *      XY.Sprites.groundFx(c, fx, dust) / XY.Sprites.airFx(c, fx, camX)
+ * 变换栈：translate(脚点+动量) → rotate(倾摆) → scale(facing*s, s) → translate(-脚点)
+ * 行走四通道：垂直踏步 / 左右倾摆(绕脚点) / 交替脚影 / 相位由实际位移推进(防滑步)
  */
 XY.Sprites = (function () {
-  var INK = '#1e1b16', PAPER = '#f6f3ea', ACCENT = '#a8322a', GOLD = '#8a6a1c', JADE = '#3f6b52';
+  var W = 375, H = 440;
+  var INK = '#1e1b16', PAPER = '#f6f3ea', ACCENT = '#a8322a', GOLD = '#8a6a1c', JADE = '#3f6b52', AZURE = '#33566f';
   var ELEM_COLOR = { 金: '#b8892c', 木: '#3f6b52', 水: '#33566f', 火: '#a8322a', 土: '#7a5c33' };
-
 
   var HERO_STYLE = {
     tang: { robe: '#efe9db', sash: '#a8322a' },
@@ -26,6 +27,7 @@ XY.Sprites = (function () {
     c.fillText(text, x, y);
   }
 
+  /* 武器画在身体缩放栈内：facing 翻转由栈自动镜像，无需错手特判 */
   function drawWeapon(c, x, y, id, swing) {
     c.save();
     c.translate(x + 9, y + 8);
@@ -65,19 +67,33 @@ XY.Sprites = (function () {
     c.restore();
   }
 
-  function drawHero(c, u, t) {
+  function drawHero(c, u, t, camX) {
     var st = HERO_STYLE[u.id] || HERO_STYLE.tang;
-    var ax = u.pos.x, ay = u.pos.y;              // 锚点：脚点（唯一，不含 bob）
-    var s = XY.Depth.scale(ay);                  // 纵深缩放（用脚点 y，勿用 y+bob）
-    var bob = u.alive ? Math.sin(t * 2.2 + (ax + ay) * 0.07) * 1.2 : 0;
+    var ax = u.pos.x, ay = u.pos.y;                    // 锚点：世界坐标（调用方已在相机栈内）
+    var s = XY.Depth.scale(ay);
+    var an = u.anim || {};
+    var ph = an.phase || 0;
+    var walk = an.walk || 0;
+    var facing = an.facing != null ? an.facing : 1;
+    if (Math.abs(facing) < 0.12) facing = facing >= 0 ? 0.12 : -0.12;   // 转身宽度过零保护
+    var bob = u.alive ? Math.sin(ph) * 1.35 * (0.35 + 0.65 * walk) : 0;
+    var tilt = Math.sin(ph) * 0.045 * (0.25 + 0.75 * walk);             // 左右倾摆（绕脚点）
     var shake = u.shakeT > 0 ? Math.sin(t * 110) * 2.4 * (u.shakeT / 0.2) : 0;
     var atk = u.atkT > 0 ? u.atkT / 0.22 : 0;
-    var lunge = u.alive && atk > 0 ? Math.sin(atk * Math.PI) * 6 : 0;
-    var dx = shake + lunge, dy = bob;            // 动量在缩放外层（屏幕像素）
+    var lunge = u.alive && atk > 0 ? Math.sin(atk * Math.PI) * 6 * (facing >= 0 ? 1 : -1) : 0;
+    var dx = shake + lunge, dy = bob;
 
     c.globalAlpha = u.alive ? 1 : 0.25;
-    // 影：贴脚点
-    XY.Depth.shadow(c, ax, ay + 8, 20);
+    // 脚影：走路时双脚交替（远近同步），站定画整影
+    if (u.alive && walk > 0.08) {
+      var so = Math.sin(ph) * 5.2 * walk;
+      var sa = 0.045 + 0.085 * Math.abs(Math.sin(ph));
+      c.fillStyle = 'rgba(30,27,22,' + sa.toFixed(3) + ')';
+      c.beginPath(); c.ellipse(ax + so, ay + 8 * s, 7.5 * s, 2.6 * s, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(ax - so, ay + 8 * s, 7.5 * s, 2.6 * s, 0, 0, Math.PI * 2); c.fill();
+    } else {
+      XY.Depth.shadow(c, ax, ay + 8, 20);
+    }
 
     if (!u.alive) {
       c.strokeStyle = 'rgba(109,100,84,.8)'; c.lineWidth = 1.4; c.lineCap = 'round';
@@ -86,10 +102,11 @@ XY.Sprites = (function () {
       return;
     }
 
-    /* ---- 身体：整体随纵深缩放 ---- */
+    /* ---- 身体：倾摆 + 朝向翻转 + 纵深缩放 ---- */
     c.save();
     c.translate(ax + dx, ay + dy);
-    c.scale(s, s);
+    c.rotate(tilt);
+    c.scale(facing * s, s);
     c.translate(-ax, -ay);
     var x = ax, y = ay;
 
@@ -146,7 +163,7 @@ XY.Sprites = (function () {
       }
     }
 
-    // 加速尾线
+    // 加速尾线（拖在身后：朝右跑时在左侧）
     if (u.hasteT > 0) {
       c.strokeStyle = 'rgba(201,165,69,.6)'; c.lineWidth = 1.4; c.lineCap = 'round';
       for (var si = 0; si < 2; si++) {
@@ -157,14 +174,12 @@ XY.Sprites = (function () {
     c.restore();
 
     /* ---- UI：出缩放栈，可读性优先 ---- */
-    // 怒气满：金色脉冲
     if (u.rage >= 100) {
       c.globalAlpha = 0.32 + 0.22 * Math.sin(t * 6);
       c.strokeStyle = '#c9a545'; c.lineWidth = 2;
       c.beginPath(); c.arc(ax + dx, ay + dy, 20 + 4 * s, 0, Math.PI * 2); c.stroke();
       c.globalAlpha = 1;
     }
-    // 免伤金罩
     if (u.guardT > 0) {
       c.globalAlpha = 0.5 + 0.2 * Math.sin(t * 8);
       c.strokeStyle = 'rgba(201,165,69,.9)'; c.lineWidth = 2;
@@ -180,25 +195,38 @@ XY.Sprites = (function () {
     c.globalAlpha = 1;
   }
 
-  function drawEnemy(c, e, t, focusUid) {
+  function drawEnemy(c, e, t, focusUid, camX) {
+    var dying = !e.alive;
+    if (dying && !(e.deathT > 0)) return;
+    var ax = e.x, ay = e.y;                            // 世界坐标（调用方已在相机栈内）
     var r = e.boss ? 30 : 20;
-    var s = XY.Depth.scale(e.y);
-    var R = r * s;                               // UI 环基准半径（随纵深）
+    var s = XY.Depth.scale(ay);
+    var R = r * s;
     var ec = ELEM_COLOR[e.elem] || INK;
-    var bob = Math.sin(t * 3 + e.uid * 9) * 1.6;
+    var an = e.anim || {};
+    var ph = an.phase || 0;
+    var walk = an.walk || 0;
+    var bob = Math.sin(ph) * 1.9 * walk;
     var shake = e.shakeT > 0 ? Math.sin(t * 120) * 2.2 * (e.shakeT / 0.14) : 0;
     var atk = e.atkT > 0 ? e.atkT / 0.2 : 0;
     var lunge = atk > 0 ? Math.sin(atk * Math.PI) * 5 : 0;
-    var ax = e.x, ay = e.y;
     var dx = -lunge + shake, dy = bob;
+    var alpha = 1, sink = 0, squash = 1;
 
-    // 影：贴脚点
-    XY.Depth.shadow(c, ax, ay + 1, r);
+    if (dying) {
+      // 死亡溶解：下沉 + 压扁 + 淡出
+      var p = 1 - Math.max(0, Math.min(1, e.deathT / 0.35));
+      alpha = 1 - p;
+      dy += p * 6 * s;
+      squash = 1 - p * 0.28;
+    }
 
-    /* ---- 身体：整体随纵深缩放 ---- */
+    c.globalAlpha = alpha;
+    XY.Depth.shadow(c, ax, ay + r * 0.9 * s, r);
+
     c.save();
     c.translate(ax + dx, ay + dy);
-    c.scale(s, s);
+    c.scale(-s * squash, s * squash);   // 妖怪恒朝左（面向队伍）
     c.translate(-ax, -ay);
     var x = ax, y = ay;
 
@@ -241,43 +269,145 @@ XY.Sprites = (function () {
 
     c.restore();
 
-    /* ---- UI：出缩放栈 ---- */
-    // 妖王金环（集火时省略，让位给集火双圈）
-    if (e.boss && e.uid !== focusUid) {
-      c.globalAlpha = 0.22 + 0.14 * Math.sin(t * 4);
-      c.strokeStyle = '#c9a545'; c.lineWidth = 2;
-      c.beginPath(); c.arc(ax, ay, R + 7, 0, Math.PI * 2); c.stroke();
+    /* ---- UI：出缩放栈（尸体只留墨迹，不画 UI） ---- */
+    c.globalAlpha = alpha;
+    if (!dying) {
+      // 妖王金环（集火时省略，让位给集火双圈）
+      if (e.boss && e.uid !== focusUid) {
+        c.globalAlpha = alpha * (0.22 + 0.14 * Math.sin(t * 4));
+        c.strokeStyle = '#c9a545'; c.lineWidth = 2;
+        c.beginPath(); c.arc(ax, ay, R + 7, 0, Math.PI * 2); c.stroke();
+        c.globalAlpha = alpha;
+      }
+
+      // 五行徽记
+      c.fillStyle = PAPER;
+      c.beginPath(); c.arc(ax + R * 0.95, ay + R * 0.72, 6, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(30,27,22,.5)'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = ec; c.font = 'bold 9px serif'; c.textAlign = 'center';
+      c.fillText(e.elem, ax + R * 0.95, ay + R * 0.72 + 3.2);
+
+      // 名 / 血条
+      nameText(c, e.name, ax, ay + R + 13);
+      var w = e.boss ? 80 : 46, hpR = Math.max(0, e.hp / e.maxHp);
+      c.fillStyle = 'rgba(30,27,22,.15)'; c.fillRect(ax - w / 2, ay + R + 23, w, 3);
+      c.fillStyle = ACCENT; c.fillRect(ax - w / 2, ay + R + 23, w * hpR, 3);
+
+      if (e.slowT > 0) { c.fillStyle = 'rgba(51,86,111,.7)'; c.font = '10px monospace'; c.fillText('缓', ax - R - 10, ay); }
+      if (e.shield > 0) { c.strokeStyle = 'rgba(138,106,28,.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(ax, ay, R + 5, 0, Math.PI * 2); c.stroke(); }
+      if (e.uid === focusUid) {
+        // 集火双圈：内实线 + 外虚线，左上角「集」字签
+        c.strokeStyle = 'rgba(168,50,42,.9)'; c.lineWidth = 2;
+        c.beginPath(); c.arc(ax, ay, R + 9, 0, Math.PI * 2); c.stroke();
+        c.setLineDash([4, 4]);
+        c.beginPath(); c.arc(ax, ay, R + (e.boss ? 17 : 15), 0, Math.PI * 2); c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = '#a8322a';
+        c.fillRect(ax - R - 26, ay - R - 16, 14, 14);
+        c.fillStyle = '#f6f3ea'; c.font = 'bold 10px serif';
+        c.fillText('集', ax - R - 19, ay - R - 5);
+      }
+    }
+    c.globalAlpha = 1;
+  }
+
+  /* ---------- 地面特效：法阵/冲击波 + 行军尘土 ---------- */
+  function groundFx(c, fx, dust) {
+    for (var i = 0; i < fx.length; i++) {
+      var f = fx[i];
+      if (f.kind !== 'ring') continue;
+      var p = f.t / f.life, rr = f.r0 + (f.r1 - f.r0) * p;
+      var ds = XY.Depth.scale(f.y);
+      c.globalAlpha = Math.max(0, 1 - p) * 0.9;
+      c.strokeStyle = f.color;
+      c.lineWidth = Math.max(0.6, f.lw * (1 - p * 0.6) * ds);
+      c.beginPath(); c.ellipse(f.x, f.y + 4, rr * ds, rr * 0.35 * ds, 0, 0, Math.PI * 2); c.stroke();
       c.globalAlpha = 1;
     }
-
-    // 五行徽记
-    c.fillStyle = PAPER;
-    c.beginPath(); c.arc(ax + R * 0.95, ay + R * 0.72, 6, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = 'rgba(30,27,22,.5)'; c.lineWidth = 1; c.stroke();
-    c.fillStyle = ec; c.font = 'bold 9px serif'; c.textAlign = 'center';
-    c.fillText(e.elem, ax + R * 0.95, ay + R * 0.72 + 3.2);
-
-    // 名 / 血条
-    nameText(c, e.name, ax, ay + R + 13);
-    var w = e.boss ? 80 : 46, hpR = Math.max(0, e.hp / e.maxHp);
-    c.fillStyle = 'rgba(30,27,22,.15)'; c.fillRect(ax - w / 2, ay + R + 23, w, 3);
-    c.fillStyle = ACCENT; c.fillRect(ax - w / 2, ay + R + 23, w * hpR, 3);
-
-    if (e.slowT > 0) { c.fillStyle = 'rgba(51,86,111,.7)'; c.font = '10px monospace'; c.fillText('缓', ax - R - 10, ay); }
-    if (e.shield > 0) { c.strokeStyle = 'rgba(138,106,28,.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(ax, ay, R + 5, 0, Math.PI * 2); c.stroke(); }
-    if (e.uid === focusUid) {
-      // 集火双圈：内实线 + 外虚线，左上角「集」字签
-      c.strokeStyle = 'rgba(168,50,42,.9)'; c.lineWidth = 2;
-      c.beginPath(); c.arc(ax, ay, R + 9, 0, Math.PI * 2); c.stroke();
-      c.setLineDash([4, 4]);
-      c.beginPath(); c.arc(ax, ay, R + (e.boss ? 17 : 15), 0, Math.PI * 2); c.stroke();
-      c.setLineDash([]);
-      c.fillStyle = '#a8322a';
-      c.fillRect(ax - R - 26, ay - R - 16, 14, 14);
-      c.fillStyle = '#f6f3ea'; c.font = 'bold 10px serif';
-      c.fillText('集', ax - R - 19, ay - R - 5);
+    if (dust && dust.length) {
+      for (var d = 0; d < dust.length; d++) {
+        var u = dust[d];
+        var dp = u.t / u.life;
+        if (dp >= 1) continue;
+        c.globalAlpha = (1 - dp) * 0.16;
+        c.fillStyle = 'rgba(122,92,51,1)';
+        c.beginPath(); c.arc(u.x, u.y - dp * 3, u.r * (1 + dp * 0.8), 0, Math.PI * 2); c.fill();
+      }
+      c.globalAlpha = 1;
     }
   }
 
-  return { hero: drawHero, enemy: drawEnemy };
+  /* ---------- 空中特效：刀光/法术/施法字/全屏闪 ---------- */
+  function airFx(c, fx, camX) {
+    for (var i = 0; i < fx.length; i++) {
+      var f = fx[i];
+      var p = Math.min(1, f.t / f.life);
+      if (f.kind === 'dot') {
+        c.globalAlpha = 1 - p;
+        c.fillStyle = f.color;
+        c.beginPath(); c.arc(f.x, f.y, Math.max(0.4, f.size * (1 - p * 0.5)), 0, Math.PI * 2); c.fill();
+        c.globalAlpha = 1;
+      } else if (f.kind === 'slash') {
+        var ss = f.s || 1;
+        c.save();
+        c.translate(f.x, f.y);
+        c.rotate(f.ang);
+        c.globalAlpha = 1 - p;
+        c.strokeStyle = f.color; c.lineCap = 'round';
+        c.lineWidth = (f.big ? 3.6 : 2.2) * ss * (1 - p * 0.4);
+        c.beginPath(); c.arc(0, 0, (f.big ? 20 : 14) * ss, -1 + p * 0.5, 1 + p * 0.5); c.stroke();
+        c.globalAlpha = (1 - p) * 0.6;
+        c.beginPath(); c.arc(0, 0, (f.big ? 26 : 19) * ss, -0.7 + p * 0.5, 0.7 + p * 0.5); c.stroke();
+        c.restore();
+        c.globalAlpha = 1;
+      } else if (f.kind === 'glyph') {
+        c.save();
+        c.globalAlpha = Math.max(0, 1 - p) * 0.92;
+        c.font = 'bold ' + f.size + 'px "Noto Serif SC","Songti SC",serif';
+        c.textAlign = 'center';
+        c.fillStyle = f.color;
+        c.fillText(f.ch, f.x, f.y - 8 - p * 30);
+        c.globalAlpha *= 0.5;
+        c.strokeStyle = f.color; c.lineWidth = 1;
+        c.beginPath(); c.arc(f.x, f.y - 20 - p * 30, f.size * 0.72, 0, Math.PI * 2); c.stroke();
+        c.restore();
+        c.globalAlpha = 1;
+      } else if (f.kind === 'beam') {
+        c.globalAlpha = 1 - p;
+        var g = c.createLinearGradient(f.x, f.y, f.x2, f.y2);
+        g.addColorStop(0, 'rgba(201,165,69,0)');
+        g.addColorStop(0.5, f.color);
+        g.addColorStop(1, 'rgba(201,165,69,0)');
+        c.strokeStyle = g; c.lineCap = 'round';
+        c.lineWidth = 3 * (f.s || 1) * (1 - p * 0.5);
+        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x2, f.y2); c.stroke();
+        c.globalAlpha = (1 - p) * 0.5;
+        c.lineWidth = 1.2;
+        c.beginPath(); c.moveTo(f.x, f.y - 3); c.lineTo(f.x2, f.y2 - 3); c.stroke();
+        c.globalAlpha = 1;
+      } else if (f.kind === 'streak') {
+        c.globalAlpha = 1 - p;
+        c.strokeStyle = f.color; c.lineWidth = 1.6; c.lineCap = 'round';
+        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x - f.len * p, f.y); c.stroke();
+        c.globalAlpha = 1;
+      } else if (f.kind === 'hoop') {
+        var rr = f.r0 + (f.r1 - f.r0) * p;
+        c.save();
+        c.globalAlpha = 1 - p;
+        c.strokeStyle = f.color; c.lineWidth = f.lw || 3;
+        c.setLineDash([10, 6]); c.lineDashOffset = -f.t * 120;
+        c.beginPath(); c.ellipse(f.x, f.y, rr, rr * 0.55, 0, 0, Math.PI * 2); c.stroke();
+        c.restore();
+        c.globalAlpha = 1;
+      } else if (f.kind === 'flash') {
+        // 全屏闪：在相机栈内需补偿 camX
+        c.globalAlpha = (1 - p) * f.a;
+        c.fillStyle = f.color;
+        c.fillRect(camX || 0, 0, W, H);
+        c.globalAlpha = 1;
+      }
+    }
+  }
+
+  return { hero: drawHero, enemy: drawEnemy, groundFx: groundFx, airFx: airFx };
 })();

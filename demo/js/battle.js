@@ -1,22 +1,33 @@
-/* 战斗引擎：自动推进 + 自动普攻 + AI 技能圈 + 四阵型 + 集火 + Boss 三阶段 */
+/* 战斗引擎 v3：斜俯视跟随镜头下的世界行军
+ * 三段式循环：march 自动行军 → battle 遭遇战（怪主动/被动/埋伏）→ clearing 清场再上路
+ * 坐标系：worldX∈[0,WORLD.W] 世界横轴；screenX = worldX - camX；y 仍是纵深轴（越大越近）
+ * 战斗像素不变式：战斗态 camX = teamX - TEAM_X，悟空恒在屏幕 x=168（与旧版布局一致）
+ */
 XY.Battle = (function () {
   var W = 375, H = 440;
-  /* 2.5D 队形：pos.y 即纵深（越大越近），四阵型按纵深错落站位 */
-  var HERO_POS = {
-    wukong: { x: 168, y: 322 },
-    sha: { x: 150, y: 342 },
-    tang: { x: 116, y: 248 },
-    bajie: { x: 88, y: 262 }
-  };
-  var ENEMY_STOP = 202;
+  var TEAM_X = 168;          // 战斗态悟空屏幕锚
+  var ENGAGE_REL = 34;       // 敌人停步 = teamX+34（屏幕 202）
+  var MARCH_SPEED = 46;      // 行军队速 px/s
+  var CAM_K = 7;             // 相机一阶平滑
+  var HERO_RANGE = 150;      // 普攻射程
+  var SPAWN_LEAD = 250;      // 敌人生成点（屏幕外）
+  var CLEAR_T = 1.0;
+  var LANES = { far: 215, mid: 275, near: 335 };
 
-  /* 四阵型：位置 + 承伤/攻击修正（演示版把 AOE 减免近似为全队受伤修正） */
-  var POS_SETS = [
-    HERO_POS,
-    { wukong: { x: 164, y: 316 }, sha: { x: 134, y: 340 }, tang: { x: 100, y: 244 }, bajie: { x: 66, y: 260 } },
-    { wukong: { x: 138, y: 322 }, sha: { x: 126, y: 344 }, tang: { x: 102, y: 244 }, bajie: { x: 116, y: 262 } },
-    { wukong: { x: 168, y: 332 }, sha: { x: 142, y: 344 }, tang: { x: 92, y: 246 }, bajie: { x: 76, y: 258 } }
+  /* 四阵型：相对 teamX 的偏移（旧屏幕坐标 - 168，战斗态逐像素一致） */
+  var BATTLE_OFF = [
+    { wukong: { x: 0, y: 322 }, sha: { x: -18, y: 342 }, tang: { x: -52, y: 248 }, bajie: { x: -80, y: 262 } },
+    { wukong: { x: -4, y: 316 }, sha: { x: -34, y: 340 }, tang: { x: -68, y: 244 }, bajie: { x: -102, y: 260 } },
+    { wukong: { x: -30, y: 322 }, sha: { x: -42, y: 344 }, tang: { x: -66, y: 244 }, bajie: { x: -52, y: 262 } },
+    { wukong: { x: 0, y: 332 }, sha: { x: -26, y: 344 }, tang: { x: -76, y: 246 }, bajie: { x: -92, y: 258 } }
   ];
+  /* 行军队形：悟空探路在前，唐僧居中，八戒悟净殿后 */
+  var MARCH_OFF = {
+    wukong: { x: 26, y: 320 },
+    tang: { x: -10, y: 292 },
+    bajie: { x: -48, y: 336 },
+    sha: { x: -82, y: 310 }
+  };
   var FORMATIONS = [
     { id: 'fengshi', name: '锋矢', k: '矢', desc: '前排承伤 -10%', taken: { wukong: 0.9, sha: 0.9 }, front: ['wukong', 'sha', 'bajie', 'tang'] },
     { id: 'yanxing', name: '雁行', k: '雁', desc: '全队受伤 -15%', taken: { wukong: 0.85, sha: 0.85, bajie: 0.85, tang: 0.85 }, front: ['wukong', 'sha', 'tang', 'bajie'] },
@@ -24,27 +35,13 @@ XY.Battle = (function () {
     { id: 'zhuixing', name: '锥形', k: '锥', desc: '全队攻击 +15%，承伤 +10%', taken: { wukong: 1.1, sha: 1.1, bajie: 1.1, tang: 1.1 }, atk: 1.15, front: ['wukong', 'sha', 'bajie', 'tang'] }
   ];
 
-  /* 三车道：签袋洗牌取道（3 远 / 3 中 / 2 近），妖王恒中路 */
-  var LANES = { far: 215, mid: 275, near: 335 };
-  var laneBag = [];
-  function drawLane(boss) {
-    if (boss) return 'mid';
-    if (!laneBag.length) {
-      laneBag = ['far', 'far', 'far', 'mid', 'mid', 'mid', 'near', 'near'];
-      for (var i = laneBag.length - 1; i > 0; i--) {
-        var j = Math.floor(Math.random() * (i + 1)), tmp = laneBag[i];
-        laneBag[i] = laneBag[j]; laneBag[j] = tmp;
-      }
-    }
-    return laneBag.pop();
-  }
-
   var S = {
     active: false, over: false, paused: false, stage: null, lv: 1,
-    waves: [], waveIndex: 0, waveDelay: 0,
+    mode: 'march', teamX: 0, camX: 0,
+    groups: [], groupIndex: 0, clearT: 0, shakeT: 0,
     units: [], enemies: [],
     teamCd: { relic: 0, mount: 0, pet: 0, relicUses: 0 },
-    floaters: [], fx: [], t: 0, speed: 1,
+    floaters: [], fx: [], dust: [], dustT: 0, t: 0, speed: 1,
     formation: 0, formCd: 0, focusUid: null,
     hooks: { hud: null, log: null, end: null, toast: null, cast: null, focus: null }
   };
@@ -52,9 +49,11 @@ XY.Battle = (function () {
 
   function log(text) { if (S.hooks.log) S.hooks.log(text); }
   function form() { return FORMATIONS[S.formation]; }
-  function posOf(heroId) {
-    var p = (POS_SETS[S.formation] || HERO_POS)[heroId] || HERO_POS[heroId] || { x: 200, y: 280 };
-    return { x: p.x, y: p.y };
+  function worldW() { return (XY.WORLD && XY.WORLD.W) || 1480; }
+  function offOf(heroId) {
+    if (S.mode === 'march') return MARCH_OFF[heroId] || MARCH_OFF.wukong;
+    var set = BATTLE_OFF[S.formation] || BATTLE_OFF[0];
+    return set[heroId] || BATTLE_OFF[0][heroId] || { x: 30, y: 280 };
   }
   function notifyCast(heroId, slot) {
     if (S.hooks.cast) S.hooks.cast(heroId, slot);
@@ -62,7 +61,6 @@ XY.Battle = (function () {
 
   /* ---------- 特效池（纯 Canvas 程序化绘制，水墨风） ---------- */
   var INK = '#1e1b16', PAPER = '#f6f3ea', ACCENT = '#a8322a', GOLD = '#8a6a1c', JADE = '#3f6b52', AZURE = '#33566f';
-  var ELEM_COLOR = { 金: '#b8892c', 木: '#3f6b52', 水: '#33566f', 火: '#a8322a', 土: '#7a5c33' };
 
   function fx(o) {
     o.t = 0;
@@ -103,6 +101,7 @@ XY.Battle = (function () {
   function mkUnit(heroId) {
     var h = XY.HEROES[heroId];
     var st = XY.State.heroStats(heroId);
+    var off = MARCH_OFF[heroId] || MARCH_OFF.wukong;
     return {
       id: heroId, name: h.name, short: h.short, elem: h.elem,
       hp: st.hp, maxHp: st.hp, atk: st.atk, def: st.def, mdef: st.mdef,
@@ -110,24 +109,33 @@ XY.Battle = (function () {
       interval: st.interval, atkTimer: 0.6,
       skillCd: 0, rage: 0, aiT: Math.random() * 0.6,
       slowT: 0, guardT: 0, hasteT: 0, bleed: null,
-      pos: posOf(heroId), tx: posOf(heroId).x, ty: posOf(heroId).y,
-      alive: true, hurtT: 0, atkT: 0, shakeT: 0
+      pos: { x: S.teamX + off.x, y: off.y },
+      alive: true, hurtT: 0, atkT: 0, shakeT: 0,
+      anim: { phase: Math.random() * 6.28, walk: 0, facing: 1 }
     };
   }
 
-  function mkEnemy(src) {
-    var lane = drawLane(!!src.boss);
-    var laneY = LANES[lane];
+  function mkEnemy(member, gid, g) {
+    var src = member.src;
+    var laneY = LANES[member.lane] || LANES.mid;
+    var wx0 = g.triggerX + SPAWN_LEAD + (member.slot || 0) * 30;
+    if (member.type === 'ambush') wx0 = g.triggerX - 90;   // 埋伏在队伍身后
     return {
-      uid: Math.random(),
+      uid: Math.random(), gid: gid,
       name: src.name, elem: src.elem,
       hp: src.hp, maxHp: src.hp, atk: src.atk, def: src.def, mdef: src.mdef,
       interval: src.interval, atkTimer: 1,
       boss: !!src.boss, phase: 1,
-      x: 400 + Math.random() * 45,
-      y: laneY,
-      lane: lane, laneY: laneY, jitter: src.boss ? 0 : (Math.random() * 16 - 8),
-      slowT: 0, pierceT: 0, shield: 0, alive: true, hurtT: 0, atkT: 0, shakeT: 0
+      x: wx0, y: laneY,
+      lane: member.lane, laneY: laneY, jitter: src.boss ? 0 : (Math.random() * 14 - 7),
+      slotDrop: (member.slot || 0) * 14 - 20,
+      type: member.type || 'aggro',
+      delay: member.delay || 0,
+      spawned: !(member.delay > 0),
+      alertT: (member.delay > 0) ? 0 : 0.32,
+      deathT: 0,
+      slowT: 0, pierceT: 0, shield: 0, alive: true, hurtT: 0, atkT: 0, shakeT: 0,
+      anim: { phase: Math.random() * 6.28, walk: 0 }
     };
   }
 
@@ -137,9 +145,14 @@ XY.Battle = (function () {
     stop();
     var stage = XY.STAGES[stageId - 1];
     S.active = true; S.over = false; S.stage = stage; S.lv = stage.lv;
-    S.waveIndex = 0; S.waveDelay = 0;
-    S.waves = XY.buildWaves(stage);
-    S.enemies = []; S.floaters = []; S.fx = []; S.t = 0;
+    S.mode = 'march';
+    S.teamX = (XY.WORLD && XY.WORLD.START_X) || 168;
+    S.camX = Math.max(0, Math.min(worldW() - W, S.teamX - TEAM_X));
+    S.groups = XY.buildRoute(stage).map(function (g) {
+      return { id: g.id, label: g.label, triggerX: g.triggerX, boss: g.boss, wave: g.wave, active: false, done: false, t: 0, list: [] };
+    });
+    S.groupIndex = 0; S.clearT = 0; S.shakeT = 0;
+    S.enemies = []; S.floaters = []; S.fx = []; S.dust = []; S.dustT = 0; S.t = 0;
     S.teamCd = { relic: 0, mount: 0, pet: 0, relicUses: 0 };
     S.formCd = 0; S.focusUid = null;
     var st = XY.State.get();
@@ -147,11 +160,10 @@ XY.Battle = (function () {
     XY.HERO_ORDER.forEach(function (id) {
       if (st.heroes.indexOf(id) >= 0) S.units.push(mkUnit(id));
     });
-    spawnWave(0);
     lastTs = 0;
     S.paused = false;
     if (XY.Native && XY.Native.keepAwake) XY.Native.keepAwake(true);
-    log('出发：' + stage.name + ' · ' + stage.boss);
+    log('出发：' + stage.name + ' · 目标 ' + stage.boss);
     if (S.hooks.hud) S.hooks.hud();
     raf = requestAnimationFrame(frame);
   }
@@ -178,13 +190,23 @@ XY.Battle = (function () {
     return true;
   }
 
-  function spawnWave(i) {
-    var wave = S.waves[i];
-    if (!wave) return;
-    wave.forEach(function (e) { S.enemies.push(mkEnemy(e)); });
-    var label = wave[0] && wave[0].boss ? '妖王 · ' + S.stage.boss : '第 ' + (i + 1) + ' 波 · 妖兵';
-    log(label + ' 来了');
-    if (S.hooks.toast && wave[0] && wave[0].boss) S.hooks.toast('妖王现身：' + S.stage.boss);
+  /* 遭遇组激活：敌人从屏幕外杀来 */
+  function activateGroup(g) {
+    g.active = true; g.t = 0; g.list = [];
+    S.mode = 'battle';
+    g.wave.forEach(function (m) {
+      var e = mkEnemy(m, g.id, g);
+      g.list.push(e);
+      S.enemies.push(e);
+    });
+    if (g.boss) {
+      S.shakeT = 0.6;
+      fxFlash(ACCENT, 0.1);
+      log('妖王 · ' + S.stage.boss + ' 挡道！');
+      if (S.hooks.toast) S.hooks.toast('妖王现身：' + S.stage.boss);
+    } else {
+      log('遇敌：' + g.label + '（' + g.wave.length + ' 个）');
+    }
   }
 
   function front() {
@@ -204,21 +226,26 @@ XY.Battle = (function () {
   }
 
   function aliveUnits() { return S.units.filter(function (u) { return u.alive; }); }
-  function aliveEnemies() { return S.enemies.filter(function (e) { return e.alive; }); }
+  function aliveSpawnedEnemies() {
+    return S.enemies.filter(function (e) { return e.alive && e.spawned; });
+  }
 
   function focusEnemy() {
     if (S.focusUid == null) return null;
     for (var i = 0; i < S.enemies.length; i++) {
       var e = S.enemies[i];
-      if (e.alive && e.uid === S.focusUid && e.x <= 400) return e;
+      if (e.alive && e.spawned && e.uid === S.focusUid) return e;
     }
     return null;
   }
 
-  function nearestEnemy(x) {
+  function nearestEnemy(x, noRange) {
     var locked = focusEnemy();
-    if (locked) return locked;
-    var list = aliveEnemies().filter(function (e) { return e.x <= 400; });
+    if (locked && (noRange || Math.abs(locked.x - x) <= HERO_RANGE)) return locked;
+    var list = aliveSpawnedEnemies();
+    if (!noRange) {
+      list = list.filter(function (e) { return Math.abs(e.x - x) <= HERO_RANGE; });
+    }
     if (!list.length) return null;
     list.sort(function (a, b) { return Math.abs(a.x - x) - Math.abs(b.x - x); });
     return list[0];
@@ -235,17 +262,19 @@ XY.Battle = (function () {
       var absorbed = Math.min(e.shield, val);
       e.shield -= absorbed; val -= absorbed;
     }
+    if (e.type === 'stand') e.type = 'aggro';   // 被动怪挨打即醒
     e.hp -= val; e.hurtT = 0.18; e.shakeT = 0.12;
     var es = XY.Depth.scale(e.y);
     floatText(e.x, e.y - 24 * es, Math.round(val), crit ? '#8a6a1c' : '#1e1b16', crit, es);
     fxSlash(e.x, e.y, (Math.random() - 0.5) * 1.6, opts.magic ? AZURE : INK, crit, es);
     fxDots(e.x, e.y - 4 * es, crit ? GOLD : ACCENT, crit ? 10 : 5, 80, { scale: es });
     if (e.hp <= 0) {
-      e.hp = 0; e.alive = false;
+      e.hp = 0; e.alive = false; e.deathT = 0.35;
       fxDots(e.x, e.y, 'rgba(30,27,22,.85)', 12, 110, { life: 0.6, g: 60, scale: es });
       if (e.boss) {
         fxRing(e.x, e.y, 10, 70, ACCENT, 0.7, 3);
         fxDots(e.x, e.y, GOLD, 16, 140, { life: 0.8, scale: es });
+        S.shakeT = 0.5;
       }
     }
     return val;
@@ -289,7 +318,7 @@ XY.Battle = (function () {
     if (!u || !u.alive || u.skillCd > 0 || !S.active) return false;
     var h = XY.HEROES[unitId];
     var sk = h.skill;
-    var targets = aliveEnemies();
+    var targets = aliveSpawnedEnemies();
     if (!targets.length && sk.kind !== 'heal') return false;
     var us = XY.Depth.scale(u.pos.y);
 
@@ -340,7 +369,7 @@ XY.Battle = (function () {
     if (!u || !u.alive || u.rage < 100 || !S.active) return false;
     var h = XY.HEROES[unitId];
     var ult = h.ult;
-    var targets = aliveEnemies();
+    var targets = aliveSpawnedEnemies();
     if (!targets.length && ult.kind !== 'guard') return false;
     var us = XY.Depth.scale(u.pos.y);
     u.rage = 0;
@@ -376,25 +405,25 @@ XY.Battle = (function () {
     if (!cfg) return false;
     if (S.teamCd[kind] > 0) return false;
     if (kind === 'relic' && S.teamCd.relicUses >= cfg.uses) return false;
-    var targets = aliveEnemies();
+    var targets = aliveSpawnedEnemies();
     if (kind === 'relic') {
       if (!targets.length) return false;
       targets.forEach(function (t) { t.shield = 0; t.pierceT = 6; hitEnemy(t, 110, '金', { magic: true }); });
       S.teamCd.relicUses++;
       fxFlash(GOLD, 0.12);
-      fxGlyph(190, 214, cfg.short, GOLD, 44, 1);
+      fxGlyph(S.teamX + 22, 214, cfg.short, GOLD, 44, 1);
       targets.forEach(function (t) { fxRing(t.x, t.y, 6, 40, 'rgba(201,165,69,.7)', 0.55, 2); });
       log('法宝 · 照妖镜');
     } else if (kind === 'mount') {
       aliveUnits().forEach(function (m) { m.hasteT = 6; });
-      fxGlyph(190, 214, cfg.short, AZURE, 40, 0.9);
+      fxGlyph(S.teamX + 22, 214, cfg.short, AZURE, 40, 0.9);
       aliveUnits().forEach(function (m) { var ms = XY.Depth.scale(m.pos.y); fxStreak(m.pos.x + 4, m.pos.y - 6, 40, AZURE, ms); fxStreak(m.pos.x + 4, m.pos.y + 8, 30, AZURE, ms); });
       log('坐骑 · 白龙马：全队加速');
     } else if (kind === 'pet') {
       if (!targets.length) return false;
       targets.forEach(function (t) { hitEnemy(t, 260, '火', { magic: true }); });
-      fxGlyph(190, 214, cfg.short, ACCENT, 40, 0.9);
-      fx({ kind: 'hoop', x: 210, y: 220, r0: 14, r1: 96, color: '#c9a545', life: 0.6, lw: 3 });
+      fxGlyph(S.teamX + 22, 214, cfg.short, ACCENT, 40, 0.9);
+      fx({ kind: 'hoop', x: S.teamX + 42, y: 220, r0: 14, r1: 96, color: '#c9a545', life: 0.6, lw: 3 });
       targets.forEach(function (t) { fxRing(t.x, t.y, 8, 36, 'rgba(201,165,69,.75)', 0.5, 2.5); });
       log('宠物 · 哪吒：乾坤圈');
     }
@@ -403,7 +432,7 @@ XY.Battle = (function () {
     return true;
   }
 
-  /* ---------- 技能 AI（U1 选 a：保命优先） ---------- */
+  /* ---------- 技能 AI（保命优先） ---------- */
   function lowestAlly() {
     var list = aliveUnits();
     if (!list.length) return null;
@@ -412,11 +441,11 @@ XY.Battle = (function () {
   }
 
   function bossAlive() {
-    return aliveEnemies().some(function (e) { return e.boss; });
+    return aliveSpawnedEnemies().some(function (e) { return e.boss; });
   }
 
   function aiCast() {
-    if (!aliveEnemies().length) return;
+    if (!aliveSpawnedEnemies().length) return;
     var low = lowestAlly();
     var lowHp = low ? low.hp / low.maxHp : 1;
     // 1 保命：唐僧甘露，任一队友血量 <70%
@@ -446,10 +475,6 @@ XY.Battle = (function () {
     if (S.formCd > 0) return { ok: false, msg: '阵型冷却中' };
     S.formation = (S.formation + 1) % FORMATIONS.length;
     var f = form();
-    S.units.forEach(function (u) {
-      var p = posOf(u.id);
-      u.tx = p.x; u.ty = p.y;
-    });
     if (S.active) {
       S.formCd = 3;
       log('变阵 · ' + f.name + '：' + f.desc);
@@ -481,10 +506,12 @@ XY.Battle = (function () {
     var ly = (ev.clientY - r.top - (r.height - H * s) / 2) / s;
     var hit = null;
     S.enemies.forEach(function (e) {
-      if (!e.alive || e.x > W) return;
+      if (!e.alive || !e.spawned) return;
+      var sx = e.x - S.camX;
+      if (sx > W || sx < -20) return;
       var es = XY.Depth.scale(e.y);
       var rr = (e.boss ? 30 : 20) * es + 10;
-      if (Math.hypot(e.x - lx, e.y - ly) <= rr) hit = e;
+      if (Math.hypot(sx - lx, e.y - ly) <= rr) hit = e;
     });
     if (hit) toggleFocus(hit.uid);
   }
@@ -526,10 +553,65 @@ XY.Battle = (function () {
       if (S.teamCd[k] > 0) S.teamCd[k] = Math.max(0, S.teamCd[k] - dt);
     });
     if (S.formCd > 0) S.formCd = Math.max(0, S.formCd - dt);
+    if (S.shakeT > 0) S.shakeT -= dt;
+
+    // 遭遇组：埋伏延迟出场 / 清场检测（按组 id 统计，防下一组休眠怪干扰）
+    S.groups.forEach(function (g) {
+      if (!g.active || g.done) return;
+      g.t += dt;
+      g.list.forEach(function (e) {
+        if (e.spawned || !e.alive) return;
+        if (g.t >= e.delay) {
+          e.spawned = true;
+          e.alertT = 0.32;
+          var es = XY.Depth.scale(e.y);
+          fxDots(e.x, e.y, 'rgba(30,27,22,.85)', 14, 120, { scale: es, life: 0.5 });
+          fxRing(e.x, e.y, 6, 34, 'rgba(30,27,22,.5)', 0.4, 2);
+          log('有埋伏！' + e.name + ' 从身后杀出');
+        }
+      });
+      var left = S.enemies.some(function (e) { return e.gid === g.id && e.alive; });
+      if (!left) {
+        g.done = true;
+        if (S.mode === 'battle') {
+          S.mode = 'clearing';
+          S.clearT = CLEAR_T;
+          log('肃清：' + g.label + '，准备继续赶路');
+        }
+      }
+    });
+
+    // 行军推进：到达下一组触发点即开战
+    if (S.mode === 'march') {
+      var next = S.groups[S.groupIndex];
+      if (next && !next.active) {
+        S.teamX += MARCH_SPEED * dt;
+        if (S.teamX >= next.triggerX) {
+          S.teamX = next.triggerX;
+          activateGroup(next);
+        }
+      }
+    }
+
+    // 清场后继续赶路 / 全胜
+    if (S.mode === 'clearing') {
+      S.clearT -= dt;
+      if (S.clearT <= 0) {
+        S.groupIndex++;
+        if (S.groupIndex >= S.groups.length) { finish(true); return; }
+        S.mode = 'march';
+        log(S.groups[S.groupIndex].label + '在前方，继续赶路');
+      }
+    }
+
+    // 相机：一阶平滑跟随（相机冻结在队尾 TEAM_X，行军时背景向左掠动）
+    var targetCam = Math.max(0, Math.min(worldW() - W, S.teamX - TEAM_X));
+    S.camX += (targetCam - S.camX) * Math.min(1, 1 - Math.exp(-CAM_K * dt));
 
     // 敌人
     S.enemies.forEach(function (e) {
-      if (!e.alive) return;
+      if (e.deathT > 0) e.deathT = Math.max(0, e.deathT - dt);
+      if (!e.alive || !e.spawned) return;
       if (e.slowT > 0) e.slowT -= dt;
       if (e.pierceT > 0) e.pierceT -= dt;
       if (e.hurtT > 0) e.hurtT -= dt;
@@ -538,13 +620,30 @@ XY.Battle = (function () {
       if (e.bleed) {
         e.bleed.t -= dt;
         e.hp -= e.bleed.dmg * dt;
-        if (e.hp <= 0) { e.hp = 0; e.alive = false; }
+        if (e.hp <= 0) { e.hp = 0; e.alive = false; e.deathT = 0.35; }
       }
-      var speedPx = e.boss ? 26 : 40;
-      if (e.slowT > 0) speedPx *= 0.55;
-      if (e.x > ENEMY_STOP) e.x -= speedPx * dt;
-      // 纵深归位：越靠近战线越贴车道线，避免悬空
-      var dp = Math.max(0, Math.min(1, (400 - e.x) / (400 - ENEMY_STOP)));
+      var engageX = S.teamX + ENGAGE_REL + e.slotDrop;
+      // 被动怪：队伍逼近或被攻击才转主动
+      if (e.type === 'stand' && (e.hurtT > 0 || S.teamX > e.x - 130)) e.type = 'aggro';
+      var chargeSpd = e.boss ? 52 : 88;
+      if (e.slowT > 0) chargeSpd *= 0.55;
+      if (e.alertT > 0) {
+        e.alertT -= dt;                       // 前摇蓄势
+        e.anim.walk = Math.max(0, e.anim.walk - 6 * dt);
+      } else if (e.type !== 'stand') {
+        if (e.x > engageX + 2) {
+          e.x = Math.max(engageX, e.x - chargeSpd * dt);
+          e.anim.walk = 1;
+        } else if (e.x < engageX - 2) {
+          e.x = Math.min(engageX, e.x + chargeSpd * 0.8 * dt);
+          e.anim.walk = 1;
+        } else {
+          e.anim.walk = Math.max(0, e.anim.walk - 6 * dt);
+        }
+        e.anim.phase += e.anim.walk * chargeSpd * 0.22 * dt;
+      }
+      // 纵深归位：越靠近战线越贴车道线
+      var dp = Math.max(0, Math.min(1, 1 - (e.x - engageX) / 240));
       e.y = e.laneY + e.jitter * (1 - dp);
 
       // 妖王三阶段：残血开始暴怒，出手更快更重
@@ -564,7 +663,7 @@ XY.Battle = (function () {
       }
       e.atkTimer -= dt;
       var target = front();
-      if (e.x <= ENEMY_STOP + 6 && e.atkTimer <= 0 && target) {
+      if (Math.abs(e.x - engageX) <= 8 && e.atkTimer <= 0 && target) {
         var iv = e.interval * (e.slowT > 0 ? 1.4 : 1);
         e.atkTimer = iv;
         e.atkT = 0.2;
@@ -572,20 +671,31 @@ XY.Battle = (function () {
         fxSlash(target.pos.x, target.pos.y - 6 * tgs, 0, ACCENT, false, tgs);
         hurtUnit(target, e.atk * 0.9, e.elem);
       }
-      if (e.x <= ENEMY_STOP + 6 && e.atkTimer < 0) e.atkTimer = 0;
+      if (e.atkTimer < 0) e.atkTimer = 0;
     });
 
-    // 英雄
+    // 英雄：队形跟随 + 步态相位 + 朝向 + 普攻
     S.units.forEach(function (u) {
       if (!u.alive) return;
       if (u.aiT > 0) u.aiT -= dt;
-      // 变阵时平滑走到新位置
-      if (u.tx != null) {
-        var k = Math.min(1, 7 * dt);
-        u.pos.x += (u.tx - u.pos.x) * k;
-        u.pos.y += (u.ty - u.pos.y) * k;
-      }
+      var off = offOf(u.id);
+      var tX = S.teamX + off.x, tY = off.y;
+      var k = Math.min(1, 8 * dt);
+      var px = u.pos.x, py = u.pos.y;
+      u.pos.x += (tX - u.pos.x) * k;
+      u.pos.y += (tY - u.pos.y) * k;
+      var disp = Math.abs(u.pos.x - px) + Math.abs(u.pos.y - py);
+      u.anim.phase += disp * 0.25 * Math.PI;          // 相位由实际位移推进（防滑步）
+      var spd = dt > 0 ? disp / dt : 0;
+      var want = Math.max(0, Math.min(1, spd / 40));
+      u.anim.walk += (want - u.anim.walk) * Math.min(1, 10 * dt);
+      // 朝向：最近仇恨目标（埋伏怪在身后时自然回头）
+      var tgt = nearestEnemy(u.pos.x, true);
+      var wf = tgt && tgt.x < u.pos.x ? -1 : 1;
+      u.anim.facing += (wf - u.anim.facing) * Math.min(1, 14 * dt);
+
       u.atkTimer -= dt;
+      if (S.mode === 'march') return;
       if (u.atkTimer > 0) return;
       var iv = u.interval * (u.hasteT > 0 ? 0.6 : 1) * (u.slowT > 0 ? 1.5 : 1);
       var t = nearestEnemy(u.pos.x);
@@ -604,6 +714,24 @@ XY.Battle = (function () {
     if (S.focusUid != null && !focusEnemy()) {
       S.focusUid = null;
       if (S.hooks.focus) S.hooks.focus(null);
+    }
+
+    // 行军尘土（贴地，独立池 cap32）
+    for (var di = S.dust.length - 1; di >= 0; di--) {
+      var du = S.dust[di];
+      du.t += dt;
+      if (du.t >= du.life) S.dust.splice(di, 1);
+    }
+    if (S.mode !== 'battle' && aliveUnits().length) {
+      S.dustT -= dt;
+      if (S.dustT <= 0) {
+        S.dustT = 0.15;
+        var au = aliveUnits();
+        var u2 = au[Math.floor(Math.random() * au.length)];
+        var us2 = XY.Depth.scale(u2.pos.y);
+        S.dust.push({ x: u2.pos.x + (Math.random() * 10 - 5), y: u2.pos.y + 2, r: (1.6 + Math.random() * 2) * us2, life: 0.42 + Math.random() * 0.2, t: 0 });
+        if (S.dust.length > 32) S.dust.shift();
+      }
     }
 
     // 飘字
@@ -625,21 +753,6 @@ XY.Battle = (function () {
       if (ef.t >= ef.life) S.fx.splice(fi, 1);
     }
 
-    // 波次
-    if (!aliveEnemies().length) {
-      if (S.waveIndex < S.waves.length - 1) {
-        S.waveDelay += dt;
-        if (S.waveDelay > 1.1) {
-          S.waveDelay = 0;
-          S.waveIndex++;
-          spawnWave(S.waveIndex);
-        }
-      } else if (S.waveIndex === S.waves.length - 1 && S.waveDelay >= 0) {
-        S.waveDelay += dt;
-        if (S.waveDelay > 0.9) finish(true);
-      }
-    }
-
     // 失败
     if (!aliveUnits().length) finish(false);
   }
@@ -647,7 +760,7 @@ XY.Battle = (function () {
   function finish(win) {
     if (S.over) return;
     S.over = true;
-    var result = { win: win, stage: S.stage, waves: S.waveIndex + 1, silver: 0, drops: [], charms: [] };
+    var result = { win: win, stage: S.stage, waves: Math.min(S.groupIndex + 1, S.groups.length), silver: 0, drops: [], charms: [] };
     if (win) {
       var st = XY.State.get();
       var ec = XY.BALANCE.econ;
@@ -710,89 +823,6 @@ XY.Battle = (function () {
     if (window.ResizeObserver) new ResizeObserver(resize).observe(canvas.parentNode);
   }
 
-  /* ---------- 特效绘制 ---------- */
-  function drawGroundFx(c) {
-    S.fx.forEach(function (f) {
-      if (f.kind !== 'ring') return;
-      var p = f.t / f.life, rr = f.r0 + (f.r1 - f.r0) * p;
-      var ds = XY.Depth.scale(f.y);
-      c.globalAlpha = Math.max(0, 1 - p) * 0.9;
-      c.strokeStyle = f.color;
-      c.lineWidth = Math.max(0.6, f.lw * (1 - p * 0.6) * ds);
-      c.beginPath(); c.ellipse(f.x, f.y + 4, rr * ds, rr * 0.35 * ds, 0, 0, Math.PI * 2); c.stroke();
-      c.globalAlpha = 1;
-    });
-  }
-
-  function drawAirFx(c) {
-    S.fx.forEach(function (f) {
-      var p = Math.min(1, f.t / f.life);
-      if (f.kind === 'dot') {
-        c.globalAlpha = 1 - p;
-        c.fillStyle = f.color;
-        c.beginPath(); c.arc(f.x, f.y, Math.max(0.4, f.size * (1 - p * 0.5)), 0, Math.PI * 2); c.fill();
-        c.globalAlpha = 1;
-      } else if (f.kind === 'slash') {
-        var ss = f.s || 1;
-        c.save();
-        c.translate(f.x, f.y);
-        c.rotate(f.ang);
-        c.globalAlpha = 1 - p;
-        c.strokeStyle = f.color; c.lineCap = 'round';
-        c.lineWidth = (f.big ? 3.6 : 2.2) * ss * (1 - p * 0.4);
-        c.beginPath(); c.arc(0, 0, (f.big ? 20 : 14) * ss, -1 + p * 0.5, 1 + p * 0.5); c.stroke();
-        c.globalAlpha = (1 - p) * 0.6;
-        c.beginPath(); c.arc(0, 0, (f.big ? 26 : 19) * ss, -0.7 + p * 0.5, 0.7 + p * 0.5); c.stroke();
-        c.restore();
-        c.globalAlpha = 1;
-      } else if (f.kind === 'glyph') {
-        c.save();
-        c.globalAlpha = Math.max(0, 1 - p) * 0.92;
-        c.font = 'bold ' + f.size + 'px "Noto Serif SC","Songti SC",serif';
-        c.textAlign = 'center';
-        c.fillStyle = f.color;
-        c.fillText(f.ch, f.x, f.y - 8 - p * 30);
-        c.globalAlpha *= 0.5;
-        c.strokeStyle = f.color; c.lineWidth = 1;
-        c.beginPath(); c.arc(f.x, f.y - 20 - p * 30, f.size * 0.72, 0, Math.PI * 2); c.stroke();
-        c.restore();
-        c.globalAlpha = 1;
-      } else if (f.kind === 'beam') {
-        c.globalAlpha = 1 - p;
-        var g = c.createLinearGradient(f.x, f.y, f.x2, f.y2);
-        g.addColorStop(0, 'rgba(201,165,69,0)');
-        g.addColorStop(0.5, f.color);
-        g.addColorStop(1, 'rgba(201,165,69,0)');
-        c.strokeStyle = g; c.lineCap = 'round';
-        c.lineWidth = 3 * (f.s || 1) * (1 - p * 0.5);
-        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x2, f.y2); c.stroke();
-        c.globalAlpha = (1 - p) * 0.5;
-        c.lineWidth = 1.2;
-        c.beginPath(); c.moveTo(f.x, f.y - 3); c.lineTo(f.x2, f.y2 - 3); c.stroke();
-        c.globalAlpha = 1;
-      } else if (f.kind === 'streak') {
-        c.globalAlpha = 1 - p;
-        c.strokeStyle = f.color; c.lineWidth = 1.6; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(f.x, f.y); c.lineTo(f.x - f.len * p, f.y); c.stroke();
-        c.globalAlpha = 1;
-      } else if (f.kind === 'hoop') {
-        var rr = f.r0 + (f.r1 - f.r0) * p;
-        c.save();
-        c.globalAlpha = 1 - p;
-        c.strokeStyle = f.color; c.lineWidth = f.lw || 3;
-        c.setLineDash([10, 6]); c.lineDashOffset = -f.t * 120;
-        c.beginPath(); c.ellipse(f.x, f.y, rr, rr * 0.55, 0, 0, Math.PI * 2); c.stroke();
-        c.restore();
-        c.globalAlpha = 1;
-      } else if (f.kind === 'flash') {
-        c.globalAlpha = (1 - p) * f.a;
-        c.fillStyle = f.color;
-        c.fillRect(0, 0, W, H);
-        c.globalAlpha = 1;
-      }
-    });
-  }
-
   function draw() {
     if (!ctx) return;
     var c = ctx;
@@ -803,29 +833,38 @@ XY.Battle = (function () {
     c.translate(ox, oy);
     c.scale(scale, scale);
 
-    // 战场：每难一张水墨场景（静态层缓存 + 动态氛围）
-    c.drawImage(XY.Scene.bg(S.stage ? S.stage.id : 1), 0, 0, W, H);
-    XY.Scene.ambient(c, S.t);
+    // 妖王登场震屏
+    var shx = 0;
+    if (S.shakeT > 0) shx = Math.sin(S.t * 90) * 2.5 * Math.min(1, S.shakeT / 0.6);
+    c.save();
+    if (shx) c.translate(shx, 0);
 
-    // 地面特效（法阵、冲击波）
-    drawGroundFx(c);
+    // 世界卷轴场景（天空/地标/地面/射线/散布/氛围/前景 一次画完）
+    XY.Scene.draw(c, S.stage ? S.stage.id : 1, S.camX, S.t);
+
+    // 战斗世界：进入相机栈（世界坐标 → 屏幕）
+    c.save();
+    c.translate(-S.camX, 0);
+    XY.Sprites.groundFx(c, S.fx, S.dust);
 
     // 单位统一按脚点纵深排序（同 y 敌先、seq 稳），远者先画
     var items = [];
     S.units.forEach(function (u) { items.push({ y: u.pos.y, seq: items.length, u: u }); });
-    S.enemies.forEach(function (e) { if (e.alive) items.push({ y: e.y, seq: items.length, e: e }); });
+    S.enemies.forEach(function (e) {
+      if (e.alive || e.deathT > 0) items.push({ y: e.y, seq: items.length, e: e });
+    });
     items.sort(function (a, b) {
       if (a.y !== b.y) return a.y - b.y;
       if (!!a.e !== !!b.e) return a.e ? -1 : 1;
       return a.seq - b.seq;
     });
     items.forEach(function (it) {
-      if (it.e) XY.Sprites.enemy(c, it.e, S.t, S.focusUid);
-      else XY.Sprites.hero(c, it.u, S.t);
+      if (it.e) XY.Sprites.enemy(c, it.e, S.t, S.focusUid, S.camX);
+      else XY.Sprites.hero(c, it.u, S.t, S.camX);
     });
 
-    // 空中特效（刀光、法术、施法字）
-    drawAirFx(c);
+    // 空中特效（刀光、法术、施法字、全屏闪）
+    XY.Sprites.airFx(c, S.fx, S.camX);
 
     // 飘字
     S.floaters.forEach(function (f) {
@@ -837,6 +876,8 @@ XY.Battle = (function () {
       c.globalAlpha = 1;
     });
     c.restore();
+    c.restore();
+    c.restore();
   }
 
   function hudState() {
@@ -846,15 +887,18 @@ XY.Battle = (function () {
     var focus = focusEnemy();
     return {
       active: S.active, over: S.over, t: S.t,
-      wave: S.waveIndex + 1, waves: S.waves.length,
-      units: S.units, boss: boss, teamCd: S.teamCd, stage: S.stage,
+      mode: S.mode, teamX: S.teamX, camX: S.camX,
+      wave: Math.min(S.groupIndex + 1, S.groups.length || 1), waves: S.groups.length || 1,
+      units: S.units,
+      boss: boss ? { name: boss.name, x: boss.x - S.camX, y: boss.y, hp: boss.hp, maxHp: boss.maxHp, boss: true } : null,
+      teamCd: S.teamCd, stage: S.stage,
       formation: { index: S.formation, id: f.id, name: f.name, desc: f.desc, cd: S.formCd },
       focus: focus ? { uid: focus.uid, name: focus.name } : null,
       view: { scale: scale, ox: ox, oy: oy, dpr: dpr, vw: vw, vh: vh },
       depth: { horizon: XY.Depth.HORIZON, far: XY.Depth.FAR, near: XY.Depth.NEAR },
       fxCount: S.fx.length,
-      enemies: S.enemies.filter(function (e) { return e.alive; }).map(function (e) {
-        return { uid: e.uid, name: e.name, x: e.x, y: e.y, lane: e.lane, laneY: e.laneY, scale: XY.Depth.scale(e.y), r: e.boss ? 30 : 20, boss: e.boss, hp: e.hp, maxHp: e.maxHp };
+      enemies: S.enemies.filter(function (e) { return e.alive && e.spawned; }).map(function (e) {
+        return { uid: e.uid, name: e.name, x: e.x - S.camX, y: e.y, wx: e.x, lane: e.lane, laneY: e.laneY, scale: XY.Depth.scale(e.y), r: e.boss ? 30 : 20, boss: e.boss, hp: e.hp, maxHp: e.maxHp };
       })
     };
   }
