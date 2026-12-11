@@ -84,13 +84,12 @@ XY.Sprites = (function () {
     var dx = shake + lunge, dy = bob;
 
     c.globalAlpha = u.alive ? 1 : 0.25;
-    // 脚影：走路时双脚交替（远近同步），站定画整影
+    // 脚影：走路时单影随步伐微摆（避免双影抖动）
     if (u.alive && walk > 0.08) {
-      var so = Math.sin(ph) * 5.2 * walk;
-      var sa = 0.045 + 0.085 * Math.abs(Math.sin(ph));
+      var sway = Math.sin(ph) * 1.2 * walk;
+      var sa = 0.10 + 0.04 * Math.abs(Math.sin(ph));
       c.fillStyle = 'rgba(30,27,22,' + sa.toFixed(3) + ')';
-      c.beginPath(); c.ellipse(ax + so, ay + 8 * s, 7.5 * s, 2.6 * s, 0, 0, Math.PI * 2); c.fill();
-      c.beginPath(); c.ellipse(ax - so, ay + 8 * s, 7.5 * s, 2.6 * s, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(ax + sway, ay + 8 * s, 8.5 * s, 3 * s, 0, 0, Math.PI * 2); c.fill();
     } else {
       XY.Depth.shadow(c, ax, ay + 8, 20);
     }

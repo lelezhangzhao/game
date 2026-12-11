@@ -12,6 +12,7 @@ XY.Battle = (function () {
   var HERO_RANGE = 150;      // 普攻射程
   var SPAWN_LEAD = 250;      // 敌人生成点（屏幕外）
   var CLEAR_T = 1.0;
+  var ACTIVATE_LEAD = 220;   // 提前激活距离（敌人从屏右冲入，迎面遇敌）
   var LANES = { far: 215, mid: 275, near: 335 };
 
   /* 四阵型：相对 teamX 的偏移（旧屏幕坐标 - 168，战斗态逐像素一致） */
@@ -118,8 +119,8 @@ XY.Battle = (function () {
   function mkEnemy(member, gid, g) {
     var src = member.src;
     var laneY = LANES[member.lane] || LANES.mid;
-    var wx0 = g.triggerX + SPAWN_LEAD + (member.slot || 0) * 30;
-    if (member.type === 'ambush') wx0 = g.triggerX - 90;   // 埋伏在队伍身后
+    var wx0 = S.teamX + SPAWN_LEAD + (member.slot || 0) * 30;   // 相对队伍生成（屏幕右外）
+    if (member.type === 'ambush') wx0 = S.teamX - 180;          // 埋伏在队伍身后（屏幕左外）
     return {
       uid: Math.random(), gid: gid,
       name: src.name, elem: src.elem,
@@ -137,6 +138,13 @@ XY.Battle = (function () {
       slowT: 0, pierceT: 0, shield: 0, alive: true, hurtT: 0, atkT: 0, shakeT: 0,
       anim: { phase: Math.random() * 6.28, walk: 0 }
     };
+  }
+
+  /* 贴地土尘（英雄行军/敌人冲锋共用） */
+  function dustAt(x, y) {
+    var r = XY.Depth.scale(y);
+    S.dust.push({ x: x, y: y, r: (1.4 + Math.random() * 1.7) * r, life: 0.35 + Math.random() * 0.18, t: 0 });
+    if (S.dust.length > 48) S.dust.shift();
   }
 
   function mult(dt) { return dt * S.speed; }
@@ -229,6 +237,14 @@ XY.Battle = (function () {
   function aliveSpawnedEnemies() {
     return S.enemies.filter(function (e) { return e.alive && e.spawned; });
   }
+  /* 屏内敌人：屏幕 [-40, W+60] 之外不打（避免对着屏幕外空气挥拳） */
+  function onScreen(e) {
+    var sx = e.x - S.camX;
+    return sx > -40 && sx < W + 60;
+  }
+  function fightTargets() {
+    return aliveSpawnedEnemies().filter(onScreen);
+  }
 
   function focusEnemy() {
     if (S.focusUid == null) return null;
@@ -318,7 +334,7 @@ XY.Battle = (function () {
     if (!u || !u.alive || u.skillCd > 0 || !S.active) return false;
     var h = XY.HEROES[unitId];
     var sk = h.skill;
-    var targets = aliveSpawnedEnemies();
+    var targets = fightTargets();
     if (!targets.length && sk.kind !== 'heal') return false;
     var us = XY.Depth.scale(u.pos.y);
 
@@ -369,7 +385,7 @@ XY.Battle = (function () {
     if (!u || !u.alive || u.rage < 100 || !S.active) return false;
     var h = XY.HEROES[unitId];
     var ult = h.ult;
-    var targets = aliveSpawnedEnemies();
+    var targets = fightTargets();
     if (!targets.length && ult.kind !== 'guard') return false;
     var us = XY.Depth.scale(u.pos.y);
     u.rage = 0;
@@ -405,7 +421,7 @@ XY.Battle = (function () {
     if (!cfg) return false;
     if (S.teamCd[kind] > 0) return false;
     if (kind === 'relic' && S.teamCd.relicUses >= cfg.uses) return false;
-    var targets = aliveSpawnedEnemies();
+    var targets = fightTargets();
     if (kind === 'relic') {
       if (!targets.length) return false;
       targets.forEach(function (t) { t.shield = 0; t.pierceT = 6; hitEnemy(t, 110, '金', { magic: true }); });
@@ -445,7 +461,7 @@ XY.Battle = (function () {
   }
 
   function aiCast() {
-    if (!aliveSpawnedEnemies().length) return;
+    if (!fightTargets().length) return;
     var low = lowestAlly();
     var lowHp = low ? low.hp / low.maxHp : 1;
     // 1 保命：唐僧甘露，任一队友血量 <70%
@@ -581,13 +597,12 @@ XY.Battle = (function () {
       }
     });
 
-    // 行军推进：到达下一组触发点即开战
+    // 行军推进：接近下一组触发点即开战（提前量让敌人迎面冲入）
     if (S.mode === 'march') {
       var next = S.groups[S.groupIndex];
       if (next && !next.active) {
-        S.teamX += MARCH_SPEED * dt;
-        if (S.teamX >= next.triggerX) {
-          S.teamX = next.triggerX;
+        S.teamX += MARCH_SPEED * S.speed * dt;
+        if (S.teamX >= next.triggerX - ACTIVATE_LEAD) {
           activateGroup(next);
         }
       }
@@ -623,8 +638,12 @@ XY.Battle = (function () {
         if (e.hp <= 0) { e.hp = 0; e.alive = false; e.deathT = 0.35; }
       }
       var engageX = S.teamX + ENGAGE_REL + e.slotDrop;
-      // 被动怪：队伍逼近或被攻击才转主动
-      if (e.type === 'stand' && (e.hurtT > 0 || S.teamX > e.x - 130)) e.type = 'aggro';
+      // 被动怪：挨打/队伍逼近/战况打响 3 秒后起身（防止屏外站桩死锁）
+      if (e.type === 'stand') {
+        if (e.standT == null) e.standT = 3;
+        e.standT -= dt;
+        if (e.hurtT > 0 || e.standT <= 0 || S.teamX > e.x - 130) e.type = 'aggro';
+      }
       var chargeSpd = e.boss ? 52 : 88;
       if (e.slowT > 0) chargeSpd *= 0.55;
       if (e.alertT > 0) {
@@ -634,9 +653,11 @@ XY.Battle = (function () {
         if (e.x > engageX + 2) {
           e.x = Math.max(engageX, e.x - chargeSpd * dt);
           e.anim.walk = 1;
+          if (Math.random() < 0.12) dustAt(e.x + 3, e.y + 2);
         } else if (e.x < engageX - 2) {
           e.x = Math.min(engageX, e.x + chargeSpd * 0.8 * dt);
           e.anim.walk = 1;
+          if (Math.random() < 0.12) dustAt(e.x - 3, e.y + 2);
         } else {
           e.anim.walk = Math.max(0, e.anim.walk - 6 * dt);
         }

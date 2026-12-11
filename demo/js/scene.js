@@ -371,8 +371,63 @@ XY.Scene = (function () {
   }
 
   /* 地标条带：世界宽 1480，沿途重复出现（1:1 视差） */
+  /* 沿途小景物种类（按地标类型映射） */
+  var DECOR_KIND = {
+    fork: ['tree', 'tree', 'grass'], gate: ['rock', 'grass', 'rock'],
+    five: ['rock', 'tree', 'grass'], village: ['post', 'post', 'tree'],
+    dune: ['grass', 'rock', 'grass'], wind: ['tree', 'grass', 'rock'],
+    bone: ['rock', 'grass', 'rock'], snake: ['rock', 'tree', 'rock'],
+    moon: ['rock', 'grass', 'post']
+  };
+  /* 单个沿途小景物：剪影小树 / 立石 / 草簇 / 木桩石灯 */
+  function procDecor(g, x, sc, kind, k) {
+    var h = hash(k * 7.31);
+    if (kind === 'tree') {
+      pine(g, x, 187, 13 + h * 13, sc.mid);
+    } else if (kind === 'rock') {
+      g.fillStyle = sc.mid;
+      g.beginPath();
+      g.moveTo(x - 4 - h * 3, 187);
+      g.lineTo(x - 1 + h * 2, 178 - h * 6);
+      g.lineTo(x + 3 + h * 2, 187);
+      g.closePath(); g.fill();
+      g.strokeStyle = sc.tint; g.lineWidth = 0.8; g.globalAlpha = 0.6;
+      g.beginPath(); g.moveTo(x - 1, 181 - h * 4); g.lineTo(x + 2, 187); g.stroke();
+      g.globalAlpha = 1;
+    } else if (kind === 'grass') {
+      g.strokeStyle = sc.ink; g.lineWidth = 1;
+      for (var i = -1; i <= 1; i++) {
+        g.beginPath();
+        g.moveTo(x + i * 2.6, 187);
+        g.quadraticCurveTo(x + i * 4, 182 - h * 3, x + i * 6, 179 - h * 3);
+        g.stroke();
+      }
+    } else {
+      // post：木桩石灯
+      g.fillStyle = sc.mid;
+      g.fillRect(x - 0.9, 176, 1.8, 11);
+      g.fillRect(x - 2.6, 174.6, 5.2, 2);
+      if (h > 0.5) {
+        g.fillStyle = sc.tint; g.globalAlpha = 0.5;
+        g.fillRect(x - 1.4, 175.6, 2.8, 1.4);
+        g.globalAlpha = 1;
+      }
+    }
+  }
   function paintLand(g, sc) {
     var mark = MARKS[sc.mark];
+    // 沿途小景物：每 115px 一个，避开地标 60px，错位抖动
+    var kinds = DECOR_KIND[sc.mark] || ['grass', 'rock'];
+    for (var d = 40; d < WORLD_W; d += 115) {
+      var nearMark = false;
+      for (var mi = 0; mi < ANCHORS.length; mi++) {
+        if (Math.abs(d - ANCHORS[mi]) < 60) { nearMark = true; break; }
+      }
+      if (nearMark) continue;
+      var kk = d / 115;
+      var kind = kinds[Math.floor(hash(kk * 5.13) * kinds.length) % kinds.length];
+      procDecor(g, d + (hash(kk * 9.7) * 60 - 30), sc, kind, kk);
+    }
     if (!mark) return;
     ANCHORS.forEach(function (ax, i) {
       g.save();
@@ -401,6 +456,15 @@ XY.Scene = (function () {
     g.beginPath();
     g.moveTo(VPX, VPY); g.lineTo(52, H); g.lineTo(338, H);
     g.closePath(); g.fill();
+    // 官道砂土带（中轴纵深导向）
+    var road = g.createLinearGradient(0, 186, 0, H);
+    road.addColorStop(0, 'rgba(122,92,51,0)');
+    road.addColorStop(0.5, 'rgba(122,92,51,.05)');
+    road.addColorStop(1, 'rgba(122,92,51,.09)');
+    g.fillStyle = road;
+    g.beginPath();
+    g.moveTo(VPX - 4, VPY); g.lineTo(96, H); g.lineTo(280, H); g.lineTo(VPX + 4, VPY);
+    g.closePath(); g.fill();
     g.strokeStyle = 'rgba(30,27,22,' + sc.rowBW + ')';
     g.lineWidth = 1;
     for (var k = 1; k <= 7; k++) {
@@ -409,9 +473,59 @@ XY.Scene = (function () {
     }
   }
 
-  /* 前景近景 tile：四组墨块 + 草簇 + 各关左缘装饰（750×80，y366-446） */
+  /* 前景近景 tile：高大剪影（视差掠动景深）+ 墨块 + 草簇 + 各关左缘装饰（750×140，y306-446） */
+  /* 水墨墨团树：主干微曲 + 2-3 团冠部，比三角松树自然 */
+  function foreTree(g, x, base, s, col) {
+    g.strokeStyle = col; g.fillStyle = col;
+    g.lineWidth = Math.max(2, s * 0.07); g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x, base); g.quadraticCurveTo(x - s * 0.10, base - s * 0.35, x + s * 0.03, base - s * 0.62); g.stroke();
+    g.beginPath(); g.ellipse(x + s * 0.03, base - s * 0.68, s * 0.34, s * 0.18, -0.15, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x - s * 0.16, base - s * 0.56, s * 0.22, s * 0.13, 0.25, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x + s * 0.20, base - s * 0.54, s * 0.18, s * 0.11, 0.1, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(x + s * 0.01, base - s * 0.80, s * 0.20, s * 0.12, 0.05, 0, Math.PI * 2); g.fill();
+  }
   function paintFore(g, sc) {
-    g.translate(0, -366);
+    g.translate(0, -306);
+    // 高大前景剪影：树/石/枯枝/芦苇，掠过屏幕底部带来景深与速度感
+    var bigKind = (sc.mark === 'wind' || sc.mark === 'bone') ? 'gnarl' : (sc.mark === 'dune' ? 'reed' : 'tree');
+    var bigs = [
+      { x: 36, kind: bigKind, s: 58, a: 0.38 },
+      { x: 118, kind: 'rock', s: 32, a: 0.30 },
+      { x: 208, kind: bigKind, s: 72, a: 0.42 },
+      { x: 300, kind: 'rock', s: 44, a: 0.34 },
+      { x: 378, kind: bigKind, s: 48, a: 0.32 },
+      { x: 470, kind: 'rock', s: 26, a: 0.28 },
+      { x: 556, kind: bigKind, s: 66, a: 0.40 },
+      { x: 645, kind: 'rock', s: 38, a: 0.33 },
+      { x: 712, kind: bigKind, s: 52, a: 0.35 }
+    ];
+    bigs.forEach(function (b, i) {
+      var base = 446, col = 'rgba(30,27,22,' + b.a + ')';
+      if (b.kind === 'rock') {
+        g.fillStyle = col;
+        g.beginPath();
+        g.moveTo(b.x - b.s * 0.55, base);
+        g.quadraticCurveTo(b.x - b.s * 0.3, base - b.s * 0.85, b.x, base - b.s);
+        g.quadraticCurveTo(b.x + b.s * 0.32, base - b.s * 0.8, b.x + b.s * 0.5, base);
+        g.closePath(); g.fill();
+      } else if (b.kind === 'reed') {
+        g.strokeStyle = col; g.lineWidth = 1.8; g.lineCap = 'round';
+        for (var r = -2; r <= 2; r++) {
+          g.beginPath();
+          g.moveTo(b.x + r * 4, base);
+          g.quadraticCurveTo(b.x + r * 6 - 6, base - b.s * 0.5, b.x + r * 8 - 10, base - b.s * (0.62 + 0.09 * (r % 2 ? 1 : 0)));
+          g.stroke();
+        }
+      } else if (b.kind === 'gnarl') {
+        g.strokeStyle = col; g.lineWidth = 3; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(b.x, base); g.quadraticCurveTo(b.x - 6, base - b.s * 0.55, b.x + 4, base - b.s * 0.85); g.stroke();
+        g.lineWidth = 1.6;
+        g.beginPath(); g.moveTo(b.x - 1, base - b.s * 0.6); g.quadraticCurveTo(b.x + 14, base - b.s * 0.72, b.x + 22, base - b.s * 0.66); g.stroke();
+        g.beginPath(); g.moveTo(b.x + 1, base - b.s * 0.5); g.quadraticCurveTo(b.x - 12, base - b.s * 0.62, b.x - 18, base - b.s * 0.78); g.stroke();
+      } else {
+        foreTree(g, b.x, base, b.s, col);
+      }
+    });
     var clusters = [10, 262, 512, 742];
     clusters.forEach(function (cx, i) {
       var a = i % 2 ? '.05' : '.065';
@@ -463,7 +577,7 @@ XY.Scene = (function () {
     paintLand(b.g, sc);
     var d = mkCanvas(W, H - HORIZON, 2);
     paintGnd(d.g, sc);
-    var e = mkCanvas(750, 80, 2);
+    var e = mkCanvas(750, 140, 2);
     paintFore(e.g, sc);
     cache = { id: id, sky: a.c, land: b.c, gnd: d.c, fore: e.c };
   }
@@ -489,40 +603,47 @@ XY.Scene = (function () {
 
   /* 四带贴地散布：哈希网格，随 camX 1:1 滚动（近处按 gx 加速） */
   var BANDS = [
-    { y: 200, span: 14, ds: 46, base: 1 },
-    { y: 246, span: 30, ds: 58, base: 1 },
-    { y: 306, span: 26, ds: 66, base: 1 },
-    { y: 396, span: 44, ds: 84, base: 1 }
+    { y: 200, span: 14, ds: 36 },
+    { y: 246, span: 30, ds: 46 },
+    { y: 306, span: 26, ds: 52 },
+    { y: 396, span: 44, ds: 64 }
   ];
   function drawScatter(c, camX, sc) {
     c.lineCap = 'round';
     for (var bi = 0; bi < BANDS.length; bi++) {
       var b = BANDS[bi];
-      var off = camX * (bi === 3 ? 1.0 : b.base);
+      var off = camX;
       var k0 = Math.floor((off - 30) / b.ds);
       var k1 = Math.ceil((off + W + 30) / b.ds);
       for (var k = k0; k <= k1; k++) {
         var h = hash(k * 12.9898 + bi * 78.233);
-        if (h < 0.36) continue;
+        if (h < 0.3) continue;
         var y = b.y + hash(k * 3.3 + bi * 1.9 + 2) * b.span;
         var x = k * b.ds - off;
         var s = 0.55 + 1.45 * norm(y);
+        var na = 0.13 + 0.27 * norm(y);          // 远淡近浓
         var h2 = hash(k * 39.346 + bi * 11.135);
-        if (h2 < 0.58) {
-          // 两叶草
-          var hgt = (4 + h * 3) * s;
-          c.strokeStyle = 'rgba(30,27,22,.13)';
+        if (h2 < 0.52) {
+          // 草丛簇（2-3 叶）
+          var hgt = (4 + h * 4) * s;
+          c.strokeStyle = 'rgba(30,27,22,' + na.toFixed(3) + ')';
           c.lineWidth = 0.9 * s;
           c.beginPath(); c.moveTo(x - 1.5 * s, y); c.quadraticCurveTo(x - s, y - hgt, x + s, y - hgt - s); c.stroke();
           c.beginPath(); c.moveTo(x + 2.5 * s, y); c.quadraticCurveTo(x + 3 * s, y - hgt + s, x + 4.5 * s, y - hgt); c.stroke();
-        } else if (h2 < 0.85) {
-          // 碎石
-          c.fillStyle = 'rgba(96,72,40,.15)';
+          if (h > 0.6) {
+            c.beginPath(); c.moveTo(x + s, y); c.quadraticCurveTo(x + 1.2 * s, y - hgt * 0.8, x - 0.2 * s, y - hgt * 1.1); c.stroke();
+          }
+        } else if (h2 < 0.82) {
+          // 碎石（单粒或三粒组）
+          c.fillStyle = 'rgba(88,70,48,' + (na * 1.5).toFixed(3) + ')';
           c.beginPath(); c.ellipse(x, y, (2.2 + h * 1.8) * s, (1.1 + h) * s, 0.3, 0, Math.PI * 2); c.fill();
+          if (h > 0.72) {
+            c.beginPath(); c.ellipse(x + 3.4 * s, y + 1.2 * s, 1.4 * s, 0.8 * s, -0.2, 0, Math.PI * 2); c.fill();
+          }
         } else {
-          // 野花两点
+          // 野花
           c.fillStyle = sc.tint;
-          c.globalAlpha = 0.42;
+          c.globalAlpha = 0.35 + 0.25 * norm(y);
           c.beginPath(); c.arc(x, y - 2 * s, 1.1 * s, 0, Math.PI * 2); c.fill();
           c.beginPath(); c.arc(x + 2.6 * s, y + s, 0.9 * s, 0, Math.PI * 2); c.fill();
           c.globalAlpha = 1;
@@ -535,7 +656,7 @@ XY.Scene = (function () {
   function drawFog(c) {
     var fog = c.createLinearGradient(0, 166, 0, 208);
     fog.addColorStop(0, 'rgba(246,243,234,0)');
-    fog.addColorStop(0.52, 'rgba(246,243,234,.55)');
+    fog.addColorStop(0.52, 'rgba(246,243,234,.38)');
     fog.addColorStop(1, 'rgba(246,243,234,0)');
     c.fillStyle = fog;
     c.fillRect(0, 166, W, 42);
@@ -678,10 +799,10 @@ XY.Scene = (function () {
     drawScatter(c, camX, sc);
     // 氛围（云鸟钉屏，叶沙随 camX）
     drawAmbient(c, t, camX, sc);
-    // 前景近景（视差 1.15，750 tile 平铺）
+    // 前景近景（视差 1.15，750 tile 平铺，高大剪影掠过 366→306 区域）
     var oF = wrap(camX * 1.15, 750);
-    c.drawImage(cache.fore, -oF, 366, 750, 80);
-    c.drawImage(cache.fore, 750 - oF, 366, 750, 80);
+    c.drawImage(cache.fore, -oF, 306, 750, 140);
+    c.drawImage(cache.fore, 750 - oF, 306, 750, 140);
     // 暗角钉屏
     var vg = c.createRadialGradient(188, 248, 160, 188, 248, 340);
     vg.addColorStop(0, 'rgba(30,27,22,0)');
