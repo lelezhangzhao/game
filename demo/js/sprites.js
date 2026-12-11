@@ -314,8 +314,8 @@ XY.Sprites = (function () {
     c.globalAlpha = 1;
   }
 
-  /* ---------- 地面特效：法阵/冲击波 + 行军尘土 ---------- */
-  function groundFx(c, fx, dust) {
+  /* ---------- 地面特效：法阵/冲击波 + 尸体墨渍 + 行军尘土 ---------- */
+  function groundFx(c, fx, dust, splats) {
     for (var i = 0; i < fx.length; i++) {
       var f = fx[i];
       if (f.kind !== 'ring') continue;
@@ -325,6 +325,23 @@ XY.Sprites = (function () {
       c.strokeStyle = f.color;
       c.lineWidth = Math.max(0.6, f.lw * (1 - p * 0.6) * ds);
       c.beginPath(); c.ellipse(f.x, f.y + 4, rr * ds, rr * 0.35 * ds, 0, 0, Math.PI * 2); c.stroke();
+      c.globalAlpha = 1;
+    }
+    // 地面墨渍：击杀残留，2.5s 内渐隐（贴地椭圆团）
+    if (splats && splats.length) {
+      for (var s = 0; s < splats.length; s++) {
+        var sp = splats[s];
+        var pp = sp.t / sp.life;
+        if (pp >= 1) continue;
+        c.globalAlpha = Math.min(0.24, (1 - pp) * 0.3);
+        c.fillStyle = '#1e1b16';
+        for (var q = 0; q < sp.blobs.length; q++) {
+          var bl = sp.blobs[q];
+          c.beginPath();
+          c.ellipse(sp.x + bl.dx, sp.y + bl.dy, bl.r, bl.r * 0.38, 0, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
       c.globalAlpha = 1;
     }
     if (dust && dust.length) {
