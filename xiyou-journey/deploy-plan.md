@@ -160,7 +160,7 @@ location ^~ /xiyou/api/ {
 
 ## 11. 手机安装包（APK 下载）
 
-- **产物**：`app/` Capacitor 6 → `./gradlew assembleDebug` → `app-debug.apk`（3.8MB，包名 `xyz.makefuturable.xiyou`，应用名「西游八十一难」，versionName `0.1.0`，minSdk 由 Capacitor 默认 23）。图标：`app/scripts/gen-icons.py`（朱砂印章五密度 + adaptive 背景 `#A8322A`）。
-- **下载入口**：`https://makefuturable.xyz/xiyou-dl/`（安装说明页）→ `xiyou-0.1.0.apk`。目录 `/var/www/xiyou-dl/` 独立于 `/var/www/xiyou`，不随 release 清理；nginx include 新增 `location ^~ /xiyou-dl/ { alias /var/www/xiyou-dl/; }`（仓库源 `deploy/nginx/xiyou-locations.conf`，已同步服务器并 reload）。
+- **产物**：`app/` Capacitor 6 → `./gradlew assembleDebug` → `app-debug.apk`（3.8MB，包名 `xyz.makefuturable.xiyou`，应用名「西游八十一难」，versionName `0.1.1`（战斗特效版，versionCode 2），minSdk 由 Capacitor 默认 23）。图标：`app/scripts/gen-icons.py`（朱砂印章五密度 + adaptive 背景 `#A8322A`）。
+- **下载入口**：`https://makefuturable.xyz/xiyou-dl/`（安装说明页）→ `xiyou-0.1.1.apk`（Android 内测、每次覆盖安装走同一链）；旧版 `xiyou-0.1.0.apk` 保留。目录 `/var/www/xiyou-dl/` 独立于 `/var/www/xiyou`，不随 release 清理；nginx include 新增 `location ^~ /xiyou-dl/ { alias /var/www/xiyou-dl/; }`（仓库源 `deploy/nginx/xiyou-locations.conf`，已同步服务器并 reload）。
 - **发布 APK**：`scp app/android/app/build/outputs/apk/debug/app-debug.apk tencent:/var/www/xiyou-dl/xiyou-<版本>.apk`（644）。
 - **验证**：公网 HEAD 200（Content-Length 3962214）；`aapt dump badging` 确认 package/label/version；APK 内 `assets/public/{index.html,js/balance.js}` 与 `res/mipmap-anydpi-v26/ic_launcher.xml` 就位。真机安装需用户侧确认（本机无真机/硬件加速模拟器）。
