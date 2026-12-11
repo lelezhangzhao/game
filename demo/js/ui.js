@@ -35,13 +35,14 @@ XY.UI = (function () {
       unit.dataset.hero = id;
       unit.innerHTML =
         '<div class="portrait" title="怒满自动放大招"><span class="short">' + h.short + '</span>' +
-          '<span class="elem e-' + h.elem + '">' + h.elem + '</span><i></i></div>' +
+          '<span class="elem e-' + h.elem + '">' + h.elem + '</span></div>' +
         '<div class="name">' + (index === 0 ? h.name : '?') + '</div>' +
+        '<div class="hpbar"><i></i></div>' +
         '<div class="rage"><i></i></div>' +
         '<div class="skills" title="技能圈由 AI 自动放（保命优先）">' +
           [0, 1, 2, 3].map(function (i) {
             return '<button class="skill' + (i ? ' empty' : '') + '" data-slot="' + i + '" disabled tabindex="-1">' +
-              '<span class="t">' + (i === 0 ? h.skill.short : '·') + '</span>' +
+              '<span class="t">' + (i === 0 ? h.skill.short : '锁') + '</span>' +
               '<span class="cd"></span><span class="cdtext"></span></button>';
           }).join('') +
         '</div>';
@@ -49,9 +50,11 @@ XY.UI = (function () {
       hudEls[id] = {
         root: unit,
         portrait: unit.querySelector('.portrait'),
-        hp: unit.querySelector('.portrait i'),
+        hp: unit.querySelector('.hpbar i'),
+        hpbar: unit.querySelector('.hpbar'),
         name: unit.querySelector('.name'),
         rage: unit.querySelector('.rage i'),
+        ragebar: unit.querySelector('.rage'),
         skills: unit.querySelectorAll('.skill')
       };
     });
@@ -72,8 +75,10 @@ XY.UI = (function () {
       box.root.classList.toggle('dead', !!(u && !u.alive));
       box.name.textContent = owned ? XY.HEROES[id].name : '未收';
       if (!u) {
-        box.hp.style.height = '0%';
+        box.hp.style.width = '0%';
+        box.hpbar.classList.remove('low');
         box.rage.style.width = '0%';
+        box.ragebar.classList.remove('full');
         box.skills.forEach(function (btn, i) {
           if (i === 0) {
             btn.classList.remove('empty');
@@ -82,16 +87,19 @@ XY.UI = (function () {
             // 出发前也把已得的异宝点亮，让玩家看到技能圈在长
             var cfg = id !== 'tang' ? null : (i === 1 ? XY.RELICS[st.relic] : i === 2 ? XY.MOUNTS[st.mount] : XY.PETS[st.pet]);
             btn.classList.toggle('empty', !cfg);
-            btn.querySelector('.t').textContent = cfg ? cfg.short : '·';
+            btn.querySelector('.t').textContent = cfg ? cfg.short : '锁';
           }
           btn.classList.remove('ready');
-          btn.querySelector('.cd').style.height = '0%';
+          btn.querySelector('.cd').style.setProperty('--p', '0%');
           btn.querySelector('.cdtext').textContent = '';
         });
         return;
       }
-      box.hp.style.height = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100)) + '%';
+      var hpPct = Math.max(0, Math.min(100, (u.hp / u.maxHp) * 100));
+      box.hp.style.width = hpPct + '%';
+      box.hpbar.classList.toggle('low', hpPct < 40);
       box.rage.style.width = Math.min(100, u.rage) + '%';
+      box.ragebar.classList.toggle('full', u.rage >= 100);
 
       box.skills.forEach(function (btn, i) {
         var cdEl = btn.querySelector('.cd');
@@ -101,7 +109,7 @@ XY.UI = (function () {
           btn.classList.toggle('empty', false);
           btn.querySelector('.t').textContent = XY.HEROES[id].skill.short;
           btn.classList.toggle('ready', cd <= 0 && u.alive);
-          cdEl.style.height = cd > 0 ? Math.min(100, (cd / total) * 100) + '%' : '0%';
+          cdEl.style.setProperty('--p', cd > 0 ? Math.min(100, (cd / total) * 100) + '%' : '0%');
           cdText.textContent = cd > 0 ? Math.ceil(cd) : '';
         } else {
           // 异宝只挂唐僧，其余角色后三格留空
@@ -109,12 +117,12 @@ XY.UI = (function () {
           var cfg = !own ? null : (i === 1 ? XY.RELICS[st.relic] : i === 2 ? XY.MOUNTS[st.mount] : XY.PETS[st.pet]);
           var has = !!cfg;
           btn.classList.toggle('empty', !has);
-          btn.querySelector('.t').textContent = has ? cfg.short : '·';
+          btn.querySelector('.t').textContent = has ? cfg.short : '锁';
           var remain = i === 1 ? h.teamCd.relic : i === 2 ? h.teamCd.mount : h.teamCd.pet;
           var ready = has && remain <= 0;
           if (i === 1 && has) ready = ready && h.teamCd.relicUses < cfg.uses;
           btn.classList.toggle('ready', ready);
-          cdEl.style.height = has && remain > 0 ? Math.min(100, (remain / cfg.cd) * 100) + '%' : '0%';
+          cdEl.style.setProperty('--p', has && remain > 0 ? Math.min(100, (remain / cfg.cd) * 100) + '%' : '0%');
           cdText.textContent = has && remain > 0 ? Math.ceil(remain) : '';
         }
       });
@@ -128,11 +136,12 @@ XY.UI = (function () {
     $('stage-name').textContent = stageInfo.name;
     $('stage-boss').textContent = '妖王 ' + stageInfo.boss;
 
-    // 阵型按钮（3 秒冷却）
+    // 阵型按钮（3 秒冷却，环形读秒）
     var f = h.formation || { name: '锋矢', cd: 0 };
     $('form-name').textContent = f.name;
     $('form-cd').textContent = f.cd > 0 ? Math.ceil(f.cd) + 's' : '';
     $('btn-formation').classList.toggle('cooling', f.cd > 0);
+    $('btn-formation').style.setProperty('--cd', Math.max(0, Math.min(100, (f.cd / 3) * 100)));
     $('btn-formation').title = '切换阵型（3 秒冷却）· ' + (f.desc || '');
 
     // 集火标记
@@ -173,6 +182,14 @@ XY.UI = (function () {
   /* ---------- 行囊 ---------- */
   function openSheet(id) { $(id).hidden = false; }
   function closeSheet(id) { $(id).hidden = true; }
+
+  /* ---------- 自绘确认（替代原生 confirm） ---------- */
+  var confirmCb = null;
+  function confirmSheet(text, onOk) {
+    $('confirm-text').textContent = text;
+    confirmCb = onOk;
+    openSheet('sheet-confirm');
+  }
 
   /* 取持有的最高档强化符 */
   function bestCharm(st) {
@@ -392,11 +409,12 @@ XY.UI = (function () {
     $('btn-bag').addEventListener('click', function () { renderBag(); openSheet('sheet-bag'); });
     $('btn-stages').addEventListener('click', function () { renderStages(); openSheet('sheet-stages'); });
     $('btn-reset').addEventListener('click', function () {
-      if (!confirm('清空存档，从头再来？')) return;
-      XY.Battle.stop();
-      XY.State.reset();
-      buildHud(); showOverlay(); renderHud();
-      toast('存档已清空');
+      confirmSheet('清空存档，从头再来？', function () {
+        XY.Battle.stop();
+        XY.State.reset();
+        buildHud(); showOverlay(); renderHud();
+        toast('存档已清空');
+      });
     });
     $('btn-auto').addEventListener('click', function () {
       var st = XY.State.get();
@@ -419,6 +437,16 @@ XY.UI = (function () {
       closeSheet('sheet-result');
       showOverlay();
     });
+    $('btn-confirm-cancel').addEventListener('click', function () {
+      closeSheet('sheet-confirm');
+      confirmCb = null;
+    });
+    $('btn-confirm-ok').addEventListener('click', function () {
+      closeSheet('sheet-confirm');
+      var cb = confirmCb;
+      confirmCb = null;
+      if (cb) cb();
+    });
 
     document.querySelectorAll('[data-close]').forEach(function (btn) {
       btn.addEventListener('click', function () { closeSheet(btn.dataset.close); });
@@ -434,5 +462,5 @@ XY.UI = (function () {
     logLine('长安出发。目标：灵山，八十一难。');
   }
 
-  return { init: init, renderHud: renderHud, renderBag: renderBag, renderStages: renderStages, toast: toast, log: logLine, showOverlay: showOverlay };
+  return { init: init, renderHud: renderHud, renderBag: renderBag, renderStages: renderStages, toast: toast, log: logLine, showOverlay: showOverlay, confirmSheet: confirmSheet };
 })();

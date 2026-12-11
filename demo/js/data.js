@@ -5,6 +5,13 @@ window.XY = window.XY || {};
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
 XY.ELEM_RATE = { strong: 1.3, weak: 0.8 };
 
+/* 数值热更参数：可在云端 config/balance.json 覆盖，balance.js 启动时应用本地缓存 */
+XY.BALANCE = {
+  enhance: { max: 120, rateMax: 99, rateMin: 1, costBase: 24, costLv: 11, costQuad: 0.35 },
+  enemyScale: { hp: 1, atk: 1, def: 1 },
+  econ: { clearBase: 90, clearLv: 45, failBack: 0.6 }
+};
+
 XY.elemRate = function (atkElem, defElem) {
   if (!atkElem || !defElem) return 1;
   if (XY.FIVE[atkElem] === defElem) return XY.ELEM_RATE.strong;
@@ -118,21 +125,28 @@ XY.ITEM_NAMES = {
   ring: ['定风环', '金刚镯', '避火罩环', '照妖戒']
 };
 
-/* 强化：99% → 1% 线性，银两消耗递增；强化符 5~50% 乘法 */
+/* 强化：99% → 1% 线性，银两消耗递增；强化符 5~50% 乘法（参数见 XY.BALANCE.enhance） */
 XY.ENHANCE = {
-  max: 120,
-  rate: function (lv) { return Math.max(1, 99 - 98 * (lv / 119)); },
-  cost: function (lv) { return Math.round(24 + lv * 11 + lv * lv * 0.35); },
+  max: XY.BALANCE.enhance.max,
+  rate: function (lv) {
+    var e = XY.BALANCE.enhance;
+    return Math.max(e.rateMin, e.rateMax - (e.rateMax - e.rateMin) * (lv / Math.max(1, e.max - 1)));
+  },
+  cost: function (lv) {
+    var e = XY.BALANCE.enhance;
+    return Math.round(e.costBase + lv * e.costLv + lv * lv * e.costQuad);
+  },
   charmTiers: [5, 10, 20, 30, 50]
 };
 
 /* 关卡生成：3 波（杂兵 / 杂兵 / 妖王） */
 XY.buildWaves = function (stage) {
   var lv = stage.lv;
-  var hp = 240 * (1 + 0.6 * (lv - 1) + 0.055 * (lv - 1) * (lv - 1));
-  var atk = 26 * (1 + 0.34 * (lv - 1));
-  var def = 30 * (1 + 0.22 * (lv - 1));
-  var mdef = 24 * (1 + 0.22 * (lv - 1));
+  var es = XY.BALANCE.enemyScale;
+  var hp = 240 * (1 + 0.6 * (lv - 1) + 0.055 * (lv - 1) * (lv - 1)) * es.hp;
+  var atk = 26 * (1 + 0.34 * (lv - 1)) * es.atk;
+  var def = 30 * (1 + 0.22 * (lv - 1)) * es.def;
+  var mdef = 24 * (1 + 0.22 * (lv - 1)) * es.def;
   var mob = function (tag) {
     return { name: tag, hp: hp * 0.75, atk: atk, def: def, mdef: mdef, interval: 1.65, elem: stage.elem, boss: false };
   };

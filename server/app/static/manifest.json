@@ -1,6 +1,8 @@
 {
-  "version": 1,
-  "updated_at": "2026-12-10",
-  "notes": "数值配置热更清单；改数值先把表从 demo/js/data.js 拆到 files 里，再升 version。",
-  "files": []
+  "version": 2,
+  "updated_at": "2026-12-11",
+  "notes": "数值配置热更清单；改数值编辑 static/config/balance.json 并升 version。前端 balance.js 启动比对 version，拉取后缓存，下次进入生效。",
+  "files": [
+    { "name": "balance", "version": 1, "url": "/config/file/balance.json" }
+  ]
 }

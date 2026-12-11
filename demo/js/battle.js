@@ -491,7 +491,8 @@ XY.Battle = (function () {
     var result = { win: win, stage: S.stage, waves: S.waveIndex + 1, silver: 0, drops: [], charms: [] };
     if (win) {
       var st = XY.State.get();
-      var silver = 90 + S.stage.lv * 45;
+      var ec = XY.BALANCE.econ;
+      var silver = ec.clearBase + S.stage.lv * ec.clearLv;
       st.silver += silver;
       result.silver = silver;
       var d = XY.State.drop(S.stage.lv);
@@ -505,9 +506,10 @@ XY.Battle = (function () {
       XY.State.save();
       log('攻下 ' + S.stage.name + '，掉落一件');
     } else {
-      // 失败返还 60% 本该的收益，避免前期卡死
+      // 失败返还部分收益，避免前期卡死
       var st2 = XY.State.get();
-      var back = Math.round((90 + S.stage.lv * 45) * 0.6);
+      var ec2 = XY.BALANCE.econ;
+      var back = Math.round((ec2.clearBase + S.stage.lv * ec2.clearLv) * ec2.failBack);
       st2.silver += back;
       result.silver = back;
       XY.State.save();
@@ -649,10 +651,16 @@ XY.Battle = (function () {
       if (e.slowT > 0) { c.fillStyle = 'rgba(51,86,111,.7)'; c.font = '10px monospace'; c.fillText('缓', e.x - r - 10, e.y); }
       if (e.shield > 0) { c.strokeStyle = 'rgba(138,106,28,.7)'; c.lineWidth = 1.5; c.beginPath(); c.arc(e.x, e.y, r + 5, 0, Math.PI * 2); c.stroke(); }
       if (e.uid === S.focusUid) {
+        // 集火双圈：内实线 + 外虚线，左上角「集」字签
         c.strokeStyle = 'rgba(168,50,42,.9)'; c.lineWidth = 2;
         c.beginPath(); c.arc(e.x, e.y, r + 9, 0, Math.PI * 2); c.stroke();
-        c.fillStyle = '#a8322a'; c.font = 'bold 10px serif'; c.textAlign = 'center';
-        c.fillText('集火', e.x, e.y - r - 10);
+        c.setLineDash([4, 4]);
+        c.beginPath(); c.arc(e.x, e.y, r + 15, 0, Math.PI * 2); c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = '#a8322a';
+        c.fillRect(e.x - r - 26, e.y - r - 16, 14, 14);
+        c.fillStyle = '#f6f3ea'; c.font = 'bold 10px serif'; c.textAlign = 'center';
+        c.fillText('集', e.x - r - 19, e.y - r - 5);
       }
     });
 

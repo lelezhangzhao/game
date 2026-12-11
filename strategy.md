@@ -158,9 +158,9 @@
 | W2 | 头像 | **圆形 + 人物头像** | 美术到位前用人物剪影占位，不用单字；未收徒=虚线圆 + 灰度 |
 | W3 | P0 时点 | **等 L1 HUD 线框定完一起改**，不单独立项 | P0 并入 L1 交付，HUD 线框定稿后再动 demo |
 
-### V 轮（待答 · 转手机 App）
+### V 轮（已答 · 转手机 App）
 
-你说“先做成一个手机 APP 小游戏”，已记入口径 40。下面 4 个问题定完，L6 工程层就能排期；L1 战斗层不受平台影响，可以先开工。
+你说“先做成一个手机 APP 小游戏”（口径 40），4 问已按建议定稿并一次落地：Android 首发（a）、H5 + Capacitor 壳（a）、全免费先跑留存（a）、纯代码绘制 <5MB（c）。`app/` Capacitor 6 骨架（appId `xyz.makefuturable.xiyou`，`npm run sync:android` 同步 demo → www），Gradle 已产出 debug APK（3.9MB，`dist/xiyou-debug.apk`，不入库）；App 壳内 `apiBase()` 自动指向公网 `/xiyou/api/v1`，离线退化为单机。
 
 | # | 问题 | 选项 | 我的建议 |
 |---|---|---|---|
@@ -169,7 +169,7 @@
 | V3 | **付费通道** | a 先全免费，内购后置；b 首发就接商店内购（Google Play / App Store，抽成 30%）；c 安卓走第三方支付 / 激活码 | **a**：先把留存与时长跑出来，内购等 L4 经济层定完再接 |
 | V4 | **包体与美术** | a 保持纯代码绘制（<5MB）；b 加立绘、音效、过场（30–80MB）；c 只加音效（<10MB） | **c**：先有声音；立绘等美术资源到位再加 |
 
-**下一层**：L1 战斗层（四人完整技能表 + 4 格技能圈 HUD 线框 + 一场妖王战逐秒时序）。回 `开始 L1` 就交付；HUD 线框按“技能自动 + 阵型/集火”画，并补上“全手动接管”开关；W 轮定稿的圆形阵型钮与圆形头像一并落地。V 轮答完我顺手补 L6 的 App 打包与上架清单。
+**下一层**：L1 战斗层（四人完整技能表 + 4 格技能圈 HUD 线框 + 一场妖王战逐秒时序）的正式交付；HUD 线框按“技能自动 + 阵型/集火”画，W 轮定稿的圆形阵型钮与圆形头像的 P0 部分已提前落地。V 轮已答，L6 的 App 打包骨架已就绪（上架清单待补）。
 
 ### X 轮（已答 · 前后端部署）
 
@@ -200,7 +200,7 @@
 | L5 多人 | 组队规则、分工、公会、同步方案（PVP 暂不做） | 无 | 能想象跟 3 个朋友开一局 |
 | L6 工程 | 配置表、模块图、原型范围、**App 打包与上架清单**、里程碑 | 无 | 能打出一个可安装的 APK |
 
-**当前状态**：L0 完成（42 条口径，含“先做手机 App 小游戏”、UI 基调与部署形态）+ U / W / D 轮已答；V 轮（App 化）待答；L1 / L2 / L3 已解锁。demo 已按“自动技能 + 阵型/集火”重做并通过 headless 验收；已接云端面板（账号 / 云存档 / 战力榜 / 公告，`demo/js/cloud.js`），公网 web 全流程验收通过；UI 美化提案已按 W 轮定稿（`xiyou-journey/ui-proposal.html`），P0 等 L1 HUD 线框定完一起改；**前后端已上线**（`xiyou-journey/deploy-plan.md`）：Web `https://makefuturable.xyz/xiyou/`、API `/xiyou/api/v1/*`（FastAPI 全部接口 + MySQL `xiyou` 库，公网冒烟 8 项 PASS，8010 只绑本机）；GitHub Actions 自动发布就绪（push 即发，待仓库配 secrets）。下一步：交付 L1 战斗层（含 HUD 线框 + UI P0），V 轮随 L6 收尾。
+**当前状态**：L0 完成（42 条口径，含“先做手机 App 小游戏”、UI 基调与部署形态）+ U / W / V / D 轮已答；L1 / L2 / L3 已解锁。demo 已按“自动技能 + 阵型/集火”重做并通过 headless 验收；已接云端面板（账号 / 云存档 / 战力榜 / 公告，`demo/js/cloud.js`）；**UI P0 已全量落地**（双线框 + 四角回纹、卷轴血条 + 金怒气、技能环三态、阵型朱砂钮 + 环形读秒、集火双圈 + 「集」字签、出发/结算双线卡、未收徒虚线卡；原生 confirm 已换自绘确认层）；**数值热更已上线**（`server/app/static/config/balance.json` + `GET /api/v1/config/file/{name}` 白名单 + `demo/js/balance.js`：启动读缓存立即生效、manifest 升版后拉新、下次进入生效）；**前后端已上线**（`xiyou-journey/deploy-plan.md`）：Web `https://makefuturable.xyz/xiyou/`、API `/xiyou/api/v1/*`（FastAPI 全部接口 + MySQL `xiyou` 库，8010 只绑本机）；GitHub Actions 自动发布就绪（push 即发，待仓库配 secrets）；**App 壳已就绪**（`app/` Capacitor 6，debug APK 3.9MB）。验收：本地 P0 + 热更 16 项 PASS，公网既有 11 项 + 新增 12 项 PASS，0 console 错误。下一步：L1 战斗层正式交付（技能表细化 + HUD 线框定稿）。
 
 ---
 

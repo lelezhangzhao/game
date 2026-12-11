@@ -1,0 +1,12 @@
+{
+  "heroes": {
+    "tang": { "hp": 1500, "atk": 80, "def": 70, "mdef": 80, "interval": 1.35, "coef": 0.8 },
+    "wukong": { "hp": 1250, "atk": 165, "def": 60, "mdef": 55, "interval": 1.1, "coef": 0.9 },
+    "bajie": { "hp": 1100, "atk": 150, "def": 45, "mdef": 70, "interval": 1.25, "coef": 0.85 },
+    "sha": { "hp": 1400, "atk": 120, "def": 85, "mdef": 60, "interval": 1.2, "coef": 0.7 }
+  },
+  "enemyScale": { "hp": 1, "atk": 1, "def": 1 },
+  "enhance": { "max": 120, "rateMax": 99, "rateMin": 1, "costBase": 24, "costLv": 11, "costQuad": 0.35 },
+  "econ": { "clearBase": 90, "clearLv": 45, "failBack": 0.6 },
+  "elemRate": { "strong": 1.3, "weak": 0.8 }
+}

@@ -1,0 +1,11 @@
+{
+  "appId": "xyz.makefuturable.xiyou",
+  "appName": "西游八十一难",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -23,6 +23,8 @@ XY.Cloud = (function () {
     var path = location.pathname || '';
     if (path.indexOf('/xiyou') === 0) return '/xiyou/api/v1';
     if (/makefuturable\.xyz$/.test(location.hostname || '')) return '/xiyou/api/v1';
+    // Capacitor App 壳：https://localhost / capacitor://localhost
+    if (location.hostname === 'localhost' && (location.protocol === 'https:' || location.protocol === 'capacitor:')) return 'https://makefuturable.xyz/xiyou/api/v1';
     return 'http://127.0.0.1:8011/api/v1';
   }
 
@@ -163,13 +165,14 @@ XY.Cloud = (function () {
     return request('GET', '/save?slot=1').then(function (r) {
       state.cloud = r;
       if (!r.revision || !r.payload) { XY.UI.toast('云端还没有存档'); renderBody(); return; }
-      if (!confirm('用云端存档（第 ' + r.revision + ' 版）覆盖本地进度？')) return;
-      if (applyPayload(r.payload)) {
-        setRev(r.revision);
-        state.conflict = null;
-        XY.UI.toast('已恢复云端存档');
-      }
-      renderBody();
+      XY.UI.confirmSheet('用云端存档（第 ' + r.revision + ' 版）覆盖本地进度？', function () {
+        if (applyPayload(r.payload)) {
+          setRev(r.revision);
+          state.conflict = null;
+          XY.UI.toast('已恢复云端存档');
+        }
+        renderBody();
+      });
     });
   }
 
@@ -351,14 +354,16 @@ XY.Cloud = (function () {
     if (pull) pull.addEventListener('click', function () { doPull().catch(function () { XY.UI.toast('无法连接云端'); }); });
     if (takeRemote) takeRemote.addEventListener('click', function () {
       if (!state.conflict) return;
-      if (!confirm('用云端第 ' + state.conflict.revision + ' 版覆盖本地进度？')) return;
-      if (applyPayload(state.conflict.payload)) {
-        setRev(state.conflict.revision);
-        state.conflict = null;
-        XY.UI.toast('已用云端存档覆盖本地');
-      }
-      loadCloudSave();
-      renderBody();
+      var c = state.conflict;
+      XY.UI.confirmSheet('用云端第 ' + c.revision + ' 版覆盖本地进度？', function () {
+        if (applyPayload(c.payload)) {
+          setRev(c.revision);
+          state.conflict = null;
+          XY.UI.toast('已用云端存档覆盖本地');
+        }
+        loadCloudSave();
+        renderBody();
+      });
     });
     if (forcePush) forcePush.addEventListener('click', function () {
       if (!state.conflict) return;
