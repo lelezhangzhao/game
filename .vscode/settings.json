@@ -1,0 +1,17 @@
+{
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/.git/subtree-cache/**": true,
+    "**/node_modules/**": true,
+    "**/app/android/**": true,
+    "**/dist/**": true,
+    "**/.tmp-check/shots/**": true,
+    "**/.trae-html-share-packages/**": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/app/android": true,
+    "**/dist": true,
+    "**/.tmp-check/shots": true
+  }
+}
