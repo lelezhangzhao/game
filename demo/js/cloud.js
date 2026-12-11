@@ -15,7 +15,8 @@ XY.Cloud = (function () {
     conflict: null,  // 409 冲突详情 { revision, payload }
     rank: null,
     rankLoading: false,
-    busy: false
+    busy: false,
+    applying: false   // 正在应用云端存档（抑制自动上传）
   };
 
   /* ---------- 基础 ---------- */
@@ -122,7 +123,7 @@ XY.Cloud = (function () {
         state.conflict = null;
         XY.UI.toast(which === 'register' ? '注册成功，已登录' : '登录成功：' + state.auth.username);
         renderBody();
-        loadCloudSave();
+        bootstrapSync();
       })
       .catch(function (err) {
         msg.textContent = err.status ? err.message : '无法连接云端（离线也能单机玩）';
@@ -135,17 +136,19 @@ XY.Cloud = (function () {
     var data;
     try { data = JSON.parse(raw); } catch (e) { XY.UI.toast('云端存档解析失败'); return false; }
     XY.Battle.stop();
+    state.applying = true;
     var S = XY.State.reset();
     Object.keys(data).forEach(function (k) { S[k] = data[k]; });
     S.stage = Math.min(Math.max(1, parseInt(S.stage, 10) || 1), XY.STAGES.length);
     S.maxStage = Math.min(Math.max(1, parseInt(S.maxStage, 10) || 1), XY.STAGES.length);
     XY.State.save();
+    state.applying = false;
     XY.UI.showOverlay();
     XY.UI.renderHud();
     return true;
   }
 
-  function doPush(revision, quiet) {
+  function doPush(revision, quiet, skipReload) {
     var payload = JSON.stringify(XY.State.get());
     return request('PUT', '/save', {
       slot: 1,
@@ -155,8 +158,9 @@ XY.Cloud = (function () {
     }).then(function (r) {
       setRev(r.revision);
       state.conflict = null;
+      dirty = false;
       if (!quiet) XY.UI.toast('已上传云存档（第 ' + r.revision + ' 版）');
-      loadCloudSave();
+      if (!skipReload) loadCloudSave(); else if (state.tab === 'save' && !$('sheet-cloud').hidden) renderBody();
       return r;
     });
   }
@@ -194,12 +198,106 @@ XY.Cloud = (function () {
     }).catch(function () {});
   }
 
-  /* 通关自动上传（失败静默；冲突提示去面板处理） */
-  function autoSync() {
+  /* ---------- 自动存档：本地即时落盘 + 登录态云同步 ---------- */
+  var dirty = false;        // 有未上传的本地变更
+  var autoTimer = 0;        // 节流推送定时器
+  var chipTimer = 0;        // 顶栏状态瞬时提示定时器
+
+  function setChip(mode, text) {
+    var el = $('sync-chip');
+    if (!el) return;
+    el.hidden = !text;
+    el.textContent = text || '';
+    el.className = 'chip sync' + (mode === 'on' ? ' on' : '');
+  }
+
+  function refreshChip() {
+    if (chipTimer) return;
+    if (!state.auth) { setChip('', ''); return; }
+    if (state.conflict) { setChip('on', '待处理'); return; }
+    if (dirty || autoTimer) { setChip('on', '待同步'); return; }
+    setChip('', revFor() ? '已同步' : '自动存档');
+  }
+
+  function flashChip(text, mode) {
+    setChip(mode, text);
+    if (chipTimer) clearTimeout(chipTimer);
+    chipTimer = setTimeout(function () { chipTimer = 0; refreshChip(); }, 1600);
+  }
+
+  /* 本地 save() 回调：未登录只闪「已存」；登录后 5 秒节流自动上传 */
+  function scheduleAutoPush() {
+    if (state.applying) return;
+    dirty = true;
+    if (chipTimer) { clearTimeout(chipTimer); chipTimer = 0; }
+    if (!state.auth) { flashChip('已存', ''); return; }
+    if (state.busy || state.conflict) { refreshChip(); return; }
+    setChip('on', '待同步');
+    if (autoTimer) return;
+    autoTimer = setTimeout(autoPushNow, 5000);
+  }
+
+  function autoPushNow() {
+    autoTimer = 0;
     if (!state.auth || state.busy) return;
-    doPush(undefined, true).catch(function (err) {
+    if (XY.Battle && XY.Battle.isBattling && XY.Battle.isBattling()) {
+      autoTimer = setTimeout(autoPushNow, 8000);   // 战斗中延后，结束后立即同步
+      return;
+    }
+    doPush(undefined, true, true).then(function () {
+      dirty = false;
+      flashChip('已同步', '');
+    }).catch(function (err) {
       if (err.status === 409 && err.detail && typeof err.detail === 'object') {
         state.conflict = err.detail;
+        setChip('on', '待处理');
+        XY.UI.toast('云端存档有更新，去「云端」处理');
+        return;
+      }
+      setChip('on', '待同步');   // 离线：留待下次变更或回前台重试
+    });
+  }
+
+  /* 登录后启动对齐：云端较新才处理；本地空档直接恢复，有进度则先问 */
+  function bootstrapSync() {
+    if (!state.auth) { refreshChip(); return; }
+    request('GET', '/save?slot=1').then(function (r) {
+      state.cloud = r;
+      var rev = r.revision || 0;
+      if (!rev) {
+        if (!XY.State.isEmpty() && !state.conflict) {
+          doPush(0, true, true).then(function () { flashChip('已同步', ''); }).catch(function () {});
+        } else refreshChip();
+        return;
+      }
+      if (rev <= revFor()) { refreshChip(); return; }
+      if (XY.State.isEmpty()) {
+        if (r.payload && applyPayload(r.payload)) {
+          setRev(rev);
+          XY.UI.toast('已自动恢复云存档（第 ' + rev + ' 版）');
+        }
+        refreshChip();
+        return;
+      }
+      setChip('on', '待处理');
+      XY.UI.confirmSheet('云端有更新的存档（第 ' + rev + ' 版），要恢复吗？取消则保留本地，稍后自动上传。', function () {
+        if (applyPayload(r.payload)) {
+          setRev(rev);
+          XY.UI.toast('已恢复云存档');
+        }
+        refreshChip();
+      });
+      if (state.tab === 'save' && !$('sheet-cloud').hidden) renderBody();
+    }).catch(function () { refreshChip(); });
+  }
+
+  /* 通关立即上传（失败静默；冲突提示去面板处理） */
+  function autoSync() {
+    if (!state.auth || state.busy) return;
+    doPush(undefined, true, true).catch(function (err) {
+      if (err.status === 409 && err.detail && typeof err.detail === 'object') {
+        state.conflict = err.detail;
+        setChip('on', '待处理');
         XY.UI.toast('云端存档有更新，去「云端」处理');
       }
     });
@@ -209,7 +307,9 @@ XY.Cloud = (function () {
     var prev = XY.Battle.hooks.end;
     XY.Battle.hooks.end = function (result) {
       if (prev) prev(result);
-      if (result && result.win) autoSync();
+      if (!state.auth) return;
+      if (result && result.win) autoSync();          // 通关立即上传
+      else if (dirty) scheduleAutoPush();            // 败局/中途：掉落也入档，稍后同步
     };
   }
 
@@ -342,7 +442,7 @@ XY.Cloud = (function () {
       '<button id="cloud-push">上传到云端</button>' +
       '<button id="cloud-pull">从云端恢复</button>' +
       '</div>' +
-      '<div class="hintline">登录状态下通关自动上传；冲突时以上方选择为准。</div>' +
+      '<div class="hintline">自动同步已开启：进度变更约 5 秒后自动上传，通关立即上传；冲突时以上方选择为准。</div>' +
       '</div>';
     body.innerHTML = html;
 
@@ -429,6 +529,14 @@ XY.Cloud = (function () {
     hookAutoSync();
     loadManifest();
     loadNotices();
+    /* 自动存档：本地 save() 回调 + 回前台提示 + 登录后启动对齐 */
+    XY.onSaved = scheduleAutoPush;
+    refreshChip();
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      if (state.auth && dirty && !autoTimer) scheduleAutoPush(); else refreshChip();
+    });
+    bootstrapSync();
   }
 
   return { init: init, apiBase: apiBase };

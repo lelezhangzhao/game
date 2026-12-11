@@ -55,6 +55,7 @@ XY.State = (function () {
         if (old) localStorage.setItem(KEY + '_bak', old);
       } catch (e0) {}
       localStorage.setItem(KEY, raw);
+      try { if (XY.onSaved) XY.onSaved(); } catch (e1) {}
       return true;
     } catch (e) {
       var now = Date.now();
@@ -70,6 +71,19 @@ XY.State = (function () {
 
   function reset() { S = fresh(); save(); return S; }
   function get() { return S; }
+
+  /* 是否为空存档（新号/新设备判断，用于云同步决策） */
+  function isEmpty() {
+    if (!S) return true;
+    if (S.stage > 1 || S.maxStage > 1) return false;
+    if (S.uid > 1 || S.silver !== 320) return false;
+    if (S.heroes.length > 1 || S.relic || S.mount || S.pet) return false;
+    if (Object.keys(S.cleared || {}).length) return false;
+    var c0 = { 5: 2, 10: 0, 20: 0, 30: 0, 50: 0 };
+    var diff = false;
+    Object.keys(c0).forEach(function (k) { if ((S.charms[k] || 0) !== c0[k]) diff = true; });
+    return !diff;
+  }
 
   /* ---------- 装备 ---------- */
   function pickWeighted(list) {
@@ -252,7 +266,7 @@ XY.State = (function () {
 
   return {
     KEY: KEY,
-    load: load, save: save, reset: reset, get: get,
+    load: load, save: save, reset: reset, get: get, isEmpty: isEmpty,
     makeGear: makeGear, drop: drop, dropCharm: dropCharm, qualityFor: qualityFor,
     gearStats: gearStats, teamGearStats: teamGearStats, heroStats: heroStats, teamPower: teamPower,
     enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance,
