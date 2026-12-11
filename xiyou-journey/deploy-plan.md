@@ -160,7 +160,8 @@ location ^~ /xiyou/api/ {
 
 ## 11. 手机安装包（APK 下载）
 
-- **产物**：`app/` Capacitor 6 → `./gradlew assembleDebug` → `app-debug.apk`（3.8MB，包名 `xyz.makefuturable.xiyou`，应用名「西游八十一难」，versionName `0.1.3`（2.5D 战场版：透视场景 / 纵深立绘 / 三车道深度排序，versionCode 4），minSdk 由 Capacitor 默认 23）。图标：`app/scripts/gen-icons.py`（朱砂印章五密度 + adaptive 背景 `#A8322A`）。
-- **下载入口**：`https://makefuturable.xyz/xiyou-dl/`（安装说明页）→ `xiyou-0.1.3.apk`（Android 内测、每次覆盖安装走同一链）；旧版 `xiyou-0.1.0.apk` / `xiyou-0.1.1.apk` / `xiyou-0.1.2.apk` 保留。目录 `/var/www/xiyou-dl/` 独立于 `/var/www/xiyou`，不随 release 清理；nginx include 新增 `location ^~ /xiyou-dl/ { alias /var/www/xiyou-dl/; }`（仓库源 `deploy/nginx/xiyou-locations.conf`，已同步服务器并 reload）。
+- **产物**：`app/` Capacitor 6 → `./gradlew assembleDebug` → `app-debug.apk`（3.8MB，包名 `xyz.makefuturable.xiyou`，应用名「西游八十一难」，versionName `0.1.4`（基础能力版：屏幕常亮 / 返回键退出确认 / 战斗暂停 / 后台自动存档 / 存档备份 / 全局错误兜底 / 竖屏锁定，versionCode 5），minSdk 由 Capacitor 默认 23）。图标：`app/scripts/gen-icons.py`（朱砂印章五密度 + adaptive 背景 `#A8322A`）。
+- **下载入口**：`https://makefuturable.xyz/xiyou-dl/`（安装说明页）→ `xiyou-0.1.4.apk`（Android 内测、每次覆盖安装走同一链）；旧版 `0.1.0`–`0.1.3` 全部保留。目录 `/var/www/xiyou-dl/` 独立于 `/var/www/xiyou`，不随 release 清理；nginx include 新增 `location ^~ /xiyou-dl/ { alias /var/www/xiyou-dl/; }`（仓库源 `deploy/nginx/xiyou-locations.conf`，已同步服务器并 reload）。
 - **发布 APK**：`scp app/android/app/build/outputs/apk/debug/app-debug.apk tencent:/var/www/xiyou-dl/xiyou-<版本>.apk`（644）。
-- **验证**：公网 HEAD 200（Content-Length 3979244）；`aapt dump badging` 确认 package/label/version（versionCode 4 / versionName 0.1.3）；APK 内 `assets/public/js/battle.js`（5 处 laneY）与 `js/scene.js`（2 处 rowY）确认 2.5D 代码在包内；真机 Redmi 9435294a `adb install -r` Success，dumpsys 确认 versionName=0.1.3。
+- **验证**：公网 HEAD 200（Content-Length 4015877）；`aapt dump badging` 确认 versionCode 5 / versionName 0.1.4；APK 内 `assets/public/js/main.js`（XY.Native 桥）与 `index.html`（pause-veil）确认基础能力代码在包内；真机 Redmi 9435294a `adb install -r` Success，`dumpsys window` 确认窗口 flags 含 `KEEP_SCREEN_ON`（屏幕常亮生效）。
+- **构建坑位（2026-12-11 踩过）**：改完 `demo/` 必须走 `npm run build:android`（= copy-web + **cap sync android** + gradlew assembleDebug）；只跑 `gradlew assembleDebug` 会把 `android/app/src/main/assets/public/` 里的旧资产打进 APK（gradle 不读 `app/www`）。核对方式：`unzip -p app-debug.apk assets/public/js/main.js | grep XY.Native`。

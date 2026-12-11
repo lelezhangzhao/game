@@ -180,8 +180,19 @@ XY.UI = (function () {
   }
 
   /* ---------- 行囊 ---------- */
-  function openSheet(id) { $(id).hidden = false; }
-  function closeSheet(id) { $(id).hidden = true; }
+  /* 面板即暂停：战斗中开任意面板停帧，全部关掉后恢复 */
+  function battling() { return !!(XY.Battle && XY.Battle.isBattling && XY.Battle.isBattling()); }
+  function anySheetOpen() { return !!document.querySelector('.sheet:not([hidden])'); }
+  function openSheet(id) {
+    $(id).hidden = false;
+    if (battling() && XY.Battle.pause) XY.Battle.pause();
+  }
+  function closeSheet(id) {
+    $(id).hidden = true;
+    if (battling() && XY.Battle.isPaused && XY.Battle.isPaused() && !anySheetOpen()) {
+      XY.Battle.resume();
+    }
+  }
 
   /* ---------- 自绘确认（替代原生 confirm） ---------- */
   var confirmCb = null;
@@ -418,10 +429,13 @@ XY.UI = (function () {
     });
     $('btn-auto').addEventListener('click', function () {
       var st = XY.State.get();
-      var name = XY.SLOT_MAP[st.lastSlot || 'weapon'].name;
-      var r = XY.State.autoEnhance(st.lastSlot || 'weapon');
-      $('bag-note').textContent = name + '槽 自动强化：尝试 ' + r.tries + ' 次，升 ' + r.ups + ' 级，当前 +' + r.lv;
-      renderBag(); renderHud();
+      var slotId = st.lastSlot || 'weapon';
+      var name = XY.SLOT_MAP[slotId].name;
+      confirmSheet(name + ' 自动强化：银两足够就一直强化（失败不掉级），当前 ' + st.silver + ' 银两。继续？', function () {
+        var r = XY.State.autoEnhance(slotId, st.silver);
+        $('bag-note').textContent = name + '槽 自动强化：尝试 ' + r.tries + ' 次，升 ' + r.ups + ' 级，花 ' + r.spend + ' 银两，当前 +' + r.lv;
+        renderBag(); renderHud();
+      });
     });
     $('btn-speed').addEventListener('click', function () {
       var v = XY.Battle.getSpeed() === 1 ? 2 : 1;
@@ -450,6 +464,17 @@ XY.UI = (function () {
 
     document.querySelectorAll('[data-close]').forEach(function (btn) {
       btn.addEventListener('click', function () { closeSheet(btn.dataset.close); });
+    });
+
+    /* 暂停遮罩：切后台回来时出现，等玩家选择 */
+    $('btn-resume').addEventListener('click', function () {
+      $('pause-veil').hidden = true;
+      if (XY.Battle.isPaused && XY.Battle.isPaused()) XY.Battle.resume();
+    });
+    $('btn-retreat').addEventListener('click', function () {
+      $('pause-veil').hidden = true;
+      if (battling()) { XY.Battle.stop(); XY.State.save(); }
+      showOverlay(); renderHud();
     });
 
     var st = XY.State.get();

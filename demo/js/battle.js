@@ -40,7 +40,7 @@ XY.Battle = (function () {
   }
 
   var S = {
-    active: false, over: false, stage: null, lv: 1,
+    active: false, over: false, paused: false, stage: null, lv: 1,
     waves: [], waveIndex: 0, waveDelay: 0,
     units: [], enemies: [],
     teamCd: { relic: 0, mount: 0, pet: 0, relicUses: 0 },
@@ -149,6 +149,8 @@ XY.Battle = (function () {
     });
     spawnWave(0);
     lastTs = 0;
+    S.paused = false;
+    if (XY.Native && XY.Native.keepAwake) XY.Native.keepAwake(true);
     log('出发：' + stage.name + ' · ' + stage.boss);
     if (S.hooks.hud) S.hooks.hud();
     raf = requestAnimationFrame(frame);
@@ -156,7 +158,24 @@ XY.Battle = (function () {
 
   function stop() {
     if (raf) cancelAnimationFrame(raf);
-    raf = null; S.active = false;
+    raf = null; S.active = false; S.paused = false;
+    if (XY.Native && XY.Native.keepAwake) XY.Native.keepAwake(false);
+  }
+
+  /* 暂停/恢复：停帧不乱时间，恢复不补帧 */
+  function pause() {
+    if (!S.active || S.paused) return false;
+    S.paused = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = null; lastTs = 0;
+    return true;
+  }
+  function resume() {
+    if (!S.active || !S.paused) return false;
+    S.paused = false;
+    lastTs = 0;
+    raf = requestAnimationFrame(frame);
+    return true;
   }
 
   function spawnWave(i) {
@@ -472,13 +491,21 @@ XY.Battle = (function () {
 
   /* ---------- 每帧 ---------- */
   function frame(ts) {
-    if (!S.active) return;
+    if (!S.active || S.paused) return;
     if (!lastTs) lastTs = ts;
     var dt = Math.min(0.05, (ts - lastTs) / 1000);
     lastTs = ts;
-    update(mult(dt));
-    draw();
-    if (S.hooks.hud) S.hooks.hud();
+    try {
+      update(mult(dt));
+      draw();
+      if (S.hooks.hud) S.hooks.hud();
+    } catch (err) {
+      // 渲染异常不再永久冻结：停本场并提示
+      stop();
+      if (S.hooks.toast) S.hooks.toast('战斗异常已停止：' + (err && err.message ? err.message : '未知错误'));
+      if (window.console && console.error) console.error(err);
+      return;
+    }
     if (S.active) raf = requestAnimationFrame(frame);
   }
 
@@ -647,9 +674,10 @@ XY.Battle = (function () {
       XY.State.save();
       log('团灭：回营地整备再来');
     }
-    S.active = false;
+    S.active = false; S.paused = false;
     if (raf) cancelAnimationFrame(raf);
     raf = null;
+    if (XY.Native && XY.Native.keepAwake) XY.Native.keepAwake(false);
     if (S.hooks.end) S.hooks.end(result);
     if (S.hooks.hud) S.hooks.hud();
   }
@@ -832,7 +860,9 @@ XY.Battle = (function () {
   }
 
   return {
-    bind: bind, start: start, stop: stop,
+    bind: bind, start: start, stop: stop, pause: pause, resume: resume,
+    isBattling: function () { return S.active && !S.over; },
+    isPaused: function () { return !!S.paused; },
     castSkill: castSkill, castUlt: castUlt, castTeam: castTeam,
     cycleFormation: cycleFormation, hud: hudState,
     setSpeed: function (v) { S.speed = v; },

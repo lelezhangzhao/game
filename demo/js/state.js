@@ -36,12 +36,36 @@ XY.State = (function () {
     try {
       var raw = localStorage.getItem(KEY);
       S = raw ? migrate(JSON.parse(raw)) : fresh();
-    } catch (e) { S = fresh(); }
+    } catch (e) {
+      // 主档损坏：先试备份，再重置
+      try {
+        var bak = localStorage.getItem(KEY + '_bak');
+        S = bak ? migrate(JSON.parse(bak)) : fresh();
+      } catch (e2) { S = fresh(); }
+    }
     return S;
   }
 
+  var saveFailedAt = 0;
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    try {
+      var raw = JSON.stringify(S);
+      try {
+        var old = localStorage.getItem(KEY);
+        if (old) localStorage.setItem(KEY + '_bak', old);
+      } catch (e0) {}
+      localStorage.setItem(KEY, raw);
+      return true;
+    } catch (e) {
+      var now = Date.now();
+      if (now - saveFailedAt > 5000) {
+        saveFailedAt = now;
+        try {
+          if (XY.UI && XY.UI.toast) XY.UI.toast('存档写入失败（空间不足或隐私模式），建议绑定云端账号');
+        } catch (e2) {}
+      }
+      return false;
+    }
   }
 
   function reset() { S = fresh(); save(); return S; }
@@ -167,7 +191,7 @@ XY.State = (function () {
     return Math.min(99, Math.round(r * 10) / 10);
   }
 
-  function enhance(slotId, charmTier) {
+  function enhance(slotId, charmTier, defer) {
     var box = S.slots[slotId];
     if (box.lv >= XY.ENHANCE.max) return { ok: false, msg: '已到 +120' };
     var cost = XY.ENHANCE.cost(box.lv);
@@ -181,22 +205,25 @@ XY.State = (function () {
     var rate = enhanceRate(box.lv, tier);
     var success = Math.random() * 100 < rate;
     if (success) box.lv++;
-    save();
+    if (!defer) save();
     return { ok: true, success: success, rate: rate, cost: cost, lv: box.lv, charm: tier };
   }
 
-  function autoEnhance(slotId) {
-    var tries = 0, ups = 0;
+  function autoEnhance(slotId, budget) {
+    var tries = 0, ups = 0, spend = 0;
     while (tries < 200) {
       var box = S.slots[slotId];
       if (box.lv >= XY.ENHANCE.max) break;
-      if (S.silver < XY.ENHANCE.cost(box.lv)) break;
-      var r = enhance(slotId, 0);
+      var cost = XY.ENHANCE.cost(box.lv);
+      if (S.silver < cost) break;
+      if (budget != null && spend + cost > budget) break;
+      var r = enhance(slotId, 0, true);
       if (!r.ok) break;
-      tries++;
+      spend += cost; tries++;
       if (r.success) ups++;
     }
-    return { tries: tries, ups: ups, lv: S.slots[slotId].lv };
+    save();  // 批量强化后统一落盘一次
+    return { tries: tries, ups: ups, spend: spend, lv: S.slots[slotId].lv };
   }
 
   function equip(slotId, idx) {
