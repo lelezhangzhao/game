@@ -1,0 +1,115 @@
+/* 程序化音效：WebAudio 实时合成，无音频资源文件
+ * 用法：XY.Sound.play('hit'|'crit'|'hurt'|'cast'|'ult'|'kill'|'roar'|'death')
+ * 静音：?sound=0 或 XY.Sound.setOn(false)；移动端需在首次手势后 unlock()
+ */
+XY.Sound = (function () {
+  var ctx = null, master = null, noise = null;
+  var ON = true;
+  try { if (/[?&]sound=0/.test(location.search)) ON = false; } catch (e) {}
+  var last = {};
+
+  function ensure() {
+    if (!ON) return null;
+    if (!ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.5;
+      var comp = ctx.createDynamicsCompressor();   // 防叠加爆音
+      master.connect(comp);
+      comp.connect(ctx.destination);
+      // 预生成 0.6s 白噪声（挥击/命中底噪复用）
+      var len = Math.floor(ctx.sampleRate * 0.6);
+      noise = ctx.createBuffer(1, len, ctx.sampleRate);
+      var d = noise.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+    return ctx;
+  }
+
+  function env(g, t0, a, d, peak) {
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t0 + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + a + d);
+  }
+
+  function tone(f0, f1, dur, type, vol, delay) {
+    var c = ensure(); if (!c) return;
+    var t0 = c.currentTime + (delay || 0);
+    var o = c.createOscillator(), g = c.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(Math.max(20, f0), t0);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+    env(g, t0, 0.006, dur, vol || 0.15);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.06);
+  }
+
+  function hiss(freq, q, dur, vol, delay) {
+    var c = ensure(); if (!c) return;
+    var t0 = c.currentTime + (delay || 0);
+    var src = c.createBufferSource(); src.buffer = noise;
+    var bp = c.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(freq, t0);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(120, freq * 0.35), t0 + dur);
+    bp.Q.value = q || 1.2;
+    var g = c.createGain();
+    env(g, t0, 0.004, dur, vol || 0.12);
+    src.connect(bp); bp.connect(g); g.connect(master);
+    src.start(t0); src.stop(t0 + dur + 0.06);
+  }
+
+  function throttle(name, ms) {
+    var now = Date.now();
+    if (last[name] && now - last[name] < ms) return false;
+    last[name] = now;
+    return true;
+  }
+
+  function play(name, v) {
+    if (!ON) return;
+    var vol = v != null ? v : 1;
+    if (name === 'hit') {
+      if (!throttle('hit', 35)) return;
+      hiss(900, 1.2, 0.07, 0.10 * vol);
+      tone(150, 60, 0.09, 'sine', 0.16 * vol);
+    } else if (name === 'crit') {
+      if (!throttle('crit', 50)) return;
+      hiss(2400, 2, 0.06, 0.10 * vol);
+      tone(900, 620, 0.14, 'triangle', 0.14 * vol);
+      tone(1340, 980, 0.10, 'sine', 0.08 * vol, 0.012);
+      tone(120, 50, 0.12, 'sine', 0.14 * vol);
+    } else if (name === 'hurt') {
+      if (!throttle('hurt', 60)) return;
+      tone(210, 90, 0.10, 'sine', 0.10 * vol);
+    } else if (name === 'cast') {
+      if (!throttle('cast', 70)) return;
+      hiss(1600, 1.6, 0.12, 0.07 * vol);
+      tone(320, 720, 0.12, 'sine', 0.05 * vol);
+    } else if (name === 'ult') {
+      hiss(500, 0.8, 0.28, 0.12 * vol);
+      tone(60, 38, 0.45, 'sawtooth', 0.18 * vol);
+      tone(220, 440, 0.22, 'sine', 0.08 * vol, 0.03);
+    } else if (name === 'kill') {
+      if (!throttle('kill', 70)) return;
+      hiss(700, 0.9, 0.16, 0.09 * vol);
+      tone(110, 40, 0.2, 'sine', 0.12 * vol);
+    } else if (name === 'roar') {
+      if (!throttle('roar', 300)) return;
+      tone(85, 55, 0.5, 'sawtooth', 0.14 * vol);
+      tone(130, 70, 0.45, 'square', 0.05 * vol, 0.02);
+    } else if (name === 'death') {
+      tone(300, 90, 0.35, 'sine', 0.10 * vol);
+    }
+  }
+
+  function unlock() { ensure(); }
+
+  return {
+    play: play, unlock: unlock,
+    setOn: function (v) { ON = !!v; },
+    isOn: function () { return ON; }
+  };
+})();

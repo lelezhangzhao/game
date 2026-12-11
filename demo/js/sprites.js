@@ -69,7 +69,7 @@ XY.Sprites = (function () {
 
   function drawHero(c, u, t, camX) {
     var st = HERO_STYLE[u.id] || HERO_STYLE.tang;
-    var ax = u.pos.x, ay = u.pos.y;                    // 锚点：世界坐标（调用方已在相机栈内）
+    var ax = u.pos.x + (u.kx || 0), ay = u.pos.y;      // 锚点：世界坐标 + 受击击退偏移（调用方已在相机栈内）
     var s = XY.Depth.scale(ay);
     var an = u.anim || {};
     var ph = an.phase || 0;
@@ -109,14 +109,16 @@ XY.Sprites = (function () {
     c.translate(-ax, -ay);
     var x = ax, y = ay;
 
-    // 袍
-    c.fillStyle = u.hurtT > 0 ? ACCENT : st.robe;
+    // 袍：受击前 0.065s 纸白闪 + 朱描边（打击感核心）
+    var flash = u.hurtT > 0.115;
+    c.fillStyle = flash ? PAPER : (u.hurtT > 0 ? ACCENT : st.robe);
     c.beginPath();
     c.moveTo(x, y - 13);
     c.quadraticCurveTo(x + 16, y + 7, x + 12, y + 24);
     c.quadraticCurveTo(x, y + 28, x - 12, y + 24);
     c.quadraticCurveTo(x - 16, y + 7, x, y - 13);
     c.closePath(); c.fill();
+    if (flash) { c.strokeStyle = ACCENT; c.lineWidth = 1.6; c.stroke(); }
     // 袈裟／披巾
     c.strokeStyle = st.sash; c.lineWidth = 3; c.lineCap = 'round';
     c.beginPath(); c.moveTo(x - 8, y + 1); c.lineTo(x + 9, y + 13); c.stroke();
@@ -197,7 +199,7 @@ XY.Sprites = (function () {
   function drawEnemy(c, e, t, focusUid, camX) {
     var dying = !e.alive;
     if (dying && !(e.deathT > 0)) return;
-    var ax = e.x, ay = e.y;                            // 世界坐标（调用方已在相机栈内）
+    var ax = e.x + (e.kx || 0), ay = e.y;              // 世界坐标 + 击退偏移（调用方已在相机栈内）
     var r = e.boss ? 30 : 20;
     var s = XY.Depth.scale(ay);
     var R = r * s;
@@ -234,9 +236,11 @@ XY.Sprites = (function () {
     c.beginPath(); c.moveTo(x - r * 0.55, y - r * 0.72); c.quadraticCurveTo(x - r * 0.95, y - r * 1.2, x - r * 0.55, y - r * 1.38); c.stroke();
     c.beginPath(); c.moveTo(x + r * 0.55, y - r * 0.72); c.quadraticCurveTo(x + r * 0.95, y - r * 1.2, x + r * 0.55, y - r * 1.38); c.stroke();
 
-    // 身（墨团）
-    c.fillStyle = e.hurtT > 0 ? ACCENT : 'rgba(30,27,22,.88)';
+    // 身（墨团）：受击前 0.065s 纸白闪 + 朱描边
+    var flash = e.hurtT > 0.115;
+    c.fillStyle = flash ? PAPER : (e.hurtT > 0 ? ACCENT : 'rgba(30,27,22,.88)');
     c.beginPath(); c.ellipse(x, y, r * 0.82, r, 0, 0, Math.PI * 2); c.fill();
+    if (flash) { c.strokeStyle = ACCENT; c.lineWidth = 2; c.stroke(); }
 
     // 眼
     c.fillStyle = e.boss ? '#c9a545' : 'rgba(246,243,234,.9)';
@@ -357,6 +361,14 @@ XY.Sprites = (function () {
         c.beginPath(); c.arc(0, 0, (f.big ? 20 : 14) * ss, -1 + p * 0.5, 1 + p * 0.5); c.stroke();
         c.globalAlpha = (1 - p) * 0.6;
         c.beginPath(); c.arc(0, 0, (f.big ? 26 : 19) * ss, -0.7 + p * 0.5, 0.7 + p * 0.5); c.stroke();
+        // 墨溅：沿弧线切向甩出三滴，增强方向感
+        c.globalAlpha = (1 - p) * 0.5;
+        c.fillStyle = f.color;
+        for (var sj = 0; sj < 3; sj++) {
+          var sa = -0.6 + sj * 0.6;
+          var sr = (f.big ? 24 : 17) * ss * (1 + p * (0.5 + sj * 0.2));
+          c.beginPath(); c.arc(Math.cos(sa) * sr, Math.sin(sa) * sr, Math.max(0.3, (f.big ? 1.8 : 1.2) * ss * (1 - p)), 0, Math.PI * 2); c.fill();
+        }
         c.restore();
         c.globalAlpha = 1;
       } else if (f.kind === 'glyph') {

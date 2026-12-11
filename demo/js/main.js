@@ -98,6 +98,20 @@
   });
   window.addEventListener('pagehide', onHide);
 
+  /* 音效解锁：移动端 AudioContext 需首次用户手势后才能播放 */
+  var soundUnlocked = false;
+  function unlockSound() {
+    if (soundUnlocked) return;
+    soundUnlocked = true;
+    try { if (XY.Sound && XY.Sound.unlock) XY.Sound.unlock(); } catch (e) {}
+    document.removeEventListener('touchstart', unlockSound);
+    document.removeEventListener('mousedown', unlockSound);
+    document.removeEventListener('keydown', unlockSound);
+  }
+  document.addEventListener('touchstart', unlockSound);
+  document.addEventListener('mousedown', unlockSound);
+  document.addEventListener('keydown', unlockSound);
+
   function boot() {
     XY.State.load();
     XY.UI.init();
