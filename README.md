@@ -1,0 +1,58 @@
+# 西游 · 八十一难
+
+西游题材竖屏 H5 小游戏：自动技能战斗 + 3D 行军卷轴，同一份 `demo/` 代码同时运行于浏览器与 Capacitor Android App，云端提供账号、云存档与战力榜。
+
+## 目录职责
+
+| 路径 | 职责 |
+|---|---|
+| `strategy.md` | 唯一主文档：定位、玩法、数值与工程口径 |
+| `xiyou-journey/` | 前期设计与 UI 提案（静态 HTML 原型、截图、部署计划） |
+| `demo/` | H5 游戏源码（前端唯一真源） |
+| `app/` | Capacitor 6 Android 壳；`www/` 与 `android/` 为生成物（已 gitignore） |
+| `server/` | FastAPI 后端：账号、云存档、排行榜、公告、数值热更 |
+| `deploy/` | 服务器初始化、发布、APK 安装页与数据库备份脚本 |
+| `dist/` | 构建产物：APK、发布包 |
+| `tools/` | 本地工具：冒烟测试、静态检查 |
+| `docs/` | 合规与运营文档：隐私政策、上架清单、路线图、性能基线 |
+
+## 快速开始
+
+### Web 预览
+
+```bash
+python3 -m http.server 8788
+# 打开 http://localhost:8788/demo/index.html
+```
+
+### App 构建（需 JDK 17 + Android SDK）
+
+```bash
+cd app && npm run build:android
+```
+
+### 后端本地
+
+```bash
+cd server
+cp .env.example .env        # 填写数据库 DSN 与 JWT_SECRET
+.venv/bin/python -m uvicorn app.main:app --reload --port 8010
+```
+
+### 测试
+
+```bash
+bash tools/smoke.sh
+cd server && .venv/bin/python -m pytest -q
+```
+
+## 发布流程
+
+- **Web / API**：push 到 `master` 由 GitHub Actions 自动发布（`https://makefuturable.xyz/xiyou/`）。
+- **APK**：手动构建，产物放 `dist/xiyou-<版本>.apk`，并更新 `deploy/apk/index.html` 的下载链接与大小。
+
+## 文档权威顺序
+
+1. `strategy.md` 第二章（口径与数值的唯一依据）
+2. `xiyou-journey/` 下的 HTML 原型与提案
+3. `docs/`（合规、上架、路线图、性能等执行文档）
