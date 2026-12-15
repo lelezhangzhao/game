@@ -778,32 +778,33 @@ XY.Scene = (function () {
     }
   }
 
-  /* ---------- 总调度：一次画完整屏 ---------- */
-  function draw(c, id, camX, t) {
-    id = id || 1;
-    camX = camX || 0;
-    t = t || 0;
-    ensure(id);
-    var sc = SCENES[id] || SCENES[1];
-    // 天空层（视差 .22，750 tile 平铺）
-    var oS = wrap(camX * 0.22, 750);
-    c.drawImage(cache.sky, -oS, 0, 750, 208);
-    c.drawImage(cache.sky, 750 - oS, 0, 750, 208);
-    // 地标条带（1:1 世界宽）
-    c.drawImage(cache.land, -camX, 0, WORLD_W, 192);
-    // 雾带 + 地面基底（钉屏）
-    drawFog(c);
-    c.drawImage(cache.gnd, 0, HORIZON, W, H - HORIZON);
-    // 世界滚动：射线 + 四带散布
-    drawRays(c, camX, sc);
-    drawScatter(c, camX, sc);
-    // 氛围（云鸟钉屏，叶沙随 camX）
-    drawAmbient(c, t, camX, sc);
-    // 前景近景（视差 1.15，750 tile 平铺，高大剪影掠过 366→306 区域）
-    var oF = wrap(camX * 1.15, 750);
-    c.drawImage(cache.fore, -oF, 306, 750, 140);
-    c.drawImage(cache.fore, 750 - oF, 306, 750, 140);
-    // 暗角钉屏
+  /* ---------- AI 底图（等距厚涂）：加载失败自动回退旧程序化场景 ---------- */
+  var PLATE_BASE = 'assets/bg/s';
+  var plates = {};
+
+  function preload(id) {
+    if (plates[id]) return plates[id];
+    var st = { img: new Image(), ready: false, failed: false };
+    st.img.onload = function () { st.ready = true; };
+    st.img.onerror = function () { st.failed = true; };
+    st.img.src = PLATE_BASE + id + '.webp';
+    plates[id] = st;
+    return st;
+  }
+
+  /* 世界 375×440 → 源图采样：世界地平线 HORIZON 对齐源图 hzR 处，横向 1:1 跟随相机 */
+  function drawPlate(c, img, camX, hzR) {
+    var K = img.width / WORLD_W;
+    var sw = W * K, sh = H * K;
+    var sy = img.height * (hzR || 0.42) - HORIZON * K;
+    sy = Math.max(0, Math.min(img.height - sh, sy));
+    var sx = Math.max(0, Math.min(img.width - sw, camX * K));
+    c.imageSmoothingEnabled = true;
+    try { c.imageSmoothingQuality = 'high'; } catch (e) {}
+    c.drawImage(img, sx, sy, sw, sh, 0, 0, W, H);
+  }
+
+  function drawVignette(c) {
     var vg = c.createRadialGradient(188, 248, 160, 188, 248, 340);
     vg.addColorStop(0, 'rgba(30,27,22,0)');
     vg.addColorStop(1, 'rgba(30,27,22,.10)');
@@ -811,5 +812,36 @@ XY.Scene = (function () {
     c.fillRect(0, 0, W, H);
   }
 
-  return { draw: draw };
+  /* ---------- 总调度：一次画完整屏 ---------- */
+  function draw(c, id, camX, t) {
+    id = id || 1;
+    camX = camX || 0;
+    t = t || 0;
+    ensure(id);
+    var sc = SCENES[id] || SCENES[1];
+    var plate = preload(id);
+    if (plate.ready && !plate.failed) {
+      // AI 底图：一张厚涂场景 + 氛围粒子 + 暗角
+      drawPlate(c, plate.img, camX, sc.hzR);
+      drawAmbient(c, t, camX, sc);
+      drawVignette(c);
+      return;
+    }
+    // 旧程序化水墨场景（未加载完成 / 加载失败）
+    var oS = wrap(camX * 0.22, 750);
+    c.drawImage(cache.sky, -oS, 0, 750, 208);
+    c.drawImage(cache.sky, 750 - oS, 0, 750, 208);
+    c.drawImage(cache.land, -camX, 0, WORLD_W, 192);
+    drawFog(c);
+    c.drawImage(cache.gnd, 0, HORIZON, W, H - HORIZON);
+    drawRays(c, camX, sc);
+    drawScatter(c, camX, sc);
+    drawAmbient(c, t, camX, sc);
+    var oF = wrap(camX * 1.15, 750);
+    c.drawImage(cache.fore, -oF, 306, 750, 140);
+    c.drawImage(cache.fore, 750 - oF, 306, 750, 140);
+    drawVignette(c);
+  }
+
+  return { draw: draw, preload: preload };
 })();

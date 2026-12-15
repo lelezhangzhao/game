@@ -184,7 +184,12 @@
     XY.Cloud.init();
     XY.Balance.check();
     initFpsMeter();
-    try { XY.Scene.preload(XY.State.get().stage || 1); } catch (e) {}
+    try {
+      var cur = XY.State.get().stage || 1;
+      XY.Scene.preload(cur);
+      var total = (XY.STAGES && XY.STAGES.length) || 9;
+      for (var i = 1; i <= total; i++) if (i !== cur) XY.Scene.preload(i);
+    } catch (e) {}
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
