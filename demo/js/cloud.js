@@ -1,538 +1,411 @@
-/* 云端：账号 / 云存档 / 排行榜 / 公告 / 配置版本（后端 /xiyou/api/v1） */
+/* 一个账号一个档位。进度、基准版本和待同步标记必须在同一次 setItem 中提交。 */
 XY.Cloud = (function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var LS_AUTH = 'xy_auth_v1';
-  var LS_DEV = 'xy_device_v1';
-  var REV_KEY = 'xy_cloud_rev_';
-  var SEASON = 's1';
+  'use strict';
+  const AUTH = 'xy_auth_v1', OLD = 'xy_demo_v1', DEVICE = 'xy_device_v1';
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const toast = text => XY.UI && XY.UI.toast(text);
+  const battling = () => XY.Battle && XY.Battle.isBattling && XY.Battle.isBattling();
+  let tab = 'account', back, notices, ranks, initialized = false, loggingIn = false;
+  let session = createSession(readAuth());
 
-  var state = {
-    auth: null,      // { access_token, refresh_token, username }
-    tab: 'account',  // account | save | rank
-    notices: null,   // null = 未拉取
-    manifest: null,
-    cloud: null,     // GET /save 的结果
-    conflict: null,  // 409 冲突详情 { revision, payload }
-    rank: null,
-    rankLoading: false,
-    busy: false,
-    applying: false   // 正在应用云端存档（抑制自动上传）
-  };
-
-  /* ---------- 基础 ---------- */
-  function apiBase() {
-    return XY.apiBase();
+  function parse(raw) {
+    try { return JSON.parse(raw); } catch (_) { return null; }
   }
 
-  function esc(s) {
-    return String(s === undefined || s === null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function readAuth() {
+    try {
+      const a = parse(localStorage.getItem(AUTH));
+      return a && a.username && a.access_token ? a : null;
+    } catch (_) { return null; }
   }
 
-  function fmtTime(iso) {
-    return iso ? String(iso).slice(0, 16).replace('T', ' ') : '';
-  }
-
-  function deviceId() {
-    var id = localStorage.getItem(LS_DEV);
-    if (!id) {
-      id = 'web-' + Math.random().toString(36).slice(2, 10);
-      try { localStorage.setItem(LS_DEV, id); } catch (e) {}
-    }
-    return id;
-  }
-
-  function loadAuth() {
-    try { state.auth = JSON.parse(localStorage.getItem(LS_AUTH) || 'null'); } catch (e) { state.auth = null; }
-  }
-
-  function saveAuth(pair) {
-    state.auth = {
-      access_token: pair.access_token,
-      refresh_token: pair.refresh_token,
-      username: (pair.user && pair.user.username) || (state.auth && state.auth.username) || ''
+  function createSession(auth) {
+    return {
+      auth, key: 'xy_demo_v2:' + (auth ? 'user:' + auth.username : 'guest'),
+      record: null, loaded: false, error: '', busy: false, timer: 0, expired: false,
+      remote: null, offline: false, message: ''
     };
-    try { localStorage.setItem(LS_AUTH, JSON.stringify(state.auth)); } catch (e) {}
   }
 
-  function revFor() { return parseInt(localStorage.getItem(REV_KEY + (state.auth ? state.auth.username : '')) || '0', 10) || 0; }
-  function setRev(v) { try { localStorage.setItem(REV_KEY + (state.auth ? state.auth.username : ''), String(v)); } catch (e) {} }
+  function payload(raw) {
+    const s = parse(raw);
+    return s && typeof s === 'object' && !Array.isArray(s) && Number.isInteger(s.stage) && s.stage > 0 ? s : null;
+  }
 
-  /* ---------- 请求（401 自动 refresh 重试一次） ---------- */
-  function request(method, path, body, retried) {
-    var headers = { 'Content-Type': 'application/json' };
-    if (state.auth && state.auth.access_token) headers.Authorization = 'Bearer ' + state.auth.access_token;
-    return fetch(apiBase() + path, {
-      method: method,
-      headers: headers,
-      body: body === undefined ? undefined : JSON.stringify(body)
-    }).then(function (resp) {
-      return resp.text().then(function (text) {
-        var data = {};
-        try { data = text ? JSON.parse(text) : {}; } catch (e) {}
-        if (resp.status === 401 && !retried && state.auth && state.auth.refresh_token) {
-          return refreshToken().then(function () { return request(method, path, body, true); });
+  function validRemote(r) {
+    return r && Number.isSafeInteger(r.revision) && r.revision >= 0 &&
+      (r.revision === 0 ? r.payload === null : !!payload(r.payload));
+  }
+
+  function decode(raw) {
+    const r = parse(raw);
+    return r && payload(r.payload) && Number.isSafeInteger(r.revision) && r.revision >= 0 &&
+      typeof r.dirty === 'boolean' && (!r.conflict || validRemote(r.conflict)) ? r : null;
+  }
+
+  function commit(s, record) {
+    try {
+      const old = localStorage.getItem(s.key);
+      const serialized = JSON.stringify(record);
+      if (decode(old) && (!s.record || s.record.payload !== record.payload)) {
+        localStorage.setItem(s.key + ':bak', old);
+      } else if (!old && !localStorage.getItem(s.key + ':bak')) {
+        localStorage.setItem(s.key + ':bak', serialized);
+      }
+      localStorage.setItem(s.key, serialized);
+      s.record = record;
+      s.error = '';
+      return true;
+    } catch (_) {
+      if (!s.error) toast('存档写入失败，请检查可用空间或浏览器权限');
+      s.error = '保存失败';
+      return false;
+    }
+  }
+
+  function read() {
+    const s = session;
+    if (s.loaded) return s.record && payload(s.record.payload);
+    try {
+      const raw = localStorage.getItem(s.key), backup = localStorage.getItem(s.key + ':bak');
+      let r = decode(raw);
+      if (!r && (raw !== null || backup !== null)) {
+        r = decode(backup);
+        s.message = r ? '主档损坏，已从备份恢复' : '本地存档损坏，请检查云端备份';
+        if (r) {
+          r.dirty = true;
+          commit(s, r);
         }
-        if (!resp.ok) {
-          var detail = data && data.detail;
-          var err = new Error(typeof detail === 'string' ? detail : (detail && detail.message) || ('HTTP ' + resp.status));
-          err.status = resp.status;
-          err.detail = detail;
-          throw err;
+      } else if (!r) {
+        // 旧版只有一个共享档，首次迁移时固定归属，不随下一次登录复制。
+        const legacy = localStorage.getItem(OLD), bak = localStorage.getItem(OLD + '_bak');
+        const owner = localStorage.getItem(OLD + ':owner');
+        if ((legacy !== null || bak !== null) && (!owner || owner === s.key)) {
+          const source = payload(legacy) ? legacy : bak;
+          if (payload(source)) {
+            r = { payload: source, revision: 0, dirty: true, time: Date.now() };
+            s.record = r;
+            localStorage.setItem(OLD + ':owner', s.key);
+            localStorage.setItem(OLD + ':backup', source);
+            localStorage.setItem(s.key + ':bak', JSON.stringify(r));
+            commit(s, r);
+            s.message = payload(legacy) ? '已备份并迁移旧存档' : '已从旧备份恢复';
+          } else s.message = '旧存档损坏，已保留原文件';
         }
-        return data;
-      });
-    });
+      }
+      s.record = r;
+      s.loaded = true;
+      return r && payload(r.payload);
+    } catch (_) {
+      s.error = '存储不可用';
+      return s.record && payload(s.record.payload);
+    }
   }
 
-  function refreshToken() {
-    return fetch(apiBase() + '/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refresh_token: state.auth.refresh_token })
-    }).then(function (resp) {
-      if (!resp.ok) { logout(); throw new Error('登录已过期，请重新登录'); }
-      return resp.json().then(function (pair) { saveAuth(pair); });
-    });
-  }
-
-  function logout() {
-    state.auth = null;
-    state.cloud = null;
-    state.conflict = null;
-    try { localStorage.removeItem(LS_AUTH); } catch (e) {}
-  }
-
-  /* ---------- 账号 ---------- */
-  function submitAuth(which) {
-    if (state.busy) return;
-    var u = $('cloud-user').value.trim();
-    var p = $('cloud-pass').value;
-    var msg = $('cloud-msg');
-    if (!u || !p) { msg.textContent = '请输入用户名与密码'; return; }
-    state.busy = true;
-    msg.textContent = which === 'register' ? '注册中…' : '登录中…';
-    request('POST', '/auth/' + which, { username: u, password: p })
-      .then(function (pair) {
-        saveAuth(pair);
-        state.conflict = null;
-        XY.UI.toast(which === 'register' ? '注册成功，已登录' : '登录成功：' + state.auth.username);
-        renderBody();
-        bootstrapSync();
-      })
-      .catch(function (err) {
-        msg.textContent = err.status ? err.message : '无法连接云端（离线也能单机玩）';
-      })
-      .then(function () { state.busy = false; });
-  }
-
-  /* ---------- 云存档 ---------- */
-  function applyPayload(raw) {
-    var data;
-    try { data = JSON.parse(raw); } catch (e) { XY.UI.toast('云端存档解析失败'); return false; }
-    XY.Battle.stop();
-    state.applying = true;
-    var S = XY.State.reset();
-    Object.keys(data).forEach(function (k) { S[k] = data[k]; });
-    S.stage = Math.min(Math.max(1, parseInt(S.stage, 10) || 1), XY.STAGES.length);
-    S.maxStage = Math.min(Math.max(1, parseInt(S.maxStage, 10) || 1), XY.STAGES.length);
-    XY.State.save();
-    state.applying = false;
-    XY.UI.showOverlay();
-    XY.UI.renderHud();
+  function write(state) {
+    const s = session;
+    if (!s.loaded) read();
+    let raw;
+    try { raw = JSON.stringify(state); } catch (_) { return false; }
+    if (!s.loaded || !payload(raw)) return false;
+    if (!s.error && s.record && s.record.payload === raw) return true;
+    const next = Object.assign({ revision: 0 }, s.record, { payload: raw, dirty: true, time: Date.now() });
+    if (!commit(s, next)) return false;
+    schedule(s, 5000);
     return true;
   }
+  XY.Storage = { read, write };
 
-  function doPush(revision, quiet, skipReload) {
-    var payload = JSON.stringify(XY.State.get());
-    return request('PUT', '/save', {
-      slot: 1,
-      payload: payload,
-      revision: revision === undefined ? revFor() : revision,
-      device_id: deviceId()
-    }).then(function (r) {
-      setRev(r.revision);
-      state.conflict = null;
-      dirty = false;
-      if (!quiet) XY.UI.toast('已上传云存档（第 ' + r.revision + ' 版）');
-      if (!skipReload) loadCloudSave(); else if (state.tab === 'save' && !$('sheet-cloud').hidden) renderBody();
-      return r;
-    });
+  function status() {
+    const s = session;
+    if (s.error) return s.error;
+    if (!s.auth) return '本机存档';
+    if (s.expired) return '请重新登录';
+    if (s.record && s.record.conflict) return '存档冲突';
+    if (s.busy) return '同步中';
+    if (s.record && s.record.dirty) return '待同步';
+    if (s.offline) return '离线';
+    if (s.record && s.record.revision) return '已同步';
+    return s.remote && s.remote.revision ? '待恢复' : '云存档';
   }
 
-  function doPull() {
-    return request('GET', '/save?slot=1').then(function (r) {
-      state.cloud = r;
-      if (!r.revision || !r.payload) { XY.UI.toast('云端还没有存档'); renderBody(); return; }
-      XY.UI.confirmSheet('用云端存档（第 ' + r.revision + ' 版）覆盖本地进度？', function () {
-        if (applyPayload(r.payload)) {
-          setRev(r.revision);
-          state.conflict = null;
-          XY.UI.toast('已恢复云端存档');
-        }
-        renderBody();
+  async function request(method, path, body, s, retry = true) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (s) headers.Authorization = 'Bearer ' + s.auth.access_token;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    let response, data;
+    try {
+      response = await fetch(XY.apiBase() + path, {
+        method, headers, body: JSON.stringify(body), signal: controller.signal, cache: 'no-store'
       });
-    });
-  }
-
-  function handlePushError(err) {
-    if (err.status === 409 && err.detail && typeof err.detail === 'object') {
-      state.conflict = err.detail;
-      XY.UI.toast('云端存档有新版本，请选择覆盖方向');
-      renderBody();
-      return;
+      data = await response.json();
+    } finally { clearTimeout(timeout); }
+    if (s && session !== s) throw new Error('账号已切换');
+    if (response.ok) return data;
+    if (s && response.status === 401 && retry && s.auth.refresh_token) {
+      if (!s.refresh) s.refresh = refresh(s).finally(() => { s.refresh = null; });
+      await s.refresh;
+      return request(method, path, body, s, false);
     }
-    XY.UI.toast(err.status ? err.message : '无法连接云端');
+    const detail = data.detail;
+    const error = new Error(typeof detail === 'string' ? detail : '请求失败 ' + response.status);
+    error.status = response.status;
+    error.detail = detail;
+    throw error;
   }
 
-  function loadCloudSave() {
-    if (!state.auth) return;
-    request('GET', '/save?slot=1').then(function (r) {
-      state.cloud = r;
-      if (state.tab === 'save' && !$('sheet-cloud').hidden) renderBody();
-    }).catch(function () {});
+  async function refresh(s) {
+    const pair = await request('POST', '/auth/refresh', { refresh_token: s.auth.refresh_token });
+    if (session !== s || pair.user.username !== s.auth.username) throw new Error('账号已切换');
+    s.auth = { username: pair.user.username, access_token: pair.access_token, refresh_token: pair.refresh_token };
+    if (readAuth()?.username === s.auth.username) localStorage.setItem(AUTH, JSON.stringify(s.auth));
   }
 
-  /* ---------- 自动存档：本地即时落盘 + 登录态云同步 ---------- */
-  var dirty = false;        // 有未上传的本地变更
-  var autoTimer = 0;        // 节流推送定时器
-  var chipTimer = 0;        // 顶栏状态瞬时提示定时器
+  function switchAccount(pair) {
+    if (battling() || session.error) return toast('请先结束战斗并保存进度');
+    const auth = pair && { username: pair.user.username, access_token: pair.access_token, refresh_token: pair.refresh_token };
+    try {
+      if (auth) localStorage.setItem(AUTH, JSON.stringify(auth));
+      else localStorage.removeItem(AUTH);
+    } catch (_) { return toast('无法保存账号状态'); }
+    clearTimeout(session.timer);
+    session = createSession(auth);
+    XY.State.load();
+    tab = auth ? 'save' : 'account';
+    render();
+    if (auth) sync();
+  }
 
-  function setChip(mode, text) {
-    var el = $('sync-chip');
+  async function login(action) {
+    if (loggingIn) return;
+    const username = $('cloud-user').value.trim(), password = $('cloud-pass').value;
+    const msg = $('cloud-msg');
+    if (!username || password.length < 8) { msg.textContent = '请输入用户名和至少 8 位密码'; return; }
+    loggingIn = true;
+    msg.textContent = '请稍候…';
+    try {
+      const pair = await request('POST', '/auth/' + action, { username, password });
+      if (msg === $('cloud-msg')) switchAccount(pair);
+    } catch (e) { msg.textContent = e.status ? e.message : '无法连接云端，可继续单机游玩'; }
+    finally { loggingIn = false; }
+  }
+
+  function schedule(s, delay) {
+    if (!initialized || s !== session || !s.auth || s.expired || s.timer || s.busy || s.record?.conflict) return;
+    s.timer = setTimeout(() => { s.timer = 0; if (session === s) sync(); }, delay);
+  }
+
+  function backupBoth(s, remote) {
+    // 与滚动备份分开，避免下一次普通保存抹掉另一端的进度。
+    try {
+      localStorage.setItem(s.key + ':conflict', JSON.stringify({ local: s.record, remote, time: Date.now() }));
+      return true;
+    } catch (_) { toast('无法备份两份进度，已暂停同步'); return false; }
+  }
+
+  function conflict(s, remote) {
+    if (!validRemote(remote)) throw new Error('云端存档损坏');
+    s.remote = remote;
+    if (!backupBoth(s, remote)) { s.message = '备份空间不足，已暂停同步'; return; }
+    if (commit(s, { ...s.record, conflict: remote })) toast('两份进度不一致，请到存档页选择');
+  }
+
+  function restore(s, remote) {
+    if (battling() || s.error || !remote?.revision || !validRemote(remote)) return toast('现在无法恢复进度');
+    if (s.record && !backupBoth(s, remote)) return;
+    if (!commit(s, { payload: remote.payload, revision: remote.revision, dirty: false, time: Date.now() })) return;
+    XY.State.load();
+    toast('已恢复云端进度');
+    render();
+  }
+
+  async function push(s, revision) {
+    const sent = s.record.payload;
+    let device = localStorage.getItem(DEVICE);
+    if (!device) {
+      device = 'web-' + Math.random().toString(36).slice(2, 12);
+      localStorage.setItem(DEVICE, device);
+    }
+    const result = await request('PUT', '/save', { slot: 1, revision, payload: sent, device_id: device }, s);
+    if (result.revision !== revision + 1) throw new Error('版本异常');
+    s.remote = { ...result, payload: sent, updated_at: new Date().toISOString() };
+    // 上传期间仍可能有战斗断点写入；只确认本次实际发出的快照。
+    if (!s.error) commit(s, { ...s.record, revision: result.revision, dirty: s.record.payload !== sent, conflict: null });
+  }
+
+  async function sync(action) {
+    const s = session;
+    if (!s.auth || s.busy || s.expired || s.error) return;
+    if (s.record?.conflict && !action) return;
+    if (action && battling()) return toast('战斗中不能切换存档');
+    clearTimeout(s.timer);
+    s.timer = 0;
+    s.busy = true;
+    s.offline = false;
+    s.message = '';
+    renderSave();
+    try {
+      const choice = s.record?.conflict;
+      const shown = choice || s.remote, before = s.record;
+      if (action === 'local' && choice) {
+        if (backupBoth(s, choice)) await push(s, choice.revision);
+        return;
+      }
+      const remote = await request('GET', '/save?slot=1', undefined, s);
+      if (!validRemote(remote)) { s.message = '云端存档异常，未覆盖本地'; return; }
+      s.remote = remote;
+      const r = s.record;
+      if (s.error) return;
+      if (r && remote.payload === r.payload) {
+        if (r.dirty || r.conflict || r.revision !== remote.revision) commit(s, { ...r, revision: remote.revision, dirty: false, conflict: null });
+      } else if (action === 'remote' && remote.revision) {
+        if (r && (r !== before || shown?.revision !== remote.revision || shown?.payload !== remote.payload)) conflict(s, remote);
+        else if ($('cloud-save') && !battling()) restore(s, remote);
+      } else if (r && (r.revision !== remote.revision || choice)) {
+        conflict(s, remote);
+      } else if (r && r.dirty) {
+        await push(s, r.revision);
+      } else if (!r && remote.revision && $('cloud-save') && !battling() && !XY.State.get().run) {
+        restore(s, remote);
+      }
+    } catch (e) {
+      if (session !== s) return;
+      if (e.status === 409 && validRemote(e.detail)) conflict(s, e.detail);
+      else if (e.status === 401) s.expired = true;
+      else {
+        s.offline = !e.status || e.status >= 500;
+        s.message = e.status ? e.message : '暂时无法同步，本机进度已保留';
+      }
+    } finally {
+      s.busy = false;
+      if (s === session) {
+        renderSave();
+        if (s.offline) schedule(s, 30000);
+        else if (!s.message && !s.error && s.record?.dirty) schedule(s, 5000);
+      }
+    }
+  }
+
+  function stamp(value) {
+    if (!value) return '';
+    const date = new Date(typeof value === 'string' && !value.endsWith('Z') ? value + 'Z' : value);
+    return Number.isNaN(date.getTime()) ? '' : '<small>' + date.toLocaleString('zh-CN') + '</small>';
+  }
+
+  function summary(raw) {
+    const p = payload(raw);
+    return p ? '第 ' + p.stage + ' 难 · 银两 ' + (Number(p.silver) || 0) + (p.run ? ' · 战斗断点' : '') : '暂无进度';
+  }
+
+  function button(id, text, primary = false) {
+    return '<button id="cloud-' + id + '"' + (primary ? ' class="primary"' : '') + '>' + text + '</button>';
+  }
+
+  function bind(id, fn) {
+    const el = $('cloud-' + id);
+    if (el) el.onclick = fn;
+  }
+
+  function renderSave() {
+    const el = $('cloud-save');
     if (!el) return;
-    el.hidden = !text;
-    el.textContent = text || '';
-    el.className = 'chip sync' + (mode === 'on' ? ' on' : '');
-  }
-
-  function refreshChip() {
-    if (chipTimer) return;
-    if (!state.auth) { setChip('', ''); return; }
-    if (state.conflict) { setChip('on', '待处理'); return; }
-    if (dirty || autoTimer) { setChip('on', '待同步'); return; }
-    setChip('', revFor() ? '已同步' : '自动存档');
-  }
-
-  function flashChip(text, mode) {
-    setChip(mode, text);
-    if (chipTimer) clearTimeout(chipTimer);
-    chipTimer = setTimeout(function () { chipTimer = 0; refreshChip(); }, 1600);
-  }
-
-  /* 本地 save() 回调：未登录只闪「已存」；登录后 5 秒节流自动上传 */
-  function scheduleAutoPush() {
-    if (state.applying) return;
-    dirty = true;
-    if (chipTimer) { clearTimeout(chipTimer); chipTimer = 0; }
-    if (!state.auth) { flashChip('已存', ''); return; }
-    if (state.busy || state.conflict) { refreshChip(); return; }
-    setChip('on', '待同步');
-    if (autoTimer) return;
-    autoTimer = setTimeout(autoPushNow, 5000);
-  }
-
-  function autoPushNow() {
-    autoTimer = 0;
-    if (!state.auth || state.busy) return;
-    if (XY.Battle && XY.Battle.isBattling && XY.Battle.isBattling()) {
-      autoTimer = setTimeout(autoPushNow, 8000);   // 战斗中延后，结束后立即同步
-      return;
-    }
-    doPush(undefined, true, true).then(function () {
-      dirty = false;
-      flashChip('已同步', '');
-    }).catch(function (err) {
-      if (err.status === 409 && err.detail && typeof err.detail === 'object') {
-        state.conflict = err.detail;
-        setChip('on', '待处理');
-        XY.UI.toast('云端存档有更新，去「云端」处理');
-        return;
-      }
-      setChip('on', '待同步');   // 离线：留待下次变更或回前台重试
-    });
-  }
-
-  /* 登录后启动对齐：云端较新才处理；本地空档直接恢复，有进度则先问 */
-  function bootstrapSync() {
-    if (!state.auth) { refreshChip(); return; }
-    request('GET', '/save?slot=1').then(function (r) {
-      state.cloud = r;
-      var rev = r.revision || 0;
-      if (!rev) {
-        if (!XY.State.isEmpty() && !state.conflict) {
-          doPush(0, true, true).then(function () { flashChip('已同步', ''); }).catch(function () {});
-        } else refreshChip();
-        return;
-      }
-      if (rev <= revFor()) { refreshChip(); return; }
-      if (XY.State.isEmpty()) {
-        if (r.payload && applyPayload(r.payload)) {
-          setRev(rev);
-          XY.UI.toast('已自动恢复云存档（第 ' + rev + ' 版）');
-        }
-        refreshChip();
-        return;
-      }
-      setChip('on', '待处理');
-      XY.UI.confirmSheet('云端有更新的存档（第 ' + rev + ' 版），要恢复吗？取消则保留本地，稍后自动上传。', function () {
-        if (applyPayload(r.payload)) {
-          setRev(rev);
-          XY.UI.toast('已恢复云存档');
-        }
-        refreshChip();
-      });
-      if (state.tab === 'save' && !$('sheet-cloud').hidden) renderBody();
-    }).catch(function () { refreshChip(); });
-  }
-
-  /* 通关立即上传（失败静默；冲突提示去面板处理） */
-  function autoSync() {
-    if (!state.auth || state.busy) return;
-    doPush(undefined, true, true).catch(function (err) {
-      if (err.status === 409 && err.detail && typeof err.detail === 'object') {
-        state.conflict = err.detail;
-        setChip('on', '待处理');
-        XY.UI.toast('云端存档有更新，去「云端」处理');
-      }
-    });
-  }
-
-  function hookAutoSync() {
-    var prev = XY.Battle.hooks.end;
-    XY.Battle.hooks.end = function (result) {
-      if (prev) prev(result);
-      if (!state.auth) return;
-      if (result && result.win) autoSync();          // 通关立即上传
-      else if (dirty) scheduleAutoPush();            // 败局/中途：掉落也入档，稍后同步
-    };
-  }
-
-  /* ---------- 排行榜 ---------- */
-  function loadRank() {
-    if (state.rankLoading) return;
-    state.rankLoading = true;
-    request('GET', '/leaderboard?metric=power&season=' + SEASON + '&limit=10')
-      .then(function (r) { state.rank = r.items || []; })
-      .catch(function () { state.rank = state.rank || []; })
-      .then(function () {
-        state.rankLoading = false;
-        if (state.tab === 'rank' && !$('sheet-cloud').hidden) renderBody();
-      });
-  }
-
-  function reportPower() {
-    request('POST', '/leaderboard/report', { metric: 'power', season: SEASON, value: XY.State.teamPower() })
-      .then(function (r) {
-        XY.UI.toast('已上报战力 ' + r.value);
-        state.rank = null;
-        loadRank();
-        renderBody();
-      })
-      .catch(function (err) { XY.UI.toast(err.status ? err.message : '无法连接云端'); });
-  }
-
-  /* ---------- 公告 / 配置版本 ---------- */
-  function loadNotices() {
-    request('GET', '/notice').then(function (r) {
-      state.notices = r.items || [];
-      if (state.notices.length) {
-        var key = String(state.notices[0].id || state.notices[0].title);
-        var seen = sessionStorage.getItem('xy_notice_seen');
-        if (seen !== key) {
-          sessionStorage.setItem('xy_notice_seen', key);
-          XY.UI.toast('公告 · ' + state.notices[0].title);
+    const s = session, r = s.record, c = r?.conflict, remote = c || s.remote;
+    const label = c ? '两份进度不一致' : status();
+    let html = '<h2>' + label + '</h2><div class="card"><div class="row">本机 · ' + esc(s.auth?.username || '游客') + '<b>版本 ' + (r?.revision || 0) + '</b></div><p>' + summary(r?.payload) + '</p>' + stamp(r?.time) + '</div>';
+    if (s.auth) {
+      html += '<div class="card"><div class="row">云端<b>' + (remote ? '版本 ' + remote.revision : '未查询') + '</b></div><p>' + (remote ? summary(remote.payload) : '等待连接') + '</p>' + stamp(remote?.updated_at) + '</div>';
+      if (s.expired) html += '<p>登录已过期。请在账号页重新登录，待同步进度不会丢失。</p>';
+      else if (c) {
+        html += '<p>已在本机备份两份进度。请选择要保留的一份，稍后再选也可继续本机游玩。</p><div class="actions">' + button('local', '保留本机') + (c.revision ? button('remote', '恢复云端', true) : '') + '</div>';
+      } else {
+        html += '<div class="actions">' + button('sync', '立即同步', true) + (remote?.revision ? button('pull', '恢复云端') : '') + '</div>';
+        if (!r && remote && !remote.revision) {
+          const guest = decode(localStorage.getItem('xy_demo_v2:guest'));
+          if (guest) html += '<div class="card">游客 · ' + summary(guest.payload) + '<p>' + button('import', '复制游客进度到此账号') + '</p></div>';
         }
       }
-      if (state.tab === 'account' && !$('sheet-cloud').hidden) renderBody();
-    }).catch(function () { state.notices = []; });
-  }
-
-  function loadManifest() {
-    request('GET', '/config/manifest').then(function (r) {
-      state.manifest = r;
-      $('cloud-note').textContent = '配置 v' + r.version + (r.updated_at ? ' · ' + r.updated_at : '');
-    }).catch(function () {
-      $('cloud-note').textContent = '云端未连接 · 单机可玩';
+    } else html += '<p>登录后可同步进度。游客与各账号独立保存。</p>' + button('account', '前往登录', true);
+    el.innerHTML = html + '<p>' + esc(s.message) + '</p>';
+    el.querySelectorAll('button').forEach(b => { b.disabled = s.busy; });
+    bind('account', () => { tab = 'account'; render(); });
+    bind('sync', () => sync('check'));
+    bind('pull', () => { if (window.confirm('将备份本机进度并恢复云端，确定吗？')) sync('remote'); });
+    bind('remote', () => sync('remote'));
+    bind('local', () => sync('local'));
+    bind('import', () => {
+      const guest = decode(localStorage.getItem('xy_demo_v2:guest'));
+      if (!battling() && !s.record && guest && write(payload(guest.payload))) { XY.State.load(); sync(); }
     });
   }
 
-  /* ---------- 渲染 ---------- */
-  function renderTabs() {
-    var tabs = $('cloud-tabs');
-    if (!tabs) return;
-    tabs.querySelectorAll('button').forEach(function (b) {
-      b.classList.toggle('on', b.dataset.tab === state.tab);
-    });
+  function renderNotices() {
+    const el = $('cloud-notices');
+    if (!el) return;
+    el.innerHTML = '<h2>公告</h2>' + (!notices ? '加载中…' : notices.length ? notices.slice(0, 3).map(n => '<div class="card"><b>' + esc(n.title) + '</b><p>' + esc(n.body) + '</p></div>').join('') : '暂无公告');
   }
 
-  function renderBody() {
-    var body = $('cloud-body');
+  async function loadRank(report) {
+    const s = session;
+    try {
+      if (report) await request('POST', '/leaderboard/report', { metric: 'power', season: 's1', value: XY.State.teamPower() }, s);
+      const data = await request('GET', '/leaderboard?metric=power&season=s1&limit=10');
+      ranks = data.items || [];
+    } catch (e) { ranks = []; toast(e.status ? e.message : '无法连接排行榜'); }
+    if ($('cloud-body') && tab === 'rank') render();
+  }
+
+  function render() {
+    const body = $('cloud-body');
     if (!body) return;
-    if (state.tab === 'save') renderSave(body);
-    else if (state.tab === 'rank') renderRank(body);
-    else renderAccount(body);
+    document.querySelectorAll('#cloud-tabs button').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
+    const s = session;
+    if (tab === 'save') {
+      body.innerHTML = '<div id="cloud-save"></div>';
+      renderSave();
+    } else if (tab === 'rank') {
+      body.innerHTML = '<h2>第一季 · 战力榜</h2><div class="card">' + (s.auth ? button('report', '上报战力 · ' + XY.State.teamPower(), true) : '登录后可上报战力') + '</div>' +
+        (!ranks ? '加载中…' : ranks.length ? ranks.map(it => '<div class="row"><span>' + esc(it.rank) + ' · ' + esc(it.username) + '</span><b>' + esc(it.value) + '</b></div>').join('') : '暂无排行');
+      bind('report', () => loadRank(true));
+    } else {
+      body.innerHTML = '<div class="card">' + (s.auth ? '<div class="row"><b>' + esc(s.auth.username) + '</b>' + button('logout', '退出登录') + '</div><p>' + status() + ' · 退出后返回游客进度</p>' :
+        '<input id="cloud-user" autocomplete="username" maxlength="32" placeholder="用户名 · 3–32 位字母数字下划线"><input id="cloud-pass" type="password" autocomplete="current-password" maxlength="72" placeholder="密码 · 8–72 位"><div class="actions">' + button('register', '注册') + button('login', '登录', true) + '</div><p id="cloud-msg">账号进度独立保存，游客进度保留在本机。</p>') + '</div><div id="cloud-notices"></div>';
+      bind('logout', () => switchAccount(null));
+      bind('login', () => login('login'));
+      bind('register', () => login('register'));
+      renderNotices();
+    }
   }
 
-  function renderAccount(body) {
-    var html = '';
-    if (state.auth) {
-      html += '<div class="cloud-card">' +
-        '<div class="kv"><span>已登录</span><b>' + esc(state.auth.username) + '</b></div>' +
-        '<div class="kv"><span>本地进度</span><b>第 ' + XY.State.get().stage + ' 难 · 战力 ' + XY.State.teamPower() + '</b></div>' +
-        '<div class="cloud-actions"><button id="cloud-logout">退出登录</button></div>' +
-        '</div>';
-    } else {
-      html += '<div class="cloud-form">' +
-        '<input id="cloud-user" autocomplete="username" maxlength="32" placeholder="用户名（3–32 位字母数字下划线）">' +
-        '<input id="cloud-pass" type="password" autocomplete="current-password" maxlength="72" placeholder="密码（8–72 位）">' +
-        '<div class="cloud-row">' +
-          '<button class="ghost" id="cloud-register">注 册</button>' +
-          '<button class="primary" id="cloud-login">登 录</button>' +
-        '</div>' +
-        '<div class="cloud-msg" id="cloud-msg"></div>' +
-        '<div class="cloud-empty">登录后可上传 / 恢复云存档、上战力榜；不登录也能继续单机玩。</div>' +
-        '</div>';
-    }
-    html += '<div class="notice-list">';
-    if (state.notices === null) {
-      html += '<div class="cloud-empty">公告加载中…</div>';
-    } else if (state.notices.length) {
-      state.notices.slice(0, 3).forEach(function (n) {
-        html += '<div class="n-title">公告 · ' + esc(n.title) + '</div><div class="n-body">' + esc(n.body) + '</div>';
-      });
-    } else {
-      html += '<div class="cloud-empty">暂无公告</div>';
-    }
-    html += '</div>';
-    body.innerHTML = html;
-
-    var login = $('cloud-login');
-    var reg = $('cloud-register');
-    var out = $('cloud-logout');
-    if (login) login.addEventListener('click', function () { submitAuth('login'); });
-    if (reg) reg.addEventListener('click', function () { submitAuth('register'); });
-    if (out) out.addEventListener('click', function () { logout(); XY.UI.toast('已退出登录'); renderBody(); });
-  }
-
-  function renderSave(body) {
-    if (!state.auth) {
-      body.innerHTML = '<div class="cloud-empty">登录后可用云存档：整包进度上传 / 恢复，带版本号防覆盖。</div>';
-      return;
-    }
-    var st = XY.State.get();
-    var c = state.cloud;
-    var html = '<div class="cloud-card">' +
-      '<div class="kv"><span>本地进度</span><b>第 ' + st.stage + ' 难 · 战力 ' + XY.State.teamPower() + '</b></div>' +
-      '<div class="kv"><span>云端存档</span><b>' + (c === null ? '查询中…' : (c.revision ? '第 ' + c.revision + ' 版 · ' + fmtTime(c.updated_at) : '还没有云存档')) + '</b></div>' +
-      '<div class="kv"><span>本地记录的版本</span><b>' + revFor() + '</b></div>';
-    if (state.conflict) {
-      html += '<div class="hintline" style="color:var(--accent)">云端有更新的存档（第 ' + state.conflict.revision + ' 版），选一个方向：</div>' +
-        '<div class="cloud-actions">' +
-          '<button id="cloud-take-remote" class="main">用云端覆盖本地</button>' +
-          '<button id="cloud-force-push">用本地覆盖云端</button>' +
-        '</div>';
-    }
-    html += '<div class="cloud-actions">' +
-      '<button id="cloud-push">上传到云端</button>' +
-      '<button id="cloud-pull">从云端恢复</button>' +
-      '</div>' +
-      '<div class="hintline">自动同步已开启：进度变更约 5 秒后自动上传，通关立即上传；冲突时以上方选择为准。</div>' +
-      '</div>';
-    body.innerHTML = html;
-
-    var push = $('cloud-push');
-    var pull = $('cloud-pull');
-    var takeRemote = $('cloud-take-remote');
-    var forcePush = $('cloud-force-push');
-    if (push) push.addEventListener('click', function () { doPush().catch(handlePushError); });
-    if (pull) pull.addEventListener('click', function () { doPull().catch(function () { XY.UI.toast('无法连接云端'); }); });
-    if (takeRemote) takeRemote.addEventListener('click', function () {
-      if (!state.conflict) return;
-      var c = state.conflict;
-      XY.UI.confirmSheet('用云端第 ' + c.revision + ' 版覆盖本地进度？', function () {
-        if (applyPayload(c.payload)) {
-          setRev(c.revision);
-          state.conflict = null;
-          XY.UI.toast('已用云端存档覆盖本地');
-        }
-        loadCloudSave();
-        renderBody();
-      });
+  function open(onBack) {
+    back = onBack || XY.UI.home;
+    tab = session.auth ? 'save' : 'account';
+    $('screen').innerHTML = '<style>#cloud-body input{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:12px;border:1px solid #c9b798;border-radius:8px;background:#fffaf0;color:#173934;font:inherit}#cloud-body{overflow-wrap:anywhere}#cloud-body p{line-height:1.6;font-size:14px}#cloud-body .card{margin-bottom:12px}#cloud-tabs{display:flex;gap:8px;margin-bottom:12px}#cloud-tabs button{flex:1}</style>' +
+      '<h2>存档 · 同步</h2><div id="cloud-tabs"><button data-tab="account">账号</button><button data-tab="save">存档</button><button data-tab="rank">排行</button></div><div class="panel" id="cloud-body"></div><div class="actions">' + button('back', '返回') + '</div>';
+    bind('back', () => back());
+    document.querySelectorAll('#cloud-tabs button').forEach(b => {
+      b.onclick = () => {
+        tab = b.dataset.tab;
+        render();
+        if (tab === 'rank') loadRank();
+        if (tab === 'save') sync();
+      };
     });
-    if (forcePush) forcePush.addEventListener('click', function () {
-      if (!state.conflict) return;
-      doPush(state.conflict.revision).catch(handlePushError);
-    });
-  }
-
-  function renderRank(body) {
-    if (state.rank === null && !state.rankLoading) loadRank();
-    var html = '<div class="cloud-card">' +
-      '<div class="kv"><span>赛季</span><b>' + SEASON + ' · 战力榜</b></div>' +
-      (state.auth
-        ? '<div class="kv"><span>我的战力</span><b>' + XY.State.teamPower() + '</b></div>' +
-          '<div class="cloud-actions"><button id="cloud-report" class="main">上报我的战力</button></div>'
-        : '<div class="hintline">登录后可上报战力参与排行。</div>') +
-      '</div>';
-    if (state.rank === null) {
-      html += '<div class="cloud-empty">榜单加载中…</div>';
-    } else if (!state.rank.length) {
-      html += '<div class="cloud-empty">还没有人上榜，来做第一个。</div>';
-    } else {
-      html += '<ol class="rank-list">';
-      state.rank.forEach(function (it) {
-        var me = state.auth && it.username === state.auth.username;
-        html += '<li class="' + (me ? 'me' : '') + '">' +
-          '<span class="no">' + it.rank + '</span>' +
-          '<span class="nm">' + esc(it.username) + (me ? '（我）' : '') + '</span>' +
-          '<span class="v">' + it.value + '</span></li>';
-      });
-      html += '</ol>';
-    }
-    body.innerHTML = html;
-    var btn = $('cloud-report');
-    if (btn) btn.addEventListener('click', reportPower);
-  }
-
-  /* ---------- 入口 ---------- */
-  function open() {
-    renderTabs();
-    $('sheet-cloud').hidden = false;
-    if (state.notices === null) loadNotices();
-    if (state.tab === 'save') loadCloudSave();
-    if (state.tab === 'rank') loadRank();
-    renderBody();
+    render();
+    if (session.auth) sync();
   }
 
   function init() {
-    loadAuth();
-    var btn = $('btn-cloud');
-    if (btn) btn.addEventListener('click', open);
-    var tabs = $('cloud-tabs');
-    if (tabs) {
-      tabs.querySelectorAll('button').forEach(function (b) {
-        b.addEventListener('click', function () {
-          state.tab = b.dataset.tab;
-          renderTabs();
-          if (state.tab === 'save') loadCloudSave();
-          if (state.tab === 'rank') loadRank();
-          renderBody();
-        });
-      });
-    }
-    hookAutoSync();
-    loadManifest();
-    loadNotices();
-    /* 自动存档：本地 save() 回调 + 回前台提示 + 登录后启动对齐 */
-    XY.onSaved = scheduleAutoPush;
-    refreshChip();
-    document.addEventListener('visibilitychange', function () {
-      if (document.hidden) return;
-      if (state.auth && dirty && !autoTimer) scheduleAutoPush(); else refreshChip();
-    });
-    bootstrapSync();
+    if (initialized) return;
+    initialized = true;
+    read();
+    if (session.message) toast(session.message);
+    request('GET', '/notice').then(r => { notices = r.items || []; }).catch(() => { notices = []; }).then(renderNotices);
+    window.addEventListener('online', () => sync());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+    return sync();
   }
 
-  return { init: init, apiBase: apiBase };
+  return { init, open, status };
 })();

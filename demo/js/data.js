@@ -80,22 +80,107 @@ XY.PETS = {
   nezha: { id: 'nezha', name: '哪吒', short: '吒', cd: 60, kind: 'fire', desc: '乾坤圈：全体 300% 法伤' }
 };
 
-/* 装备：6 槽位 */
+/* 每卷前六难对应六件主题装，后三难对应三件异宝。 */
+XY.VOLUMES = ['收徒', '火云', '黑水', '女儿', '盘丝', '灭法', '金平', '灵山', '归真'];
+XY.SETS = [
+  ['qujing', '取经人', 'hp', 'heal', 'def'], ['huoyun', '火云', 'magic', 'atk', 'crit'],
+  ['heishui', '黑水', 'magic', 'spd', 'def'], ['nver', '女儿', 'spd', 'hp', 'heal'],
+  ['pansi', '盘丝', 'atk', 'spd', 'crit'], ['miefa', '灭法', 'crit', 'atk', 'spd'],
+  ['jinping', '金平', 'atk', 'crit', 'magic'], ['lingshan', '灵山', 'heal', 'def', 'hp'],
+  ['guizhen', '归真', 'hp', 'magic', 'atk']
+].map(function (row) { return { id: row[0], name: row[1], stats: row.slice(2) }; });
+
+(function () {
+  var scenes = [
+    '宝象国 百花羞 木 百花簪|平顶山 金角大王 火 紫金甲|平顶山 银角大王 金 七星靴|乌鸡国 青毛狮子 土 开山斧|乌鸡国 井底冤魂 水 青玉璎珞|莲花洞 幌金绳 金 金刚镯|翠云山 铁扇公主 火 芭蕉扇|号山 六健将 火 避火金睛兽|火云洞 红孩儿 火 二郎神',
+    '黑水河 鼍龙 水 鼍龙冠|车迟国 虎力大仙 土 黄罗袍|车迟国 鹿力大仙 木 踏云履|车迟国 羊力大仙 火 三清铃|通天河 灵感大王 水 冰蚕丝|金兜山 独角兕大王 土 金刚圈|毒敌山 琵琶洞前哨 木 倒马毒钩|金兜山 独角青牛 土 独角青牛|琵琶洞 蝎子精 火 持国天王',
+    '西梁女国 迎阳驿 水 凤翅金冠|子母河 河神 水 鲛绡纱衣|落胎泉 如意真仙 木 踏波靴|解阳山 聚仙庵 土 如意钩|花果山 假行者 金 照心锁|落伽山 六耳猕猴 金 同心结|小雷音前 黄眉童子 土 人种袋|落伽山 金毛犼 金 金毛犼|小雷音寺 黄眉老佛 土 观音',
+    '盘丝洞 蜘蛛精 木 蛛丝冠|黄花观 百眼魔君 木 百眼袍|黄花观 蜈蚣精 火 千足靴|狮驼岭 小钻风 土 巡山令|狮驼岭 青狮 土 狮王牙|狮驼岭 白象 水 象王环|狮驼岭 大鹏 金 阴阳二气瓶|狮驼国 金翅雕 金 金翅雕|狮驼岭 三魔合击 金 太上老君',
+    '比丘国 白鹿精 木 鹿角冠|比丘国 国丈 土 国丈袍|无底洞 金鼻白毛老鼠精 土 无底靴|灭法国 妖道国师 水 夜行刀|灭法国 换衣僧 水 隐形珠|隐雾山 豹子精 金 铁背环|隐雾山 折岳连环洞 土 分瓣梅花计|凤仙郡 亢金龙 金 亢金龙|凤仙郡 三事归天 土 如来',
+    '玉华县 黄狮精 土 狮头冠|玉华县 九曲盘桓洞 土 盘桓甲|金平府 辟寒大王 水 辟寒履|金平府 辟暑大王 火 辟暑刀|金平府 辟尘大王 土 辟尘珠|青龙山 玄英洞 水 犀角环|金平府 三犀合力 土 犀照镜|天竺国 玉兔 木 玉兔|天竺国 玉兔精 木 地藏王',
+    '铜台府 寇员外冤 金 冤魂冠|铜台府 地涌夫人 土 地涌衣|凌云渡 无底船 水 凌云履|灵山脚下 金顶大仙 金 金顶杵|雷音寺 阿傩伽叶 土 贝叶璎珞|藏经阁 无字真经 无 无字环|大雷音 护法金刚 金 金刚琢|灵山 金毛狮 金 金毛狮|燃灯佛塔 燃灯古佛 火 燃灯古佛',
+    '通天河畔 老鼋 水 归真冠|河心 九曲水阵 水 归真衣|河底 水族妖兵 水 踏浪靴|河底 巡河夜叉 水 定水杖|通天河 老鼋真身 水 鼋甲链|通天河 经卷落水 水 护经环|晒经石 补经 土 补经笔|灵山 无相心魔 无 九品莲台|通天河 老鼋湿经 水 无相佛'
+  ];
+  var first = ['毗卢帽', '锦襕袈裟', '藕丝步云履', '九齿钉耙', '骷髅念珠', '定风环', '照妖镜', '白龙马', '哪吒'];
+  // 每卷依次为法宝 / 坐骑 / 宠物；破法钥匙独立于主动技能。
+  var arts = [
+    [['fan',40,'扇灭真火，全队增伤 30% 持续 8 秒'],['ward',32,'全队减伤 40% 持续 6 秒'],['smite',30,'天眼：单体 550% 法伤']],
+    [['venom',32,'群体 180% 法伤，流血 10 秒'],['rush',28,'冲撞：单体 380% 物伤并减速 5 秒'],['shelter',45,'护法：群体恢复 15% 并减伤 4 秒']],
+    [['sack',36,'收魂：群体减速 8 秒，清除队伍禁锢'],['gold',40,'破甲并加速 5 秒'],['mercy',40,'甘露：全队恢复 25% 生命']],
+    [['flask',35,'破盾，单体 420% 法伤'],['dive',28,'俯冲：全体 230% 物伤'],['elixir',42,'金丹：全队恢复 12% 并加速 8 秒']],
+    [['decoy',27,'清除浓雾并减伤 5 秒'],['thunder',33,'雷击：全体 250% 法伤并减速 3 秒'],['palm',40,'佛掌：群体 420% 法伤']],
+    [['mirror',34,'清除浓雾，破甲 12 秒'],['moon',36,'月华：全队恢复 18% 并解除禁锢'],['earth',48,'度厄：减伤 10 秒，单体 300% 法伤']],
+    [['circle',32,'破盾，群体 220% 物伤'],['roar',34,'狮吼：全队加速 9 秒'],['light',44,'燃灯：群体 300% 法伤，恢复 12% 生命']],
+    [['mend',35,'修补：群体恢复 20% 并破甲 6 秒'],['lotus',45,'莲台：全队减伤并加速 8 秒'],['void',50,'无相：单体 800% 法伤并清除禁锢']]
+  ];
+  scenes.forEach(function (volume) {
+    volume.split('|').forEach(function (row) {
+      var parts = row.split(' '), id = XY.STAGES.length + 1;
+      XY.STAGES.push({ id: id, name: parts[0], boss: parts[1], elem: parts[2], lv: id, prize: parts[3] });
+    });
+  });
+  // 同场取得的破法物不作入场门槛，避免要求先通关自身。
+  var counters = {
+    7: ['幻影分身', '照妖镜'], 9: ['奎木狼星', '照妖镜'], 16: ['芭蕉风障', '定风丹'],
+    18: ['三昧真火', '芭蕉扇'], 23: ['冰封河面', '定风丹'], 27: ['倒马毒桩', '倒马毒钩'],
+    33: ['镜像', '照妖镜'], 36: ['收魂', '人种袋'], 42: ['长鼻缠绕', '开山斧'],
+    45: ['三位一体', '阴阳二气瓶'], 52: ['隐雾', '分瓣梅花计'], 61: ['寒暑尘', '犀照镜'],
+    63: ['捣药', '玉兔'], 72: ['定海珠光', '金刚琢'], 80: ['镜像自我', '补经笔']
+  };
+  XY.STAGES.forEach(function (s, i) {
+    var pos = i % 9;
+    s.volume = Math.floor(i / 9) + 1;
+    s.volumeName = XY.VOLUMES[s.volume - 1];
+    s.free = s.volume !== 1 && s.volume !== 6;
+    s.prize = s.prize || first[i];
+    s.trial = pos === 8;
+    if (pos >= 6) {
+      var kind = ['relic', 'mount', 'pet'][pos - 6];
+      var table = [XY.RELICS, XY.MOUNTS, XY.PETS][pos - 6];
+      var id = s[kind] || kind + s.volume;
+      s[kind] = id;
+      if (!table[id]) {
+        var art = arts[s.volume - 2][pos - 6];
+        table[id] = { id: id, name: s.prize, short: s.prize[0], kind: art[0], cd: art[1], desc: art[2] };
+      }
+    }
+    if (s.relic || s.id === 62) s.key = s.prize;
+    if (s.id === 6) s.key = '定风丹';
+    if (s.id === 13) s.key = '开山斧';
+    if (counters[s.id]) {
+      s.trait = counters[s.id][0];
+      s.counter = counters[s.id][1];
+      if (s.counter !== s.key) s.need = s.counter;
+    }
+    var special = s.unlock ? XY.HEROES[s.unlock].name + '入队' : s.key || (pos >= 6 ? s.prize : '');
+    s.reward = '随机装备 ×1' + (special ? ' · 首通 ' + special : '');
+    s.note = s.trait || s.note || (s.trial ? '卷末试炼' : special || '取经路上');
+  });
+  XY.STAGES[80].environment = true;
+})();
+
+/* 装备：六件常装 + 三件异宝 */
 XY.SLOTS = [
   { id: 'head', name: '头', base: { hp: 120 }, main: 'hp' },
   { id: 'body', name: '衣', base: { hp: 180, def: 8 }, main: 'hp' },
   { id: 'shoe', name: '鞋', base: { def: 14, spd: 3 }, main: 'def' },
   { id: 'weapon', name: '武器', base: { atk: 42 }, main: 'atk' },
   { id: 'neck', name: '项链', base: { magic: 26 }, main: 'magic' },
-  { id: 'ring', name: '戒指', base: { crit: 4 }, main: 'crit' }
+  { id: 'ring', name: '戒指', base: { crit: 4 }, main: 'crit' },
+  { id: 'relic', name: '法宝', base: { magic: 14 }, main: 'magic', catalog: XY.RELICS },
+  { id: 'mount', name: '坐骑', base: { spd: 3, hp: 80 }, main: 'spd', catalog: XY.MOUNTS },
+  { id: 'pet', name: '宠物', base: { atk: 18 }, main: 'atk', catalog: XY.PETS }
 ];
 XY.SLOT_MAP = {};
 XY.SLOTS.forEach(function (s) { XY.SLOT_MAP[s.id] = s; });
 
 XY.QUALITY = [
-  { id: 0, name: '凡', mult: 1.0, silver: 60 },
-  { id: 1, name: '良', mult: 1.4, silver: 140 },
-  { id: 2, name: '灵', mult: 1.9, silver: 300 }
+  { id: 0, name: '凡', mult: 1, silver: 60, lines: 1 },
+  { id: 1, name: '良', mult: 1.35, silver: 140, lines: 2 },
+  { id: 2, name: '灵', mult: 1.8, silver: 300, lines: 2 },
+  { id: 3, name: '仙', mult: 2.4, silver: 550, lines: 3 },
+  { id: 4, name: '神', mult: 3.2, silver: 900, lines: 3 },
+  { id: 5, name: '圣', mult: 4.2, silver: 1500, lines: 4 }
 ];
 
 /* 流派：掉率按卷加权（首卷偏防装） */
@@ -115,6 +200,12 @@ XY.SCHOOL_WEIGHTS = [
   { id: 'guard', w: 40 }, { id: 'phys', w: 20 }, { id: 'reduce', w: 20 },
   { id: 'magic', w: 10 }, { id: 'burst', w: 5 }, { id: 'support', w: 5 }
 ];
+
+XY.schoolWeights = function (lv) {
+  if (lv <= 27) return XY.SCHOOL_WEIGHTS;
+  var values = lv <= 54 ? [20, 20, 20, 10, 20, 10] : [5, 20, 20, 40, 10, 5];
+  return XY.SCHOOLS.map(function (school, i) { return { id: school.id, w: values[i] }; });
+};
 
 XY.ITEM_NAMES = {
   head: ['毗卢帽', '锦襕帽', '莲花冠', '束发箍'],
@@ -141,7 +232,8 @@ XY.ENHANCE = {
 
 /* 关卡生成：3 波（杂兵 / 杂兵 / 妖王） */
 XY.buildWaves = function (stage) {
-  var lv = stage.lv;
+  // 收徒后队伍人数不再增长，按装备成长放缓后八卷曲线。
+  var lv = stage.lv <= 9 ? stage.lv : 9 + (stage.lv - 9) / 10;
   var es = XY.BALANCE.enemyScale;
   var hp = 240 * (1 + 0.6 * (lv - 1) + 0.055 * (lv - 1) * (lv - 1)) * es.hp;
   var atk = 26 * (1 + 0.34 * (lv - 1)) * es.atk;
@@ -150,7 +242,7 @@ XY.buildWaves = function (stage) {
   var mob = function (tag) {
     return { name: tag, hp: hp * 0.75, atk: atk, def: def, mdef: mdef, interval: 1.65, elem: stage.elem, boss: false };
   };
-  // 前 3 关单人推图留余地；第 4 关起四人成团，强度陡增，靠技能与强化
+  // 前三难单人，第六难起全员到齐。
   var hpMult = lv <= 3 ? 5 - lv * 0.35 : 9 + (lv - 4) * 1.4;
   var atkMult = lv <= 3 ? 1.5 : 1.8 + (lv - 4) * 0.16;
   var boss = {
@@ -173,21 +265,11 @@ XY.buildWaves = function (stage) {
 XY.WORLD = { W: 1480, START_X: 168 };
 
 XY.buildRoute = function (stage) {
-  var lv = stage.lv;
-  var es = XY.BALANCE.enemyScale;
-  var hp = 240 * (1 + 0.6 * (lv - 1) + 0.055 * (lv - 1) * (lv - 1)) * es.hp;
-  var atk = 26 * (1 + 0.34 * (lv - 1)) * es.atk;
-  var def = 30 * (1 + 0.22 * (lv - 1)) * es.def;
-  var mdef = 24 * (1 + 0.22 * (lv - 1)) * es.def;
+  var lv = stage.lv, waves = XY.buildWaves(stage);
   var mob = function (tag) {
-    return { name: tag || '小妖', hp: hp * 0.75, atk: atk, def: def, mdef: mdef, interval: 1.65, elem: stage.elem, boss: false };
+    return Object.assign({}, waves[0][0], { name: tag || '小妖' });
   };
-  var hpMult = lv <= 3 ? 5 - lv * 0.35 : 9 + (lv - 4) * 1.4;
-  var atkMult = lv <= 3 ? 1.5 : 1.8 + (lv - 4) * 0.16;
-  var bossSrc = {
-    name: stage.boss, hp: hp * hpMult, atk: atk * atkMult, def: def * 1.3, mdef: mdef * 1.3,
-    interval: 1.45, elem: stage.elem, boss: true
-  };
+  var bossSrc = waves[2][0];
   var m = function (src, lane, type, delay, slot) {
     return { src: src, lane: lane, type: type || 'aggro', delay: delay || 0, slot: slot || 0 };
   };

@@ -1,204 +1,26 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#f6f3ea">
-<title>西游 · 八十一难 — 可玩 Demo</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='%23a8322a'/><text x='32' y='46' font-size='38' text-anchor='middle' fill='%23f6f3ea'>难</text></svg>">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#153732">
+<title>西游 · 八十一难</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/bag.css">
+<link rel="stylesheet" href="css/battle.css">
 </head>
 <body>
-<div id="app">
-
-  <header class="topbar">
-    <div class="stage-info">
-      <span class="no" id="stage-no">第 1 难</span>
-      <b id="stage-name">双叉岭</b>
-      <span class="boss" id="stage-boss">寅将军</span>
-    </div>
-    <div class="wallet">
-      <span class="coin" title="银两">银两 <b id="silver">0</b></span>
-      <span class="charm" title="强化符">符 <b id="charm">0</b></span>
-      <span class="chip sync" id="sync-chip" hidden title="自动存档状态">已存档</span>
-      <button id="btn-speed" class="chip" title="战斗速度">×1</button>
-    </div>
-  </header>
-
-  <div class="wavebar">
-    <div class="wave" id="wave-label">准备出发</div>
-    <div class="progress"><i id="wave-progress" style="width:0%"></i></div>
-    <div class="bossbar" id="bossbar" hidden>
-      <em id="boss-name">寅将军</em>
-      <div class="track"><i id="boss-hp" style="width:100%"></i><span class="p1"></span><span class="p2"></span></div>
-    </div>
-  </div>
-
-  <div class="field-wrap">
-    <canvas id="field" width="750" height="440" aria-label="战斗画面"></canvas>
-    <div class="field-frame" aria-hidden="true"></div>
-    <div class="focus-tag" id="focus-tag" hidden><b>集</b><span id="focus-name"></span></div>
-    <button class="formation" id="btn-formation" title="切换阵型（3 秒冷却）">
-      <span class="k">阵</span>
-      <b id="form-name">锋矢</b>
-      <em id="form-cd"></em>
-    </button>
-    <div class="field-overlay" id="field-overlay">
-      <div class="hint" id="hint">
-        <b id="hint-title">第 1 难 · 双叉岭</b>
-        <span id="hint-sub">你只有唐僧一人。出发，试试自动战斗。</span>
-      </div>
-      <button class="primary" id="btn-fight">出 发</button>
-    </div>
-  </div>
-
-  <div class="log" id="log" aria-live="polite"></div>
-
-  <div class="hud" id="hud"><!-- 4 个单位卡，JS 生成 --></div>
-
-  <div class="dock">
-    <button class="ghost" id="btn-bag">行 囊</button>
-    <button class="ghost" id="btn-stages">关 卡</button>
-    <button class="ghost" id="btn-cloud">云 端</button>
-    <button class="ghost" id="btn-settings">设 置</button>
-    <button class="ghost" id="btn-reset">重 来</button>
-  </div>
-
-  <!-- 行囊 / 强化 -->
-  <div class="sheet" id="sheet-bag" role="dialog" aria-modal="true" aria-label="行囊 · 强化（等级跟槽位走）" hidden>
-    <div class="sheet-card">
-      <div class="sheet-head">
-        <b>行囊 · 强化（等级跟槽位走）</b>
-        <button class="x" data-close="sheet-bag" aria-label="关闭">✕</button>
-      </div>
-      <div class="sheet-body" id="bag-body"></div>
-      <div class="sheet-foot">
-        <span class="note" id="bag-note">强化失败不掉级，只消耗银两与符。</span>
-        <button class="primary small" id="btn-auto">自动强化</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 关卡选择：取经图世界地图 -->
-  <div class="sheet" id="sheet-stages" role="dialog" aria-modal="true" aria-label="取经图 · 首卷 9 难" hidden>
-    <div class="sheet-card map-card">
-      <div class="sheet-head">
-        <b>取经图 · 首卷 9 难</b>
-        <button class="x" data-close="sheet-stages" aria-label="关闭">✕</button>
-      </div>
-      <div class="sheet-body map-body">
-        <div class="map-scroll" id="map-scroll">
-          <div class="map-canvas" id="map-canvas">
-            <img class="map-bg" id="map-bg" src="assets/map/world.webp" alt="取经图">
-            <i class="map-snap" style="left:0"></i>
-            <i class="map-snap" style="left:33.3333%"></i>
-            <i class="map-snap" style="left:66.6666%"></i>
-            <ol class="map-nodes" id="stage-list"></ol>
-          </div>
-        </div>
-        <div class="map-nav">
-          <button class="map-arrow" id="map-prev" title="上一卷">‹</button>
-          <span class="map-dots" id="map-dots"><i class="on"></i><i></i><i></i></span>
-          <button class="map-arrow" id="map-next" title="下一卷">›</button>
-        </div>
-        <div class="map-detail" id="stage-detail"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 云端：账号 / 云存档 / 排行 -->
-  <div class="sheet" id="sheet-cloud" role="dialog" aria-modal="true" aria-label="云端 · 账号 / 存档 / 排行" hidden>
-    <div class="sheet-card">
-      <div class="sheet-head">
-        <b>云端 · 账号 / 存档 / 排行</b>
-        <button class="x" data-close="sheet-cloud" aria-label="关闭">✕</button>
-      </div>
-      <div class="cloud-tabs" id="cloud-tabs">
-        <button data-tab="account" class="on">账 号</button>
-        <button data-tab="save">存 档</button>
-        <button data-tab="rank">排 行</button>
-      </div>
-      <div class="sheet-body" id="cloud-body"></div>
-      <div class="sheet-foot">
-        <span class="note" id="cloud-note">配置版本加载中…</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- 设置：音效 / 震动 / 诊断 -->
-  <div class="sheet" id="sheet-settings" role="dialog" aria-modal="true" aria-label="设 置" hidden>
-    <div class="sheet-card">
-      <div class="sheet-head">
-        <b>设 置</b>
-        <button class="x" data-close="sheet-settings" aria-label="关闭">✕</button>
-      </div>
-      <div class="sheet-body">
-        <div class="set-row">
-          <span>音效</span>
-          <button class="ghost" id="set-sound">开</button>
-        </div>
-        <div class="set-row">
-          <span>震动</span>
-          <button class="ghost" id="set-vibrate">开</button>
-        </div>
-        <div class="note" id="set-vibrate-tip" hidden>设备不支持</div>
-        <div class="set-actions">
-          <button class="ghost" id="btn-copy-diag">复制诊断信息</button>
-          <button class="primary small" id="btn-feedback">反 馈</button>
-        </div>
-        <div class="note" style="margin-top:8px">诊断信息含版本、浏览器、屏幕与当前关卡，便于反馈排查。</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 自绘确认（替代原生 confirm） -->
-  <div class="sheet" id="sheet-confirm" role="dialog" aria-modal="true" aria-label="确 认" hidden>
-    <div class="sheet-card narrow confirm-card">
-      <div class="sheet-head"><b>确 认</b></div>
-      <div class="sheet-body" id="confirm-text"></div>
-      <div class="sheet-foot center">
-        <button class="ghost" id="btn-confirm-cancel">取 消</button>
-        <button class="primary" id="btn-confirm-ok">确 定</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 结算 -->
-  <div class="sheet" id="sheet-result" role="dialog" aria-modal="true" aria-label="战斗结算" hidden>
-    <div class="sheet-card narrow">
-      <div class="sheet-head"><b id="result-title">第 1 难 · 通过</b><button class="x" id="btn-result-close" title="关闭" aria-label="关闭">✕</button></div>
-      <div class="sheet-body" id="result-body"></div>
-      <div class="sheet-foot center">
-        <button class="ghost" id="btn-retry">再来一次</button>
-        <button class="primary" id="btn-next">下一难</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 暂停遮罩：切后台回来时出现 -->
-  <div class="pause-veil" id="pause-veil" hidden>
-    <div class="pause-card">
-      <b>已 暂 停</b>
-      <p>战斗停在原处，怒气与冷却都等你回来。</p>
-      <button class="primary" id="btn-resume">继 续</button>
-      <button class="ghost" id="btn-retreat">撤 退（本场作废）</button>
-    </div>
-  </div>
-
-  <!-- 收徒 / 剧情提示 -->
-  <div class="toast" id="toast" hidden></div>
-</div>
-
+<div id="app"><main id="screen"></main><div id="toast" role="status" hidden></div></div>
 <script src="js/data.js"></script>
 <script src="js/balance.js"></script>
-<script src="js/state.js"></script>
-<script src="js/depth.js"></script>
-<script src="js/scene.js"></script>
-<script src="js/sprites.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/battle.js"></script>
-<script src="js/ui.js"></script>
 <script src="js/cloud.js"></script>
+<script src="js/state.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/portraits.js"></script>
+<script src="js/battle.js"></script>
+<script src="js/bag.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,37 @@
+.xy-bag {
+  display:flex; flex-direction:column; flex:1; min-height:0; color:#183930;
+  padding:14px; gap:12px; font-size:14px; line-height:1.55;
+}
+.xy-bag header,.xy-bag .bag-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.xy-bag header strong { font-size:21px; }
+.xy-bag header span { color:#a4432b; font-weight:bold; }
+.xy-bag .bag-scroll { overflow-y:auto; flex:1; min-height:0; overscroll-behavior:contain; }
+.xy-bag .bag-scroll > * + * { margin-top:10px; }
+.xy-bag .bag-dark,.xy-bag .bag-card { padding:14px; border-radius:9px; background:#fffdf3; }
+.xy-bag .bag-dark { color:#fffcf0; background:#153b34; }
+.xy-bag .bag-dark strong { color:#edc47a; font-size:18px; }
+.xy-bag .bag-dark small { color:#acbfb3; }
+.xy-bag .bag-dark .lit { color:#fffbee; }
+.xy-bag .focus { text-align:center; padding:24px 0; }
+.xy-bag .focus strong { display:block; font-size:30px; margin-top:8px; }
+.xy-bag .alt { background:#ede3cb; }
+.xy-bag .bag-grid { display:grid; gap:6px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.xy-bag button { min-width:0; padding:9px 5px; font-size:14px; letter-spacing:0; }
+.xy-bag .bag-grid button { min-height:clamp(60px,10vh,84px); background:#fffdf4; font-size:16px; }
+.xy-bag button.chosen { color:#fff9e8; background:#ae4026; border-color:#ae4026; }
+.xy-bag button:disabled { opacity:.52; }
+.xy-bag em { font-size:13px; font-style:normal; }
+.xy-bag small { display:block; color:#536a60; font-size:12px; margin:5px 0; }
+.xy-bag .bag-grid small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-bottom:0; }
+.xy-bag .chosen small { color:inherit; }
+.xy-bag .bag-actions,.xy-bag .bag-options { display:flex; gap:6px; }
+.xy-bag .bag-options { flex-wrap:wrap; }
+.xy-bag .bag-stock { max-height:140px; overflow-y:auto; }
+.xy-bag .bag-options button { flex:auto; font-size:13px; padding:8px; }
+.xy-bag .bag-actions button { flex:1; }
+.xy-bag .bag-actions button:first-child:not(:only-child):nth-last-child(4) { flex:.65; }
+.xy-bag footer { border-top:1px solid #b696654d; padding-top:10px; }
+.xy-bag .bag-row { padding:10px 0; border-bottom:1px solid #ad945938; }
+.xy-bag .bag-row b { color:#267663; }
+.xy-bag .bag-row .loss { color:#ac4127; }
+@media(max-width:360px){ .xy-bag { padding:9px; } .xy-bag button { font-size:12px; padding-inline:2px; } }

@@ -1,4 +1,13 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+from fastapi import HTTPException
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.routers.save import SaveBody, get_save, put_save
 
 
 def test_put_save_requires_auth(client):
@@ -64,3 +73,40 @@ def test_payload_too_large_413(client, auth_headers):
         headers=auth_headers,
     )
     assert response.status_code == 413
+
+
+def test_parallel_writers_only_one_wins(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'saves.db'}")
+    Base.metadata.create_all(engine)
+    gate = Barrier(2)
+
+    def write(body):
+        with Session(engine) as db:
+            gate.wait(timeout=5)
+            try:
+                return put_save(body, 1, db)
+            except HTTPException as exc:
+                assert exc.status_code == 409
+                return exc.detail
+
+    with ThreadPoolExecutor(max_workers=2) as pool, Session(engine) as db:
+        for revision in (0, 1):
+            bodies = [SaveBody(payload=json.dumps({"stage": i}), revision=revision) for i in (1, 2)]
+            results = list(pool.map(write, bodies))
+            winners = [i for i, result in enumerate(results) if "message" not in result]
+            assert len(winners) == 1
+            winner = winners[0]
+            current = get_save(1, 1, db)
+            assert current["payload"] == bodies[winner].payload
+            assert current["revision"] == revision + 1
+            assert results[1 - winner]["payload"] == current["payload"]
+            assert results[1 - winner]["revision"] == current["revision"]
+            assert get_save(1, 2, db)["revision"] == 0
+            assert get_save(2, 1, db)["revision"] == 0
+            db.rollback()
+    engine.dispose()
+
+
+def test_non_object_cannot_replace_progress(client, auth_headers):
+    response = client.put("/api/v1/save", json={"payload": "null"}, headers=auth_headers)
+    assert response.status_code == 400

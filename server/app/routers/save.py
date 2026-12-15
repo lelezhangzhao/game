@@ -2,7 +2,8 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -53,31 +54,32 @@ def put_save(
     if len(body.payload.encode("utf-8")) > get_settings().max_save_bytes:
         raise HTTPException(status_code=413, detail="存档超过大小上限")
     try:
-        json.loads(body.payload)
+        if not isinstance(json.loads(body.payload), dict):
+            raise HTTPException(status_code=400, detail="存档必须是 JSON 对象")
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="payload 必须是 JSON 字符串")
 
-    row = db.scalar(select(Save).where(Save.user_id == user_id, Save.slot == body.slot))
-    if row is None:
-        if body.revision != 0:
-            raise HTTPException(status_code=409, detail={"message": "存档版本冲突", "revision": 0, "payload": None})
-        row = Save(
-            user_id=user_id,
-            slot=body.slot,
-            payload=body.payload,
-            revision=1,
-            device_id=body.device_id[:64],
-        )
-        db.add(row)
+    values = dict(payload=body.payload, device_id=body.device_id[:64], updated_at=utcnow())
+    if body.revision == 0:
+        # 首存由 (user_id, slot) 唯一约束裁决并发创建。
+        db.add(Save(user_id=user_id, slot=body.slot, revision=1, **values))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            current = get_save(body.slot, user_id, db)
+            if not current["revision"]:
+                raise
+            raise HTTPException(status_code=409, detail={"message": "存档版本冲突", **current})
     else:
-        if body.revision != row.revision:
-            raise HTTPException(
-                status_code=409,
-                detail={"message": "存档版本冲突", "revision": row.revision, "payload": row.payload},
-            )
-        row.payload = body.payload
-        row.revision += 1
-        row.device_id = body.device_id[:64]
-        row.updated_at = utcnow()
-    db.commit()
-    return {"slot": row.slot, "revision": row.revision}
+        result = db.execute(
+            update(Save)
+            .where(Save.user_id == user_id, Save.slot == body.slot, Save.revision == body.revision)
+            .values(revision=Save.revision + 1, **values)
+        )
+        if result.rowcount != 1:
+            db.rollback()
+            current = get_save(body.slot, user_id, db)
+            raise HTTPException(status_code=409, detail={"message": "存档版本冲突", **current})
+        db.commit()
+    return {"slot": body.slot, "revision": body.revision + 1}
