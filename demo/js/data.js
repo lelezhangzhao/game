@@ -26,31 +26,31 @@ XY.HEROES = {
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
     skill: { id: 'ganlu', name: '甘露', short: '露', cd: 12, kind: 'heal', desc: '全队回复 22% 生命' },
-    ult: { id: 'pudu', name: '普度', rage: 100, kind: 'guard', desc: '全队免伤 40%，持续 5 秒' },
+    ult: { id: 'pudu', name: '普度', rage: 100, kind: 'pudu', desc: '全队回复 32% 生命并获得护盾，持续 5 秒' },
     line: '开局只有你一个人。佛光微弱，但够撑到五行山。'
   },
   wukong: {
     id: 'wukong', name: '孙悟空', short: '悟', elem: '金', role: '物理单体爆发',
     hp: 1250, atk: 165, def: 60, mdef: 55, interval: 1.1, coef: 0.9, magic: false,
     unlockAt: 3,
-    skill: { id: 'jindou', name: '筋斗突袭', short: '斗', cd: 10, kind: 'strike', coef: 3.2, desc: '单体 320% 物伤，残血直接斩杀' },
-    ult: { id: 'dasheng', name: '大圣威', rage: 100, kind: 'pierce', desc: '全体破甲 30%，自身攻速 +50%，8 秒' },
+    skill: { id: 'jindou', name: '筋斗云', short: '斗', cd: 10, kind: 'dash', coef: 3.2, desc: '突进至目标身前，造成 320% 物伤' },
+    ult: { id: 'dasheng', name: '分身连击', rage: 100, kind: 'combo', coef: 2, desc: '连续三击，每击造成 200% 物伤' },
     line: '师父，俺老孙来也。'
   },
   bajie: {
-    id: 'bajie', name: '猪八戒', short: '戒', elem: '木', role: '法术单体爆发',
+    id: 'bajie', name: '猪八戒', short: '戒', elem: '木', role: '法术群攻 · 减速',
     hp: 1100, atk: 150, def: 45, mdef: 70, interval: 1.25, coef: 0.85, magic: true,
     unlockAt: 4,
-    skill: { id: 'tianpeng', name: '天蓬咒', short: '咒', cd: 9, kind: 'strike', coef: 2.6, slow: true, desc: '单体 260% 法伤并减速 40%' },
-    ult: { id: 'jiuchi', name: '九齿钉耙', rage: 100, kind: 'aoe', coef: 2.6, desc: '全体 260% 法伤，护盾目标翻倍' },
+    skill: { id: 'tianpeng', name: '天河水阵', short: '水', cd: 9, kind: 'water', coef: 2.6, radius: 17, desc: '范围 260% 法伤并减速 40%' },
+    ult: { id: 'jiuchi', name: '天蓬轰击', rage: 100, kind: 'bombard', coef: 1.35, radius: 20, desc: '连续四次范围法术轰击，星盾目标伤害翻倍' },
     line: '师父，有俺老猪在，饭管够……妖也管够。'
   },
   sha: {
-    id: 'sha', name: '沙悟净', short: '净', elem: '土', role: '物理群攻',
+    id: 'sha', name: '沙悟净', short: '净', elem: '土', role: '坦克 · 格挡反伤',
     hp: 1400, atk: 120, def: 85, mdef: 60, interval: 1.2, coef: 0.7, magic: false,
     unlockAt: 5,
-    skill: { id: 'liusha', name: '流沙卷', short: '沙', cd: 9, kind: 'aoe', coef: 1.5, bleed: true, desc: '群体 150% 物伤并流血' },
-    ult: { id: 'juanlian', name: '卷帘怒', rage: 100, kind: 'aoe', coef: 1.8, desc: '全体 180% 物伤，流血目标额外 +60%' },
+    skill: { id: 'liusha', name: '流沙壁垒', short: '沙', cd: 9, kind: 'taunt', desc: '嘲讽周围敌人，格挡 45% 伤害，持续 4 秒' },
+    ult: { id: 'juanlian', name: '不动明王', rage: 100, kind: 'reflect', desc: '6 秒内分摊队友伤害并反伤' },
     line: '大师兄，师父，我断后。'
   }
 };
@@ -230,7 +230,27 @@ XY.ENHANCE = {
   charmTiers: [5, 10, 20, 30, 50]
 };
 
-/* 关卡生成：3 波（杂兵 / 杂兵 / 妖王） */
+/* 战斗三段的基础怪数，不含妖王、召唤物和幻影。 */
+XY.battleCounts = function (stage) {
+  if (stage.id === 7) return [100, 150, 80];
+  return [100 + (stage.id % 5) * 10, 100 + (stage.id % 6) * 10, 100 + (stage.id % 7) * 10];
+};
+
+XY.BATTLE_FOES = {
+  normal:   { name: '巡山小妖', hp: 1, speed: 15, atk: 1, range: 6 },
+  armor:    { name: '铁甲妖', hp: 1.3, speed: 9, atk: 1, range: 6, physical: .5 },
+  resist:   { name: '御法妖', hp: 1.15, speed: 12, atk: 1, range: 7, magicTaken: .5 },
+  assassin: { name: '影袭妖', hp: .8, speed: 25, atk: 1.35, range: 6 },
+  ranged:   { name: '弓妖', hp: .85, speed: 13, atk: .85, range: 27 },
+  flying:   { name: '飞妖', hp: .8, speed: 20, atk: .9, range: 14 },
+  healer:   { name: '回春妖', hp: .9, speed: 11, atk: .6, range: 23 },
+  summoner: { name: '招魂妖', hp: 1.1, speed: 10, atk: .75, range: 24 },
+  elite:    { name: '巡山精英', hp: 2.8, speed: 11, atk: 2.4, range: 8 },
+  boss:     { name: '妖王', hp: 1, speed: 12, atk: 1, range: 12 },
+  scroll:   { name: '经卷', hp: 1, speed: 0, atk: 0, range: 0 }
+};
+
+/* 旧行军路线使用的编队模板。 */
 XY.buildWaves = function (stage) {
   // 收徒后队伍人数不再增长，按装备成长放缓后八卷曲线。
   var lv = stage.lv <= 9 ? stage.lv : 9 + (stage.lv - 9) / 10;

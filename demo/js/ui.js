@@ -86,9 +86,21 @@ XY.UI = (() => {
     const body = scene(st,img(st.id))+center(st.boss,`${number(st)}　/　${st.elem}　/　${st.note}`)+
       card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
       (st.need ? card('破法异宝',st.need+' · 已携带') : '')+
-      row('出战阵型',btn('form',settings().formation+'　›'))+row('通关所得',st.reward)+btn('back','返回');
+      (st.environment ? '' : row('三段妖潮',XY.battleCounts(st).join(' → ')+' → 妖王'))+
+      `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button data-do="form:${name}" aria-pressed="${settings().formation===name}">${name}</button>`).join('')}</div>`+
+      card(settings().formation+' · 战中可切换',{
+        锋矢:'正面迎敌，攻击提高 20%，受到的伤害降低 20%。',
+        雁行:'横向展开清理密集妖群，八戒法术范围扩大 40%，悟空横扫。',
+        龟甲:'保护唐僧，减伤 40%，输出降低 20%。适合抵挡重击。',
+        锥形:'点选敌人集火，悟空对其伤害提高 50%。留意后排遇袭。'
+      }[settings().formation])+row('通关所得',st.reward)+btn('back','返回');
     page(`${st.name} · 战前`,body,btn('bag','更换装备')+btn('enter','进入'+st.name,true),{
-      form:()=>{ settings().formation=formations[(formations.indexOf(settings().formation)+1)%4]; XY.Settings.save(); again(); },
+      form:name=>{
+        const top=screen.querySelector('.panel').scrollTop;
+        settings().formation=name; XY.Settings.save(); again();
+        screen.querySelector('.panel').scrollTop=top;
+        screen.querySelector('.crew + .card').scrollIntoView({block:'nearest'});
+      },
       bag:()=>bag(again),enter:()=>start(st)
     },back);
   }
@@ -105,12 +117,12 @@ XY.UI = (() => {
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
     page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(state().cleared).length} 难　·　银两 ${state().silver}　·　香火 ${state().incense}`)+
       row('技能释放',toggle('auto','自动','手动'))+row('音效',toggle('sound'))+row('振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
-      row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 0.2.0',btn('copy','复制诊断信息')),
+      row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 0.3.0',btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('西游八十一难 · 反馈'),
-        copy:async()=>{try {await navigator.clipboard.writeText(`西游 0.2.0 · 第${state().stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
+        copy:async()=>{try {await navigator.clipboard.writeText(`西游 0.3.0 · 第${state().stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
       });
     screen.querySelector('.card p').append(document.createElement('br'),XY.Cloud.status());
   }
@@ -132,10 +144,11 @@ XY.UI = (() => {
     run.formation = point.formation;
     if (!XY.State.save()) toast('检查点未保存，请检查存储空间');
   }
-  function end(win,earned) {
+  function end(win,earned,stats) {
     const run = state().run;
     if (!run || run.failed) return;
     XY.Battle.stop(); XY.Native.keepAwake(false);
+    run.stats = stats;
     run.earned = Math.max(0,Math.floor(earned));
     if (win) return settle(true);
     run.failed = true;
@@ -144,7 +157,7 @@ XY.UI = (() => {
   const refund = run => Math.floor(run.earned * XY.BALANCE.econ.failBack);
   function recovery() {
     const s=state(), run=s.run, st=stageAt(run.id), failed=run.failed;
-    const body = scene(st,`<strong>${failed?'尚未结算':'上次离开的位置'}</strong>`)+center(st.name+' · '+['','杂兵','精英','妖王'][run.point?.wave||1],failed?'胜败乃常事，再整旗鼓。':'从本段开头继续，不重复发奖。')+
+    const body = scene(st,`<strong>${failed?'尚未结算':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?'胜败乃常事，再整旗鼓。':'从本段开头继续，不重复发奖。')+
       (failed ? row('本场已获',run.earned+' 两')+row('回营返还 60%',refund(run)+' 两')+row('剩余香火',s.incense+' 份')+card('消耗一份香火','全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
     page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?'香火复活':'继续前行',true,failed&&!s.incense),{
       leave:()=>{
@@ -164,6 +177,24 @@ XY.UI = (() => {
       }
     },null);
   }
+  function tactics(stats) {
+    if (!stats?.forms) return '';
+    const { forms, switches, matched } = stats;
+    if (![switches,matched,...formations.flatMap(name=>{
+      const f=forms[name];
+      return [f?.time,f?.damage,f?.kills,f?.saved];
+    })].every(Number.isFinite)) return '';
+    const seconds = formations.reduce((sum,name)=>sum+forms[name].time,0);
+    const score = seconds ? Math.round(100*matched/seconds) : 0;
+    const rank = score>=85?'S':score>=65?'A':score>=40?'B':'C';
+    const rows = formations.map(name=>{
+      const f=forms[name];
+      return `<tr><th>${name}</th><td>${f.time.toFixed(1)}</td><td>${Math.round(f.damage)}</td><td>${f.kills}</td><td>${Math.round(f.saved)}</td></tr>`;
+    });
+    return `<section class="card tactics"><h3>战术评级 · ${rank}</h3>
+      <p>用时 ${seconds.toFixed(1)} 秒 · 切阵 ${switches} 次<br>按推荐阵形作战的时间占比 ${score}%</p>
+      <table><thead><tr><th>阵形</th><th>秒</th><th>伤害</th><th>击杀</th><th>减免</th></tr></thead><tbody>${rows.join('')}</tbody></table></section>`;
+  }
   function settle(win) {
     const s=state(), run=s.run;
     if (!run || win===run.failed) return;
@@ -175,7 +206,7 @@ XY.UI = (() => {
     const saved=XY.State.save();
     const complete=XY.STAGES.every(x=>s.cleared[x.id]);
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
-      row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('现有银两',s.silver)+
+      tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('现有银两',s.silver)+
       (win&&!complete?row('下一难',stageAt(s.stage).name):'')+btn('back','回营地');
     page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看行囊')+btn('next',win&&!complete?'前往下一难':'再次挑战',true),{
       bag:()=>bag(home),next:()=>scout(win&&!complete?stageAt(s.stage):st,home)
