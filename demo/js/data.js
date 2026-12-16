@@ -22,10 +22,15 @@ XY.elemRate = function (atkElem, defElem) {
 /* 角色：普攻自动，技能圈 4 格（原生 / 法宝 / 坐骑 / 宠物） */
 XY.HEROES = {
   tang: {
-    id: 'tang', name: '唐僧', short: '唐', elem: '水', role: '辅助 · 治疗',
+    id: 'tang', name: '唐僧', short: '唐', elem: '水', role: '辅助 · 治疗护盾',
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
-    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 12, kind: 'heal', desc: '全队回复 22% 生命' },
+    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 12, kind: 'heal', desc: '加血：全队回复 22% 生命' },
+    support: [
+      { id: 'hushen', name: '护身', slot: '法宝', short: '盾', cd: 16, kind: 'barrier', desc: '加盾：全队获得 20% 生命护盾，持续 6 秒' },
+      { id: 'longma', name: '龙马', slot: '坐骑', short: '攻', cd: 18, kind: 'boost', desc: '加攻：全队攻击提高 30%，持续 8 秒' },
+      { id: 'huanhun', name: '还魂', slot: '灵宠', short: '复', cd: 20, kind: 'revive', desc: '复活：救起一名倒下的队友，回复 40% 生命' }
+    ],
     ult: { id: 'pudu', name: '普度', rage: 100, kind: 'pudu', desc: '全队回复 32% 生命并获得护盾，持续 5 秒' },
     line: '开局只有你一个人。佛光微弱，但够撑到五行山。'
   },

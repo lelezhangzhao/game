@@ -108,7 +108,8 @@ XY.UI = (() => {
     const h=XY.HEROES[id], active=state().heroes.includes(id), stats=XY.State.heroStats(id);
     const summary = `<div class="team-view">${img(id)}<div><h2>${h.name} · ${h.elem}</h2><p>${h.role}</p></div></div>`;
     const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic) : row('入队条件','通过第'+cn(h.unlockAt)+'难');
-    page('西行队伍',summary+details+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',h.skill.desc)+card(h.ult.name+' · 满怒',h.ult.desc)+
+    const kit = (h.support || []).map(sk => card(sk.name+' · '+sk.slot+'位 · '+sk.cd+' 秒',sk.desc)).join('');
+    page('西行队伍',summary+details+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',h.skill.desc)+kit+card(h.ult.name+' · 满怒',h.ult.desc)+
       row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看行囊',true),{hero:team,bag:()=>bag(()=>team(id))});
   }
   function bag(back) { enter('gear',back); XY.Bag.open(back); }

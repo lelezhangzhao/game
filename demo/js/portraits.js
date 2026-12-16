@@ -43,3 +43,40 @@ XY.portrait = (() => {
     return url;
   };
 })();
+
+// 技能图标：按技能类型映射的内联 SVG，未知类型回退为技能首字。
+XY.skillIcon = (() => {
+  const paths = {
+    heal: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+    shield: '<path d="M12 2l8 3v6c0 4.8-3.4 8.2-8 10-4.6-1.8-8-5.2-8-10V5z"/>',
+    boost: '<path d="M12 3l7 8h-4v10H9V11H5z"/>',
+    revive: '<path d="M12 4V1L8 5l4 4V6c3.3 0 6 2.7 6 6 0 1-.2 1.9-.7 2.7l1.5 1.5C19.6 14.9 20 13.5 20 12c0-4.4-3.6-8-8-8zm0 14c-3.3 0-6-2.7-6-6 0-1 .2-1.9.7-2.7L5.2 7.8C4.4 9 4 10.4 4 12c0 4.4 3.6 8 8 8v3l4-4-4-4v3z"/>',
+    sword: '<path d="M20.8 3.2l-5.6 1-9.7 9.7 4.6 4.6 9.7-9.7zM5 15.5l-2 4.2 1.3 1.3 4.2-2z"/>',
+    water: '<path d="M12 2C8.5 7.5 5 11 5 15a7 7 0 0 0 14 0c0-4-3.5-7.5-7-13z"/>',
+    fire: '<path fill-rule="evenodd" d="M12 22.5c4.2 0 7.5-3.3 7.5-7.5 0-3.4-2.2-6.4-4.6-9-.5 1.4-1.4 2.4-2.6 3 .3-2.8-.7-6.3-3.5-9-.4 3.2-1.7 5.5-4 7.8C3.6 9.5 3.5 11.7 3.5 14.5c0 4.4 3.8 8 8.5 8zm0-3c-1.7 0-3-1.3-3-3 0-1.6 1-2.7 2-3.8 1 1.1 4 2.2 4 3.8 0 1.7-1.3 3-3 3z"/>',
+    thunder: '<path d="M13 2L4 14h6l-1 8 9-12h-6z"/>',
+    mirror: '<path d="M12 2l7 10-7 10-7-10z"/>',
+    slow: '<path d="M7 3h10v3l-4 6 4 6v3H7v-3l4-6-4-6z"/>'
+  };
+  const kinds = {
+    heal:'heal', mercy:'heal', moon:'heal', light:'heal', mend:'heal', elixir:'heal',
+    barrier:'shield', ward:'shield', taunt:'shield', shelter:'shield', earth:'shield', decoy:'shield', lotus:'shield', reflect:'shield',
+    boost:'boost', fan:'boost', charge:'boost', gold:'boost', roar:'boost',
+    revive:'revive',
+    strike:'sword', dash:'sword', rush:'sword', dive:'sword', smite:'sword', palm:'sword', circle:'sword', void:'sword', flask:'sword', aoe:'sword', combo:'sword',
+    water:'water', venom:'water',
+    fire:'fire', bombard:'fire', thunder:'thunder',
+    dispel:'mirror', mirror:'mirror', sack:'slow'
+  };
+  const cache = new Map();
+  return skill => {
+    if (!skill) return '';
+    const glyph = kinds[skill.kind] || skill.kind;
+    if (paths[glyph]) {
+      if (!cache.has(glyph)) cache.set(glyph, `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${paths[glyph]}</svg>`);
+      return cache.get(glyph);
+    }
+    const ch = String(skill.short || skill.name || '').trim().slice(0,1);
+    return ch ? `<b>${ch}</b>` : '';
+  };
+})();

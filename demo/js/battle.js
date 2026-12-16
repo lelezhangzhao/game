@@ -32,6 +32,8 @@ XY.Battle = (function () {
   const rate = u => u.hp / u.max;
   const boss = () => s.main?.kind === 'boss';
   const sound = name => XY.Sound?.play(name);
+  // 技能栏图标：portraits.js 提供按技能类型映射的内联 SVG，缺省回退汉字。
+  const icon = skill => skill ? (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`) : '';
   function copyStats(saved) {
     const value = n => Number.isFinite(n) ? Math.max(0,n) : 0;
     const forms = {};
@@ -76,7 +78,7 @@ XY.Battle = (function () {
       const cfg = XY.HEROES[id], stats = XY.State.heroStats(id);
       const saved = cp.revived ? null : cp.team?.[id];
       return { id, cfg, stats, max:stats.hp, hp:Math.min(stats.hp, saved?.hp ?? stats.hp), rage:saved?.rage || 0,
-        skills:[cfg.skill, ...gear], cd:saved?.cd?.slice() || [0,0,0,0], uses:saved?.uses || 0, next:.3+i*.19, lock:0 };
+        skills:[cfg.skill, ...(cfg.support || gear)], cd:saved?.cd?.slice() || [0,0,0,0], uses:saved?.uses || 0, next:.3+i*.19, lock:0 };
     });
     s = { stage, id:stage.id, env:stage.id === 81, team, wave:cp.wave || 1, earned:cp.earned || 0,
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
@@ -279,6 +281,8 @@ XY.Battle = (function () {
     const skill = h.skills[i];
     if (!skill || h.cd[i]>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
     if (skill.uses && h.uses>=skill.uses) return;
+    const dead = skill.kind === 'revive' ? s.team.find(u => !alive(u)) : null;
+    if (skill.kind === 'revive' && !dead) return;
     h.cd[i] = skill.cd;
     if (skill.uses) h.uses++;
     const buff = (key,seconds) => { s[key] = Math.max(s[key],seconds); };
@@ -288,6 +292,19 @@ XY.Battle = (function () {
         heal(.22*(1+h.stats.heal/100)*healPenalty());
         break;
       }
+      case 'barrier':
+        allies().forEach(u => {
+          u.barrier = Math.max(u.barrier || 0, Math.round(u.max*.2));
+          u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+6);
+          effect('guard', u, 9);
+        });
+        break;
+      case 'boost': buff('boost', 8); break;
+      case 'revive':
+        dead.hp = Math.round(dead.max*.4);
+        Object.assign(dead, { hitUntil:0, attackUntil:0, dashUntil:0, lock:0 });
+        effect('heal', dead, 10);
+        break;
       case 'strike': {
         const e = target();
         strike(h,e,skill.coef);
@@ -349,11 +366,18 @@ XY.Battle = (function () {
     if (h.lock>0) { h.lock -= dt; return; }
     const weakest = Math.min(...allies().map(rate));
     if (s.auto && s.t>=1.2) {
-      if (h.id !== 'tang' || weakest<.7) cast(h,0);
-      if (s.wave === 3) {
-        if (!s.pierce || s.shield || s.copies) cast(h,1);
-        if (s.haste<=0) cast(h,2);
-        cast(h,3);
+      if (h.id === 'tang') {
+        if (s.team.some(u => !alive(u))) cast(h,3);
+        if (weakest<.7) cast(h,0);
+        if (((boss() || s.env) && s.heavy<=5) || weakest<.5) cast(h,1);
+        if (!s.boost && (boss() || s.env || s.wave===3 || s.foes.length>=12)) cast(h,2);
+      } else {
+        cast(h,0);
+        if (s.wave === 3) {
+          if (!s.pierce || s.shield || s.copies) cast(h,1);
+          if (s.haste<=0) cast(h,2);
+          cast(h,3);
+        }
       }
     }
     if (h.rage>=100 && (h.id !== 'tang' || weakest<.5)) {
@@ -575,9 +599,13 @@ XY.Battle = (function () {
       </div>
       <div class="bt-hud">
         <div class="bt-log"></div>
-        <div class="bt-party">${XY.HERO_ORDER.map(id => `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name}">
+        <div class="bt-party">${XY.HERO_ORDER.map(id => {
+          const kit = s.team.find(u => u.id === id)?.skills || [];
+          const slots = [0,1,2,3].map(i => `<i>${icon(kit[i])}</i>`).join('');
+          return `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name}">
           <img alt="" src="${XY.portrait(id)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]}</b><div class="bt-track"><i></i></div><div class="bt-track bt-rage"><i></i></div>
-          <div class="bt-dots">${'<i></i>'.repeat(4)}</div></button>`).join('')}</div>
+          <div class="bt-dots">${slots}</div></button>`;
+        }).join('')}</div>
         <div class="bt-legend">实心　可用　　空心　尚未解锁</div>
         <div class="bt-skills" hidden>${['本命','法宝','坐骑','灵宠'].map((slot,i) => `<button data-do="skill" data-id="${i}" aria-label="${slot}"></button>`).join('')}</div>
         <div class="bt-controls"><button data-do="pause">暂停</button><button data-do="speed">× 1</button><button data-do="mode"></button></div>
@@ -639,14 +667,15 @@ XY.Battle = (function () {
       h.rageBar.style.width = h.rage+'%';
       h.skills.forEach((skill,i) => {
         const used = skill && skill.uses && h.uses>=skill.uses;
-        const ready = skill && !used && h.cd[i]<=0 && h.lock<=0 && s.foes.length && !s.delay;
+        const canRevive = !(skill && skill.kind === 'revive') || s.team.some(u => !alive(u));
+        const ready = skill && !used && canRevive && h.cd[i]<=0 && h.lock<=0 && s.foes.length && !s.delay;
         h.dots[i].classList.toggle('bt-ready',!!ready);
         h.dots[i].classList.toggle('bt-wait',!!skill && !ready);
         if (skill && !ready) h.dots[i].style.setProperty('--fill',used?'0deg':`${360*(1-h.cd[i]/skill.cd)}deg`);
         if (h === selected) {
           const b = $('.bt-skills').children[i];
           b.disabled = !ready;
-          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : h.cd[i]>0 ? Math.ceil(h.cd[i])+'s' : skill.name;
+          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : h.cd[i]>0 ? Math.ceil(h.cd[i])+'s' : canRevive ? skill.name : '无人倒下';
           if (b.textContent !== label) b.textContent = label;
         }
       });
