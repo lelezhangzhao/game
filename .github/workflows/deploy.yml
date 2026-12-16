@@ -68,8 +68,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT="${GITHUB_SHA::7}"
-          TAG="deploy-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}-${SHORT}"
-          BODY="commit ${GITHUB_SHA} · CI 全部通过后自动发布"
+          export TAG="deploy-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}-${SHORT}"
+          export BODY="commit ${GITHUB_SHA} · CI 全部通过后自动发布"
           payload=$(python3 -c 'import json,os; print(json.dumps({
             "tag_name": os.environ["TAG"],
             "target_commitish": os.environ["GITHUB_SHA"],
