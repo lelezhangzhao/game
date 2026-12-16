@@ -73,7 +73,7 @@ XY.skillIcon = (() => {
     slow: '<path d="M7 3h10v3l-4 6 4 6v3H7v-3l4-6-4-6z"/>'
   };
   const kinds = {
-    heal:'heal', mercy:'heal', moon:'heal', light:'heal', mend:'heal', elixir:'heal',
+    heal:'heal', mercy:'heal', moon:'heal', light:'heal', mend:'heal', elixir:'heal', pudu:'heal',
     barrier:'shield', ward:'shield', taunt:'shield', shelter:'shield', earth:'shield', decoy:'shield', lotus:'shield', reflect:'shield',
     boost:'boost', fan:'boost', charge:'boost', gold:'boost', roar:'boost',
     revive:'revive',

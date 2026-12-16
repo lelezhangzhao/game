@@ -32,7 +32,8 @@ const opts = XY.Dungeon.battleOpts('garden', 1);
 assert.equal(opts.dungeon, true);
 assert.equal(opts.bg, 2);
 assert.equal(opts.bossHpFactor, 60);
-assert.equal(opts.dps, Math.round(XY.Dungeon.baseDps(16) * 0.9));
+assert.equal(opts.dps, Math.round(XY.Dungeon.baseDps(16) * XY.Dungeon.DUNGEONS.garden.diffs[1].scale));
+assert.equal(XY.Dungeon.baseDamage(27), 60 + (27 - 6) * 6, '副本伤害应保持分段公式');
 assert.ok(opts.damage > 0);
 assert.deepEqual(opts.waveNames, XY.Dungeon.DUNGEONS.garden.waveNames);
 assert.equal(XY.Dungeon.battleOpts('forge', 0).bg, 5);
@@ -68,17 +69,20 @@ XY.Meta.tick(s, BASE);
 let before = s.silver;
 let rw = XY.Dungeon.grantReward(s, 'garden', 0, () => 0.99);
 assert.equal(s.silver, before + 4000);
-assert.deepEqual(rw, ['银两 +4000']);
+assert.deepEqual(rw, ['银两 +4000', '经验 +200']);
+assert.ok(s.level > 1, '副本通关应获得经验升级');
 before = s.silver;
 rw = XY.Dungeon.grantReward(s, 'garden', 2, () => 0.0);
 assert.equal(s.silver, before + 15000);
 assert.ok(rw.some(x => /强化符 5%/.test(x)), '命中概率时应掉强化符');
+assert.ok(rw.includes('经验 +800'));
 const c5 = s.charms[5] || 0;
 const meritBefore = s.meta.merit;
 rw = XY.Dungeon.grantReward(s, 'forge', 0, () => 0);
 assert.equal(s.charms[5], c5 + 2, '炼器坊凡难度必掉 2 张强化符');
 assert.equal(s.meta.merit, meritBefore + 40);
 assert.ok(rw.includes('功德 +40'));
+assert.ok(rw.includes('经验 +300'));
 
 // 3) 通关：首通标志 / 扣次数 / 记录活跃 / 失败不扣次数。
 s = newState();
@@ -120,6 +124,7 @@ assert.equal(s.meta.merit, merit1 + 40, '扫荡照常发功德');
 const charmsAfter = Object.values(s.charms).reduce((a, b) => a + b, 0);
 assert.equal(charmsAfter, charmsBefore + 2, '扫荡照常掉 2 张强化符');
 assert.ok(sw.rewards.includes('功德 +40'));
+assert.ok(sw.rewards.includes('经验 +300'), '扫荡照常发经验');
 assert.equal(XY.Dungeon.sweep(s, 'forge', 0, BASE).ok, false, '次数用完不可扫荡');
 const noClear = XY.Dungeon.sweep(s, 'forge', 1, BASE);
 assert.equal(noClear.ok, false);
@@ -153,4 +158,4 @@ for (const d of list) {
 assert.ok(list[0].diffs[0].reward.includes('4000'));
 assert.ok(list[1].diffs[2].reward.includes('140'));
 
-console.log('通过副本回归（解锁 / 三档合成 / 次数累积重置 / 通关扣次发奖 / 首通扫荡 / 失败不扣次）');
+console.log('通过副本回归（解锁 / 三档合成 / 次数累积重置 / 通关扣次发奖 / 经验发放 / 首通扫荡 / 失败不扣次）');

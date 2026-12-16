@@ -72,9 +72,11 @@ XY.UI = (() => {
     if (s.run) return recovery();
     const st = stageAt(s.stage);
     const count = XY.STAGES.filter(x => s.cleared[x.id]).length;
+    const lv = XY.State.expInfo ? XY.State.expInfo() : null;
+    const lvHTML = lv ? `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need}</small></div>` : '';
     const body = `<div class="camp-art" style="background-position:${positions[(st.id-1)%9][0]}% center"><span class="ribbon">卷${cn(st.volume)} · ${st.volumeName}</span></div>
       <section class="camp-body"><div><h1>${number(st)}　${st.name}</h1>
-      <p>${count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss}</p></div>
+      <p>${count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss}</p>${lvHTML}</div>
       ${crew()}${btn('prepare','整备出发',true)}</section>
       <nav class="hub hub3">${btn('map','取经图')+btn('bag','行囊')+btn('team','队伍')}</nav>`;
     page('一路向西',body,'',{
@@ -130,12 +132,16 @@ XY.UI = (() => {
   }
   function team(id) {
     const h=XY.HEROES[id], active=state().heroes.includes(id), stats=XY.State.heroStats(id);
+    const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false, mult:1 };
+    const bonus = Math.round((lv.mult - 1) * 100);
     const summary = `<div class="team-view">${img(id)}<div><h2>${h.name} · ${h.elem}</h2><p>${h.role}</p></div></div>`;
     const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic) : row('入队条件','通过第'+cn(h.unlockAt)+'难');
+    const lvBlock = `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need}</small></div>`;
+    const lvInfo = row('等级 / 经验','Lv.'+lv.level+(lv.maxed?' · 已满级':' · '+lv.exp+'/'+lv.need))+lvBlock+row('等级加成','生命 / 攻击 / 防御 +'+bonus+'%');
     const kit = (h.support || []).map(sk => card(sk.name+' · '+sk.slot+'位 · '+sk.cd+' 秒',sk.desc)).join('');
     const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时普攻溅射周围最多两只小妖（50% 伤害）' : '');
     const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：全体 250% 法伤并回复生命' : '');
-    page('西行队伍',summary+details+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+kit+card(h.ult.name+' · 满怒',ultDesc)+
+    page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+kit+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
       row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看行囊',true),{hero:team,bag:()=>bag(()=>team(id))});
   }
   function bag(back) { enter('gear',back); XY.Bag.open(back); }
@@ -145,7 +151,9 @@ XY.UI = (() => {
     const version = XY.VERSION || '0.4.0';
     const met = XY.Meta ? `<br>功德 ${m.merit||0}　·　灵蕴 ${m.essence||0}　·　寻宝令 ${m.tickets||0}　·　限定券 ${m.limitedTickets||0}` : '';
     const glam = XY.Fashion ? `<br>风华值 ${XY.Fashion.glamour(s)}` : '';
-    page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
+    const lv = XY.State.expInfo ? XY.State.expInfo() : null;
+    const lvText = lv ? `　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}` : '';
+    page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}${lvText}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
       row('技能释放',toggle('auto','自动','手动'))+row('音效',toggle('sound'))+row('振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
       row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
@@ -159,7 +167,7 @@ XY.UI = (() => {
   }
   function start(st) {
     if (!XY.State.available(st.id) || state().run) return home();
-    state().run = { kind:'main', id:st.id, formation:settings().formation, point:null, failed:false };
+    state().run = { kind:'main', id:st.id, formation:settings().formation, point:null, failed:false, freeUsed:false };
     play();
   }
   function startDungeon(id, diff) {
@@ -167,7 +175,7 @@ XY.UI = (() => {
     if (!XY.Dungeon || !XY.MetaUI) return;
     const check = XY.Dungeon.canEnter(state(), id, diff);
     if (!check.ok) { toast(check.msg); return; }
-    state().run = { kind:'dungeon', dungeon:id, diff:diff, formation:settings().formation, point:null, failed:false };
+    state().run = { kind:'dungeon', dungeon:id, diff:diff, formation:settings().formation, point:null, failed:false, freeUsed:false };
     play();
   }
   function play() {
@@ -212,20 +220,30 @@ XY.UI = (() => {
     const s=state(), run=s.run;
     if (run && run.kind === 'dungeon') return recoveryDungeon(s, run);
     const st=stageAt(run.id), failed=run.failed;
-    const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。':'从本段开头继续，不重复发奖。')+
-      (failed ? row('本场已获',run.earned+' 两')+row('回营返还 60%',refund(run)+' 两')+row('剩余香火',s.incense+' 份')+card('消耗一份香火','全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
-    page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?'香火复活':'继续前行',true,failed&&!s.incense),{
+    const free = !!(failed && (run.kind || 'main') === 'main' && run.id <= 5 && !run.freeUsed);
+    const refundPct = Math.round(XY.BALANCE.econ.failBack * 100);
+    const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?(free?'全队倒下，自动西行中断。新手护持可直接免费续行，或结算回营整备。':'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。'):'从本段开头继续，不重复发奖。')+
+      (failed ? row('本场已获',run.earned+' 两')+row('回营返还 '+refundPct+'%',refund(run)+' 两')+row(free?'新手护持':'剩余香火',free?'本难首次失败 · 免香火':s.incense+' 份')+card(free?'新手护持 · 免香火':'消耗一份香火',free?'前五难首次失败可直接满血续行本段，不消耗香火，保留之前的收益。':'全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
+    page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?(free?'免费续行':'香火复活'):'继续前行',true,failed&&!free&&!s.incense),{
       leave:()=>{
         if(failed) return settle(false);
         page('放弃本场？',card(st.name,'放弃后会清除本场检查点，已通关的进度不受影响。'),btn('back','保留进度')+btn('discard','放弃并回营',true),{discard:()=>{s.run=null;XY.State.save();home();}},recovery);
       },
       play:()=>{
         if (failed) {
-          if (!s.incense || !run.failed) return;
-          s.incense--;run.failed=false;run.point.revived=true;
+          if (!run.failed) return;
+          const useFree = free;
+          if (useFree) run.freeUsed = true;
+          else {
+            if (!s.incense) return;
+            s.incense--;
+          }
+          run.failed=false;run.point.revived=true;
           if (!XY.State.save()) {
-            s.incense++;run.failed=true;delete run.point.revived;
-            return toast('无法保存，未扣除香火');
+            if (useFree) run.freeUsed = false;
+            else s.incense++;
+            run.failed=true;delete run.point.revived;
+            return toast(useFree?'无法保存，请稍后重试':'无法保存，未扣除香火');
           }
         }
         play();
@@ -272,28 +290,33 @@ XY.UI = (() => {
     const s=state(), run=s.run;
     if (!run || win===run.failed) return;
     const st=stageAt(run.id), silver=win?run.earned:refund(run);
+    const lvBefore=s.level||1;
     const gains=win?XY.State.reward(st):[];
+    const leveled=(s.level||1)>lvBefore;
     s.silver+=silver;
     const complete=XY.STAGES.every(x=>s.cleared[x.id]);
     // 通关后自动续行：结算收益并入档，随即进入下一难，直到失败才停下交给玩家。
     const next=win&&!complete?stageAt(s.stage):null;
     if (next && XY.State.available(next.id) && !s.cleared[next.id]) {
-      s.run={kind:'main', id:next.id, formation:settings().formation, point:null, failed:false};
+      s.run={kind:'main', id:next.id, formation:settings().formation, point:null, failed:false, freeUsed:false};
       const saved=XY.State.save();
       XY.Native.keepAwake(true);
       play();
-      toast(`${number(st)} 已渡 · 自动前往 ${number(next)} ${next.name}`+(saved?'':' · 存档失败'));
+      toast(`${number(st)} 已渡${leveled?' · 升至 Lv.'+s.level:''} · 自动前往 ${number(next)} ${next.name}`+(saved?'':' · 存档失败'));
       return;
     }
     // 清除本场和所有收益在同一次存档中提交。
     s.run=null;
     const saved=XY.State.save();
+    const lvNow=XY.State.expInfo?XY.State.expInfo():null;
+    const lvLine=lvNow?'Lv.'+lvNow.level+(leveled?' · 升级！':'')+(lvNow.maxed?' · 已满级':' · 经验 '+lvNow.exp+'/'+lvNow.need):'Lv.'+(s.level||1);
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
-      tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('现有银两',s.silver)+
+      tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
       (win&&!complete?row('下一难',stageAt(s.stage).name):'')+btn('back','回营地');
     page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看行囊')+btn('next',win&&!complete?'前往下一难':'再次挑战',true),{
       bag:()=>bag(home),next:()=>scout(win&&!complete?stageAt(s.stage):st,home)
     });
+    if (leveled) toast('等级提升 · Lv.'+s.level);
   }
   return {home,toast,checkpoint,end,mode(auto){settings().auto=auto;XY.Settings.save();},back(){if(!goBack)return false;goBack();return true;},
     page,enter,btn,row,card,img,scene,center,cn,number,crew,tabs,startDungeon,play,profile};

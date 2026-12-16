@@ -26,7 +26,7 @@ XY.State = (function () {
 
   function fresh() {
     return {
-      stage: 1, maxStage: 1, keys: [], incense: 3, run: null, presets: [null, null, null],
+      stage: 1, maxStage: 1, level: 1, exp: 0, keys: [], incense: 3, run: null, presets: [null, null, null],
       heroes: ['tang'],
       silver: 320,
       charms: { 5: 2, 10: 0, 20: 0, 30: 0, 50: 0 },
@@ -47,6 +47,10 @@ XY.State = (function () {
     S.keys = legacy ? [] : raw.keys;
     S.meta = XY.Meta && XY.Meta.ensure ? XY.Meta.ensure(raw.meta, S) : (raw.meta && typeof raw.meta === 'object' ? Object.assign(defaultMeta(), raw.meta) : defaultMeta());
     S.charms = Object.assign(f.charms, raw.charms);
+    S.level = Math.min(XY.LEVEL.max, Math.max(1, Math.floor(Number(raw.level)) || 1));
+    S.exp = Math.max(0, Math.floor(Number(raw.exp)) || 0);
+    if (S.level >= XY.LEVEL.max) { S.level = XY.LEVEL.max; S.exp = 0; }
+    else S.exp = Math.min(S.exp, XY.LEVEL.need(S.level) - 1);
     S.cleared = S.cleared || {};
     S.slots = S.slots || {};
     if (!Array.isArray(S.heroes)) S.heroes = ['tang'];
@@ -95,6 +99,7 @@ XY.State = (function () {
   function isEmpty() {
     if (!S) return true;
     if (S.stage > 1 || S.maxStage > 1 || S.run || S.incense !== 3 || S.keys.length) return false;
+    if (S.level > 1 || S.exp > 0) return false;
     if (S.uid > 1 || S.silver !== 320) return false;
     if (S.heroes.length > 1 || S.relic || S.mount || S.pet) return false;
     if (Object.keys(S.cleared || {}).length) return false;
@@ -121,7 +126,7 @@ XY.State = (function () {
     return Math.random() * 100 < chance ? top : top - 1;
   }
 
-  var units = { hp: 100, def: 10, atk: 20, magic: 14, spd: 2, crit: 2, heal: 5 };
+  var units = { hp: 120, def: 14, atk: 24, magic: 18, spd: 2, crit: 2, heal: 8 };
   function rollAffixes(q, legacy) {
     var pool = Object.keys(units), out = {};
     for (var i = 0; i < XY.QUALITY[q].lines; i++) {
@@ -178,7 +183,7 @@ XY.State = (function () {
     var out = { hp: 0, atk: 0, def: 0, magic: 0, crit: 0, spd: 0, heal: 0 };
     if (!item) return out;
     var base = XY.SLOT_MAP[item.slot].base;
-    var mult = XY.QUALITY[item.q].mult * (1 + slotLv * 0.05);
+    var mult = XY.QUALITY[item.q].mult * (1 + slotLv * 0.06);
     var bonus = XY.SCHOOL_MAP[item.school].bonus;
     Object.keys(out).forEach(function (k) {
       out[k] = ((base[k] || 0) + units[k] * (bonus[k] || 0) + ((item.affixes || {})[k] || 0)) * mult;
@@ -222,17 +227,55 @@ XY.State = (function () {
   function heroStats(heroId) {
     var h = XY.HEROES[heroId];
     var g = teamGearStats();
+    var lv = XY.LEVEL ? XY.LEVEL.mult(S.level) : 1;
     return {
-      hp: Math.round(h.hp + g.hp),
-      atk: Math.round(h.atk + g.atk * 0.5),
-      def: Math.round(h.def + g.def),
-      mdef: Math.round(h.mdef + g.def * 0.5),
+      hp: Math.round((h.hp + g.hp) * lv),
+      atk: Math.round((h.atk + g.atk * 0.5) * lv),
+      def: Math.round((h.def + g.def) * lv),
+      mdef: Math.round((h.mdef + g.def * 0.5) * lv),
       magic: Math.round(60 + g.magic),
       crit: Math.min(60, 8 + g.crit),
       spd: Math.round(g.spd),
       heal: g.heal,
       interval: h.interval / (1 + (g.spd || 0) / 100)
     };
+  }
+
+  /* ---------- 等级（全队共享，最高 120 级） ---------- */
+  function expNeed(level) {
+    return XY.LEVEL.need(level == null ? S.level : level);
+  }
+
+  function expInfo(target) {
+    var t = target || S;
+    var level = Math.max(1, Math.min(XY.LEVEL.max, Math.floor(t.level) || 1));
+    var exp = Math.max(0, Math.floor(t.exp) || 0);
+    var maxed = level >= XY.LEVEL.max;
+    var need = maxed ? 0 : XY.LEVEL.need(level);
+    return {
+      level: level, exp: maxed ? 0 : Math.min(exp, need - 1), need: need,
+      pct: maxed ? 1 : (need ? Math.min(1, exp / need) : 0), maxed: maxed,
+      mult: XY.LEVEL.mult(level)
+    };
+  }
+
+  /* 不落盘，调用方决定何时 save；满级后多余经验丢弃 */
+  function addExp(amount, target) {
+    var t = target || S;
+    var raw = Math.max(0, Math.floor(Number(amount) || 0));
+    var gain = raw;
+    var level = Math.max(1, Math.min(XY.LEVEL.max, Math.floor(t.level) || 1));
+    var exp = Math.max(0, Math.floor(t.exp) || 0);
+    var before = level, gained = 0;
+    while (gain > 0 && level < XY.LEVEL.max) {
+      var need = XY.LEVEL.need(level);
+      var room = Math.max(1, need - exp);
+      if (gain < room) { exp += gain; gained += gain; gain = 0; break; }
+      exp = 0; gained += room; gain -= room; level++;
+    }
+    if (level >= XY.LEVEL.max) { level = XY.LEVEL.max; exp = 0; }
+    t.level = level; t.exp = exp;
+    return { raw: raw, gained: gained, levels: level - before, level: level };
   }
 
   function teamPower() {
@@ -367,7 +410,8 @@ XY.State = (function () {
   function reward(stage) {
     var result = [];
     if (!available(stage.id)) return result;
-    if (!S.cleared[stage.id]) {
+    var first = !S.cleared[stage.id];
+    if (first) {
       unlockFor(stage, true);
       if (stage.unlock) result.push(XY.HEROES[stage.unlock].name + '入队');
       if (stage.relic || stage.mount || stage.pet || stage.key) result.push('获得 ' + (stage.key || stage.prize));
@@ -378,6 +422,9 @@ XY.State = (function () {
     if (Math.random() < 0.35) result.push('强化符 ' + dropCharm(true) + '% ×1');
     clearStage(stage.id, true);
     if (XY.Meta && XY.Meta.onStageClear && XY.Meta.onStageClear(S, stage)) result.push('西游图鉴 · ' + stage.boss + ' 入册');
+    var exp = first ? XY.LEVEL.clearExp(stage) : XY.LEVEL.repeatExp(stage);
+    var up = addExp(exp);
+    result.push('经验 +' + up.gained + (up.levels ? ' · 升至 Lv.' + S.level : ''));
     S.stage = nextStage();
     return result;
   }
@@ -387,6 +434,7 @@ XY.State = (function () {
     load: load, save: save, reset: reset, get: get, isEmpty: isEmpty,
     makeGear: makeGear, drop: drop, dropCharm: dropCharm, qualityFor: qualityFor,
     gearStats: gearStats, teamGearStats: teamGearStats, heroStats: heroStats, teamPower: teamPower,
+    expNeed: expNeed, expInfo: expInfo, addExp: addExp,
     enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance,
     equip: equip, unlockFor: unlockFor, clearStage: clearStage,
     pickWeighted: pickWeighted, available: available, reward: reward, preset: preset,

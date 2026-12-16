@@ -18,33 +18,33 @@ XY.Meta = (function () {
     weekly:   { name: '参与周常妖王', pts: 20, cap: 1 }
   };
   const CHESTS = [
-    { id: 30, pts: 30, reward: { silver: 800, charms: { 10: 1 } }, label: '银两 800 + 强化符 10%×1' },
-    { id: 60, pts: 60, reward: { merit: 60, charms: { 20: 1 } }, label: '功德 60 + 强化符 20%×1' },
-    { id: 100, pts: 100, reward: { silver: 1500, merit: 80, tickets: 1 }, label: '银两 1500 + 功德 80 + 寻宝令×1' }
+    { id: 30, pts: 30, reward: { silver: 800, exp: 100, charms: { 10: 1 } }, label: '银两 800 + 强化符 10%×1 + 经验 100' },
+    { id: 60, pts: 60, reward: { merit: 60, exp: 200, charms: { 20: 1 } }, label: '功德 60 + 强化符 20%×1 + 经验 200' },
+    { id: 100, pts: 100, reward: { silver: 1500, merit: 80, tickets: 1, exp: 300 }, label: '银两 1500 + 功德 80 + 寻宝令×1 + 经验 300' }
   ];
   const SIGN_DAYS = [
-    { silver: 1500, label: '银两 ×1500' },
-    { tickets: 1, label: '寻宝令 ×1' },
-    { charms: { 10: 2 }, label: '强化符 10% ×2' },
-    { merit: 100, label: '功德 ×100' },
-    { essence: 20, label: '灵蕴 ×20' },
-    { tickets: 2, label: '寻宝令 ×2' },
-    { incense: 1, limitedTickets: 1, label: '香火 ×1 + 限定寻宝券 ×1' }
+    { silver: 1500, exp: 100, label: '银两 ×1500 + 经验 100' },
+    { tickets: 1, exp: 120, label: '寻宝令 ×1 + 经验 120' },
+    { charms: { 10: 2 }, exp: 150, label: '强化符 10% ×2 + 经验 150' },
+    { merit: 100, exp: 200, label: '功德 ×100 + 经验 200' },
+    { essence: 20, exp: 250, label: '灵蕴 ×20 + 经验 250' },
+    { tickets: 2, exp: 300, label: '寻宝令 ×2 + 经验 300' },
+    { incense: 1, limitedTickets: 1, exp: 400, label: '香火 ×1 + 限定寻宝券 ×1 + 经验 400' }
   ];
   const WEEKLY = [
-    { id: 'clear15', key: 'stage', name: '通关主线 15 次', goal: 15, pts: 60, reward: { essence: 10 } },
-    { id: 'dungeon6', key: 'dungeon', name: '完成日常副本 6 次', goal: 6, pts: 60, reward: { essence: 10, silver: 500 } },
-    { id: 'gacha10', key: 'gacha', name: '寻宝 10 次', goal: 10, pts: 60, reward: { essence: 10 } },
-    { id: 'enhance20', key: 'enhance', name: '强化装备 20 次', goal: 20, pts: 60, reward: { essence: 10 } },
-    { id: 'offline3', key: 'offline', name: '领取离线收益 3 次', goal: 3, pts: 60, reward: { essence: 10, merit: 50 } }
+    { id: 'clear15', key: 'stage', name: '通关主线 15 次', goal: 15, pts: 60, reward: { essence: 10, exp: 100 } },
+    { id: 'dungeon6', key: 'dungeon', name: '完成日常副本 6 次', goal: 6, pts: 60, reward: { essence: 10, silver: 500, exp: 100 } },
+    { id: 'gacha10', key: 'gacha', name: '寻宝 10 次', goal: 10, pts: 60, reward: { essence: 10, exp: 100 } },
+    { id: 'enhance20', key: 'enhance', name: '强化装备 20 次', goal: 20, pts: 60, reward: { essence: 10, exp: 100 } },
+    { id: 'offline3', key: 'offline', name: '领取离线收益 3 次', goal: 3, pts: 60, reward: { essence: 10, merit: 50, exp: 100 } }
   ];
-  const WEEK_CHEST = { pts: 300, reward: { limitedTickets: 1, essence: 30 }, label: '限定寻宝券 ×1 + 灵蕴 ×30' };
+  const WEEK_CHEST = { pts: 300, reward: { limitedTickets: 1, essence: 30, exp: 300 }, label: '限定寻宝券 ×1 + 灵蕴 ×30 + 经验 300' };
   const CODEX_MILESTONES = [
-    { n: 10, reward: { silver: 2000 }, title: '' },
-    { n: 25, reward: { essence: 30 }, title: '' },
-    { n: 50, reward: { incense: 1 }, title: '' },
-    { n: 75, reward: { essence: 60 }, title: '' },
-    { n: 81, reward: { incense: 2 }, title: '西行圆满' }
+    { n: 10, reward: { silver: 2000, exp: 200 }, title: '' },
+    { n: 25, reward: { essence: 30, exp: 500 }, title: '' },
+    { n: 50, reward: { incense: 1, exp: 1000 }, title: '' },
+    { n: 75, reward: { essence: 60, exp: 1500 }, title: '' },
+    { n: 81, reward: { incense: 2, exp: 2000 }, title: '西行圆满' }
   ];
 
   function dayKey(now) { return Math.floor((now + TZ - RESET) / DAY); }
@@ -169,6 +169,10 @@ XY.Meta = (function () {
     if (r.title) {
       if (!s.meta.wardrobe.titles.includes(r.title)) s.meta.wardrobe.titles.push(r.title);
       out.push('称号「' + r.title + '」');
+    }
+    if (r.exp) {
+      var up = XY.State && XY.State.addExp ? XY.State.addExp(r.exp, s) : null;
+      out.push('经验 +' + r.exp + (up && up.levels ? ' · 升至 Lv.' + s.level : ''));
     }
     return out;
   }

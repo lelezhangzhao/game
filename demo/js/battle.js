@@ -45,6 +45,30 @@ XY.Battle = (function () {
   }
   const tally = () => s.stats.forms[s.form];
   const keyed = stage => !!stage.need && XY.State.get().keys.includes(stage.need);
+  function normalizeCd(saved) {
+    const out = [0,0,0,0,0];
+    if (Array.isArray(saved)) {
+      for (let i=0;i<out.length;i++) {
+        const v = Number(saved[i]);
+        out[i] = Number.isFinite(v) && v>0 ? v : 0;
+      }
+    }
+    return out;
+  }
+  function normalizeUses(saved, skills) {
+    const out = {};
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      for (const k of Object.keys(saved)) {
+        const v = Math.floor(Number(saved[k]) || 0);
+        if (v>0) out[k] = v;
+      }
+    } else if (typeof saved === 'number' && saved>0) {
+      // 旧存档单一计数迁移到第一个有限次技能
+      const legacy = skills.find(sk => sk && sk.uses);
+      if (legacy) out[legacy.id] = Math.floor(saved);
+    }
+    return out;
+  }
   function hint(stage) {
     const tip = patterns[stage.id] || '点敌集火，再点取消。重击倒数时切到龟甲减伤';
     return tip + (stage.need ? ` · ${stage.need}${keyed(stage) ? '可破' : '可克制'}` : '');
@@ -76,9 +100,10 @@ XY.Battle = (function () {
     const gear = [XY.RELICS[st.relic], XY.MOUNTS[st.mount], XY.PETS[st.pet]];
     const team = XY.HERO_ORDER.filter(id => st.heroes.includes(id)).map((id,i) => {
       const cfg = XY.HEROES[id], stats = XY.State.heroStats(id);
-      const saved = cp.revived ? null : cp.team?.[id];
-      return { id, cfg, stats, max:stats.hp, hp:Math.min(stats.hp, saved?.hp ?? stats.hp), rage:saved?.rage || 0,
-        skills:[cfg.skill, ...(cfg.support || gear)], cd:saved?.cd?.slice() || [0,0,0,0], uses:saved?.uses || 0, next:.3+i*.19, lock:0 };
+      const saved = cp.team?.[id];
+      const skills = [cfg.skill, ...(cfg.support || gear), cfg.ult];
+      const hp = cp.revived ? Math.round(stats.hp*.5) : Math.min(stats.hp, saved?.hp ?? stats.hp);
+      return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), uses:normalizeUses(saved?.uses, skills), next:.3+i*.19, lock:0 };
     });
     s = { stage, id:stage.id, env:stage.id === 81, team, wave:cp.wave || 1, earned:cp.earned || 0,
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
@@ -99,13 +124,16 @@ XY.Battle = (function () {
     s.team.forEach((h,i) => {
       const [x,y] = home(h);
       Object.assign(h, { x,y, lock:0, next:.3+i*.19, hitUntil:0, attackUntil:0, barrier:0, barrierUntil:0,
-        tauntUntil:0, reflectUntil:0, dashUntil:0, combo:0, bombard:0 });
+        tauntUntil:0, reflectUntil:0, dashUntil:0, combo:0, bombard:0,
+        dotUntil:0, dotDps:0, dotAcc:0, healCutUntil:0 });
+      if (h.cd.length < 5) h.cd = normalizeCd(h.cd);
+      if (!h.uses || typeof h.uses !== 'object') h.uses = {};
     });
     XY.UI.checkpoint({ stageId:id, wave, team:Object.fromEntries(s.team.map(h => [h.id,{
-      hp:h.hp, rage:h.rage, cd:h.cd.slice(), uses:h.uses
+      hp:h.hp, cd:h.cd.slice(), uses:Object.assign({}, h.uses)
     }])), earned:s.earned, formation:s.form, stats:copyStats(s.stats) });
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
-      copies:false, heavy:10, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
+      copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
     // 固定关卡强度，让装备成长在回刷时仍有收益。
@@ -114,14 +142,14 @@ XY.Battle = (function () {
     const dps = o.dps != null ? o.dps : ([0,39,50,66,335,480,615,685,730,850][id] || 825 + (id-6)*30);
     s.mobHp = Math.max(1,dps*[0,46,58,50][wave]*scale.hp/counts(stage, 4)[wave-1]);
     s.bossHp = dps*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? 105 : 68))*scale.hp;
-    s.damage = (o.damage != null ? o.damage : (id <= 3 ? 14 + id*2 : ([0,0,0,0,38,49][id] || 63 + (id-6)*1.7)))*scale.atk;
+    s.damage = (o.damage != null ? o.damage : (id <= 3 ? 14 + id*2 : id===4 ? 38 : id===5 ? 49 : id===6 ? 60 : 60 + (id-6)*6))*scale.atk;
     if (s.env) {
       s.main = makeFoe('scroll',68,51,s.mobHp*15,{name:tasks[wave-1]});
       s.foes.push(s.main);
     }
     s.initial = s.env ? s.main.max : s.count;
     const names = s.opts && s.opts.waveNames || ['山道伏兵','精英拦路'];
-    report(s.env ? tasks[wave-1] : ['',names[0]+' · 点敌人集火',names[1]+' · 怒满自动施放绝技',stage.boss+' · 清场后现身'][wave]);
+    report(s.env ? tasks[wave-1] : ['',names[0]+' · 点敌人集火',names[1]+' · 冷却完毕自动施放绝技',stage.boss+' · 清场后现身'][wave]);
   }
   function home(h, form=s.form) {
     return s.team.length === 1 ? [43,51] : formations[form].pos[XY.HERO_ORDER.indexOf(h.id)];
@@ -136,8 +164,9 @@ XY.Battle = (function () {
     const room = Math.min(14,cap-s.foes.length,s.count-s.spawned);
     if (!room) return;
     const advanced = ['normal','armor','ranged','normal','resist','flying','healer','assassin','normal','summoner','elite','normal'];
+    const advancedHex = ['normal','armor','ranged','hexer','normal','resist','flying','breaker','healer','hexer','assassin','summoner','breaker','elite'];
     const early = ['normal','normal','normal','ranged','normal','normal','flying','normal'];
-    const table = s.id <= 3 ? early : advanced;
+    const table = s.id <= 3 ? early : s.id >= 6 ? advancedHex : advanced;
     for (let i=0;i<room;i++) {
       const n = s.spawned++, lane = 10+Math.random()*80;
       const side = [0,0,1,2,0,3][(Math.floor(n/5)+s.wave-1)%6];
@@ -156,7 +185,7 @@ XY.Battle = (function () {
     s.foes = names.map((name,i) => makeFoe('boss',81,names.length === 1 ? 51 : 29+i*22,hp/names.length,{name}));
     s.main = s.foes[0];
     s.initial = s.foes.reduce((sum,e) => sum+e.max,0);
-    Object.assign(s,{heavy:10, nextAttack:1.5, pulse:1, bossAt:s.t, phase:1, round:0, focus:null});
+    Object.assign(s,{heavy:10, heavyN:0, nextAttack:1.5, pulse:1, bossAt:s.t, phase:1, round:0, focus:null});
     sound('roar');
     if (id === 7 && !s.counter) illusions();
     if ((id === 33 || id === 80) && !s.counter) {
@@ -185,8 +214,10 @@ XY.Battle = (function () {
   function report(text) { s.status = text; s.statusUntil = s.t+2.6; }
   function effect(type,u,r,time=.45) { s.effects.push({type,x:u.x,y:u.y,r,until:s.t+time}); }
   function heal(amount) {
+    if (s.team.length === 1 && s.id <= 3) amount *= .6;
     allies().forEach(h => {
-      h.hp = Math.min(h.max,h.hp+Math.round(h.max*amount));
+      const cut = (s.healCutUntil > s.t || h.healCutUntil > s.t) ? .5 : 1;
+      h.hp = Math.min(h.max,h.hp+Math.round(h.max*amount*cut));
       effect('heal',h,8);
     });
   }
@@ -195,7 +226,7 @@ XY.Battle = (function () {
   }
   function hurt(h, damage, heavy=false, pure=false, source=null, shared=false) {
     if (!alive(h)) return;
-    const armor = 400+30*s.stage.lv, form = formations[s.form];
+    const armor = 400+6*s.stage.lv, form = formations[s.form];
     const defense = source?.kind === 'flying' || source?.kind === 'resist' ? h.stats.mdef : h.stats.def;
     const raw = pure ? damage : damage*armor/(armor+defense)*XY.elemRate(s.stage.elem,h.cfg.elem);
     let factor = s.form === '锋矢' && source && source.x<h.x && !heavy ? 1 : form.taken;
@@ -210,14 +241,13 @@ XY.Battle = (function () {
     }
     if (!pure && h.tauntUntil>s.t) dealt *= .55;
     if (h.barrierUntil>s.t && h.barrier>0) {
-      const absorbed = Math.min(h.barrier,dealt);
+      const absorbed = Math.min(h.barrier,dealt*(heavy ? .6 : 1));
       h.barrier -= absorbed;
       dealt -= absorbed;
     }
     // 分摊是转移伤害，各自仅累计实际减免量。
     tally().saved += Math.max(0,raw-dealt-(sand && sand !== h && !shared && !pure && (s.form === '龟甲' || sand.reflectUntil>s.t) ? raw*(sand.reflectUntil>s.t ? .4 : .25) : 0));
     h.hp = Math.max(0,h.hp-Math.round(dealt));
-    h.rage = Math.min(100,h.rage+(heavy || source?.kind === 'boss' ? 9 : 2));
     h.hitUntil = s.t+.18;
     if (source && h.reflectUntil>s.t) damageFoe(source,raw*.75);
     if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下了'); }
@@ -227,7 +257,7 @@ XY.Battle = (function () {
     let best, rank = Infinity;
     for (const e of s.foes) {
       if (!alive(e) || e.fake) continue;
-      const score = (h ? distance(h,e) : 0)-(e.clone ? 60 : 0)-(e.kind === 'healer' || e.kind === 'summoner' ? 10 : 0);
+      const score = (h ? distance(h,e) : 0)-(e.clone ? 60 : 0)-(e.kind === 'healer' || e.kind === 'summoner' || e.kind === 'hexer' || e.kind === 'breaker' ? 10 : 0);
       if (score<rank) { best = e; rank = score; }
     }
     return best;
@@ -252,7 +282,7 @@ XY.Battle = (function () {
     const { id, stage } = s;
     if (boss() && !s.counter && ((id === 52 || (id === 51 && s.form !== '雁行')) && Math.random()<.6)) return 0;
     if (s.fog>0 && s.form !== '雁行' && Math.random()<.45) return 0;
-    const armor = 400+30*stage.lv;
+    const armor = 400+6*stage.lv;
     const def = (35+stage.lv*6)*XY.BALANCE.enemyScale.def*(magic ? .8 : 1)*(s.pierce>0 ? .7 : 1);
     const atk = h.stats.atk + (magic ? (h.stats.magic-60)*.8 : 0);
     const crit = Math.random()*100<h.stats.crit;
@@ -293,29 +323,32 @@ XY.Battle = (function () {
   }
   function cast(h,i) {
     const skill = h.skills[i];
-    if (!skill || h.cd[i]>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
-    if (skill.uses && h.uses>=skill.uses) return;
+    if (!skill || (Number(h.cd[i])||0)>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
+    const used = skill.uses ? ((h.uses && h.uses[skill.id]) || 0) : 0;
+    if (skill.uses && used >= skill.uses) return;
     const dead = skill.kind === 'revive' ? s.team.find(u => !alive(u)) : null;
     if (skill.kind === 'revive' && !dead) return;
-    h.cd[i] = skill.cd;
-    if (skill.uses) h.uses++;
+    h.cd[i] = Number(skill.cd) || 0;
+    if (skill.uses) { if (!h.uses) h.uses = {}; h.uses[skill.id] = used + 1; }
     const buff = (key,seconds) => { s[key] = Math.max(s[key],seconds); };
     const free = () => allies().forEach(u => u.lock=0);
     switch (skill.kind) {
       case 'heal': {
-        heal(.22*(1+h.stats.heal/100)*healPenalty());
+        heal(.18*(1+h.stats.heal/100)*healPenalty());
         break;
       }
       case 'barrier':
         allies().forEach(u => {
-          u.barrier = Math.max(u.barrier || 0, Math.round(u.max*.2));
-          u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+6);
+          const shield = Math.round((u.max*.12 + u.stats.def*.08) * (s.team.length === 1 && s.id <= 3 ? .6 : 1));
+          u.barrier = Math.max(u.barrier || 0, shield);
+          u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+4);
           effect('guard', u, 9);
         });
         break;
       case 'boost': buff('boost', 8); break;
       case 'revive':
-        dead.hp = Math.round(dead.max*.4);
+        dead.hp = Math.round(dead.max*.25);
+        dead.healCutUntil = s.t+10;
         Object.assign(dead, { hitUntil:0, attackUntil:0, dashUntil:0, lock:0 });
         effect('heal', dead, 10);
         break;
@@ -370,10 +403,29 @@ XY.Battle = (function () {
       case 'mend': heal(.2); buff('pierce',6); break;
       case 'lotus': buff('guard',8); buff('haste',8); break;
       case 'void': free(); strike(h,target(),8,true); break;
+      case 'pudu': {
+        heal(.18*healPenalty());
+        const solo = s.team.length === 1 && s.id <= 3;
+        allies().forEach(u => {
+          const shield = Math.round((u.max*.12 + u.stats.def*.08) * (solo ? .6 : 1));
+          u.barrier = Math.max(u.barrier || 0, shield);
+          u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+4);
+          effect('guard', u, 9);
+        });
+        if (solo) {
+          enemies().forEach(u => strike(h,u,2.5,true,true));
+          effect('buddha', h, 28, .6);
+        }
+        break;
+      }
+      case 'combo': h.combo=3; h.tick=s.t; break;
+      case 'bombard': h.bombard=4; h.tick=s.t; break;
+      case 'reflect': h.reflectUntil=s.t+6; effect('guard',h,20); break;
     }
     h.attackUntil=s.t+.26;
-    report(h.cfg.name+' · '+skill.name);
-    sound('cast');
+    const light = skill.kind === 'pudu' && s.team.length === 1 && s.id <= 3;
+    report(h.cfg.name+' · '+(light ? '佛光普照' : skill.name));
+    sound(skill === h.cfg.ult ? 'ult' : 'cast');
   }
   function turn(h,dt) {
     h.cd = h.cd.map(t => Math.max(0,t-dt));
@@ -383,8 +435,8 @@ XY.Battle = (function () {
     if (s.auto && s.t>=1.2) {
       if (h.id === 'tang') {
         if (s.team.some(u => !alive(u))) cast(h,3);
-        if (weakest<.7) cast(h,0);
-        if (((boss() || s.env) && s.heavy<=5) || weakest<.5) cast(h,1);
+        if (weakest<.55 && !(s.healCutUntil>s.t)) cast(h,0);
+        if (((boss()||s.env)&&s.heavy<=5&&(s.heavyN||0)%2===0) || weakest<.5) cast(h,1);
         if (!s.boost && (boss() || s.env || s.wave===3 || s.foes.length>=12)) cast(h,2);
       } else {
         cast(h,0);
@@ -394,23 +446,7 @@ XY.Battle = (function () {
           cast(h,3);
         }
       }
-    }
-    if (h.rage>=100 && enemies().length && (h.id !== 'tang' || solo || weakest<.5)) {
-      h.rage = 0;
-      const ult = h.cfg.ult;
-      const light = ult.kind==='pudu' && solo;
-      if (ult.kind==='pudu') {
-        heal(.32*healPenalty());
-        for(const u of allies()){u.barrier=u.max*.2;u.barrierUntil=s.t+5;effect('guard',u,9);}
-        if (solo) {
-          enemies().forEach(u => strike(h,u,2.5,true,true));
-          effect('buddha', h, 28, .6);
-        }
-      } else if (ult.kind==='combo') { h.combo=3; h.tick=s.t; }
-      else if (ult.kind==='bombard') { h.bombard=4; h.tick=s.t; }
-      else { h.reflectUntil=s.t+6; effect('guard',h,20); }
-      report(h.cfg.name+' · '+(light ? '佛光普照' : ult.name));
-      sound('ult');
+      cast(h,4);
     }
     h.next -= dt*(1+(s.haste>0 ? .4 : 0)+(s.pierce>0 && h.id === 'wukong' ? .5 : 0));
     const e=target(h);
@@ -422,7 +458,6 @@ XY.Battle = (function () {
     }
     if (h.next<=0 && alive(e)) {
       h.next += h.stats.interval;
-      h.rage = Math.min(100,h.rage+7);
       if (h.id==='bajie' || (s.form==='雁行' && h.id==='wukong')) splash(h,e,h.cfg.coef,s.form==='雁行'?14:10,h.cfg.magic?'water':'strike');
       else {
         if(s.form==='锥形' && h.id==='wukong' && s.focus===e){h.x=clamp(e.x-5);h.y=e.y;h.dashUntil=s.t+.45;}
@@ -475,15 +510,19 @@ XY.Battle = (function () {
   function attack(dt) {
     const party = allies(), foes = enemies();
     if (!party.length || !foes.length || s.turned>0) return;
-    const damage = s.damage*(1+(s.phase-1)*.06);
+    const damage = s.damage*(1+(s.phase-1)*.10);
     if (boss() || s.env) {
       s.heavy -= dt;
       if (s.heavy<=0) {
         const pure = s.id === 72 && !s.counter;
-        party.forEach(h => hurt(h,damage*(s.id>=1 && s.id<=3 ? 4 : 2.1),true,pure));
+        party.forEach(h => hurt(h,damage*(s.id>=1 && s.id<=3 ? 14 : 2.4),true,pure));
+        s.heavyN = (s.heavyN||0) + 1;
+        if (s.heavyN % 2 === 0) party.forEach(h => { h.barrier = 0; h.barrierUntil = 0; });
+        if (s.heavyN % 3 === 0) s.healCutUntil = s.t + 6;
+        party.forEach(h => { h.dotUntil = s.t + 4; h.dotDps = damage * .25; });
         if (s.id === 8 && s.form !== '龟甲') party[0].lock = 2;
-        s.heavy = 23-2*s.phase;
-        report(s.form === '龟甲' && !pure ? '龟甲生效 · 已卸去重击' : '重击落下 · 留意全队血量');
+        s.heavy = 20-2*s.phase;
+        report(s.form === '龟甲' && !pure ? '龟甲生效 · 已卸去重击' : '重击落下 · 留意全队血量与毒瘴');
         sound('hurt');
       }
     }
@@ -491,10 +530,10 @@ XY.Battle = (function () {
     if (!boss()) return approach(dt,party,foes);
     s.nextAttack -= dt*(foes[0].slow>0 ? .6 : 1);
     if (s.nextAttack>0) return;
-    s.nextAttack += 1.6;
+    s.nextAttack += s.phase === 3 ? 1.15 : 1.45;
     const unit = party[s.round++ % party.length];
     if (boss() && s.id === 45 && !s.counter) party.forEach(h => hurt(h,damage*.6));
-    else { const e=target(); if(e){e.attackUntil=s.t+.3;hurt(unit,damage*1.6,false,false,e);} }
+    else { const e=target(); if(e){e.attackUntil=s.t+.3;hurt(unit,damage*1.9,false,false,e);} }
     foes.forEach(e => { if (e.clone) hurt(unit,e.clone.stats.atk*(s.id === 80 ? 1.2 : .45)); });
   }
   function advance(dt) {
@@ -506,7 +545,7 @@ XY.Battle = (function () {
       if (s.delay<=0) {
         if (s.wave === 3) return finish(true);
         s.wave++;
-        heal(.25);
+        heal(.05);
         begin();
       }
       return;
@@ -530,6 +569,19 @@ XY.Battle = (function () {
       e.slow -= dt;
     });
     allies().forEach(h => turn(h,dt));
+    for (const h of allies()) {
+      if (h.dotUntil > s.t && h.hp > 0) {
+        const a2 = 150 + 10*s.stage.lv;
+        h.dotAcc = (h.dotAcc||0) + h.dotDps*dt*a2/(a2 + h.stats.def);
+        const tick = Math.floor(h.dotAcc);
+        h.dotAcc -= tick;
+        if (tick > 0) {
+          h.hp = Math.max(0, h.hp - tick);
+          h.hitUntil = s.t + .1;
+          if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下了'); }
+        }
+      }
+    }
     if (!alive(s.focus)) s.focus = null;
     if (!allies().length) return finish(false);
     s.foes=enemies();
@@ -566,7 +618,7 @@ XY.Battle = (function () {
     if (s.main) return s.heavy<=6?'龟甲':s.fog?'雁行':s.env?'锋矢':'锥形';
     if (s.foes.some(e=>e.kind==='assassin' && e.x<33 && e.y>32 && e.y<70)) return '龟甲';
     if (s.foes.length>=24) return '雁行';
-    return s.foes.some(e=>e.kind==='healer'||e.kind==='summoner')?'锥形':'锋矢';
+    return s.foes.some(e=>e.kind==='healer'||e.kind==='summoner'||e.kind==='hexer'||e.kind==='breaker')?'锥形':'锋矢';
   }
   function approach(dt,party,foes){
     const sand=party.find(h=>h.id==='sha');
@@ -591,8 +643,10 @@ XY.Battle = (function () {
         const k=Math.min(1,dt*cfg.speed*(e.slow>0?.45:1)/Math.max(.01,d));
         e.x+=(goal.x-e.x)*k;e.y+=(goal.y-e.y)*k;
       }else if(s.t>=e.next){
-        e.next=s.t+2.2; e.attackUntil=s.t+.3;
-        hurt(unit,s.damage*cfg.atk*.052,false,false,e);
+        e.next=s.t+2.0; e.attackUntil=s.t+.3;
+        hurt(unit,s.damage*cfg.atk*.06,false,false,e);
+        if(e.kind==='hexer')unit.healCutUntil=s.t+3;
+        if(e.kind==='breaker'){unit.barrier=0;unit.barrierUntil=0;}
       }
       if(e.kind==='flying')continue;
       for(let j=0;j<i;j++){
@@ -625,13 +679,14 @@ XY.Battle = (function () {
         <div class="bt-log"></div>
         <div class="bt-party">${XY.HERO_ORDER.map(id => {
           const kit = s.team.find(u => u.id === id)?.skills || [];
-          const slots = [0,1,2,3].map(i => `<i>${icon(kit[i])}</i>`).join('');
-          return `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name}">
-          <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]}</b><div class="bt-track"><i></i></div><div class="bt-track bt-rage"><i></i></div>
+          const slots = [0,1,2,3,4].map(i => `<i>${icon(kit[i])}</i>`).join('');
+          const lvNow = XY.State.expInfo ? XY.State.expInfo().level : 1;
+          return `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name} Lv.${lvNow}">
+          <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]} <span class="bt-lv">Lv.${lvNow}</span></b><div class="bt-track"><i></i></div><div class="bt-track bt-exp"><i></i></div>
           <div class="bt-dots">${slots}</div></button>`;
         }).join('')}</div>
-        <div class="bt-legend">实心　可用　　空心　尚未解锁</div>
-        <div class="bt-skills" hidden>${['本命','法宝','坐骑','灵宠'].map((slot,i) => `<button data-do="skill" data-id="${i}" aria-label="${slot}"></button>`).join('')}</div>
+        <div class="bt-legend">点头像手动施法 · 技能冷却完毕即可释放</div>
+        <div class="bt-skills" hidden>${['本命','法宝','坐骑','灵宠','绝技'].map((slot,i) => `<button data-do="skill" data-id="${i}" aria-label="${slot}"></button>`).join('')}</div>
         <div class="bt-controls"><button data-do="pause">暂停</button><button data-do="speed">× 1</button><button data-do="mode"></button></div>
       </div>
       <div class="bt-pause" hidden><div><strong>暂歇片刻</strong><p>撤退将按失败结算</p><button data-do="quit">撤退</button><button data-do="resume">继续西行</button></div></div>`;
@@ -642,7 +697,8 @@ XY.Battle = (function () {
       h.card = card;
 
       h.hpBar = card.querySelector('.bt-track i');
-      h.rageBar = card.querySelector('.bt-rage i');
+      h.expBar = card.querySelector('.bt-exp i');
+      h.expTrack = card.querySelector('.bt-exp');
       h.dots = card.querySelectorAll('.bt-dots i');
     });
   }
@@ -650,7 +706,7 @@ XY.Battle = (function () {
     if (s.delay) return s.wave === 3 ? '功成' : '整装出发';
     if (s.warning) return `${s.env ? '巨浪' : s.id === 7 ? '白骨爪' : '重击'} ${s.heavy.toFixed(1)} 秒 · ${s.form === '龟甲' ? '龟甲已就位' : '切龟甲'}`;
     if (s.env) return '护住经卷 · 点经卷加快进度';
-    if (!boss()) return {雁行:'妖潮密集 · 横扫清群',锋矢:'正面迎敌 · 攻守兼备',锥形:'点选回春妖、招魂妖集火',龟甲:'影袭妖绕后 · 保护唐僧'}[s.advice];
+    if (!boss()) return {雁行:'妖潮密集 · 横扫清群',锋矢:'正面迎敌 · 攻守兼备',锥形:'点选回春/招魂/禁疗/破盾妖集火',龟甲:'影袭妖绕后 · 保护唐僧'}[s.advice];
     if (s.copies) return patterns[7];
     if (s.shield) return '星盾护体 · 法宝可破';
     if (s.id === 61 && !s.counter) return '三犀合力 · '+['寒气冰封','暑热灼烧','尘沙遮眼'][s.weather || 0];
@@ -683,30 +739,37 @@ XY.Battle = (function () {
     const f=tally();
     text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
     text('.bt-log',`${form}　伤害 ${Math.round(f.damage)}　击杀 ${f.kills}　减免 ${Math.round(f.saved)}`);
+    const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false };
+    const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
     s.team.forEach(h => {
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
       h.card.classList.toggle('bt-picked',h === selected);
       h.card.disabled = !alive(h);
       h.hpBar.style.width = rate(h)*100+'%';
-      h.rageBar.style.width = h.rage+'%';
+      if (h.expBar) h.expBar.style.width = expPct+'%';
+      if (h.expTrack) h.expTrack.classList.toggle('maxed',!!lv.maxed);
       h.skills.forEach((skill,i) => {
-        const used = skill && skill.uses && h.uses>=skill.uses;
+        const used = !!(skill && skill.uses && ((h.uses && h.uses[skill.id]) || 0) >= skill.uses);
         const canRevive = !(skill && skill.kind === 'revive') || s.team.some(u => !alive(u));
-        const ready = skill && !used && canRevive && h.cd[i]<=0 && h.lock<=0 && s.foes.length && !s.delay;
-        h.dots[i].classList.toggle('bt-ready',!!ready);
-        h.dots[i].classList.toggle('bt-wait',!!skill && !ready);
-        if (skill && !ready) h.dots[i].style.setProperty('--fill',used?'0deg':`${360*(1-h.cd[i]/skill.cd)}deg`);
+        const cdLeft = Number(h.cd[i]) || 0;
+        const ready = !!(skill && !used && canRevive && cdLeft<=0 && h.lock<=0 && s.foes.length && !s.delay);
+        if (h.dots[i]) {
+          h.dots[i].classList.toggle('bt-ready',ready);
+          h.dots[i].classList.toggle('bt-wait',!!skill && !ready);
+          if (skill && !ready) h.dots[i].style.setProperty('--fill',used?'0deg':`${360*(1-cdLeft/(Number(skill.cd)||1))}deg`);
+        }
         if (h === selected) {
           const b = $('.bt-skills').children[i];
+          if (!b) return;
           b.disabled = !ready;
-          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : h.cd[i]>0 ? Math.ceil(h.cd[i])+'s' : canRevive ? skill.name : '无人倒下';
+          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : canRevive ? skill.name : '无人倒下';
           if (b.textContent !== label) b.textContent = label;
         }
       });
     });
     $('.bt-skills').hidden = !selected;
     $('.bt-legend').hidden = !!selected;
-    text('.bt-legend',s.statusUntil>s.t?s.status:focus?'集火 · '+focus.name:'点头像手动施法 · 怒满自动施放绝技');
+    text('.bt-legend',s.statusUntil>s.t?s.status:focus?'集火 · '+focus.name:'点头像手动施法 · 技能冷却完毕即可释放');
     text('[data-do="mode"]',auto ? '自动' : '手动');
     text('[data-do="speed"]','× '+s.speed);
   }

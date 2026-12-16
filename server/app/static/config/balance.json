@@ -6,7 +6,7 @@
     "sha": { "hp": 1400, "atk": 120, "def": 85, "mdef": 60, "interval": 1.2, "coef": 0.7 }
   },
   "enemyScale": { "hp": 1, "atk": 1, "def": 1 },
-  "enhance": { "max": 120, "rateMax": 99, "rateMin": 1, "costBase": 24, "costLv": 11, "costQuad": 0.35 },
-  "econ": { "clearBase": 90, "clearLv": 45, "failBack": 0.6 },
+  "enhance": { "max": 120, "rateMax": 99, "rateMin": 1, "costBase": 18, "costLv": 7, "costQuad": 0.18 },
+  "econ": { "clearBase": 90, "clearLv": 45, "failBack": 0.5 },
   "elemRate": { "strong": 1.3, "weak": 0.8 }
 }

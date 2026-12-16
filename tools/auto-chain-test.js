@@ -44,10 +44,12 @@ assert.equal(starts.length, 1, '应直接开打第 2 难');
 assert.equal(starts[0][0].id, 2);
 assert.equal(screen.className, 'battle');
 assert.match(toast.textContent, /自动前往/);
+assert.match(toast.textContent, /升至 Lv\.2/, '首通发经验升级应在提示中体现');
+assert.equal(state.level, 2, '通关奖励应升至 2 级');
 assert.equal(stops, 1, '结束旧战斗后应停帧');
 
 // 2) 第 2 难失败 → 停止自动续行，展示介入提示，不自动开下一场。
-state.run = { id:2, formation:'锋矢', point:{ wave:1, team:{}, earned:30, formation:'锋矢', stats:stats() }, failed:false, earned:30, stats:stats() };
+state.run = { kind:'main', id:2, formation:'锋矢', point:{ wave:1, team:{}, earned:30, formation:'锋矢', stats:stats() }, failed:false, freeUsed:false, earned:30, stats:stats() };
 starts = [];
 XY.UI.end(false, 30, stats());
 assert.equal(state.run.id, 2);
@@ -57,10 +59,11 @@ assert.equal(screen.className, 'story');
 assert.match(screen.innerHTML, /全队倒下/);
 assert.match(screen.innerHTML, /自动西行中断/);
 
-// 3) 玩家介入：香火复活 → 继续第 2 难；再通关 → 继续自动进入第 3 难。
+// 3) 玩家介入：前五难首次失败免香火 → 免费续行；再通关 → 继续自动进入第 3 难。
 const click = data => screen.onclick({ target: { closest: () => ({ dataset: { do: data } }) } });
 click('play');
-assert.equal(state.incense, 2, '复活应消耗一份香火');
+assert.equal(state.run.freeUsed, true, '前五难首次失败应标记免香火续行');
+assert.equal(state.incense, 3, '免费续行不应消耗香火');
 assert.equal(state.run.failed, false);
 assert.equal(starts.length, 1, '复活后应重新开打第 2 难');
 assert.equal(starts[0][0].id, 2);
@@ -71,6 +74,20 @@ assert.equal(state.cleared[2], true);
 assert.equal(state.run?.id, 3, '第 2 难过关后应自动进入第 3 难');
 assert.equal(starts.length, 2);
 assert.equal(starts[1][0].id, 3);
+
+// 3b) 新手护持用完 / 第 6 难起失败 → 消耗香火复活。
+state.run = { kind:'main', id:6, formation:'锋矢', point:{ wave:2, team:{}, earned:20, formation:'锋矢', stats:stats() }, failed:true, freeUsed:false, earned:20, stats:stats() };
+starts = [];
+XY.UI.home();
+assert.match(screen.innerHTML, /香火复活/);
+assert.equal(state.incense, 3);
+click('play');
+assert.equal(state.incense, 2, '第 6 难失败应消耗一份香火');
+assert.equal(state.run.failed, false);
+assert.equal(state.run.freeUsed, false, '付费复活不应标记免费');
+assert.equal(starts.length, 1);
+assert.equal(starts[0][0].id, 6);
+assert.equal(starts[0][1].revived, true);
 
 // 4) 最后一难通关（全通）→ 展示九九归真结算页，不再自动续行。
 for (const st of XY.STAGES) {
@@ -86,4 +103,4 @@ assert.equal(state.run, null, '全通后应清空行进');
 assert.equal(starts.length, 0, '全通后不再自动开战');
 assert.match(screen.innerHTML, /九九归真/);
 
-process.stdout.write('通过全自动续关（通关自动下一难 / 失败停下提示 / 香火复活续行 / 全通结算）\n', () => process.exit(0));
+process.stdout.write('通过全自动续关（通关自动下一难 / 失败停下提示 / 前五难免费续行 / 香火复活续行 / 全通结算）\n', () => process.exit(0));

@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.5';
+XY.VERSION = '0.4.6';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -8,9 +8,25 @@ XY.ELEM_RATE = { strong: 1.3, weak: 0.8 };
 
 /* 数值热更参数：可在云端 config/balance.json 覆盖，balance.js 启动时应用本地缓存 */
 XY.BALANCE = {
-  enhance: { max: 120, rateMax: 99, rateMin: 1, costBase: 24, costLv: 11, costQuad: 0.35 },
+  enhance: { max: 120, rateMax: 99, rateMin: 1, costBase: 18, costLv: 7, costQuad: 0.18 },
   enemyScale: { hp: 1, atk: 1, def: 1 },
-  econ: { clearBase: 90, clearLv: 45, failBack: 0.6 }
+  econ: { clearBase: 90, clearLv: 45, failBack: 0.5 }
+};
+
+/* 等级：全队共享，最高 120 级；升级所需经验随等级二次增长，属性按等级线性加成 */
+XY.LEVEL = {
+  max: 120,
+  perLevel: 0.003,
+  need: function (level) {
+    var k = Math.max(0, Math.min(XY.LEVEL.max - 1, (Math.floor(level) || 1) - 1));
+    return Math.round(50 + 15 * k + 0.35 * k * k);
+  },
+  mult: function (level) {
+    var lv = Math.max(1, Math.min(XY.LEVEL.max, Math.floor(level) || 1));
+    return 1 + (lv - 1) * XY.LEVEL.perLevel;
+  },
+  clearExp: function (stage) { return 80 + 14 * (stage.lv || stage.id || 1); },
+  repeatExp: function (stage) { return 40 + 7 * (stage.lv || stage.id || 1); }
 };
 
 XY.elemRate = function (atkElem, defElem) {
@@ -20,19 +36,19 @@ XY.elemRate = function (atkElem, defElem) {
   return 1;
 };
 
-/* 角色：普攻自动，技能圈 4 格（原生 / 法宝 / 坐骑 / 宠物） */
+/* 角色：普攻自动，技能圈 5 格（本命 / 法宝 / 坐骑 / 灵宠 / 绝技），冷却完毕即可释放 */
 XY.HEROES = {
   tang: {
     id: 'tang', name: '唐僧', short: '唐', elem: '水', role: '辅助 · 治疗护盾',
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
-    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 12, kind: 'heal', desc: '加血：全队回复 22% 生命' },
+    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal', desc: '加血：全队回复 18% 生命（每场 6 次）' },
     support: [
-      { id: 'hushen', name: '护身', slot: '法宝', short: '盾', cd: 16, kind: 'barrier', desc: '加盾：全队获得 20% 生命护盾，持续 6 秒' },
-      { id: 'longma', name: '龙马', slot: '坐骑', short: '攻', cd: 18, kind: 'boost', desc: '加攻：全队攻击提高 30%，持续 8 秒' },
-      { id: 'huanhun', name: '还魂', slot: '灵宠', short: '复', cd: 20, kind: 'revive', desc: '复活：救起一名倒下的队友，回复 40% 生命' }
+      { id: 'hushen', name: '护身', slot: '法宝', short: '盾', cd: 20, uses: 3, kind: 'barrier', desc: '加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒（每场 3 次）' },
+      { id: 'longma', name: '龙马', slot: '坐骑', short: '攻', cd: 18, uses: 2, kind: 'boost', desc: '加攻：全队攻击提高 30%，持续 8 秒（每场 2 次）' },
+      { id: 'huanhun', name: '还魂', slot: '灵宠', short: '复', cd: 45, uses: 1, kind: 'revive', desc: '复活：救起一名倒下的队友，回复 25% 生命，10 秒内受疗减半（每场 1 次）' }
     ],
-    ult: { id: 'pudu', name: '普度', rage: 100, kind: 'pudu', desc: '全队回复 32% 生命并获得护盾，持续 5 秒' },
+    ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu', desc: '冷却 22 秒：全队回复 18% 生命并获得护盾，持续 4 秒；单人出战化为佛光普照' },
     line: '开局只有你一个人。佛光微弱，但够撑到五行山。'
   },
   wukong: {
@@ -40,7 +56,7 @@ XY.HEROES = {
     hp: 1250, atk: 165, def: 60, mdef: 55, interval: 1.1, coef: 0.9, magic: false,
     unlockAt: 3,
     skill: { id: 'jindou', name: '筋斗云', short: '斗', cd: 10, kind: 'dash', coef: 3.2, desc: '突进至目标身前，造成 320% 物伤' },
-    ult: { id: 'dasheng', name: '分身连击', rage: 100, kind: 'combo', coef: 2, desc: '连续三击，每击造成 200% 物伤' },
+    ult: { id: 'dasheng', name: '分身连击', cd: 16, kind: 'combo', coef: 2, desc: '冷却 16 秒：连续三击，每击造成 200% 物伤' },
     line: '师父，俺老孙来也。'
   },
   bajie: {
@@ -48,7 +64,7 @@ XY.HEROES = {
     hp: 1100, atk: 150, def: 45, mdef: 70, interval: 1.25, coef: 0.85, magic: true,
     unlockAt: 4,
     skill: { id: 'tianpeng', name: '天河水阵', short: '水', cd: 9, kind: 'water', coef: 2.6, radius: 17, desc: '范围 260% 法伤并减速 40%' },
-    ult: { id: 'jiuchi', name: '天蓬轰击', rage: 100, kind: 'bombard', coef: 1.35, radius: 20, desc: '连续四次范围法术轰击，星盾目标伤害翻倍' },
+    ult: { id: 'jiuchi', name: '天蓬轰击', cd: 18, kind: 'bombard', coef: 1.35, radius: 20, desc: '冷却 18 秒：连续四次范围法术轰击，星盾目标伤害翻倍' },
     line: '师父，有俺老猪在，饭管够……妖也管够。'
   },
   sha: {
@@ -56,7 +72,7 @@ XY.HEROES = {
     hp: 1400, atk: 120, def: 85, mdef: 60, interval: 1.2, coef: 0.7, magic: false,
     unlockAt: 5,
     skill: { id: 'liusha', name: '流沙壁垒', short: '沙', cd: 9, kind: 'taunt', desc: '嘲讽周围敌人，格挡 45% 伤害，持续 4 秒' },
-    ult: { id: 'juanlian', name: '不动明王', rage: 100, kind: 'reflect', desc: '6 秒内分摊队友伤害并反伤' },
+    ult: { id: 'juanlian', name: '不动明王', cd: 24, kind: 'reflect', desc: '冷却 24 秒：6 秒内分摊队友伤害并反伤' },
     line: '大师兄，师父，我断后。'
   }
 };
@@ -264,6 +280,8 @@ XY.BATTLE_FOES = {
   flying:   { name: '飞妖', hp: .8, speed: 20, atk: .9, range: 14 },
   healer:   { name: '回春妖', hp: .9, speed: 11, atk: .6, range: 23 },
   summoner: { name: '招魂妖', hp: 1.1, speed: 10, atk: .75, range: 24 },
+  hexer:    { name: '禁疗妖', hp: .95, speed: 12, atk: .75, range: 20 },
+  breaker:  { name: '破盾妖', hp: 1.05, speed: 11, atk: .9, range: 8 },
   elite:    { name: '巡山精英', hp: 2.8, speed: 11, atk: 2.4, range: 8 },
   boss:     { name: '妖王', hp: 1, speed: 12, atk: 1, range: 12 },
   scroll:   { name: '经卷', hp: 1, speed: 0, atk: 0, range: 0 }
@@ -329,7 +347,7 @@ XY.buildRoute = function (stage) {
 
 /* 战力：只做参考尺 */
 XY.power = function (stats) {
-  return Math.round(stats.hp / 10 + stats.atk * 2 + stats.magic * 1.6 + stats.def * 1.5 + (stats.crit || 0) * 30);
+  return Math.round(stats.hp / 10 + stats.atk * 2 + stats.magic * 1.6 + stats.def * 2 + (stats.mdef || 0) * 1.2 + (stats.crit || 0) * 30 + (stats.heal || 0) * 8);
 };
 
 /* 后端 api 前缀：本地开发 / 线上 / App 壳统一从这里取，避免各处配置漂移 */

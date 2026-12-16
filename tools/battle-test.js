@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 let frame, click, battle, result, checkpoint;
-const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(4).fill(node)};
+const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(5).fill(node)};
 const root = {classList:{add(){}},
   querySelector: () => node,
   addEventListener: (_, handler) => { click = handler; },
@@ -57,6 +57,18 @@ for (const stage of XY.STAGES) {
   }
   result = null;
   XY.Battle.start(stage,null,'锋矢',true);
+  if (stage.id===1) {
+    assert.equal(battle.rage, undefined, '战斗不应再有怒气状态');
+    const tang = battle.team[0];
+    assert.ok(battle.team.every(h=>!('rage' in h)), '角色不应再有怒气属性');
+    assert.equal(tang.skills.length, 5, '技能圈应为 5 槽');
+    assert.equal(tang.skills[4].kind, 'pudu', '第 5 槽为绝技');
+    assert.match(tang.skills[4].desc, /冷却/);
+    assert.deepEqual(tang.cd, [0,0,0,0,0]);
+    assert.equal(typeof tang.uses, 'object');
+    assert.ok(tang.expBar && tang.expTrack, 'HUD 应挂载经验条');
+    assert.equal(typeof node.style.width, 'string', '经验条应随渲染更新宽度');
+  }
   let clock = performance.now(), resumed = false, steps = 0, fxBuddha = 0, light = false;
   const waves = new Set();
   for (let i=0; !result && i<6000; i++) {
@@ -104,6 +116,8 @@ for (const stage of XY.STAGES) {
   XY.Battle.stop();
   XY.State.reward(stage);
 }
+assert.ok(state.level > 1, '通关发奖应累计经验升级');
+assert.ok(state.level <= XY.LEVEL.max, '等级不应超过上限');
 // 倍速跨战斗持久化：新战斗沿用已保存速度，切换后写回设置。
 prefs.speed = 3;
 XY.Battle.start(XY.STAGES[0],null,'锋矢',true);
@@ -112,4 +126,4 @@ press({do:'speed'});
 assert.equal(battle.speed, 1);
 assert.equal(prefs.speed, 1, '切换倍速应写回设置');
 XY.Battle.stop();
-console.log(`通过 ${XY.STAGES.length} 难三段战斗、单人佛光缩放、倍速持久化、切阵冷却与断点恢复`);
+console.log(`通过 ${XY.STAGES.length} 难三段战斗、冷却制 5 槽技能、单人佛光缩放、倍速持久化、切阵冷却与断点恢复`);

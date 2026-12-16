@@ -16,6 +16,7 @@ XY.MetaUI = (function () {
     const out = [];
     if (r.essence) out.push('灵蕴 +' + r.essence);
     if (r.silver) out.push('银两 +' + r.silver);
+    if (r.exp) out.push('经验 +' + r.exp);
     if (r.merit) out.push('功德 +' + r.merit);
     if (r.incense) out.push('香火 +' + r.incense);
     if (r.tickets) out.push('寻宝令 +' + r.tickets);
@@ -239,6 +240,7 @@ XY.MetaUI = (function () {
     const id = run.dungeon, diff = run.diff;
     const def = XY.Dungeon.get(id);
     const df = def && def.diffs[diff];
+    const lvBefore = s.level || 1;
     const res = XY.Dungeon.finish(s, id, diff, true);
     s.run = null;
     XY.State.save();
@@ -246,6 +248,7 @@ XY.MetaUI = (function () {
     const left = res.left != null ? res.left : XY.Dungeon.leftOf(s, id);
     const body = `<div class="center"><h2>${def ? def.name : '副本'} · ${df ? df.name + '难度' : ''}</h2><p>${res.ok ? (res.first ? '首次通关！已解锁该难度扫荡。' : '历练完成，奖励已入行囊。') : (res.msg || '奖励结算异常')}</p></div>
       ${row('获得奖励', rewards.length ? rewards.join('、') : '无')}
+      ${row('当前等级', 'Lv.' + (s.level || 1) + ((s.level || 1) > lvBefore ? ' · 升级！' : ''))}
       ${row('今日剩余次数', left + ' 次')}
       ${row('通关标记', res.ok && res.first ? '首次通关' : '已通')}
       <section class="card"><h3>扫荡</h3><p>回到历练页，点击该难度的「扫荡」即可消耗次数领取奖励，无需再战。</p></section>`;

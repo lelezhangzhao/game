@@ -10,6 +10,7 @@ XY.Field = (function () {
     resist:['#9893ff','#502782','#84e5d1'], assassin:['#af3878','#331944','#575078'],
     ranged:['#93be58','#285244','#e08c44'], flying:['#49ccde','#3d307b','#618bda'],
     healer:['#5ad8a2','#176563','#eab5dd'], summoner:['#bb6edf','#421957','#ffdbb3'],
+    hexer:['#a68bf0','#3a2a6b','#e2d7ff'], breaker:['#f08a4b','#5a2a26','#ffe2c4'],
     elite:['#ed513d','#5f193b','#b93a44'], boss:['#bb2154','#361243','#78254b'],
     bone:['#ede2ff','#663485','#fff4db'], scroll:['#ffbb53','#9e3624','#fff1bc']
   };

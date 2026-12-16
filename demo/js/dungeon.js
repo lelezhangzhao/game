@@ -7,9 +7,9 @@ XY.Dungeon = (function () {
       desc: '果园木灵成精，树精护着满地人参果。孙悟空偷果的旧账，今天该结一结了。',
       waveNames: ['守园木灵', '偷果小妖'],
       diffs: [
-        { name: '凡', lv: 8, scale: 0.85, silver: 4000, charmChance: 0.3, rec: '初入卷 1' },
-        { name: '灵', lv: 16, scale: 0.9, silver: 8000, charmChance: 0.5, rec: '卷 2 水准' },
-        { name: '仙', lv: 30, scale: 1, silver: 15000, charmChance: 0.7, rec: '终局水准' }
+        { name: '凡', lv: 8, scale: 0.81, silver: 4000, exp: 200, charmChance: 0.3, rec: '初入卷 1' },
+        { name: '灵', lv: 16, scale: 0.67, silver: 8000, exp: 400, charmChance: 0.5, rec: '卷 2 水准' },
+        { name: '仙', lv: 30, scale: 0.57, silver: 15000, exp: 800, charmChance: 0.7, rec: '终局水准' }
       ]
     },
     forge: {
@@ -18,9 +18,9 @@ XY.Dungeon = (function () {
       desc: '铁扇仙的炉火千年不熄，炉灵守着满炉强化符。火气大，爆率也大。',
       waveNames: ['炉前火妖', '煽风火妖'],
       diffs: [
-        { name: '凡', lv: 24, scale: 0.85, charms: 2, merit: 40, rec: '卷 3 初' },
-        { name: '灵', lv: 34, scale: 0.9, charms: 3, merit: 80, rec: '卷 4 水准' },
-        { name: '仙', lv: 48, scale: 1, charms: 4, merit: 140, rec: '终局水准' }
+        { name: '凡', lv: 24, scale: 0.54, charms: 2, merit: 40, exp: 300, rec: '卷 3 初' },
+        { name: '灵', lv: 34, scale: 0.50, charms: 3, merit: 80, exp: 600, rec: '卷 4 水准' },
+        { name: '仙', lv: 48, scale: 0.50, charms: 4, merit: 140, exp: 1200, rec: '终局水准' }
       ]
     }
   };
@@ -37,7 +37,8 @@ XY.Dungeon = (function () {
     if (lv <= 3) return 14 + lv * 2;
     if (lv === 4) return 38;
     if (lv === 5) return 49;
-    return 63 + (lv - 6) * 1.7;
+    if (lv === 6) return 60;
+    return 60 + (lv - 6) * 6;
   }
 
   function stage(id, diffIndex) {
@@ -62,8 +63,8 @@ XY.Dungeon = (function () {
   function rewardLabel(id, diffIndex) {
     const d = DUNGEONS[id], df = d && d.diffs[diffIndex];
     if (!d || !df) return '';
-    if (id === 'garden') return '银两 ' + df.silver + ' + 强化符概率 ' + Math.round(df.charmChance * 100) + '%';
-    if (id === 'forge') return '强化符 ×' + df.charms + '（5–20%）+ 功德 ' + df.merit;
+    if (id === 'garden') return '银两 ' + df.silver + ' + 强化符概率 ' + Math.round(df.charmChance * 100) + '% · 经验 +' + df.exp;
+    if (id === 'forge') return '强化符 ×' + df.charms + '（5–20%）+ 功德 ' + df.merit + ' · 经验 +' + df.exp;
     return '';
   }
   function lockedBy(s, id) {
@@ -102,6 +103,10 @@ XY.Dungeon = (function () {
       }
       s.meta.merit = (s.meta.merit || 0) + df.merit;
       out.push('功德 +' + df.merit);
+    }
+    if (df.exp) {
+      if (XY.State && XY.State.addExp) XY.State.addExp(df.exp, s);
+      out.push('经验 +' + df.exp);
     }
     return out;
   }

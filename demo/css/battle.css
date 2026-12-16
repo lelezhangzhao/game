@@ -30,16 +30,18 @@
 .critical img{box-shadow:0 0 10px 3px #c22e13}
 .bt-party .bt-track{background:#d5c6a4;height:5px}
 .bt-party .bt-track i,.bt-ready{background:var(--mint)}
-.bt-party .bt-rage{height:3px}
-.bt-rage i{background:#cd8b29!important}
-.bt-dots{display:flex;justify-content:space-between;gap:2px}
-.bt-dots i{display:grid;place-items:center;width:20%;aspect-ratio:1;border-radius:5px;background:#ece3cd;border:1px solid #cdbea1;color:#85735a;overflow:hidden;font-style:normal}
+.bt-party .bt-exp{height:3px}
+.bt-exp i{background:#cd8b29!important}
+.bt-exp.maxed i{background:linear-gradient(90deg,#e0a52e,#f6d77a)!important}
+.bt-lv{font-size:.86em;font-weight:700;color:#a8621e;white-space:nowrap}
+.bt-dots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}
+.bt-dots i{display:grid;place-items:center;aspect-ratio:1;border-radius:5px;background:#ece3cd;border:1px solid #cdbea1;color:#85735a;overflow:hidden;font-style:normal}
 .bt-dots i svg{width:78%;height:78%;display:block;fill:currentColor}
 .bt-dots i b{font-size:clamp(8px,2.3vw,11px);font-weight:700;line-height:1}
 .bt-dots .bt-ready{background:var(--mint);color:#fff9ea;border-color:#175646}
 .bt-dots .bt-wait{background:conic-gradient(#c89543 var(--fill),#ece3cd 0);color:#4b3d28;border-color:#bda66e}
 .bt-party button:disabled .bt-dots{opacity:.6}
-.bt-skills{margin:5px 0}
+.bt-skills{margin:5px 0;grid-template-columns:repeat(5,minmax(0,1fr))}
 .bt-controls button,.bt-skills button,.bt-pause button{height:clamp(36px,5.5vh,50px)}
 .battle .bt-controls button:last-child,.battle .bt-pause button:last-child{background:var(--dark);color:#fff9ea}
 .battle .bt-skills button:enabled{background:var(--mint);color:#fff9ea}
