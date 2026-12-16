@@ -40,12 +40,9 @@ assert.match(screen.innerHTML, /data-do="tab:inn"/);
 assert.match(screen.innerHTML, /data-do="tab:profile"/);
 assert.match(screen.innerHTML, /hub hub3/);
 assert.equal((screen.innerHTML.match(/class="unit/g) || []).length, 4);
-for (const ic of ['west', 'inn', 'trial', 'world', 'profile']) {
+for (const [ic, glyph] of [['west', '行'], ['inn', '栈'], ['trial', '历'], ['world', '象'], ['profile', '我']]) {
   assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '首页应渲染 3D 页签图标 ' + ic);
-}
-for (const ic of ['west', 'inn', 'trial', 'world', 'profile']) {
-  assert.match(screen.innerHTML, new RegExp('ico3d-fb">.'), '页签应保留汉字兜底');
-  break;
+  assert.ok(screen.innerHTML.includes('ico3d-fb">' + glyph + '<'), '页签应保留汉字兜底 ' + glyph);
 }
 
 // 客栈 → 6 个 NPC，签到 / 活跃 / 离线可用。
@@ -56,6 +53,7 @@ for (const [key, ic] of [['sign', 'sign'], ['offline', 'offline'], ['goDungeon',
   assert.ok(screen.innerHTML.includes('data-do="' + key + '"'), '客栈应有入口 ' + key);
   assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), 'NPC 应用 3D 图标 ' + ic);
 }
+assert.equal((screen.innerHTML.match(/class="npc[ "]/g) || []).length, 6, '客栈应有 6 张 NPC 竖牌');
 
 // 签到。
 click('sign');
@@ -139,9 +137,18 @@ assert.match(screen.innerHTML, /火焰山/);
 // 万象 → 寻宝：单抽扣令并展示结果与记录。
 click('tab:world');
 assert.match(screen.innerHTML, /顺风耳/);
+assert.match(screen.innerHTML, /<div class="world-grid">/);
+assert.equal((screen.innerHTML.match(/class="world-card/g) || []).length, 3, '万象应有 3 张卡片');
 for (const ic of ['gacha', 'wardrobe', 'codex']) {
   assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '万象卡片应用 3D 图标 ' + ic);
 }
+const keepCleared = s.cleared;
+s.cleared = {};
+XY.MetaUI.world();
+assert.match(screen.innerHTML, /class="world-card locked" disabled/, '未解锁万象卡应渲染锁定竖牌');
+assert.match(screen.innerHTML, /通关第9难解锁/);
+s.cleared = keepCleared;
+XY.MetaUI.world();
 click('goGacha');
 assert.match(screen.innerHTML, /乾坤袋/);
 const ticketBeforePull = s.meta.tickets;

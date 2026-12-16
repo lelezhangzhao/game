@@ -49,6 +49,11 @@ assert.deepEqual(refIcons, ['sign', 'offline', 'dungeon', 'gacha', 'wardrobe', '
 for (const name of [...tabIcons, ...refIcons]) assert.ok(XY.Icon.has(name), '引用了未注册图标 ' + name);
 const html = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
 assert.ok(html.includes('js/icons.js'), 'index.html 应引入 icons.js');
-assert.ok(fs.readFileSync(path.join(ROOT, 'demo/css/meta.css'), 'utf8').includes('.ico3d-fb'), 'meta.css 应有兜底样式');
+const css = fs.readFileSync(path.join(ROOT, 'demo/css/meta.css'), 'utf8');
+assert.ok(css.includes('.ico3d-fb'), 'meta.css 应有兜底样式');
+assert.match(css, /\.npc-grid[^{]*\{[^}]*repeat\(2,1fr\)/, 'npc-grid 应为 2 列网格');
+assert.match(css, /\.world-grid[^{]*\{[^}]*repeat\(2,1fr\)/, 'world-grid 应与 npc-grid 同 2 列网格');
+assert.match(css, /\.npc > span > b/, '客栈/万象卡片应使用鎏金竖牌铭牌样式');
+assert.match(css, /\.npc\.locked:disabled[^{]*\{[^}]*opacity:1/, '未解锁卡片需保持不透明');
 
 console.log('通过 3D 图标回归：11 个资源共 ' + (total / 1024).toFixed(1) + ' KB，注册表与引用一致');

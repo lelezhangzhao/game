@@ -187,3 +187,11 @@ location ^~ /xiyou/api/ {
 - **验收**：`check-js.sh` OK；9 套 node 回归（auto-chain / battle / support / meta / gacha / dungeon / fashion / meta-ui / icon）全过；`cd server && .venv/bin/python -m pytest -q` 19 passed；`tools/smoke.sh` PASS（17 js + 11 icons 200）；本地 headless 375×812 与 360×640 截图验收 5 页签 / 客栈 6 NPC / 万象 3 卡片图标全部加载、无横向溢出、0 console 错误（含未解锁灰化与移除 locked 后彩图核对）。
 - **APK 与下载页**：版本升 v0.4.1（`demo/js/data.js`、`app/package.json`、`app/package-lock.json`、`app/android/app/build.gradle` versionCode 13 / versionName 0.4.1）；`npm run build:android` 构建 APK 7,195,934 B（application-label=一路向西，包内含 11 个 `assets/public/assets/icons/*.webp` 与 `assets/public/js/icons.js`）；上传 `/var/www/xiyou-dl/xiyou-0.4.1.apk`，`deploy/apk/index.html` 更新为 v0.4.1 文案与更新说明并手动 scp 替换 `/var/www/xiyou-dl/index.html`；公网验证下载页 200、APK 200（Content-Length 7195934）。
 - **真机**：经 Windows adb `install -r` 升级 Redmi 9435294a，dumpsys 确认 versionCode=13 / versionName=0.4.1，已 `am start` 启动。
+
+## 15. v0.4.2 发布记录（2026-12-16：鎏金竖牌按钮）
+
+- **内容**：按用户选定方案二「鎏金竖牌」重写 `demo/css/meta.css` 3D 图标按钮：底栏 5 页签、客栈 6 NPC、万象 3 卡片统一为竖牌网格（宣纸牌面 + 双线金框、图标作底、墨绿描金铭牌承载标题/副标题；选中暖金底 + 朱砂铭牌 + 图标上浮；未解锁灰牌虚线 + 灰铭牌且 `opacity:1`；兜底汉字与红点保留）；`.world-grid` 改 2 列与 `.npc-grid` 同网格、第 3 张居中；`max-height:700` / `max-width:380` 媒体查询与 `prefers-reduced-motion` 重写。除版本号外无 JS 逻辑改动。
+- **测试与 CI**：`tools/icon-test.js` 增 `.npc-grid`/`.world-grid` 2 列、铭牌选择器、`.locked:disabled{opacity:1}` 断言；`tools/meta-ui-test.js` 增页签图标 + 兜底逐字断言、客栈 6 NPC 数量、万象 3 卡片与清空 `cleared` 后锁定渲染断言。
+- **验收**：`check-js.sh` OK；9 套 node 回归全过；`cd server && .venv/bin/python -m pytest -q` 19 passed；`tools/smoke.sh` PASS；本地 headless 375×812 / 360×640 验收（首页/客栈/万象，锁定与解锁 1..27 态，fallback 断图）0 横向溢出、文案无截断溢出、第 3 张万象卡居中、8 个兜底汉字可见、0 console 错误。
+- **APK 与下载页**：版本升 v0.4.2（`demo/js/data.js`、`app/package.json`、`app/package-lock.json`、`app/android/app/build.gradle` versionCode 14 / versionName 0.4.2）；`npm run build:android` 构建 APK 7,196,555 B（application-label=一路向西，包内含新 `assets/public/css/meta.css`）；上传 `/var/www/xiyou-dl/xiyou-0.4.2.apk`，`deploy/apk/index.html` 更新为 v0.4.2 文案与更新说明并手动 scp 替换 `/var/www/xiyou-dl/index.html`；公网验证下载页 200、APK 200（Content-Length 7196555）。
+- **真机**：经 Windows adb `install -r` 升级 Redmi 9435294a，dumpsys 确认 versionCode=14 / versionName=0.4.2，已 `am start` 启动。
