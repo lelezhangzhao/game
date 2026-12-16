@@ -165,3 +165,10 @@ location ^~ /xiyou/api/ {
 - **发布 APK**：`scp app/android/app/build/outputs/apk/debug/app-debug.apk tencent:/var/www/xiyou-dl/xiyou-<版本>.apk`（644）。
 - **验证**：公网 HEAD 200（Content-Length 4015877）；`aapt dump badging` 确认 versionCode 5 / versionName 0.1.4；APK 内 `assets/public/js/main.js`（XY.Native 桥）与 `index.html`（pause-veil）确认基础能力代码在包内；真机 Redmi 9435294a `adb install -r` Success，`dumpsys window` 确认窗口 flags 含 `KEEP_SCREEN_ON`（屏幕常亮生效）。
 - **构建坑位（2026-12-11 踩过）**：改完 `demo/` 必须走 `npm run build:android`（= copy-web + **cap sync android** + gradlew assembleDebug）；只跑 `gradlew assembleDebug` 会把 `android/app/src/main/assets/public/` 里的旧资产打进 APK（gradle 不读 `app/www`）。核对方式：`unzip -p app-debug.apk assets/public/js/main.js | grep XY.Native`。
+
+## 12. CI/CD 自动发布与上线（2026-12-16）
+
+- **GitHub Actions `ci-cd`**（`.github/workflows/deploy.yml`）：push master 命中 `server/**`、`demo/**`、`docs/privacy.html`、`deploy/**`、`tools/**` 触发。`test` job：`tools/check-js.sh` → `node tools/{auto-chain,battle,support}-test.js` → `pytest` → `tools/smoke.sh`（已修复冒烟断言为「一路向西」）；`publish` job（`needs: test`，通过才执行）：`deploy/pack.sh` → 用内置 `GITHUB_TOKEN` 创建 `deploy-<run>-<attempt>-<sha>` Release 并上传 `xiyou-release.tar.gz`。无需仓库 Secrets（此前 SSH secrets 方案弃用）。
+- **服务器自动部署**：`deploy/autodeploy.sh` + `deploy/units/xiyou-autodeploy.{service,timer}`，systemd --user 定时器每 60 秒轮询 `releases.atom` 最新 `deploy-*`，下载后调 `release.sh`（备份/健康检查/失败回滚）；状态与日志在 `~/xiyou/autodeploy.state`、`~/xiyou/backups/autodeploy.log`、`~/xiyou/autodeploy.failed`。
+- **网络坑位**：腾讯云默认解析的 `github.com` IP 偶发不可达，且到 GitHub 下载约 15 KB/s；脚本优先 `--resolve` 到实测可达 IP（140.82.121.3 / 140.82.112.3）并支持断点续传、长超时（900s），一次拉包约 3–4 分钟。
+- **上线**：CI 提交通过后自动部署，Web `https://makefuturable.xyz/xiyou/version.json` 跟随最新提交；本次已上线更名「一路向西」、唐僧辅助四技能、全自动续关。APK v0.3.1（versionCode 11，7,028,464 B，application-label=一路向西）已上架 `/xiyou-dl/`，下载页 `deploy/apk/index.html` 换 v0.3.1，`icon.png` 换师徒四人新图标。

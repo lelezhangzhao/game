@@ -1,4 +1,4 @@
-# 西游 · 八十一难
+# 一路向西（西游 · 八十一难）
 
 西游题材竖屏 H5 小游戏：自动技能战斗 + 3D 行军卷轴，同一份 `demo/` 代码同时运行于浏览器与 Capacitor Android App，云端提供账号、云存档与战力榜。
 
@@ -42,13 +42,15 @@ cp .env.example .env        # 填写数据库 DSN 与 JWT_SECRET
 ### 测试
 
 ```bash
+bash tools/check-js.sh
+node tools/auto-chain-test.js && node tools/battle-test.js && node tools/support-test.js
 bash tools/smoke.sh
 cd server && .venv/bin/python -m pytest -q
 ```
 
 ## 发布流程
 
-- **Web / API**：push 到 `master` 由 GitHub Actions 自动发布（`https://makefuturable.xyz/xiyou/`）。
+- **CI/CD**：push 到 `master` 触发 GitHub Actions `ci-cd`：上述检查全部通过后打包并发布 `deploy-*` Release 产物；腾讯云服务器 `xiyou-autodeploy.timer` 每分钟拉取新产物并执行 `deploy/release.sh` 自动部署（健康检查失败自动回滚），详见 `deploy/README.md`。
 - **APK**：手动构建，产物放 `dist/xiyou-<版本>.apk`，并更新 `deploy/apk/index.html` 的下载链接与大小。
 
 ## 文档权威顺序

@@ -3,6 +3,22 @@
 生产环境目录：`/home/ubuntu/xiyou`（服务器），静态站 `/var/www/xiyou`，公网入口 `https://makefuturable.xyz/xiyou/`。
 发布与初始化脚本见同目录 `release.sh`、`server_setup.sh`、`pack.sh`；本文件只补充数据库备份与恢复。
 
+## CI/CD 自动发布
+
+- 工作流 `.github/workflows/deploy.yml`（master push 命中 `server/**`、`demo/**`、`docs/privacy.html`、`deploy/**`、`tools/**` 或手动 Run）：
+  1. `test`：`tools/check-js.sh` → `node tools/auto-chain-test.js`、`battle-test.js`、`support-test.js` → `pytest` → `tools/smoke.sh`。
+  2. `publish`（`needs: test`，测试不过不发布）：`deploy/pack.sh` 打包，用内置 `GITHUB_TOKEN` 创建 `deploy-<run>-<attempt>-<sha>` Release 并上传 `xiyou-release.tar.gz`。
+- 服务器拉取部署：systemd --user 定时器 `xiyou-autodeploy.timer` 每 60 秒执行 `deploy/autodeploy.sh`：读取 GitHub Releases Atom，取最新 `deploy-*` 产物，下载后调用 `release.sh`（备份 → 解压 → 同步 `/var/www/xiyou` → pip/alembic → 重启 API → 健康检查，失败自动回滚）。状态 `~/xiyou/autodeploy.state`，日志 `~/xiyou/backups/autodeploy.log`，失败记录 `~/xiyou/autodeploy.failed`（同一条不反复重试）。
+- 首次启用（已在服务器安装）：
+
+```bash
+cp ~/xiyou/deploy/units/xiyou-autodeploy.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now xiyou-autodeploy.timer
+```
+
+- 无需仓库 Secrets（`GITHUB_TOKEN` 由 Actions 自动注入）。腾讯云默认解析到的 `github.com` IP 偶发不通且下载约十几 KB/s，`autodeploy.sh` 优先使用实测可达的 GitHub IP（140.82.121.3 / 140.82.112.3）并支持断点续传；一次发布拉包约 2–4 分钟，下载失败保留已下部分，下轮定时任务续传。
+
 ## 数据库备份
 
 `backup-db.sh` 导出 `xiyou` 库（`--single-transaction --quick --routines --triggers`），
