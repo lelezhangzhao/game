@@ -1,4 +1,4 @@
-name: deploy
+name: ci-cd
 
 on:
   push:
@@ -6,21 +6,28 @@ on:
     paths:
       - 'server/**'
       - 'demo/**'
+      - 'docs/privacy.html'
       - 'deploy/**'
       - 'tools/**'
-      - 'server/tests/**'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: deploy-prod
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
 
       - uses: actions/setup-python@v5
         with:
@@ -29,46 +36,54 @@ jobs:
       - name: Install dependencies
         run: pip install -r server/requirements.txt -r server/requirements-dev.txt
 
+      - name: JS syntax check
+        run: bash tools/check-js.sh
+
+      - name: Demo regression tests
+        run: |
+          node tools/auto-chain-test.js
+          node tools/battle-test.js
+          node tools/support-test.js
+
       - name: Run pytest
         run: cd server && python -m pytest -q
 
       - name: Smoke test demo
         run: bash tools/smoke.sh
 
-  deploy:
+  publish:
     needs: test
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check secrets
-        id: gate
-        run: |
-          if [ -z "${{ secrets.TENCENT_HOST }}" ]; then
-            echo "TENCENT_HOST secret not set; skip deploy"
-            echo "skip=1" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Pack release
-        if: steps.gate.outputs.skip != '1'
         run: bash deploy/pack.sh
 
-      - name: Setup SSH
-        if: steps.gate.outputs.skip != '1'
+      # 测试全部通过后才发布带 deploy- 前缀的 Release 产物；
+      # 服务器上的 xiyou-autodeploy.timer 轮询到新 Release 后拉取并部署（release.sh 失败自动回滚）。
+      - name: Publish release for auto-deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          install -m 700 -d ~/.ssh
-          echo "${{ secrets.TENCENT_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "${{ secrets.TENCENT_HOST }}" >> ~/.ssh/known_hosts
-
-      - name: Upload package
-        if: steps.gate.outputs.skip != '1'
-        run: |
-          scp -i ~/.ssh/deploy_key dist/xiyou-release.tar.gz \
-            "${{ secrets.TENCENT_USER }}@${{ secrets.TENCENT_HOST }}:/home/ubuntu/xiyou/releases/xiyou-release.tar.gz"
-
-      - name: Release on server
-        if: steps.gate.outputs.skip != '1'
-        run: |
-          ssh -i ~/.ssh/deploy_key "${{ secrets.TENCENT_USER }}@${{ secrets.TENCENT_HOST }}" \
-            'bash /home/ubuntu/xiyou/deploy/release.sh /home/ubuntu/xiyou/releases/xiyou-release.tar.gz'
+          SHORT="${GITHUB_SHA::7}"
+          TAG="deploy-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}-${SHORT}"
+          BODY="commit ${GITHUB_SHA} · CI 全部通过后自动发布"
+          payload=$(python3 -c 'import json,os; print(json.dumps({
+            "tag_name": os.environ["TAG"],
+            "target_commitish": os.environ["GITHUB_SHA"],
+            "name": os.environ["TAG"],
+            "body": os.environ["BODY"],
+          }))')
+          resp=$(curl -fsS -X POST "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -d "$payload")
+          id=$(printf '%s' "$resp" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+          curl -fsS -X POST "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${id}/assets?name=xiyou-release.tar.gz" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Content-Type: application/gzip" \
+            --data-binary @dist/xiyou-release.tar.gz
+          echo "published ${TAG}"

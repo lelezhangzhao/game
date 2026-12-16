@@ -1,0 +1,11 @@
+[Unit]
+Description=XiYou auto deploy timer
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=60s
+AccuracySec=10s
+Unit=xiyou-autodeploy.service
+
+[Install]
+WantedBy=timers.target

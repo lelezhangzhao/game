@@ -1,0 +1,9 @@
+[Unit]
+Description=XiYou auto deploy (pull latest CI release)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/ubuntu/xiyou/deploy/autodeploy.sh
+TimeoutStartSec=300

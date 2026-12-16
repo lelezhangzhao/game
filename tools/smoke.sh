@@ -61,8 +61,8 @@ CHROME_RC=$?
 [ -s "$DOM_FILE" ] || fail "无头 Chrome 未输出 DOM"
 
 # 3. 断言
-if ! grep -q '八十一难' "$DOM_FILE"; then
-  fail "页面 title/内容未包含「八十一难」"
+if ! grep -q '一路向西' "$DOM_FILE"; then
+  fail "页面 title/内容未包含「一路向西」"
 fi
 
 UNIT_COUNT="$(grep -o 'class="unit[^"]*"' "$DOM_FILE" | wc -l | tr -d ' ')"
@@ -82,5 +82,5 @@ for js in demo/js/*.js; do
 done
 [ "$JS_COUNT" -gt 0 ] || fail "未找到 demo/js/*.js"
 
-echo "PASS: title 含「八十一难」，class=\"unit\" 元素 ${UNIT_COUNT} 个，"
+echo "PASS: title 含「一路向西」，class=\"unit\" 元素 ${UNIT_COUNT} 个，"
 echo "PASS: 无 Uncaught/ReferenceError，demo/js/*.js 全部 ${JS_COUNT} 个返回 200。"
