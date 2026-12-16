@@ -68,6 +68,8 @@ fi
 UNIT_COUNT="$(grep -o 'class="unit[^"]*"' "$DOM_FILE" | wc -l | tr -d ' ')"
 [ "$UNIT_COUNT" -eq 4 ] || fail "class=\"unit\" 元素数量为 ${UNIT_COUNT}（期望 4）"
 
+grep -q 'assets/icons/west.webp' "$DOM_FILE" || fail "底栏未渲染 3D 图标"
+
 if grep -Eq 'Uncaught|ReferenceError' "$ERR_FILE"; then
   echo "浏览器错误日志片段：" >&2
   grep -E 'Uncaught|ReferenceError' "$ERR_FILE" | head -5 >&2
@@ -82,5 +84,15 @@ for js in demo/js/*.js; do
 done
 [ "$JS_COUNT" -gt 0 ] || fail "未找到 demo/js/*.js"
 
+ICON_COUNT=0
+for ic in demo/assets/icons/*.webp; do
+  [ -f "$ic" ] || fail "未找到 3D 图标资源"
+  CODE="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/${ic}")"
+  [ "$CODE" = "200" ] || fail "${ic} 返回 HTTP ${CODE}"
+  ICON_COUNT=$((ICON_COUNT + 1))
+done
+[ "$ICON_COUNT" -ge 11 ] || fail "3D 图标数量不足（${ICON_COUNT}）"
+
 echo "PASS: title 含「一路向西」，class=\"unit\" 元素 ${UNIT_COUNT} 个，"
-echo "PASS: 无 Uncaught/ReferenceError，demo/js/*.js 全部 ${JS_COUNT} 个返回 200。"
+echo "PASS: 无 Uncaught/ReferenceError，demo/js/*.js 全部 ${JS_COUNT} 个返回 200，"
+echo "PASS: 3D 图标 ${ICON_COUNT} 个返回 200，底栏已渲染 icons。"

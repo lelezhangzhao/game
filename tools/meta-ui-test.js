@@ -10,7 +10,7 @@ global.document = { getElementById: id => id === 'toast' ? toast : screen };
 global.setTimeout = () => 1;
 global.clearTimeout = () => {};
 global.navigator = {};
-for (const file of ['data', 'fashion', 'meta', 'state', 'gacha', 'dungeon', 'portraits', 'ui', 'ui-meta']) {
+for (const file of ['data', 'fashion', 'meta', 'state', 'gacha', 'dungeon', 'portraits', 'icons', 'ui', 'ui-meta']) {
   const name = path.join(__dirname, '../demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -40,13 +40,21 @@ assert.match(screen.innerHTML, /data-do="tab:inn"/);
 assert.match(screen.innerHTML, /data-do="tab:profile"/);
 assert.match(screen.innerHTML, /hub hub3/);
 assert.equal((screen.innerHTML.match(/class="unit/g) || []).length, 4);
+for (const ic of ['west', 'inn', 'trial', 'world', 'profile']) {
+  assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '首页应渲染 3D 页签图标 ' + ic);
+}
+for (const ic of ['west', 'inn', 'trial', 'world', 'profile']) {
+  assert.match(screen.innerHTML, new RegExp('ico3d-fb">.'), '页签应保留汉字兜底');
+  break;
+}
 
 // 客栈 → 6 个 NPC，签到 / 活跃 / 离线可用。
 click('tab:inn');
 assert.equal(screen.className, 'meta');
 assert.match(screen.innerHTML, /客栈/);
-for (const key of ['sign', 'offline', 'goDungeon', 'goGacha', 'goWardrobe', 'goCodex']) {
+for (const [key, ic] of [['sign', 'sign'], ['offline', 'offline'], ['goDungeon', 'dungeon'], ['goGacha', 'gacha'], ['goWardrobe', 'wardrobe'], ['goCodex', 'codex']]) {
   assert.ok(screen.innerHTML.includes('data-do="' + key + '"'), '客栈应有入口 ' + key);
+  assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), 'NPC 应用 3D 图标 ' + ic);
 }
 
 // 签到。
@@ -131,6 +139,9 @@ assert.match(screen.innerHTML, /火焰山/);
 // 万象 → 寻宝：单抽扣令并展示结果与记录。
 click('tab:world');
 assert.match(screen.innerHTML, /顺风耳/);
+for (const ic of ['gacha', 'wardrobe', 'codex']) {
+  assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '万象卡片应用 3D 图标 ' + ic);
+}
 click('goGacha');
 assert.match(screen.innerHTML, /乾坤袋/);
 const ticketBeforePull = s.meta.tickets;
@@ -171,10 +182,10 @@ click('tab:profile');
 assert.match(screen.innerHTML, /行者/);
 assert.match(screen.innerHTML, /功德/);
 assert.match(screen.innerHTML, /风华值/);
-assert.match(screen.innerHTML, /0\.4\.0/);
+assert.ok(screen.innerHTML.includes(XY.VERSION), '我的页应显示当前版本号 ' + XY.VERSION);
 assert.equal(screen.className, 'story');
 click('tab:home');
 assert.equal(screen.className, 'camp');
 assert.match(screen.innerHTML, /hub hub3/);
 
-console.log('通过 5 页签与客栈/签到/活跃/离线/历练/寻宝/时装/图鉴 UI 流程回归');
+console.log('通过 5 页签与客栈/签到/活跃/离线/历练/寻宝/时装/图鉴 UI 流程回归（含 3D 图标）');

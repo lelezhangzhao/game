@@ -1,0 +1,54 @@
+// 3D 按钮图标（木雕青铜）资源与注册表回归
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+global.window = global;
+global.XY = {};
+const ROOT = path.join(__dirname, '..');
+const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex'];
+
+// 1) 资源：11 个透明 WebP 存在、格式正确、体积在预算内
+const dir = path.join(ROOT, 'demo/assets/icons');
+let total = 0;
+for (const name of LIST) {
+  const f = path.join(dir, name + '.webp');
+  assert.ok(fs.existsSync(f), '缺少图标 ' + name + '.webp');
+  const buf = fs.readFileSync(f);
+  assert.equal(buf.toString('ascii', 0, 4), 'RIFF', name + ' 非 WebP(RIFF)');
+  assert.equal(buf.toString('ascii', 8, 12), 'WEBP', name + ' 非 WEBP');
+  assert.ok(buf.length > 3000 && buf.length < 40000, name + ' 体积异常: ' + buf.length);
+  total += buf.length;
+}
+assert.ok(total < 200 * 1024, '图标总体积应 < 200KB，实际 ' + total);
+
+// 2) 注册表行为：命中返回 img + 汉字兜底，未命中回退汉字，加载失败可回退
+const iconsSrc = fs.readFileSync(path.join(ROOT, 'demo/js/icons.js'), 'utf8');
+vm.runInThisContext(iconsSrc, { filename: 'demo/js/icons.js' });
+assert.deepEqual(XY.Icon.LIST, LIST);
+for (const name of LIST) assert.ok(XY.Icon.has(name), '应注册 ' + name);
+assert.ok(!XY.Icon.has('nope'));
+const hit = XY.Icon.html('west', '行');
+assert.match(hit, /src="assets\/icons\/west\.webp"/);
+assert.match(hit, /ico3d-fb[^>]*>行</);
+assert.match(hit, /onerror=/);
+assert.doesNotMatch(hit.split('>')[0] || '', /ico3d-fb-on/);
+const miss = XY.Icon.html('nope', '字');
+assert.doesNotMatch(miss, /<img/);
+assert.match(miss, /ico3d-fb-on/);
+assert.match(miss, />字</);
+
+// 3) 引用一致性：页签 5 图标 + 客栈/万象 9 处 icon 字段全部已注册
+const ui = fs.readFileSync(path.join(ROOT, 'demo/js/ui.js'), 'utf8');
+const uiMeta = fs.readFileSync(path.join(ROOT, 'demo/js/ui-meta.js'), 'utf8');
+const tabIcons = [...ui.matchAll(/\['(?:home|inn|dungeon|world|profile)','[^']+','[^']+','([a-z]+)'\]/g)].map(m => m[1]);
+assert.deepEqual(tabIcons, ['west', 'inn', 'trial', 'world', 'profile']);
+const refIcons = [...uiMeta.matchAll(/icon: '([a-z]+)'/g)].map(m => m[1]);
+assert.deepEqual(refIcons, ['sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'gacha', 'wardrobe', 'codex']);
+for (const name of [...tabIcons, ...refIcons]) assert.ok(XY.Icon.has(name), '引用了未注册图标 ' + name);
+const html = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
+assert.ok(html.includes('js/icons.js'), 'index.html 应引入 icons.js');
+assert.ok(fs.readFileSync(path.join(ROOT, 'demo/css/meta.css'), 'utf8').includes('.ico3d-fb'), 'meta.css 应有兜底样式');
+
+console.log('通过 3D 图标回归：11 个资源共 ' + (total / 1024).toFixed(1) + ' KB，注册表与引用一致');

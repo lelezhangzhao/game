@@ -1,10 +1,15 @@
 /* 客栈 / 5 页签 / 签到 / 活跃 / 历练 / 寻宝 / 时装 / 图鉴 */
 .tabbar{display:grid;grid-template-columns:repeat(5,1fr);flex:none;background:#f3ead5;border-top:1px solid var(--rule);padding:4px 2px;gap:2px}
 .tabbar button{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;background:transparent;border-radius:8px;padding:4px 0;min-height:52px;font-size:11.5px;line-height:1.1;color:var(--muted);font-weight:700}
-.tabbar button i{font-style:normal;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#e3d8be;color:var(--ink);font-size:14px;font-weight:700}
+.tabbar button i{font-style:normal;position:relative;width:30px;height:30px;display:grid;place-items:center;border-radius:10px;background:radial-gradient(circle at 35% 26%,#fbf2dd,#eadcbf 62%,#d4bf96);border:1px solid #c6aa75;box-shadow:inset 0 1px 0 #fff9,inset 0 -2px 3px #00000022,0 1px 2px #5b3a1a33;color:var(--ink);font-size:14px;font-weight:700;transition:transform .15s,box-shadow .15s,filter .15s}
+.tabbar button i img{position:absolute;left:50%;top:50%;width:122%;height:122%;max-width:none;transform:translate(-50%,-50%);object-fit:contain;display:block;pointer-events:none;filter:drop-shadow(0 1.5px 1.5px #3a281566)}
 .tabbar button.on{color:var(--accent)}
-.tabbar button.on i{background:var(--accent);color:#fff6df;box-shadow:0 0 0 2px #af402825}
-.tabbar button em{position:absolute;top:5px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px #f3ead5}
+.tabbar button.on i{background:radial-gradient(circle at 35% 26%,#d96545,#b23e25 62%,#8b2d1a);border-color:#e4b35f;color:#fff6df;box-shadow:inset 0 1px 0 #ffffff55,inset 0 -2px 3px #4d140a66,0 2px 6px #af402866}
+.tabbar button.on i img{transform:translate(-50%,-52%) scale(1.04);filter:drop-shadow(0 2px 2px #5b2a1466)}
+.tabbar button:active:not(:disabled) i img{transform:translate(-50%,-48%) scale(.94)}
+.ico3d-fb{display:none;font-style:normal}
+.ico3d-fb-on .ico3d-fb{display:grid;place-items:center;width:100%;height:100%}
+.tabbar button em{position:absolute;top:5px;left:calc(50% + 10px);width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px #f3ead5}
 #screen.camp .hub.hub3{grid-template-columns:repeat(3,1fr)}
 #screen.camp .hub{padding:clamp(12px,3vh,34px) 17px 10px}
 #screen.meta .mast{flex:none}
@@ -19,14 +24,17 @@
 /* 客栈 NPC */
 .npc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .npc{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;text-align:left;background:#fffaf0;border:1px solid var(--rule);border-radius:12px;padding:12px 10px;min-height:78px}
-.npc i,.world-card i{font-style:normal;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--ink);color:#ffefcb;border:2px solid #cf953f;font-size:17px;font-weight:700}
+.npc i,.world-card i{font-style:normal;position:relative;width:46px;height:46px;display:grid;place-items:center;border-radius:12px;background:radial-gradient(circle at 35% 26%,#fbf2dd,#e9dabc 62%,#d2bc92);border:1px solid #c3a672;box-shadow:inset 0 1px 0 #fff9,inset 0 -3px 4px #00000022,0 2px 3px #5b3a1a33;color:var(--ink);font-size:17px;font-weight:700}
+.npc i img,.world-card i img{position:absolute;left:50%;top:50%;width:116%;height:116%;max-width:none;transform:translate(-50%,-50%);object-fit:contain;display:block;pointer-events:none;filter:drop-shadow(0 2px 1.5px #3a281555);transition:transform .15s}
+.npc:active:not(:disabled) i img,.world-card:active:not(:disabled) i img{transform:translate(-50%,-47%) scale(.95)}
 .npc span,.world-card span{min-width:0}
 .npc b,.world-card b{display:block;font-size:15px;line-height:1.25}
 .npc small,.world-card small{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:2px}
 .npc em,.world-card em{position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #fffaf0}
 .npc.locked,.world-card.locked{background:#efe7d4;border-style:dashed}
 .npc.locked:disabled,.world-card.locked:disabled{opacity:.7}
-.npc.locked i,.world-card.locked i{background:#8b8676;border-color:#b7ad95}
+.npc.locked i,.world-card.locked i{background:radial-gradient(circle at 35% 26%,#ece5d6,#d6ccb8 62%,#c0b49b);border-color:#a89f89}
+.npc.locked i img,.world-card.locked i img{filter:grayscale(1) opacity(.55) drop-shadow(0 1px 1px #3a281533)}
 .wide{width:100%;margin-top:4px;margin-bottom:12px;background:#eae1c9;color:var(--jade);text-align:left;padding-left:16px}
 
 /* 签到 */
@@ -150,10 +158,10 @@
 
 @media(max-height:700px){
   .tabbar button{min-height:46px;font-size:11px}
-  .tabbar button i{width:21px;height:21px;font-size:13px}
+  .tabbar button i{width:26px;height:26px;font-size:13px}
   .meta-panel{padding:12px 16px 18px}
   .npc{min-height:68px;padding:9px 8px}
-  .npc i,.world-card i{width:32px;height:32px;font-size:15px}
+  .npc i,.world-card i{width:40px;height:40px;font-size:15px}
   .chest{min-height:82px;padding:6px 3px}
   .fit-head .portrait{width:48px}
   .dw-card,.fit-card,.meta-panel .card{padding:11px}
@@ -161,11 +169,14 @@
 @media(max-width:380px){
   .npc-grid{gap:8px}
   .npc{padding:10px 7px;gap:7px}
-  .npc i,.world-card i{width:32px;height:32px;font-size:15px}
+  .npc i,.world-card i{width:40px;height:40px;font-size:15px}
   .npc b,.world-card b{font-size:14px}
   .sign-grid{gap:6px}
   .fit-grid{gap:6px}
   .gacha-btns{gap:6px}
   .gacha-btns button{font-size:12px}
   .pulls{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion: reduce){
+  .tabbar button i,.tabbar button i img,.npc i img,.world-card i img{transition:none}
 }

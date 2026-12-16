@@ -17,12 +17,13 @@ XY.UI = (() => {
   const bg = st => `assets/bg/s${(st.id-1)%9+1}.webp`;
   const scene = (st,badge) => `<div class="vista" style="background-image:url(${bg(st)})">${badge}</div>`;
   const center = (name,desc) => `<div class="center"><h2>${name}</h2><p>${desc}</p></div>`;
-  const TAB_ITEMS = [['home','西行','行'],['inn','客栈','栈'],['dungeon','历练','历'],['world','万象','象'],['profile','我的','我']];
+  const TAB_ITEMS = [['home','西行','行','west'],['inn','客栈','栈','inn'],['dungeon','历练','历','trial'],['world','万象','象','world'],['profile','我的','我','profile']];
   function tabs(active) {
     let dot = false;
     try { dot = !!(XY.Meta && XY.Meta.hasRedDot && XY.Meta.hasRedDot(state(), Date.now())); } catch {}
-    return `<nav class="tabbar" aria-label="主导航">` + TAB_ITEMS.map(([id,name,glyph]) =>
-      `<button data-do="tab:${id}" class="${active===id?'on':''}" aria-pressed="${active===id}"><i>${glyph}</i><span>${name}</span>${id==='inn'&&dot?'<em></em>':''}</button>`
+    const ico = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph) : `<i>${glyph}</i>`;
+    return `<nav class="tabbar" aria-label="主导航">` + TAB_ITEMS.map(([id,name,glyph,icon]) =>
+      `<button data-do="tab:${id}" class="${active===id?'on':''}" aria-pressed="${active===id}">${ico(icon, glyph)}<span>${name}</span>${id==='inn'&&dot?'<em></em>':''}</button>`
     ).join('') + `</nav>`;
   }
   function gotoTab(name) {

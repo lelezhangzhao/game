@@ -4,6 +4,9 @@ XY.MetaUI = (function () {
   const { btn, row, img, toast, page } = XY.UI;
   let lastPull = null;
 
+  function icoTag(icon, glyph) {
+    return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph) : `<i>${glyph}</i>`;
+  }
   function fmtTime(t) {
     const d = new Date(t), p = n => String(n).padStart(2, '0');
     return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
@@ -42,16 +45,16 @@ XY.MetaUI = (function () {
     const m = s.meta;
     const dotSign = sign.can || act.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can;
     const npcs = [
-      { key: 'sign', glyph: '签', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
-      { key: 'offline', glyph: '土', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
-      { key: 'goDungeon', glyph: '眼', title: '千里眼', sub: '五庄观 · 火焰山', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
-      { key: 'goGacha', glyph: '宝', title: '顺风耳', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
-      { key: 'goWardrobe', glyph: '衣', title: '织女', sub: XY.Meta.unlocked(s, 'fashion') ? ('风华值 ' + XY.Fashion.glamour(s)) : '时装外观', need: XY.Meta.FEATURES.fashion, unlocked: XY.Meta.unlocked(s, 'fashion'), dot: false },
-      { key: 'goCodex', glyph: '鉴', title: '书中仙', sub: XY.Meta.unlocked(s, 'codex') ? ('图鉴 ' + m.codex.boss.length + '/81') : '西游图鉴', need: XY.Meta.FEATURES.codex, unlocked: XY.Meta.unlocked(s, 'codex'), dot: XY.Meta.unlocked(s, 'codex') && XY.Meta.codexInfo(s).milestones.some(x => x.can) }
+      { key: 'sign', glyph: '签', icon: 'sign', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
+      { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
+      { key: 'goDungeon', glyph: '眼', icon: 'dungeon', title: '千里眼', sub: '五庄观 · 火焰山', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
+      { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '顺风耳', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
+      { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女', sub: XY.Meta.unlocked(s, 'fashion') ? ('风华值 ' + XY.Fashion.glamour(s)) : '时装外观', need: XY.Meta.FEATURES.fashion, unlocked: XY.Meta.unlocked(s, 'fashion'), dot: false },
+      { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙', sub: XY.Meta.unlocked(s, 'codex') ? ('图鉴 ' + m.codex.boss.length + '/81') : '西游图鉴', need: XY.Meta.FEATURES.codex, unlocked: XY.Meta.unlocked(s, 'codex'), dot: XY.Meta.unlocked(s, 'codex') && XY.Meta.codexInfo(s).milestones.some(x => x.can) }
     ];
     const grid = npcs.map(n => n.unlocked
-      ? `<button class="npc" data-do="${n.key}"><i>${n.glyph}</i><span><b>${n.title}</b><small>${n.sub}</small></span>${n.dot ? '<em></em>' : ''}</button>`
-      : `<button class="npc locked" disabled><i>${n.glyph}</i><span><b>${n.title}</b><small>通关第${n.need}难解锁</small></span></button>`
+      ? `<button class="npc" data-do="${n.key}">${icoTag(n.icon, n.glyph)}<span><b>${n.title}</b><small>${n.sub}</small></span>${n.dot ? '<em></em>' : ''}</button>`
+      : `<button class="npc locked" disabled>${icoTag(n.icon, n.glyph)}<span><b>${n.title}</b><small>通关第${n.need}难解锁</small></span></button>`
     ).join('');
     const body = strip(s) +
       `<section class="card"><h3>客栈 · 歇脚处</h3><p>「客官，打尖还是住店？」签到、离线收益、日常副本、寻宝、时装与图鉴，都能在客栈找到引路人。</p></section>` +
@@ -288,13 +291,13 @@ XY.MetaUI = (function () {
     const codexUnlocked = XY.Meta.unlocked(s, 'codex');
     const cx = XY.Meta.codexInfo(s);
     const cards = [
-      { key: 'goGacha', glyph: '宝', title: '顺风耳 · 寻宝', sub: '乾坤袋 · 概率公示', status: gachaUnlocked ? ('寻宝令 ' + (m.tickets || 0) + ' · 保底 ' + (XY.Gacha.NORMAL.pityMax - m.gacha.normalPity) + ' 抽') : '', need: XY.Meta.FEATURES.gacha, unlocked: gachaUnlocked, dot: gachaUnlocked && (m.tickets || 0) > 0 },
-      { key: 'goWardrobe', glyph: '衣', title: '织女 · 时装', sub: '程序化配色 · 零战力', status: fashionUnlocked ? ('已藏 ' + XY.Fashion.ownedCount(s) + ' 套 · 风华 ' + XY.Fashion.glamour(s)) : '', need: XY.Meta.FEATURES.fashion, unlocked: fashionUnlocked, dot: false },
-      { key: 'goCodex', glyph: '鉴', title: '书中仙 · 西游图鉴', sub: '八十一难妖王录', status: codexUnlocked ? ('已入册 ' + cx.count + '/' + cx.total) : '', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked, dot: codexUnlocked && cx.milestones.some(x => x.can) }
+      { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '顺风耳 · 寻宝', sub: '乾坤袋 · 概率公示', status: gachaUnlocked ? ('寻宝令 ' + (m.tickets || 0) + ' · 保底 ' + (XY.Gacha.NORMAL.pityMax - m.gacha.normalPity) + ' 抽') : '', need: XY.Meta.FEATURES.gacha, unlocked: gachaUnlocked, dot: gachaUnlocked && (m.tickets || 0) > 0 },
+      { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女 · 时装', sub: '程序化配色 · 零战力', status: fashionUnlocked ? ('已藏 ' + XY.Fashion.ownedCount(s) + ' 套 · 风华 ' + XY.Fashion.glamour(s)) : '', need: XY.Meta.FEATURES.fashion, unlocked: fashionUnlocked, dot: false },
+      { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙 · 西游图鉴', sub: '八十一难妖王录', status: codexUnlocked ? ('已入册 ' + cx.count + '/' + cx.total) : '', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked, dot: codexUnlocked && cx.milestones.some(x => x.can) }
     ];
     const grid = cards.map(c => c.unlocked
-      ? `<button class="world-card" data-do="${c.key}"><i>${c.glyph}</i><span><b>${c.title}</b><small>${c.status || c.sub}</small></span>${c.dot ? '<em></em>' : ''}</button>`
-      : `<button class="world-card locked" disabled><i>${c.glyph}</i><span><b>${c.title}</b><small>通关第${c.need}难解锁</small></span></button>`
+      ? `<button class="world-card" data-do="${c.key}">${icoTag(c.icon, c.glyph)}<span><b>${c.title}</b><small>${c.status || c.sub}</small></span>${c.dot ? '<em></em>' : ''}</button>`
+      : `<button class="world-card locked" disabled>${icoTag(c.icon, c.glyph)}<span><b>${c.title}</b><small>通关第${c.need}难解锁</small></span></button>`
     ).join('');
     const body = strip(s) + `<div class="world-grid">${grid}</div>
       <section class="card"><h3>万象</h3><p>顺风耳管寻宝，织女管衣裳，书中仙记妖王。主线推进到第 9 难后，万象逐步开放。</p></section>`;
