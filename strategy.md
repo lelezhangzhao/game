@@ -8,6 +8,7 @@
 - 详细方案：`xiyou-journey/xiyou-journey.html`（8 章，含 81 关表、克制表、4 张图表）
 - UI 提案：`xiyou-journey/ui-proposal.html`（宣纸墨戏五屏画板 + 组件状态规范）
 - 部署方案：`xiyou-journey/deploy-plan.md`（腾讯云 tencent 服务器，前后端并部署，D 轮待拍板）
+- 可玩性扩展方案：`xiyou-journey/playability-plan.md`（抽箱 / 副本 / 会员 / 时装 / 图鉴，Q1–Q4 待拍板）
 - 可玩原型：`demo/index.html`（H5，App 化的基础）
 - 图表脚本：`xiyou-journey/assets/charts.js`
 - 本地预览：仓库根跑 `python3 -m http.server 8788` → `/xiyou-journey/xiyou-journey.html`、`/demo/index.html`
