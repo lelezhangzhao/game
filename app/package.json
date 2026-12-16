@@ -2,7 +2,7 @@
   "name": "xiyou-bashiyinan-app",
   "version": "0.3.0",
   "private": true,
-  "description": "西游 · 八十一难 移动端壳（Capacitor 6），web 资源来自 demo/",
+  "description": "一路向西 移动端壳（Capacitor 6），web 资源来自 demo/",
   "scripts": {
     "sync-web": "node scripts/copy-web.js",
     "add:android": "npm run sync-web && npx cap add android",

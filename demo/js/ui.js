@@ -54,7 +54,7 @@ XY.UI = (() => {
       <p>${count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss}</p></div>
       ${crew()}${btn('prepare','整备出发',true)}</section>
       <nav class="hub">${btn('map','取经图')+btn('bag','行囊')+btn('team','队伍')+btn('profile','我的')}</nav>`;
-    page('西游 · 八十一难',body,'',{
+    page('一路向西',body,'',{
       prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team,profile
     },null,'camp');
   }
@@ -122,8 +122,8 @@ XY.UI = (() => {
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
-        feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('西游八十一难 · 反馈'),
-        copy:async()=>{try {await navigator.clipboard.writeText(`西游 0.3.0 · 第${state().stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
+        feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
+        copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 0.3.0 · 第${state().stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
       });
     screen.querySelector('.card p').append(document.createElement('br'),XY.Cloud.status());
   }
