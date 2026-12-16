@@ -110,7 +110,7 @@ XY.UI = (() => {
     const body = scene(st,img(st.id))+center(st.boss,`${number(st)}　/　${st.elem}　/　${st.note}`)+
       card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
       (st.need ? card('破法异宝',st.need+' · 已携带') : '')+
-      (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st).join(' → ')+' → 妖王'))+
+      (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st, state().heroes.length).join(' → ')+' → 妖王'))+
       `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button data-do="form:${name}" aria-pressed="${settings().formation===name}">${name}</button>`).join('')}</div>`+
       card(settings().formation+' · 战中可切换',{
         锋矢:'正面迎敌，攻击提高 20%，受到的伤害降低 20%。',
@@ -133,7 +133,9 @@ XY.UI = (() => {
     const summary = `<div class="team-view">${img(id)}<div><h2>${h.name} · ${h.elem}</h2><p>${h.role}</p></div></div>`;
     const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic) : row('入队条件','通过第'+cn(h.unlockAt)+'难');
     const kit = (h.support || []).map(sk => card(sk.name+' · '+sk.slot+'位 · '+sk.cd+' 秒',sk.desc)).join('');
-    page('西行队伍',summary+details+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',h.skill.desc)+kit+card(h.ult.name+' · 满怒',h.ult.desc)+
+    const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时普攻溅射周围最多两只小妖（50% 伤害）' : '');
+    const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：全体 250% 法伤并回复生命' : '');
+    page('西行队伍',summary+details+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+kit+card(h.ult.name+' · 满怒',ultDesc)+
       row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看行囊',true),{hero:team,bag:()=>bag(()=>team(id))});
   }
   function bag(back) { enter('gear',back); XY.Bag.open(back); }

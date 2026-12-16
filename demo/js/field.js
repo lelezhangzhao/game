@@ -156,6 +156,10 @@ XY.Field = (function () {
     stamp('water',()=>path('M0 -53Q67 24 0 45Q-63 26 0 -53Z','white',null));
     stamp('guard',()=>path('M0 -52L43 -34Q44 27 0 54Q-44 27 -43 -34Z M-20 -3L-4 14L23 -17',null,'white',7));
     stamp('dash',()=>path('M-60 -14L47 -20L62 -14L44 -8Z M-44 8L37 0L52 8Z M-58 21L26 13L36 19Z','white',null));
+    stamp('buddha',()=>{
+      oval(0,0,55,55,null,'white',5); oval(0,0,39,39,null,'white',2.5); oval(0,0,12,12,'white',null);
+      for(let i=0;i<8;i++){ path('M-6 -45L0 -61L6 -45Z','white',null); c.rotate(TAU/8); }
+    });
   }
 
   let base;
@@ -246,7 +250,7 @@ XY.Field = (function () {
     if(flash) blit('seal',x,y,d*1.5,d*1.5,flash*.6,-s.t-flash*3);
   }
 
-  const colors={heal:0x53ff9b,fire:0xff6328,water:0x43deff,guard:0xffdd64,strike:0xffbf4b,dash:0xb6fbff};
+  const colors={heal:0x53ff9b,fire:0xff6328,water:0x43deff,guard:0xffdd64,strike:0xffbf4b,dash:0xb6fbff,buddha:0xffd45e};
   function effect(e,t,size) {
     const left=e.until-t, color=colors[e.type];
     if (!(left>0) || !color) return;

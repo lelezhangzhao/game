@@ -30,11 +30,23 @@ Math.random = () => (seed = seed*16807%2147483647)/2147483647;
 XY.State.load();
 const state = XY.State.get();
 const select = id => click({target:{closest:()=>({dataset:{do:'form',id}})}});
+const press = dataset => click({target:{closest:()=>({dataset})}});
+// 人数缩放：单人前 3 难、双人第 4 难缩怪，显式 counts 与三人及以上不变。
+assert.deepEqual(XY.battleCounts(XY.STAGES[0], 1), [26,26,30]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[1], 1), [28,28,34]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[2], 1), [30,34,38]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[3], 2), [50,50,50]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[4], 3), [100,150,150]);
+assert.deepEqual(XY.battleCounts({id:1, counts:[14,14,10]}, 1), [14,14,10]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [26,26,30]);
 for (const stage of XY.STAGES) {
-  const counts = XY.Battle.counts(stage);
+  const teamSize = state.heroes.length;
+  const counts = XY.Battle.counts(stage, teamSize);
   if (stage.id===7) assert.deepEqual(counts,[100,150,80]);
   const total = counts.reduce((a,b)=>a+b,0);
-  if (!stage.environment) assert.ok(total>=300 && total<=500);
+  if (stage.id<=3) assert.ok(teamSize===1 && total>=70 && total<=110, `第 ${stage.id} 难单人怪数应缩减`);
+  else if (stage.id===4) assert.ok(teamSize===2 && total>=120 && total<=180, '第 4 难双人怪数应适度缩减');
+  else if (!stage.environment) assert.ok(total>=300 && total<=500);
   for (const slot of Object.values(state.slots)) slot.lv = Math.floor(stage.id/5);
   for (const kind of ['relic','mount','pet']) {
     const items = state.slots[kind].items;
@@ -42,12 +54,19 @@ for (const stage of XY.STAGES) {
   }
   result = null;
   XY.Battle.start(stage,null,'锋矢',true);
-  let clock = performance.now(), resumed = false;
+  let clock = performance.now(), resumed = false, steps = 0, fxBuddha = 0, light = false;
   const waves = new Set();
   for (let i=0; !result && i<6000; i++) {
     frame(clock+=300);
+    steps = i+1;
     waves.add(checkpoint.wave);
+    if (battle.status && battle.status.includes('佛光普照')) light = true;
+    if (battle.effects && battle.effects.some(f=>f.type==='buddha')) fxBuddha++;
     assert.ok(battle.foes.filter(e=>e.hp>0).length<=100);
+    if (stage.id===1 && i===3) {
+      const cycle = () => { press({do:'speed'}); return battle.speed; };
+      assert.deepEqual([cycle(),cycle(),cycle()], [2,3,1], '速度应 ×1 → ×2 → ×3 循环');
+    }
     if (stage.id!==7 || result) continue;
     if (i===5) {
       select('雁行'); select('龟甲');
@@ -63,6 +82,14 @@ for (const stage of XY.STAGES) {
   }
   assert.ok(result?.win,`第 ${stage.id} 难未通关，停在第 ${checkpoint.wave} 段`);
   assert.deepEqual([...waves],[1,2,3]);
+  const elapsed = steps*0.3;
+  if (stage.id<=3) {
+    assert.ok(elapsed<=220, `第 ${stage.id} 难单人耗时 ${elapsed.toFixed(1)}s 过长`);
+    assert.ok(fxBuddha>0, `第 ${stage.id} 难单人应出现佛光特效`);
+    assert.ok(light, `第 ${stage.id} 难单人应触发佛光普照`);
+  } else if (stage.id===4) {
+    assert.equal(fxBuddha,0, '多人出战不应触发单人佛光');
+  }
   assert.ok(result.earned>0);
   const rows = Object.values(result.stats.forms);
   assert.ok(rows.every(row=>Object.values(row).every(Number.isFinite)));
@@ -70,4 +97,4 @@ for (const stage of XY.STAGES) {
   XY.Battle.stop();
   XY.State.reward(stage);
 }
-console.log(`通过 ${XY.STAGES.length} 难三段战斗、切阵冷却与断点恢复`);
+console.log(`通过 ${XY.STAGES.length} 难三段战斗、单人佛光缩放、切阵冷却与断点恢复`);

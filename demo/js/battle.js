@@ -20,7 +20,7 @@ XY.Battle = (function () {
     33:'镜像崩解', 36:'反扣妖王', 42:'斩断缠绕', 45:'三魔分离', 52:'浓雾散尽', 61:'锁定寒气', 63:'转药为甘露', 72:'珠光被收', 80:'镜像反噬' };
   const tasks = ['打捞经卷','晒干湿经','修补残页'];
   const formNames = Object.keys(formations);
-  const counts = stage => XY.battleCounts(typeof stage === 'number' ? XY.STAGES[stage-1] : stage);
+  const counts = (stage, size) => XY.battleCounts(typeof stage === 'number' ? XY.STAGES[stage-1] : stage, size);
   const cap = 100;
   const clamp = (value, min=0, max=100) => Math.max(min,Math.min(max,value));
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -107,12 +107,12 @@ XY.Battle = (function () {
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
       copies:false, heavy:10, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], formCd:0, shift:null, nextAttack:1.5,
-      count:counts(stage)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
+      count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
     // 固定关卡强度，让装备成长在回刷时仍有收益。
     const scale = XY.BALANCE.enemyScale;
     const o = s.opts || {};
     const dps = o.dps != null ? o.dps : ([0,39,50,66,335,480,615,685,730,850][id] || 825 + (id-6)*30);
-    s.mobHp = Math.max(1,dps*[0,46,58,50][wave]*scale.hp/s.count);
+    s.mobHp = Math.max(1,dps*[0,46,58,50][wave]*scale.hp/counts(stage, 4)[wave-1]);
     s.bossHp = dps*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? 105 : 68))*scale.hp;
     s.damage = (o.damage != null ? o.damage : (id <= 3 ? 14 + id*2 : ([0,0,0,0,38,49][id] || 63 + (id-6)*1.7)))*scale.atk;
     if (s.env) {
@@ -280,6 +280,17 @@ XY.Battle = (function () {
       if (slow) u.slow = Math.max(u.slow,slow);
     }
   }
+  function halo(h,e) {
+    const targets = enemies()
+      .filter(u => u !== e && u.kind !== 'boss' && u.kind !== 'scroll' && !u.fake && distance(e,u) <= 12)
+      .sort((a,b) => distance(e,a) - distance(e,b))
+      .slice(0, 2);
+    effect('buddha', e, 10);
+    for (const u of targets) {
+      strike(h,u,h.cfg.coef*.5,h.cfg.magic,true);
+      effect('strike',u,5);
+    }
+  }
   function cast(h,i) {
     const skill = h.skills[i];
     if (!skill || h.cd[i]>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
@@ -368,6 +379,7 @@ XY.Battle = (function () {
     h.cd = h.cd.map(t => Math.max(0,t-dt));
     if (h.lock>0) { h.lock -= dt; return; }
     const weakest = Math.min(...allies().map(rate));
+    const solo = h.id === 'tang' && s.team.length === 1;
     if (s.auto && s.t>=1.2) {
       if (h.id === 'tang') {
         if (s.team.some(u => !alive(u))) cast(h,3);
@@ -383,16 +395,18 @@ XY.Battle = (function () {
         }
       }
     }
-    if (h.rage>=100 && (h.id !== 'tang' || weakest<.5)) {
+    if (h.rage>=100 && (h.id !== 'tang' || solo || weakest<.5)) {
       h.rage = 0;
       const ult = h.cfg.ult;
+      const light = ult.kind==='pudu' && solo;
       if (ult.kind==='pudu') {
         heal(.32*healPenalty());
         for(const u of allies()){u.barrier=u.max*.2;u.barrierUntil=s.t+5;effect('guard',u,9);}
+        if (solo) enemies().forEach(u => { strike(h,u,2.5,true,true); effect('buddha',u,12); });
       } else if (ult.kind==='combo') { h.combo=3; h.tick=s.t; }
       else if (ult.kind==='bombard') { h.bombard=4; h.tick=s.t; }
       else { h.reflectUntil=s.t+6; effect('guard',h,20); }
-      report(h.cfg.name+' · '+ult.name);
+      report(h.cfg.name+' · '+(light ? '佛光普照' : ult.name));
       sound('ult');
     }
     h.next -= dt*(1+(s.haste>0 ? .4 : 0)+(s.pierce>0 && h.id === 'wukong' ? .5 : 0));
@@ -410,6 +424,7 @@ XY.Battle = (function () {
       else {
         if(s.form==='锥形' && h.id==='wukong' && s.focus===e){h.x=clamp(e.x-5);h.y=e.y;h.dashUntil=s.t+.45;}
         strike(h,e,h.cfg.coef);effect('strike',e,6);
+        if (solo) halo(h,e);
       }
     }
   }
@@ -713,7 +728,7 @@ XY.Battle = (function () {
     }
     if (action === 'pause') return pause();
     if (action === 'mode') { s.auto = !s.auto; s.selected = null; XY.UI.mode(s.auto); }
-    if (action === 'speed') s.speed = 3-s.speed;
+    if (action === 'speed') s.speed = s.speed % 3 + 1;
     if (action === 'form' && !s.formCd && !s.delay && formNames.includes(id) && id!==s.form) {
       s.form=id; s.shift=true; s.stats.switches++;
       s.formCd = 3;

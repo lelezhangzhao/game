@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.2';
+XY.VERSION = '0.4.3';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -236,11 +236,23 @@ XY.ENHANCE = {
   charmTiers: [5, 10, 20, 30, 50]
 };
 
-/* 战斗三段的基础怪数，不含妖王、召唤物和幻影。 */
-XY.battleCounts = function (stage) {
+/* 战斗三段的基础怪数，不含妖王、召唤物和幻影。
+ * 单人 / 双人出战按人数缩怪（每波约 26~38 / 50 只），三人及以上维持原妖潮密度。 */
+XY.battleCounts = function (stage, teamSize) {
   if (Array.isArray(stage.counts)) return stage.counts;
-  if (stage.id === 7) return [100, 150, 80];
-  return [100 + (stage.id % 5) * 10, 100 + (stage.id % 6) * 10, 100 + (stage.id % 7) * 10];
+  if (teamSize == null) {
+    var st = XY.State && XY.State.get ? XY.State.get() : null;
+    teamSize = st && Array.isArray(st.heroes) ? st.heroes.length : 4;
+  }
+  if (teamSize <= 1 && stage.id >= 1 && stage.id <= 3) {
+    return [[26, 26, 30], [28, 28, 34], [30, 34, 38]][stage.id - 1].slice();
+  }
+  var base = stage.id === 7 ? [100, 150, 80]
+    : [100 + (stage.id % 5) * 10, 100 + (stage.id % 6) * 10, 100 + (stage.id % 7) * 10];
+  if (teamSize >= 3) return base;
+  var ratio = teamSize <= 1 ? 0.24 : 0.36;
+  var floor = teamSize <= 1 ? 24 : 36;
+  return base.map(function (n) { return Math.max(floor, Math.round(n * ratio)); });
 };
 
 XY.BATTLE_FOES = {
