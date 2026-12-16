@@ -62,6 +62,8 @@ for (const stage of XY.STAGES) {
     waves.add(checkpoint.wave);
     if (battle.status && battle.status.includes('佛光普照')) light = true;
     if (battle.effects && battle.effects.some(f=>f.type==='buddha')) fxBuddha++;
+    if (battle.delay > 0 && battle.delay < .9) assert.ok(!battle.effects.some(f=>f.type==='buddha'),'转段不应遗留佛光特效');
+    if (battle.delay > 0 && battle.delay < .5) assert.equal(battle.effects.length,0,'转段等待后特效应全部淡出');
     assert.ok(battle.foes.filter(e=>e.hp>0).length<=100);
     if (stage.id===1 && i===3) {
       const cycle = () => { press({do:'speed'}); return battle.speed; };

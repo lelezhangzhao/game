@@ -204,3 +204,11 @@ location ^~ /xiyou/api/ {
 - **验收**：`check-js.sh` OK；9 套 node 回归全过；`cd server && .venv/bin/python -m pytest -q` 19 passed；`tools/smoke.sh` PASS；本地 headless 375×812：战前页显示 `26 → 26 → 30 → 妖王`（双人存档第 4 难显示 `50 → 50 → 50 → 妖王`）、队伍页含佛光/佛光普照说明、战斗速度按钮循环 `× 2 / × 3 / × 1`、佛光与佛光普照特效截图确认、0 console 错误。
 - **APK 与下载页**：版本升 v0.4.3（`demo/js/data.js`、`app/package.json`、`app/package-lock.json`、`app/android/app/build.gradle` versionCode 15 / versionName 0.4.3）；`CI=true npm run build:android </dev/null` 构建 APK 7,197,351 B（application-label=一路向西，包内含 0.4.3 data.js 与佛光逻辑）；上传 `/var/www/xiyou-dl/xiyou-0.4.3.apk`，`deploy/apk/index.html` 更新为 v0.4.3 文案与更新说明并手动 scp 替换 `/var/www/xiyou-dl/index.html`；公网验证下载页 200、含 v0.4.3/xiyou-0.4.3.apk、APK 200（Content-Length 7197351）。
 - **真机**：经 Windows adb `install -r` 升级 Redmi 9435294a，dumpsys 确认 versionCode=15 / versionName=0.4.3，已 `am start` 启动。
+
+## 17. v0.4.4 发布记录（2026-12-16：唐僧施法光圈修复）
+
+- **问题**：「唐僧的施法效果有问题，每次都是打完最后的怪，屏幕出现很多光圈」。根因：`demo/js/battle.js` `advance()` 在 `s.delay` 转段等待分支提前 `return`，不推进 `s.t`、不按 `until` 过滤 `s.effects`，清场时特效冻结 1.6s；同时「佛光普照」旧实现逐怪 `effect('buddha',u,12)`，一波最后十只怪同帧死亡叠出满屏光圈；单人满怒大招未判断是否有敌人，转段空放。
+- **修复**：delay 分支补 `s.t += dt` 与 `s.effects = s.effects.filter(f => f.until > s.t)`；满怒绝技条件加 `enemies().length`；单人「佛光普照」改为全体 `strike` 后仅一道 `effect('buddha', h, 28, .6)` 中心法轮；普攻佛光溅射与图集/版本号其余不变。
+- **测试**：`tools/battle-test.js` 增断言：转段 `delay < .9` 不得存在 `buddha` 特效、`delay < .5` 时 `effects` 应全部淡出（多队 `guard` 1s 特效在转段初段允许存在）。
+- **本地复验**：Playwright 捕获 wave1 清场：`delay=1.55` 时 `effects=(buddha28, guard9, heal8)` → `delay=1.08` 仅剩 `buddha28` → `delay=0.98` 为空；截图确认仅唐僧身周单道金色法轮淡出；0 console 错误。`check-js.sh` OK、9 套 node 回归全过、`pytest` 19 passed、`smoke.sh` PASS。
+- **APK 与下载页**：版本升 v0.4.4（`demo/js/data.js`、`app/package.json`、`app/package-lock.json`、`app/android/app/build.gradle` versionCode 16 / versionName 0.4.4）；`CI=true npm run build:android </dev/null` 构建 APK 7,197,400 B（application-label=一路向西，包内 `assets/public/js/battle.js` 含转段过滤/单道法轮/敌人判断，`data.js` 为 0.4.4）；上传 `/var/www/xiyou-dl/xiyou-0.4.4.apk`，`deploy/apk/index.html` 更新为 v0.4.4 文案与更新说明并手动 scp 替换 `/var/www/xiyou-dl/index.html`。

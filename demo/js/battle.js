@@ -395,14 +395,17 @@ XY.Battle = (function () {
         }
       }
     }
-    if (h.rage>=100 && (h.id !== 'tang' || solo || weakest<.5)) {
+    if (h.rage>=100 && enemies().length && (h.id !== 'tang' || solo || weakest<.5)) {
       h.rage = 0;
       const ult = h.cfg.ult;
       const light = ult.kind==='pudu' && solo;
       if (ult.kind==='pudu') {
         heal(.32*healPenalty());
         for(const u of allies()){u.barrier=u.max*.2;u.barrierUntil=s.t+5;effect('guard',u,9);}
-        if (solo) enemies().forEach(u => { strike(h,u,2.5,true,true); effect('buddha',u,12); });
+        if (solo) {
+          enemies().forEach(u => strike(h,u,2.5,true,true));
+          effect('buddha', h, 28, .6);
+        }
       } else if (ult.kind==='combo') { h.combo=3; h.tick=s.t; }
       else if (ult.kind==='bombard') { h.bombard=4; h.tick=s.t; }
       else { h.reflectUntil=s.t+6; effect('guard',h,20); }
@@ -498,6 +501,8 @@ XY.Battle = (function () {
     s.formCd = Math.max(0,s.formCd-dt);
     if (s.delay) {
       s.delay -= dt;
+      s.t += dt;
+      s.effects = s.effects.filter(f => f.until > s.t);
       if (s.delay<=0) {
         if (s.wave === 3) return finish(true);
         s.wave++;
