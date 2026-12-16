@@ -1,0 +1,89 @@
+// 全自动续关回归：过完一关自动进入下一关，失败停下并提示玩家介入，全通后结算。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const screen = { className:'', innerHTML:'', scrollTop:0, onclick:null, replaceChildren(){} };
+const toast = { textContent:'', hidden:true };
+global.window = global;
+global.document = { getElementById: id => id === 'toast' ? toast : screen };
+global.setTimeout = () => 1;
+global.clearTimeout = () => {};
+
+const stats = () => ({ switches:0, matched:0, forms:{
+  锋矢:{time:10,damage:100,kills:10,saved:0}, 雁行:{time:0,damage:0,kills:0,saved:0},
+  龟甲:{time:0,damage:0,kills:0,saved:0}, 锥形:{time:0,damage:0,kills:0,saved:0}
+}});
+
+for (const file of ['data','state','ui']) {
+  const name = path.join(__dirname, '../demo/js', file+'.js');
+  vm.runInThisContext(fs.readFileSync(name, 'utf8'), {filename:name});
+}
+XY.Storage = { read: () => null, write: () => true };
+assert.ok(XY.State.get() === null || true);
+XY.State.load();
+const state = XY.State.get();
+let starts = [], stops = 0;
+XY.Battle = {
+  start(...args) { starts.push(args); },
+  stop() { stops++; },
+  isBattling: () => false
+};
+XY.Settings = { get: () => ({ auto:true, formation:'锋矢', sound:false, vibrate:false }), save(){} };
+XY.Native = { keepAwake(){} };
+
+// 1) 第 1 难通关 → 自动结算并入档，直接进入第 2 难。
+state.run = { id:1, formation:'锋矢', point:{ wave:3, team:{}, earned:80, formation:'锋矢', stats:stats() }, failed:false, earned:80, stats:stats() };
+XY.UI.end(true, 80, stats());
+assert.equal(state.cleared[1], true, '第 1 难应已通关');
+assert.equal(state.stage, 2, '当前难应推进到第 2 难');
+assert.equal(state.run?.id, 2, '应自动建立第 2 难的行进');
+assert.equal(state.run.failed, false);
+assert.equal(starts.length, 1, '应直接开打第 2 难');
+assert.equal(starts[0][0].id, 2);
+assert.equal(screen.className, 'battle');
+assert.match(toast.textContent, /自动前往/);
+assert.equal(stops, 1, '结束旧战斗后应停帧');
+
+// 2) 第 2 难失败 → 停止自动续行，展示介入提示，不自动开下一场。
+state.run = { id:2, formation:'锋矢', point:{ wave:1, team:{}, earned:30, formation:'锋矢', stats:stats() }, failed:false, earned:30, stats:stats() };
+starts = [];
+XY.UI.end(false, 30, stats());
+assert.equal(state.run.id, 2);
+assert.equal(state.run.failed, true, '失败应标记待处理');
+assert.equal(starts.length, 0, '失败后不应自动进入下一关');
+assert.equal(screen.className, 'story');
+assert.match(screen.innerHTML, /全队倒下/);
+assert.match(screen.innerHTML, /自动西行中断/);
+
+// 3) 玩家介入：香火复活 → 继续第 2 难；再通关 → 继续自动进入第 3 难。
+const click = data => screen.onclick({ target: { closest: () => ({ dataset: { do: data } }) } });
+click('play');
+assert.equal(state.incense, 2, '复活应消耗一份香火');
+assert.equal(state.run.failed, false);
+assert.equal(starts.length, 1, '复活后应重新开打第 2 难');
+assert.equal(starts[0][0].id, 2);
+assert.equal(starts[0][1].revived, true);
+state.run.earned = 60;
+XY.UI.end(true, 60, stats());
+assert.equal(state.cleared[2], true);
+assert.equal(state.run?.id, 3, '第 2 难过关后应自动进入第 3 难');
+assert.equal(starts.length, 2);
+assert.equal(starts[1][0].id, 3);
+
+// 4) 最后一难通关（全通）→ 展示九九归真结算页，不再自动续行。
+for (const st of XY.STAGES) {
+  if (st.id < 81) state.cleared[st.id] = true;
+  else delete state.cleared[st.id];
+}
+state.stage = 81;
+state.run = { id:81, formation:'锋矢', point:{ wave:1, team:{}, earned:100, formation:'锋矢', stats:stats() }, failed:false, earned:100, stats:stats() };
+starts = [];
+XY.UI.end(true, 100, stats());
+assert.equal(state.cleared[81], true);
+assert.equal(state.run, null, '全通后应清空行进');
+assert.equal(starts.length, 0, '全通后不再自动开战');
+assert.match(screen.innerHTML, /九九归真/);
+
+process.stdout.write('通过全自动续关（通关自动下一难 / 失败停下提示 / 香火复活续行 / 全通结算）\n', () => process.exit(0));

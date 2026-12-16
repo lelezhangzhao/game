@@ -158,7 +158,7 @@ XY.UI = (() => {
   const refund = run => Math.floor(run.earned * XY.BALANCE.econ.failBack);
   function recovery() {
     const s=state(), run=s.run, st=stageAt(run.id), failed=run.failed;
-    const body = scene(st,`<strong>${failed?'尚未结算':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?'胜败乃常事，再整旗鼓。':'从本段开头继续，不重复发奖。')+
+    const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。':'从本段开头继续，不重复发奖。')+
       (failed ? row('本场已获',run.earned+' 两')+row('回营返还 60%',refund(run)+' 两')+row('剩余香火',s.incense+' 份')+card('消耗一份香火','全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
     page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?'香火复活':'继续前行',true,failed&&!s.incense),{
       leave:()=>{
@@ -202,10 +202,20 @@ XY.UI = (() => {
     const st=stageAt(run.id), silver=win?run.earned:refund(run);
     const gains=win?XY.State.reward(st):[];
     s.silver+=silver;
+    const complete=XY.STAGES.every(x=>s.cleared[x.id]);
+    // 通关后自动续行：结算收益并入档，随即进入下一难，直到失败才停下交给玩家。
+    const next=win&&!complete?stageAt(s.stage):null;
+    if (next && XY.State.available(next.id) && !s.cleared[next.id]) {
+      s.run={id:next.id, formation:settings().formation, point:null, failed:false};
+      const saved=XY.State.save();
+      XY.Native.keepAwake(true);
+      play();
+      toast(`${number(st)} 已渡 · 自动前往 ${number(next)} ${next.name}`+(saved?'':' · 存档失败'));
+      return;
+    }
     // 清除本场和所有收益在同一次存档中提交。
     s.run=null;
     const saved=XY.State.save();
-    const complete=XY.STAGES.every(x=>s.cleared[x.id]);
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
       tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('现有银两',s.silver)+
       (win&&!complete?row('下一难',stageAt(s.stage).name):'')+btn('back','回营地');
