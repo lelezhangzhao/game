@@ -44,6 +44,11 @@ jobs:
           node tools/auto-chain-test.js
           node tools/battle-test.js
           node tools/support-test.js
+          node tools/meta-test.js
+          node tools/gacha-test.js
+          node tools/dungeon-test.js
+          node tools/fashion-test.js
+          node tools/meta-ui-test.js
 
       - name: Run pytest
         run: cd server && python -m pytest -q

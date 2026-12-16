@@ -1,0 +1,171 @@
+/* 客栈 / 5 页签 / 签到 / 活跃 / 历练 / 寻宝 / 时装 / 图鉴 */
+.tabbar{display:grid;grid-template-columns:repeat(5,1fr);flex:none;background:#f3ead5;border-top:1px solid var(--rule);padding:4px 2px;gap:2px}
+.tabbar button{position:relative;display:grid;justify-items:center;align-content:center;gap:2px;background:transparent;border-radius:8px;padding:4px 0;min-height:52px;font-size:11.5px;line-height:1.1;color:var(--muted);font-weight:700}
+.tabbar button i{font-style:normal;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#e3d8be;color:var(--ink);font-size:14px;font-weight:700}
+.tabbar button.on{color:var(--accent)}
+.tabbar button.on i{background:var(--accent);color:#fff6df;box-shadow:0 0 0 2px #af402825}
+.tabbar button em{position:absolute;top:5px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px #f3ead5}
+#screen.camp .hub.hub3{grid-template-columns:repeat(3,1fr)}
+#screen.camp .hub{padding:clamp(12px,3vh,34px) 17px 10px}
+#screen.meta .mast{flex:none}
+#screen.meta .actions{flex:none}
+.meta-panel{padding-bottom:24px}
+.meta-strip{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;background:#efe5cd;border-radius:9px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;color:var(--muted)}
+.meta-strip b{color:var(--jade);font-variant-numeric:tabular-nums}
+.meta-panel .card p{line-height:1.65}
+.locked-panel{text-align:center;padding:26px 16px}
+.locked-panel p{margin-top:8px}
+
+/* 客栈 NPC */
+.npc-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.npc{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px;text-align:left;background:#fffaf0;border:1px solid var(--rule);border-radius:12px;padding:12px 10px;min-height:78px}
+.npc i,.world-card i{font-style:normal;width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:var(--ink);color:#ffefcb;border:2px solid #cf953f;font-size:17px;font-weight:700}
+.npc span,.world-card span{min-width:0}
+.npc b,.world-card b{display:block;font-size:15px;line-height:1.25}
+.npc small,.world-card small{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:2px}
+.npc em,.world-card em{position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #fffaf0}
+.npc.locked,.world-card.locked{background:#efe7d4;border-style:dashed}
+.npc.locked:disabled,.world-card.locked:disabled{opacity:.7}
+.npc.locked i,.world-card.locked i{background:#8b8676;border-color:#b7ad95}
+.wide{width:100%;margin-top:4px;margin-bottom:12px;background:#eae1c9;color:var(--jade);text-align:left;padding-left:16px}
+
+/* 签到 */
+.sign-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.sign-day{display:grid;justify-items:center;gap:3px;text-align:center;background:#fffaf0;border:1px solid var(--rule);border-radius:10px;padding:9px 4px;font-size:11.5px}
+.sign-day span{color:var(--muted)}
+.sign-day b{font-size:11.5px;line-height:1.3;min-height:2.6em;display:grid;place-items:center}
+.sign-day small{font-size:11px;color:var(--muted)}
+.sign-day.done{background:#eee5d0;opacity:.72}
+.sign-day.today{border-color:var(--accent);background:#fff5e2;box-shadow:0 0 0 2px #af402820}
+.sign-day.today small{color:var(--accent);font-weight:700}
+.sign-day.done small{color:var(--muted)}
+
+/* 进度条与活跃 */
+.progress{height:10px;border-radius:99px;background:#e6dcc2;overflow:hidden;margin:0 0 12px}
+.progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#237464,#4b9e7f)}
+.progress.week-bar{background:#e6dcc2}
+.progress.week-bar i{background:linear-gradient(90deg,#ae7737,#d6a04a)}
+.chest-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.chest{display:grid;justify-items:center;gap:2px;background:#fffaf0;border:1px solid var(--rule);border-radius:10px;padding:9px 4px;min-height:92px;font-size:11.5px;line-height:1.3}
+.chest b{font-size:13px}
+.chest small{font-size:10.5px;color:var(--muted);line-height:1.3}
+.chest span{font-size:11px;color:var(--muted)}
+.chest.can{border-color:var(--gold);background:#fff4dc;box-shadow:0 0 0 1px #ae773755}
+.chest.can span{color:var(--accent);font-weight:700}
+.chest.done{background:#eee5d0;opacity:.68}
+.act-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.act-row:last-child{border-bottom:0}
+.act-row small{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.act-row.done{color:var(--muted)}
+.act-row.done small{color:var(--jade)}
+.fold{margin:12px 0 0;background:#fffaf0;border:1px solid var(--rule);border-radius:10px;padding:10px 12px}
+.fold summary{cursor:pointer;font-weight:700;font-size:14px;list-style-position:inside}
+.fold[open] summary{margin-bottom:8px}
+.fold.vol{padding:9px 11px}
+.week-card{margin-top:12px}
+.week-card h3{margin-bottom:2px}
+.week-chest{border-bottom:0;padding-bottom:0}
+.owned-tag{color:var(--jade);font-weight:700;font-size:12px;white-space:nowrap}
+
+/* 历练 */
+.dw-card{background:#fffaf0;border:1px solid var(--rule);border-radius:12px;padding:14px;margin-bottom:12px}
+.dw-card header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dw-card h3{font-size:17px}
+.dw-card p{font-size:13px;color:var(--muted);margin:6px 0 10px;line-height:1.6}
+.dw-card.locked{background:#efe7d4}
+.badge{font-size:11.5px;background:#e8dec6;padding:3px 9px;border-radius:99px;font-weight:700;color:var(--ink);white-space:nowrap}
+.diff-row{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;padding:9px 0;border-top:1px solid var(--rule)}
+.diff-row b{font-size:13.5px}
+.diff-row small{display:block;font-size:11.5px;color:var(--muted);line-height:1.35;margin-top:1px}
+.diff-row button{min-height:38px;padding:5px 10px;font-size:12.5px;white-space:nowrap}
+.diff-row button:first-of-type{background:linear-gradient(115deg,#b9472b,#a63823);color:#fff6df}
+.lock-note{background:#e7dcc3;border-radius:8px;padding:10px;font-size:12.5px;color:var(--muted);text-align:center}
+
+/* 万象 */
+.world-grid{display:grid;gap:10px;margin-bottom:12px}
+.world-card{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;text-align:left;background:#fffaf0;border:1px solid var(--rule);border-radius:12px;padding:14px 13px;min-height:80px}
+.world-card b{font-size:16px}
+.world-card small{font-size:12px}
+
+/* 寻宝 */
+.gacha-box p{margin-bottom:10px}
+.gacha-btns{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.gacha-btns button{min-height:46px;padding:7px 6px;font-size:13px;line-height:1.25}
+.gacha-result{border:1px solid #e2c27c;background:#fff8e8}
+.gacha-result h3{margin-bottom:8px}
+.pulls{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px}
+.pull{display:flex;align-items:center;gap:6px;padding:6px 7px;border-radius:8px;background:#f2e8d2;font-size:12px;line-height:1.3;min-width:0}
+.pull b{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11.5px}
+.pull span{min-width:0;word-break:break-word}
+.pull.tier-0 b{background:#8b8676}
+.pull.tier-1 b{background:#5a8f7d}
+.pull.tier-2{background:#e7f2ec}
+.pull.tier-2 b{background:#237464}
+.pull.tier-3{background:#f0e7f8}
+.pull.tier-3 b{background:#8253ac}
+.pull.tier-4{background:#fbefd2;border:1px solid #e2c27c}
+.pull.tier-4 b{background:linear-gradient(135deg,#e0a13a,#af4028)}
+.rate-table{width:100%;border-collapse:collapse;font-size:12px;margin:2px 0 8px}
+.rate-table th,.rate-table td{text-align:left;padding:5px 4px;border-top:1px solid var(--rule);vertical-align:top;line-height:1.45}
+.rate-table th{color:var(--muted);font-size:11.5px}
+.rate-table td:first-child{font-weight:700;white-space:nowrap}
+.rate-table td:nth-child(2){white-space:nowrap;color:var(--jade);font-variant-numeric:tabular-nums}
+.shop-row{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.shop-row:last-child{border-bottom:0}
+.shop-row b{font-size:13.5px;font-weight:700}
+.shop-row small{display:block;color:var(--muted);font-size:11.5px;line-height:1.4;margin-top:1px}
+.shop-row button{min-height:36px;padding:5px 10px;font-size:12.5px;white-space:nowrap}
+.gacha-log{display:grid;gap:5px}
+.log-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;font-size:12px;padding:4px 0;border-bottom:1px dashed var(--rule)}
+.log-row:last-child{border-bottom:0}
+.log-row small{color:var(--muted);font-size:11px;white-space:nowrap}
+.tier-tag{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;background:#8b8676}
+.tier-tag.tier-1{background:#5a8f7d}.tier-tag.tier-2{background:#237464}.tier-tag.tier-3{background:#8253ac}.tier-tag.tier-4{background:linear-gradient(135deg,#e0a13a,#af4028)}
+
+/* 时装 */
+.fit-card{background:#fffaf0;border:1px solid var(--rule);border-radius:12px;padding:12px;margin-bottom:12px}
+.fit-head{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.fit-head .portrait{width:58px;flex:none}
+.fit-head h3{font-size:17px}
+.fit-head p{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.4}
+.fit-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fit{display:grid;justify-items:center;align-content:start;gap:4px;text-align:center;background:#f6eedb;border:1px solid transparent;border-radius:10px;padding:8px 4px;font-size:12px}
+.fit .portrait{width:46px;border-width:1.5px}
+.fit b{font-size:11.5px;line-height:1.25}
+.fit small{font-size:10.5px;color:var(--muted);line-height:1.3}
+.fit button{min-height:32px;width:100%;padding:3px 6px;font-size:11.5px}
+.fit.on{border-color:var(--accent);background:#fff3df;box-shadow:0 0 0 1px #af402833}
+.fit.locked{opacity:.66}
+.fit.locked b{color:var(--muted)}
+.fit .silhouette{width:46px;height:46px;border-radius:50%;background:#d9ceb6;display:grid;place-items:center;color:#8b8676;font-weight:700;font-size:16px}
+
+/* 图鉴 */
+.codex-list{display:grid;gap:6px}
+.codex-entry{display:flex;gap:9px;align-items:center;padding:8px;background:#f6eedb;border-radius:9px;font-size:12.5px}
+.codex-entry .portrait{width:40px;flex:none;border-width:1.5px}
+.codex-entry b{display:block;font-size:13.5px;line-height:1.25}
+.codex-entry small{display:block;font-size:11.5px;color:var(--muted);line-height:1.4;margin-top:2px}
+.codex-entry.locked{opacity:.64}
+.codex-sil{width:40px;height:40px;flex:none;border-radius:50%;background:#d9ceb6;display:grid;place-items:center;color:#8b8676;font-weight:700;font-size:16px}
+
+@media(max-height:700px){
+  .tabbar button{min-height:46px;font-size:11px}
+  .tabbar button i{width:21px;height:21px;font-size:13px}
+  .meta-panel{padding:12px 16px 18px}
+  .npc{min-height:68px;padding:9px 8px}
+  .npc i,.world-card i{width:32px;height:32px;font-size:15px}
+  .chest{min-height:82px;padding:6px 3px}
+  .fit-head .portrait{width:48px}
+  .dw-card,.fit-card,.meta-panel .card{padding:11px}
+}
+@media(max-width:380px){
+  .npc-grid{gap:8px}
+  .npc{padding:10px 7px;gap:7px}
+  .npc i,.world-card i{width:32px;height:32px;font-size:15px}
+  .npc b,.world-card b{font-size:14px}
+  .sign-grid{gap:6px}
+  .fit-grid{gap:6px}
+  .gacha-btns{gap:6px}
+  .gacha-btns button{font-size:12px}
+  .pulls{grid-template-columns:1fr}
+}

@@ -1,0 +1,180 @@
+// 5 页签与客栈/签到/活跃/离线/历练/寻宝/时装/图鉴 UI 流程回归（无浏览器 DOM stub）
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const screen = { className: '', innerHTML: '', scrollTop: 0, onclick: null, replaceChildren() {}, querySelector: () => null };
+const toast = { textContent: '', hidden: true };
+global.window = global;
+global.document = { getElementById: id => id === 'toast' ? toast : screen };
+global.setTimeout = () => 1;
+global.clearTimeout = () => {};
+global.navigator = {};
+for (const file of ['data', 'fashion', 'meta', 'state', 'gacha', 'dungeon', 'portraits', 'ui', 'ui-meta']) {
+  const name = path.join(__dirname, '../demo/js', file + '.js');
+  vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
+}
+XY.Storage = { read: () => null, write: () => true };
+XY.Settings = { get: () => ({ auto: true, formation: '锋矢', sound: false, vibrate: false }), save() {} };
+XY.Native = { keepAwake() {} };
+XY.Cloud = { status: () => '本地', open() {} };
+XY.Bag = { open() {} };
+const starts = [];
+XY.Battle = { start(...args) { starts.push(args); }, stop() {}, isBattling: () => false, hint: () => '应对之策' };
+const s = XY.State.load();
+const BASE = Date.now();
+for (let i = 1; i <= 9; i++) s.cleared[i] = true;
+s.cleared[27] = true;
+s.stage = 10;
+s.maxStage = 10;
+s.silver = 50000;
+s.meta.tickets = 10;
+XY.Meta.boot(s, BASE);
+const click = doStr => screen.onclick({ target: { closest: () => ({ dataset: { do: doStr } }) } });
+
+// 首页：5 页签 + 3 按钮（取经图/行囊/队伍）。
+XY.UI.home();
+assert.equal(screen.className, 'camp');
+assert.match(screen.innerHTML, /tabbar/);
+assert.match(screen.innerHTML, /data-do="tab:inn"/);
+assert.match(screen.innerHTML, /data-do="tab:profile"/);
+assert.match(screen.innerHTML, /hub hub3/);
+assert.equal((screen.innerHTML.match(/class="unit/g) || []).length, 4);
+
+// 客栈 → 6 个 NPC，签到 / 活跃 / 离线可用。
+click('tab:inn');
+assert.equal(screen.className, 'meta');
+assert.match(screen.innerHTML, /客栈/);
+for (const key of ['sign', 'offline', 'goDungeon', 'goGacha', 'goWardrobe', 'goCodex']) {
+  assert.ok(screen.innerHTML.includes('data-do="' + key + '"'), '客栈应有入口 ' + key);
+}
+
+// 签到。
+click('sign');
+assert.match(screen.innerHTML, /签到/);
+assert.ok(screen.innerHTML.includes('data-do="signNow"'));
+click('signNow');
+assert.match(toast.textContent, /签到成功/);
+assert.ok(s.meta.sign.last, '签到应写入 last');
+assert.match(screen.innerHTML, /今日已签/);
+
+// 活跃：先凑满 100 点，再领 30 宝箱与一键领取。
+XY.Meta.record(s, 'stage', 2, BASE);
+XY.Meta.record(s, 'dungeon', 4, BASE);
+click('activity');
+assert.match(screen.innerHTML, /今日活跃/);
+assert.ok(screen.innerHTML.includes('data-do="chest-30"'));
+click('chest-30');
+assert.match(toast.textContent, /已领取/);
+assert.ok(s.meta.activity.claimed.includes(30));
+const ticketsBefore = s.meta.tickets;
+click('claimAll');
+assert.match(toast.textContent, /已领取/);
+assert.ok(s.meta.activity.claimed.includes(60));
+assert.ok(s.meta.activity.claimed.includes(100));
+assert.ok(s.meta.tickets > ticketsBefore, '100 宝箱应给寻宝令');
+click('back'); // 回签到
+assert.match(screen.innerHTML, /签到/);
+click('back'); // 回客栈
+assert.match(screen.innerHTML, /客栈 · 歇脚处/);
+
+// 离线收益（8 小时）。
+s.meta.offline.at = Date.now() - 8 * 3600e3;
+click('offline');
+assert.match(screen.innerHTML, /离线收益/);
+assert.ok(screen.innerHTML.includes('data-do="claim"'));
+click('claim');
+assert.match(toast.textContent, /领取成功/);
+assert.ok(s.meta.activity.counts.offline >= 1);
+
+// 历练：两副本三档难度；挑战 → 战斗参数注入 → 胜利结算 → 扫荡。
+click('tab:dungeon');
+assert.match(screen.innerHTML, /五庄观/);
+assert.match(screen.innerHTML, /火焰山/);
+assert.ok(screen.innerHTML.includes('data-do="fight-garden-0"'));
+assert.ok(screen.innerHTML.includes('data-do="sweep-forge-2"'));
+const leftGarden = XY.Dungeon.leftOf(s, 'garden');
+click('fight-garden-0');
+assert.equal(starts.length, 1, '应开始副本战斗');
+assert.equal(starts[0][0].dungeon, 'garden');
+assert.equal(starts[0][4].dungeon, true, '应传入副本 battleOpts');
+assert.equal(starts[0][4].bossHpFactor, 60);
+assert.equal(s.run.kind, 'dungeon');
+assert.equal(screen.className, 'battle');
+XY.UI.end(true, 0, {});
+assert.equal(s.run, null, '副本胜利后应清空 run');
+assert.match(screen.innerHTML, /历练告捷/);
+assert.match(screen.innerHTML, /首次通关/);
+assert.equal(XY.Dungeon.leftOf(s, 'garden'), leftGarden - 1);
+assert.equal(s.meta.activity.counts.dungeon, 4, '副本活跃每日上限 4 次');
+click('back');
+assert.match(screen.innerHTML, /历练/);
+assert.ok(screen.innerHTML.includes('data-do="sweep-garden-0"'));
+const silverBeforeSweep = s.silver;
+click('sweep-garden-0');
+assert.match(toast.textContent, /扫荡完成/);
+assert.ok(s.silver >= silverBeforeSweep + 4000);
+
+// 副本失败不扣次数。
+const leftForge = XY.Dungeon.leftOf(s, 'forge');
+click('fight-forge-0');
+assert.equal(starts.length, 2);
+assert.equal(starts[1][0].dungeon, 'forge');
+XY.UI.end(false, 0, {});
+assert.equal(s.run, null);
+assert.match(screen.innerHTML, /挑战失败/);
+assert.match(screen.innerHTML, /次数未扣除/);
+assert.equal(XY.Dungeon.leftOf(s, 'forge'), leftForge, '副本失败不扣次数');
+click('back');
+assert.match(screen.innerHTML, /火焰山/);
+
+// 万象 → 寻宝：单抽扣令并展示结果与记录。
+click('tab:world');
+assert.match(screen.innerHTML, /顺风耳/);
+click('goGacha');
+assert.match(screen.innerHTML, /乾坤袋/);
+const ticketBeforePull = s.meta.tickets;
+click('pullT1');
+assert.match(toast.textContent, /寻宝完成/);
+assert.equal(s.meta.tickets, ticketBeforePull - 1);
+assert.equal(s.meta.gacha.history.length, 1);
+assert.ok(screen.innerHTML.includes('本次寻宝'));
+click('back');
+assert.match(screen.innerHTML, /万象/);
+
+// 时装：获得 → 穿戴 → 试穿零战力。
+click('goWardrobe');
+assert.match(screen.innerHTML, /零战力承诺/);
+XY.Fashion.grant(s, 'tang_changan');
+XY.MetaUI.wardrobe();
+assert.ok(screen.innerHTML.includes('data-do="wear-tang_changan"'));
+click('wear-tang_changan');
+assert.match(toast.textContent, /已换上/);
+assert.equal(s.meta.wardrobe.equipped.tang, 'tang_changan');
+assert.equal(XY.Fashion.glamour(s), 30);
+click('back');
+
+// 图鉴：里程碑领取 + 已降服条目展示。
+click('goCodex');
+assert.match(screen.innerHTML, /西游图鉴/);
+assert.match(screen.innerHTML, /图鉴里程碑/);
+s.meta.codex.boss = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+XY.MetaUI.codex();
+assert.ok(screen.innerHTML.includes('已降服'));
+click('codex-10');
+assert.match(toast.textContent, /里程碑奖励/);
+assert.ok(s.meta.codex.claimed.includes(10));
+click('back');
+
+// 我的：显示货币/风华值/版本，并能切回西行。
+click('tab:profile');
+assert.match(screen.innerHTML, /行者/);
+assert.match(screen.innerHTML, /功德/);
+assert.match(screen.innerHTML, /风华值/);
+assert.match(screen.innerHTML, /0\.4\.0/);
+assert.equal(screen.className, 'story');
+click('tab:home');
+assert.equal(screen.className, 'camp');
+assert.match(screen.innerHTML, /hub hub3/);
+
+console.log('通过 5 页签与客栈/签到/活跃/离线/历练/寻宝/时装/图鉴 UI 流程回归');

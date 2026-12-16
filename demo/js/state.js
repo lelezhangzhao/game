@@ -9,6 +9,21 @@ XY.State = (function () {
     return o;
   }
 
+  function defaultMeta() {
+    if (XY.Meta && XY.Meta.freshMeta) return XY.Meta.freshMeta();
+    return {
+      v: 2, merit: 0, jade: 0, essence: 0, tickets: 0, limitedTickets: 0,
+      sign: { day: 1, last: '' },
+      activity: { date: '', pts: 0, claimed: [], counts: {} },
+      week: { id: '', pts: 0, tasks: {}, claimed: [] },
+      offline: { at: 0 }, dungeon: { dailyDate: '', left: {}, cleared: {} },
+      gacha: { normalPity: 0, history: [] },
+      wardrobe: { owned: [], equipped: {}, titles: [], frames: [] },
+      codex: { boss: [], seen: [], achievements: [], claimed: [] },
+      membership: { monthlyUntil: 0, lifetime: false }
+    };
+  }
+
   function fresh() {
     return {
       stage: 1, maxStage: 1, keys: [], incense: 3, run: null, presets: [null, null, null],
@@ -19,7 +34,8 @@ XY.State = (function () {
       relic: null, mount: null, pet: null,
       speed: 2,
       uid: 1,
-      cleared: {}
+      cleared: {},
+      meta: defaultMeta()
     };
   }
 
@@ -29,6 +45,7 @@ XY.State = (function () {
     var legacy = !Array.isArray(raw.keys);
     S = Object.assign({}, f, raw);
     S.keys = legacy ? [] : raw.keys;
+    S.meta = XY.Meta && XY.Meta.ensure ? XY.Meta.ensure(raw.meta, S) : (raw.meta && typeof raw.meta === 'object' ? Object.assign(defaultMeta(), raw.meta) : defaultMeta());
     S.charms = Object.assign(f.charms, raw.charms);
     S.cleared = S.cleared || {};
     S.slots = S.slots || {};
@@ -54,9 +71,14 @@ XY.State = (function () {
     refreshProgress();
     if (!available(S.stage) || (legacy && S.stage === 9 && S.cleared[9])) S.stage = nextStage();
     const run = S.run;
-    if (run && (!Number.isInteger(run.id) || !available(run.id) || ![1,2,3].includes(run.point?.wave) ||
+    if (run && run.kind === 'dungeon') {
+      const d = XY.Dungeon && XY.Dungeon.get ? XY.Dungeon.get(run.dungeon) : null;
+      if (!d || !Number.isInteger(run.diff) || !d.diffs[run.diff] ||
+          !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean' ||
+          (run.point && ![1,2,3].includes(run.point.wave))) S.run = null;
+    } else if (run && (!Number.isInteger(run.id) || !available(run.id) || ![1,2,3].includes(run.point?.wave) ||
         !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean')) S.run = null;
-    if (S.run) S.run.point.formation = S.run.formation;
+    if (S.run && S.run.point) S.run.point.formation = S.run.formation;
     return S;
   }
 
@@ -76,6 +98,7 @@ XY.State = (function () {
     if (S.uid > 1 || S.silver !== 320) return false;
     if (S.heroes.length > 1 || S.relic || S.mount || S.pet) return false;
     if (Object.keys(S.cleared || {}).length) return false;
+    if (XY.Meta && XY.Meta.hasProgress && XY.Meta.hasProgress(S.meta)) return false;
     var c0 = { 5: 2, 10: 0, 20: 0, 30: 0, 50: 0 };
     var diff = false;
     Object.keys(c0).forEach(function (k) { if ((S.charms[k] || 0) !== c0[k]) diff = true; });
@@ -240,6 +263,7 @@ XY.State = (function () {
     var rate = enhanceRate(box.lv, tier);
     var success = Math.random() * 100 < rate;
     if (success) box.lv++;
+    if (XY.Meta && XY.Meta.record) XY.Meta.record(S, 'enhance', 1);
     if (!defer) save();
     return { ok: true, success: success, rate: rate, cost: cost, lv: box.lv, charm: tier };
   }
@@ -353,6 +377,7 @@ XY.State = (function () {
     result.push(XY.QUALITY[item.q].name + ' · ' + item.name + (loot.silver ? ' 折银 +' + loot.silver : ''));
     if (Math.random() < 0.35) result.push('强化符 ' + dropCharm(true) + '% ×1');
     clearStage(stage.id, true);
+    if (XY.Meta && XY.Meta.onStageClear && XY.Meta.onStageClear(S, stage)) result.push('西游图鉴 · ' + stage.boss + ' 入册');
     S.stage = nextStage();
     return result;
   }

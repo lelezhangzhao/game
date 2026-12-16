@@ -4,7 +4,7 @@
 > 上线 5 分钟有事做，周末有目标可追，长线有收集可攒；不逼肝、不逼氪、不复杂。
 >
 > 基线（2026-12-16）：81 难主线 + 自动战斗/自动续关 + 九槽装备 + 强化 + 四阵型/集火 + 云存档/战力榜/公告 + 数值热更 + CI/CD 自动上线。
-> 本文是完整目标方案，落地按第 11 节分批交付；第 13 节 4 个问题拍板后从 A 批开工。
+> 本文是完整目标方案，落地按第 11 节分批交付；第 13 节 4 个问题已拍板（全按建议：Q1a Q2a Q3a Q4a），A 批已于 2026-12-16 落地（见第 14 节）。
 
 ---
 
@@ -274,12 +274,12 @@
 meta: {
   v: 2,
   merit: 0, jade: 0, essence: 0, tickets: 0, limitedTickets: 0,
-  sign: { day: 1, last: '' }, activity: { date: '', pts: 0, claimed: [] },
+  sign: { day: 1, last: '' }, activity: { date: '', pts: 0, claimed: [], counts: {} },
   week: { id: '', pts: 0, tasks: {}, claimed: [] },
   offline: { at: 0 },
-  dungeon: { dailyDate: '', used: {}, weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {} },
-  gacha: { normalPity: 0, limitedPity: 0, limitedSeason: '', guaranteed: '', history: [] },
-  wardrobe: { owned: [], equipped: { tang: '', wukong: '', bajie: '', sha: '', mount: '', pet: '', trail: '', frame: '', title: '' }, titles: [], frames: [] },
+  dungeon: { dailyDate: '', left: {}, cleared: {}, weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {} },
+  gacha: { normalPity: 0, limitedPity: 0, limitedSeason: '', guaranteed: '', history: [], normalPulls: 0, newbieGot: false, meritWeek: '' },
+  wardrobe: { owned: [], equipped: { tang: '', wukong: '', bajie: '', sha: '', mount: '', pet: '', trail: '', frame: '', title: '' }, titles: [], frames: [], trial: {} },
   codex: { boss: [], seen: [], achievements: [], claimed: [] },
   membership: { monthlyUntil: 0, lifetime: false, pass: { season: '', level: 0, exp: 0, paid: false } }
 }
@@ -333,3 +333,25 @@ meta: {
 | Q4 | **付费什么时候接** | a A/B 批全免费，只留权益模型与激活码测试；C 批再接 Android IAP<br>b 现在就把月卡/战令/内购一起接上 | **a**：沿用既有 V 轮“先免费跑留存、内购后置”口径 |
 
 > 回答格式随意（例如「Q1a Q2a Q3a Q4a」或「全按建议」），确认后我按 A 批开工、一层层交付并自动上线。
+
+**决定（2026-12-16）：用户回复「全按建议」——Q1a 按 A 批一次做全；Q2a 寻宝令/银两 + 限定券/仙玉，普通 60 抽保底神品；Q3a 程序化调色 + 配饰 8–12 套零新图；Q4a A/B 批全免费，留权益模型与测试激活码，C 批再接 Android IAP。**
+
+---
+
+## 14. A 批落地记录（2026-12-16，v0.4.0）
+
+### 14.1 模块与文件
+
+- 新增 `demo/js/meta.js`（存档 v2 迁移 `XY.Meta.ensure/freshMeta`、重置日/周键、签到、活跃、周常、离线、图鉴、会员权益模型、货币与 `FEATURES` 解锁表、`hasRedDot`）。
+- 新增 `demo/js/fashion.js`（首批 8 套人物时装 + 2 套坐骑/宠物皮肤，程序化调色零新图、`grant/equip/glamour/trial`，零战力不变式）。
+- 新增 `demo/js/gacha.js`（普通寻宝：寻宝令/银两/限定券/仙玉、单抽/十连 9 折、十连保底灵、新手 10 抽保底灵、60 抽保底神品、仙/神重复转灵蕴 60/150、概率公示、记录 50 条、灵蕴兑换、功德商店周限购 3 寻宝令）。
+- 新增 `demo/js/dungeon.js`（日常副本①②：五庄观·人参果园 通 9 难解锁 / 火焰山·炼器坊 通 27 难解锁；三档凡/灵/仙；每日 2 次可累积至 4（月卡 3/6）；首通后可扫荡；失败不扣次数；`stage/battleOpts/finish/sweep/list`）。
+- 新增 `demo/js/ui-meta.js`（`XY.MetaUI` 客栈/签到/活跃/离线/历练/副本胜负/万象/寻宝/时装/图鉴页与 5 页签 `tab`）与 `demo/css/meta.css`。
+- 改造 `demo/js/state.js`（S.meta 默认值与 v2 容错迁移）、`demo/js/ui.js`（底栏 5 页签、首页 4 unit、副本战斗复用与结算分流、`XY.UI.startDungeon/end`）、`demo/js/battle.js`（副本早退机制与重击判定）、`demo/js/portraits.js`（时装皮肤渲染）、`demo/js/data.js`（版本号 0.4.0）、`demo/index.html` 与 `demo/js/main.js`（`XY.Meta.boot`）。
+- 新增 5 套 node 回归 `tools/{meta,gacha,dungeon,fashion,meta-ui}-test.js` 并加入 `.github/workflows/deploy.yml` 的 Demo regression。
+
+### 14.2 验收
+
+- 本地 `tools/check-js.sh` OK；8 套 node 回归（auto-chain / battle / support / meta / gacha / dungeon / fashion / meta-ui）全部 PASS；`server/.venv/bin/python -m pytest -q` 19 passed；`tools/smoke.sh` PASS（title 含一路向西、4 个 unit、无 Uncaught/ReferenceError、16 个 js 均 200）。
+- 旧档 `xy_demo_v1` 可迁移至 v2 并保留原有银两/通关进度；云存档仍在 256KB 上限内。
+- 真机 APK v0.4.0（versionCode 12，6.8MB）上架 `/xiyou-dl/` 并安装验证；Web 自动部署后 `version.json` 跟随最新提交。

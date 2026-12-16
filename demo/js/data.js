@@ -1,5 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
+XY.VERSION = '0.4.0';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -237,6 +238,7 @@ XY.ENHANCE = {
 
 /* 战斗三段的基础怪数，不含妖王、召唤物和幻影。 */
 XY.battleCounts = function (stage) {
+  if (Array.isArray(stage.counts)) return stage.counts;
   if (stage.id === 7) return [100, 150, 80];
   return [100 + (stage.id % 5) * 10, 100 + (stage.id % 6) * 10, 100 + (stage.id % 7) * 10];
 };

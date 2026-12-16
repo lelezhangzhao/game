@@ -10,10 +10,27 @@ XY.UI = (() => {
   const row = (k,v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
   const card = (title,body) => `<section class="card"><h3>${title}</h3><p>${body}</p></section>`;
   const btn = (action,text,primary=false,disabled=false) => `<button data-do="${action}" ${primary?'class="primary"':''} ${disabled?'disabled':''}>${text}</button>`;
-  const img = id => `<img class="portrait" src="${XY.portrait(id)}" alt="">`;
+  const img = (id, skin) => {
+    const sk = skin !== undefined ? skin : (XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(state(), id) : null);
+    return `<img class="portrait" src="${XY.portrait(id, sk)}" alt="">`;
+  };
   const bg = st => `assets/bg/s${(st.id-1)%9+1}.webp`;
   const scene = (st,badge) => `<div class="vista" style="background-image:url(${bg(st)})">${badge}</div>`;
   const center = (name,desc) => `<div class="center"><h2>${name}</h2><p>${desc}</p></div>`;
+  const TAB_ITEMS = [['home','西行','行'],['inn','客栈','栈'],['dungeon','历练','历'],['world','万象','象'],['profile','我的','我']];
+  function tabs(active) {
+    let dot = false;
+    try { dot = !!(XY.Meta && XY.Meta.hasRedDot && XY.Meta.hasRedDot(state(), Date.now())); } catch {}
+    return `<nav class="tabbar" aria-label="主导航">` + TAB_ITEMS.map(([id,name,glyph]) =>
+      `<button data-do="tab:${id}" class="${active===id?'on':''}" aria-pressed="${active===id}"><i>${glyph}</i><span>${name}</span>${id==='inn'&&dot?'<em></em>':''}</button>`
+    ).join('') + `</nav>`;
+  }
+  function gotoTab(name) {
+    if (name === 'home') return home();
+    if (name === 'profile') return profile();
+    if (XY.MetaUI && XY.MetaUI.tab) return XY.MetaUI.tab(name);
+    return home();
+  }
   let goBack, timer;
   function toast(message) {
     const el = document.getElementById('toast');
@@ -27,15 +44,20 @@ XY.UI = (() => {
     screen.replaceChildren();
     screen.scrollTop = 0;
   }
-  function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>') {
+  function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null) {
     enter(type,back);
     screen.innerHTML = `<header class="mast"><h2>${title}</h2>${right}</header>` +
-      (type === 'story' ? `<div class="panel">${body}</div>` : body) + (footer ? `<div class="actions">${footer}</div>` : '');
+      (type === 'story' ? `<div class="panel">${body}</div>` : body) +
+      (footer ? `<div class="actions">${footer}</div>` : '') +
+      (tab ? tabs(tab) : '');
     screen.onclick = e => {
       const b = e.target.closest('[data-do]');
       if (!b) return;
-      const [act,arg] = b.dataset.do.split(':');
-      if (act === 'back') back(); else actions[act]?.(arg);
+      const parts = b.dataset.do.split(':');
+      const act = parts[0], arg = parts[1];
+      if (act === 'tab') return gotoTab(arg);
+      if (act === 'back') { if (back) back(); return; }
+      actions?.[act]?.(arg);
     };
   }
   function crew(selected) {
@@ -53,10 +75,10 @@ XY.UI = (() => {
       <section class="camp-body"><div><h1>${number(st)}　${st.name}</h1>
       <p>${count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss}</p></div>
       ${crew()}${btn('prepare','整备出发',true)}</section>
-      <nav class="hub">${btn('map','取经图')+btn('bag','行囊')+btn('team','队伍')+btn('profile','我的')}</nav>`;
+      <nav class="hub hub3">${btn('map','取经图')+btn('bag','行囊')+btn('team','队伍')}</nav>`;
     page('一路向西',body,'',{
-      prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team,profile
-    },null,'camp');
+      prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team
+    },null,'camp','<span class="seal">西行</span>','home');
   }
   const positions = [[9,31],[21,54],[32,30],[48,34],[60,56],[69,29],[48,74],[79,66],[93,50]];
   function atlas(id) {
@@ -83,10 +105,11 @@ XY.UI = (() => {
   }
   function scout(st,back) {
     const again = () => scout(st,back);
+    if (XY.Meta && XY.Meta.seeStage && XY.Meta.seeStage(state(), st.id)) XY.State.save();
     const body = scene(st,img(st.id))+center(st.boss,`${number(st)}　/　${st.elem}　/　${st.note}`)+
       card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
       (st.need ? card('破法异宝',st.need+' · 已携带') : '')+
-      (st.environment ? '' : row('三段妖潮',XY.battleCounts(st).join(' → ')+' → 妖王'))+
+      (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st).join(' → ')+' → 妖王'))+
       `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button data-do="form:${name}" aria-pressed="${settings().formation===name}">${name}</button>`).join('')}</div>`+
       card(settings().formation+' · 战中可切换',{
         锋矢:'正面迎敌，攻击提高 20%，受到的伤害降低 20%。',
@@ -114,28 +137,47 @@ XY.UI = (() => {
   }
   function bag(back) { enter('gear',back); XY.Bag.open(back); }
   function profile() {
-    const prefs = settings();
+    const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
-    page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(state().cleared).length} 难　·　银两 ${state().silver}　·　香火 ${state().incense}`)+
+    const version = XY.VERSION || '0.4.0';
+    const met = XY.Meta ? `<br>功德 ${m.merit||0}　·　灵蕴 ${m.essence||0}　·　寻宝令 ${m.tickets||0}　·　限定券 ${m.limitedTickets||0}` : '';
+    const glam = XY.Fashion ? `<br>风华值 ${XY.Fashion.glamour(s)}` : '';
+    page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
       row('技能释放',toggle('auto','自动','手动'))+row('音效',toggle('sound'))+row('振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
-      row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 0.3.0',btn('copy','复制诊断信息')),
+      row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
-        copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 0.3.0 · 第${state().stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
-      });
-    screen.querySelector('.card p').append(document.createElement('br'),XY.Cloud.status());
+        copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
+      },'home','story','<span class="seal">我的</span>','profile');
+    const cardEl = screen.querySelector('.card p');
+    if (cardEl && XY.Cloud) cardEl.append(document.createElement('br'),XY.Cloud.status());
   }
   function start(st) {
     if (!XY.State.available(st.id) || state().run) return home();
-    state().run = {id:st.id, formation:settings().formation, point:null, failed:false};
+    state().run = { kind:'main', id:st.id, formation:settings().formation, point:null, failed:false };
+    play();
+  }
+  function startDungeon(id, diff) {
+    if (state().run) { toast('当前有未完成的行程'); return; }
+    if (!XY.Dungeon || !XY.MetaUI) return;
+    const check = XY.Dungeon.canEnter(state(), id, diff);
+    if (!check.ok) { toast(check.msg); return; }
+    state().run = { kind:'dungeon', dungeon:id, diff:diff, formation:settings().formation, point:null, failed:false };
     play();
   }
   function play() {
     const run = state().run;
+    if (!run) return home();
     enter('battle',null);
-    XY.Battle.start(stageAt(run.id),run.point && JSON.parse(JSON.stringify(run.point)),run.formation,settings().auto);
+    if (run.kind === 'dungeon') {
+      const st = XY.Dungeon.stage(run.dungeon, run.diff);
+      if (!st) { state().run = null; XY.State.save(); return home(); }
+      XY.Battle.start(st,run.point && JSON.parse(JSON.stringify(run.point)),run.formation,settings().auto,XY.Dungeon.battleOpts(run.dungeon,run.diff));
+    } else {
+      XY.Battle.start(stageAt(run.id),run.point && JSON.parse(JSON.stringify(run.point)),run.formation,settings().auto);
+    }
     XY.Native.keepAwake(true);
   }
   function checkpoint(point) {
@@ -151,13 +193,22 @@ XY.UI = (() => {
     XY.Battle.stop(); XY.Native.keepAwake(false);
     run.stats = stats;
     run.earned = Math.max(0,Math.floor(earned));
+    if (run.kind === 'dungeon') {
+      if (win) return XY.MetaUI.dungeonWin();
+      run.failed = true;
+      XY.State.save();
+      return XY.MetaUI.dungeonFail();
+    }
+    if (XY.Meta && XY.Meta.record) XY.Meta.record(state(), 'stage', 1);
     if (win) return settle(true);
     run.failed = true;
     XY.State.save(); recovery();
   }
   const refund = run => Math.floor(run.earned * XY.BALANCE.econ.failBack);
   function recovery() {
-    const s=state(), run=s.run, st=stageAt(run.id), failed=run.failed;
+    const s=state(), run=s.run;
+    if (run && run.kind === 'dungeon') return recoveryDungeon(s, run);
+    const st=stageAt(run.id), failed=run.failed;
     const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。':'从本段开头继续，不重复发奖。')+
       (failed ? row('本场已获',run.earned+' 两')+row('回营返还 60%',refund(run)+' 两')+row('剩余香火',s.incense+' 份')+card('消耗一份香火','全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
     page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?'香火复活':'继续前行',true,failed&&!s.incense),{
@@ -177,6 +228,24 @@ XY.UI = (() => {
         play();
       }
     },null);
+  }
+  function recoveryDungeon(s, run) {
+    const def = XY.Dungeon && XY.Dungeon.get(run.dungeon);
+    const name = def ? def.name : '副本';
+    const diffName = def && def.diffs[run.diff] ? def.diffs[run.diff].name : '';
+    const failed = run.failed;
+    const leave = () => { s.run = null; XY.State.save(); if (XY.MetaUI) XY.MetaUI.tab('dungeon'); else home(); };
+    const body = center(name + ' · ' + diffName + '难度', failed ? '副本挑战失败，不扣次数。' : '从上一段继续，不重复计次。') +
+      card(failed ? '无惩罚重来' : '检查点已保存', failed ? '次数只在通关时扣除，可放心重新挑战。' : '继续可接着当前段打；放弃不扣次数。');
+    page(failed ? '副本中断' : '继续历练', body, btn('leave', failed ? '返回历练' : '放弃副本') + btn('play', failed ? '重新挑战' : '继续挑战', true), {
+      leave,
+      play: () => {
+        if (failed) {
+          s.run = null; XY.State.save();
+          startDungeon(run.dungeon, run.diff);
+        } else play();
+      }
+    }, leave);
   }
   function tactics(stats) {
     if (!stats?.forms) return '';
@@ -206,7 +275,7 @@ XY.UI = (() => {
     // 通关后自动续行：结算收益并入档，随即进入下一难，直到失败才停下交给玩家。
     const next=win&&!complete?stageAt(s.stage):null;
     if (next && XY.State.available(next.id) && !s.cleared[next.id]) {
-      s.run={id:next.id, formation:settings().formation, point:null, failed:false};
+      s.run={kind:'main', id:next.id, formation:settings().formation, point:null, failed:false};
       const saved=XY.State.save();
       XY.Native.keepAwake(true);
       play();
@@ -223,5 +292,6 @@ XY.UI = (() => {
       bag:()=>bag(home),next:()=>scout(win&&!complete?stageAt(s.stage):st,home)
     });
   }
-  return {home,toast,checkpoint,end,mode(auto){settings().auto=auto;XY.Settings.save();},back(){if(!goBack)return false;goBack();return true;}};
+  return {home,toast,checkpoint,end,mode(auto){settings().auto=auto;XY.Settings.save();},back(){if(!goBack)return false;goBack();return true;},
+    page,enter,btn,row,card,img,scene,center,cn,number,crew,tabs,startDungeon,play,profile};
 })();

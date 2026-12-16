@@ -172,3 +172,9 @@ location ^~ /xiyou/api/ {
 - **服务器自动部署**：`deploy/autodeploy.sh` + `deploy/units/xiyou-autodeploy.{service,timer}`，systemd --user 定时器每 60 秒轮询 `releases.atom` 最新 `deploy-*`，下载后调 `release.sh`（备份/健康检查/失败回滚）；状态与日志在 `~/xiyou/autodeploy.state`、`~/xiyou/backups/autodeploy.log`、`~/xiyou/autodeploy.failed`。
 - **网络坑位**：腾讯云默认解析的 `github.com` IP 偶发不可达，且到 GitHub 下载约 15 KB/s；脚本优先 `--resolve` 到实测可达 IP（140.82.121.3 / 140.82.112.3）并支持断点续传、长超时（900s），一次拉包约 3–4 分钟。
 - **上线**：CI 提交通过后自动部署，Web `https://makefuturable.xyz/xiyou/version.json` 跟随最新提交；本次已上线更名「一路向西」、唐僧辅助四技能、全自动续关。APK v0.3.1（versionCode 11，7,028,464 B，application-label=一路向西）已上架 `/xiyou-dl/`，下载页 `deploy/apk/index.html` 换 v0.3.1，`icon.png` 换师徒四人新图标。
+
+## 13. v0.4.0 发布记录（2026-12-16：可玩性 A 批）
+
+- **内容**：存档 v2 迁移 + 5 页签（西行/客栈/历练/万象/我的）+ 客栈（签到/活跃/离线）+ 日常副本①②（五庄观·人参果园、火焰山·炼器坊）+ 普通寻宝（概率公示/保底/记录）+ 西游图鉴 + 首批 8 套人物时装与 2 套坐骑/宠物皮肤，详见 `xiyou-journey/playability-plan.md` 第 14 节。
+- **CI**：`.github/workflows/deploy.yml` Demo regression 在原有 auto-chain / battle / support 基础上新增 meta / gacha / dungeon / fashion / meta-ui 五套 node 回归。
+- **APK**：v0.4.0（versionCode 12，application-label=一路向西，6.8 MB）经 `npm run build:android` 构建并上传 `/var/www/xiyou-dl/xiyou-0.4.0.apk`；`deploy/apk/index.html` 换 v0.4.0 文案与 A 批更新说明并手动 scp 到 `/var/www/xiyou-dl/index.html`（`deploy/apk` 不随自动部署）。

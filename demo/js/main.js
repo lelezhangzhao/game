@@ -53,6 +53,10 @@
   window.addEventListener('unhandledrejection', e => XY.UI.toast('操作未完成：' + (e.reason?.message || '请重试')));
   XY.Sound.setOn(settings.sound);
   XY.State.load();
+  if (XY.Meta && XY.Meta.boot) {
+    XY.Meta.boot(XY.State.get());
+    XY.State.save();
+  }
   XY.UI.home();
   XY.Cloud.init();
   XY.Balance.check();

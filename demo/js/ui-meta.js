@@ -1,0 +1,504 @@
+/* 客栈 / 签到 / 活跃 / 离线 / 历练 / 万象 / 寻宝 / 时装 / 图鉴 */
+XY.MetaUI = (function () {
+  const state = XY.State.get;
+  const { btn, row, img, toast, page } = XY.UI;
+  let lastPull = null;
+
+  function fmtTime(t) {
+    const d = new Date(t), p = n => String(n).padStart(2, '0');
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function rewardText(r) {
+    if (!r) return '';
+    const out = [];
+    if (r.essence) out.push('灵蕴 +' + r.essence);
+    if (r.silver) out.push('银两 +' + r.silver);
+    if (r.merit) out.push('功德 +' + r.merit);
+    if (r.incense) out.push('香火 +' + r.incense);
+    if (r.tickets) out.push('寻宝令 +' + r.tickets);
+    if (r.limitedTickets) out.push('限定券 +' + r.limitedTickets);
+    if (r.charms) Object.keys(r.charms).forEach(t => out.push('强化符 ' + t + '%×' + r.charms[t]));
+    if (r.title) out.push('称号「' + r.title + '」');
+    return out.join(' + ');
+  }
+  function strip(s) {
+    const m = s.meta;
+    return `<div class="meta-strip"><span>银两 <b>${s.silver}</b></span><span>香火 <b>${s.incense}</b></span><span>寻宝令 <b>${m.tickets || 0}</b></span><span>灵蕴 <b>${m.essence || 0}</b></span></div>`;
+  }
+  function metaPage(title, body, actions, opts) {
+    opts = opts || {};
+    page(title, `<div class="panel meta-panel">${body}</div>`, opts.footer || '', actions || {},
+      opts.back || XY.UI.home, 'meta', `<span class="seal">${opts.seal || '客栈'}</span>`, opts.tab || null);
+  }
+
+  /* ---------- 客栈 ---------- */
+  function inn() {
+    const s = state();
+    XY.Meta.tick(s);
+    const sign = XY.Meta.signInfo(s);
+    const act = XY.Meta.activityInfo(s);
+    const week = XY.Meta.weekInfo(s);
+    const off = XY.Meta.offlineInfo(s);
+    const m = s.meta;
+    const dotSign = sign.can || act.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can;
+    const npcs = [
+      { key: 'sign', glyph: '签', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
+      { key: 'offline', glyph: '土', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
+      { key: 'goDungeon', glyph: '眼', title: '千里眼', sub: '五庄观 · 火焰山', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
+      { key: 'goGacha', glyph: '宝', title: '顺风耳', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
+      { key: 'goWardrobe', glyph: '衣', title: '织女', sub: XY.Meta.unlocked(s, 'fashion') ? ('风华值 ' + XY.Fashion.glamour(s)) : '时装外观', need: XY.Meta.FEATURES.fashion, unlocked: XY.Meta.unlocked(s, 'fashion'), dot: false },
+      { key: 'goCodex', glyph: '鉴', title: '书中仙', sub: XY.Meta.unlocked(s, 'codex') ? ('图鉴 ' + m.codex.boss.length + '/81') : '西游图鉴', need: XY.Meta.FEATURES.codex, unlocked: XY.Meta.unlocked(s, 'codex'), dot: XY.Meta.unlocked(s, 'codex') && XY.Meta.codexInfo(s).milestones.some(x => x.can) }
+    ];
+    const grid = npcs.map(n => n.unlocked
+      ? `<button class="npc" data-do="${n.key}"><i>${n.glyph}</i><span><b>${n.title}</b><small>${n.sub}</small></span>${n.dot ? '<em></em>' : ''}</button>`
+      : `<button class="npc locked" disabled><i>${n.glyph}</i><span><b>${n.title}</b><small>通关第${n.need}难解锁</small></span></button>`
+    ).join('');
+    const body = strip(s) +
+      `<section class="card"><h3>客栈 · 歇脚处</h3><p>「客官，打尖还是住店？」签到、离线收益、日常副本、寻宝、时装与图鉴，都能在客栈找到引路人。</p></section>` +
+      `<div class="npc-grid">${grid}</div>`;
+    metaPage('客栈', body, {
+      sign: signPage,
+      offline: offlinePage,
+      goDungeon: () => tab('dungeon'),
+      goGacha: () => gacha(),
+      goWardrobe: () => wardrobe(),
+      goCodex: () => codex()
+    }, { tab: 'inn', seal: '客栈', back: XY.UI.home });
+  }
+
+  /* ---------- 签到 ---------- */
+  function signPage() {
+    const s = state();
+    const info = XY.Meta.signInfo(s);
+    const head = `<div class="meta-strip"><span>签到进度 <b>${info.day}/7</b></span><span>${info.can ? '今日可签到' : '今日已签到'}</span></div>`;
+    if (!info.unlocked) {
+      metaPage('签到', head + `<div class="card locked-panel"><h3>签到簿尚未翻开</h3><p>通关第${XY.Meta.FEATURES.sign}难后，可在翠兰掌柜处每日签到。</p></div>`, {}, {
+        back: inn, tab: 'inn', seal: '签到', footer: btn('back', '返回客栈')
+      });
+      return;
+    }
+    const cells = XY.Meta.SIGN_DAYS.map((r, i) => {
+      const day = i + 1;
+      const claimed = day < info.day || (day === info.day && !info.can);
+      const today = day === info.day;
+      return `<div class="sign-day${claimed ? ' done' : ''}${today ? ' today' : ''}">
+        <span>第${day}日</span><b>${r.label}</b><small>${claimed ? '已领' : today ? (info.can ? '今日' : '明日') : '待领'}</small></div>`;
+    }).join('');
+    const body = head + `<div class="sign-grid">${cells}</div>` +
+      `<div class="card"><h3>${info.can ? '今日签到' : '明日再来'}</h3><p>七日一轮，第 7 日可得香火与限定寻宝券。${info.can ? '今日可领：' + info.reward.label : '今日已签，明日 05:00 后可再签。'}</p></div>` +
+      `<button class="wide" data-do="activity">日常 · 周常活跃　›</button>`;
+    metaPage('签到', body, {
+      activity: activityPage,
+      signNow: () => {
+        const r = XY.Meta.sign(s);
+        if (!r.ok) return toast(r.msg);
+        signPage();
+        toast('签到成功 · ' + r.rewards.join('、'));
+      }
+    }, {
+      back: inn, tab: 'inn', seal: '签到',
+      footer: btn('back', '返回客栈') + btn('signNow', info.can ? '今日签到' : '今日已签', true, !info.can)
+    });
+  }
+
+  /* ---------- 日常 / 周常活跃 ---------- */
+  function activityPage() {
+    const s = state();
+    const info = XY.Meta.activityInfo(s);
+    const week = XY.Meta.weekInfo(s);
+    const pct = v => Math.max(0, Math.min(100, v)) + '%';
+    const chests = info.chests.map(c => `<button class="chest${c.claimed ? ' done' : c.can ? ' can' : ''}" data-do="chest-${c.id}" ${c.can ? '' : 'disabled'}>
+      <b>${c.pts} 宝箱</b><small>${c.label}</small><span>${c.claimed ? '已领' : c.can ? '领取' : '未达'}</span></button>`).join('');
+    const acts = Object.keys(XY.Meta.ACTIONS).map(k => {
+      const a = XY.Meta.ACTIONS[k], done = Math.min(a.cap, info.counts[k] || 0);
+      return `<div class="act-row${done >= a.cap ? ' done' : ''}"><span>${a.name}</span><small>${done}/${a.cap}　+${a.pts} 点</small></div>`;
+    }).join('');
+    const tasks = week.tasks.map(t => `<div class="shop-row">
+      <span><b>${t.name}</b><small>${t.cur}/${t.goal} · 周活跃 +${t.pts} · ${rewardText(t.reward)}</small></span>
+      <button data-do="task-${t.id}" ${t.can ? '' : 'disabled'}>${t.claimed ? '已领' : t.can ? '领取' : '进行中'}</button>
+    </div>`).join('');
+    const body = `<div class="meta-strip"><span>今日活跃 <b>${info.pts}/100</b></span><span>本周活跃 <b>${week.pts}/300</b></span></div>
+      <div class="progress"><i style="width:${pct(info.pts)}%"></i></div>
+      <div class="chest-row">${chests}</div>
+      <details class="fold" open><summary>今日活跃来源（上限 100）</summary>${acts}</details>
+      <div class="progress week-bar"><i style="width:${pct(week.pts)}%"></i></div>
+      <section class="card week-card"><h3>周常任务</h3>${tasks}
+        <div class="shop-row week-chest"><span><b>周活跃 ${week.chest.pts} 宝箱</b><small>${week.chest.label}</small></span>
+          <button data-do="weekChest" ${week.chest.can ? '' : 'disabled'}>${week.chest.claimed ? '已领' : week.chest.can ? '领取' : '未达'}</button></div>
+      </section>`;
+    const actions = {
+      claimAll: () => {
+        const r = XY.Meta.claimAll(s);
+        if (!r.claimed) return toast('暂无可领取奖励');
+        activityPage();
+        toast('已领取 ' + r.claimed + ' 项：' + r.rewards.join('、'));
+      },
+      weekChest: () => {
+        const r = XY.Meta.claimWeekChest(s);
+        if (!r.ok) return toast(r.msg || '无法领取');
+        activityPage();
+        toast('已领取：' + r.rewards.join('、'));
+      }
+    };
+    info.chests.forEach(c => {
+      actions['chest-' + c.id] = () => {
+        const r = XY.Meta.claimChest(s, c.id);
+        if (!r.ok) return toast(r.msg || '无法领取');
+        activityPage();
+        toast('已领取：' + r.rewards.join('、'));
+      };
+    });
+    week.tasks.forEach(t => {
+      actions['task-' + t.id] = () => {
+        const r = XY.Meta.claimTask(s, t.id);
+        if (!r.ok) return toast(r.msg || '无法领取');
+        activityPage();
+        toast('周活跃 +' + r.pts + '：' + r.rewards.join('、'));
+      };
+    });
+    metaPage('活跃', body, actions, {
+      back: signPage, tab: 'inn', seal: '活跃',
+      footer: btn('back', '返回签到') + btn('claimAll', '一键领取', true)
+    });
+  }
+
+  /* ---------- 离线收益 ---------- */
+  function offlinePage() {
+    const s = state();
+    const info = XY.Meta.offlineInfo(s);
+    const mem = XY.Meta.membershipInfo(s);
+    const hrs = info.elapsed / 3600e3;
+    let body;
+    if (!info.unlocked) {
+      body = `<div class="card locked-panel"><h3>土地公打盹中</h3><p>通关第${XY.Meta.FEATURES.offline}难后解锁离线收益。</p></div>`;
+    } else {
+      body = `<div class="center"><h2>${info.hours.toFixed(1)} / ${info.cap} 小时</h2><p>离线累积上限 ${info.cap} 小时 · 每小时 ${info.rate} 两</p></div>
+        <div class="progress"><i style="width:${Math.min(100, info.hours / info.cap * 100)}%"></i></div>
+        ${row('离线时长', hrs < 1 ? Math.floor(info.elapsed / 60000) + ' 分钟' : hrs.toFixed(1) + ' 小时')}
+        ${row('预计银两', '+' + info.silver)}
+        ${row('满 8 小时赠礼', info.incense ? '香火 ×' + info.incense + '（可领取）' : '香火 ×1（未满 8 小时）')}
+        ${row('当前上限', info.cap + ' 小时')}
+        <section class="card"><h3>权益说明</h3><p>月卡 +4 小时（${mem.monthly ? '生效中，余 ' + mem.monthlyLeft + ' 天' : '未开通'}），终身卡 +4 小时（${mem.lifetime ? '已生效' : '未开通'}）。当前阶段免费，权益仅预留模型。</p></section>
+        <section class="card"><h3>小提示</h3><p>每小时产出 = 50 + 15 × 已通关最高难。每日回客栈找土地公领一次，别让银两过了上限。</p></section>`;
+    }
+    metaPage('离线收益', body, {
+      claim: () => {
+        const r = XY.Meta.claimOffline(s);
+        if (!r.ok) return toast(r.msg);
+        offlinePage();
+        toast('领取成功 · ' + r.rewards.join('、'));
+      }
+    }, {
+      back: inn, tab: 'inn', seal: '土地',
+      footer: btn('back', '返回客栈') + btn('claim', info.unlocked ? ((info.ready || info.incense) ? '领取离线收益' : '尚在累积') : '未解锁', true,
+        !info.unlocked || (!info.ready && !info.incense))
+    });
+  }
+
+  /* ---------- 历练 ---------- */
+  function dungeonTab() {
+    const s = state();
+    const list = XY.Dungeon.list(s);
+    const actions = {};
+    const cards = list.map(d => {
+      if (!d.unlocked) {
+        return `<section class="dw-card locked"><header><h3>${d.name}</h3><span class="badge">未解锁</span></header>
+          <p>${d.desc}</p><div class="lock-note">通关第${d.unlock}难解锁 · 三档难度：凡 / 灵 / 仙</div></section>`;
+      }
+      const rows = d.diffs.map(df => {
+        const key = d.id + '-' + df.index;
+        actions['fight-' + key] = () => XY.UI.startDungeon(d.id, df.index);
+        actions['sweep-' + key] = () => {
+          const r = XY.Dungeon.sweep(s, d.id, df.index);
+          if (!r.ok) return toast(r.msg);
+          dungeonTab();
+          toast('扫荡完成 · ' + r.rewards.join('、'));
+        };
+        return `<div class="diff-row">
+          <div><b>${df.name}难度 · Lv.${df.lv}</b><small>${df.reward}${df.cleared ? ' · 已首通' : ''}</small></div>
+          <button data-do="fight-${key}" ${d.left > 0 ? '' : 'disabled'}>挑战</button>
+          <button data-do="sweep-${key}" ${df.cleared && d.left > 0 ? '' : 'disabled'}>扫荡</button>
+        </div>`;
+      }).join('');
+      return `<section class="dw-card"><header><h3>${d.name}</h3><span class="badge">今日剩余 ${d.left} 次</span></header>
+        <p>${d.desc}</p>${rows}</section>`;
+    }).join('');
+    const body = `<div class="meta-strip"><span>日常副本</span><span>每日 2 次 · 可累积 2 天</span></div>
+      ${cards}
+      <section class="card"><h3>历练须知</h3><p>三档难度各自首通后解锁扫荡；挑战失败不扣次数，只有通关才消耗次数。每日 05:00 刷新，未用次数最多累积至 2 天。</p></section>`;
+    metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home });
+  }
+
+  function dungeonWin() {
+    const s = state();
+    const run = s.run;
+    if (!run || run.kind !== 'dungeon') return dungeonTab();
+    const id = run.dungeon, diff = run.diff;
+    const def = XY.Dungeon.get(id);
+    const df = def && def.diffs[diff];
+    const res = XY.Dungeon.finish(s, id, diff, true);
+    s.run = null;
+    XY.State.save();
+    const rewards = res.ok ? res.rewards : [];
+    const left = res.left != null ? res.left : XY.Dungeon.leftOf(s, id);
+    const body = `<div class="center"><h2>${def ? def.name : '副本'} · ${df ? df.name + '难度' : ''}</h2><p>${res.ok ? (res.first ? '首次通关！已解锁该难度扫荡。' : '历练完成，奖励已入行囊。') : (res.msg || '奖励结算异常')}</p></div>
+      ${row('获得奖励', rewards.length ? rewards.join('、') : '无')}
+      ${row('今日剩余次数', left + ' 次')}
+      ${row('通关标记', res.ok && res.first ? '首次通关' : '已通')}
+      <section class="card"><h3>扫荡</h3><p>回到历练页，点击该难度的「扫荡」即可消耗次数领取奖励，无需再战。</p></section>`;
+    metaPage('历练告捷', body, {
+      again: () => {
+        s.run = null;
+        XY.UI.startDungeon(id, diff);
+      }
+    }, {
+      back: dungeonTab, tab: 'dungeon', seal: '告捷',
+      footer: btn('back', '返回历练') + btn('again', left > 0 ? '再次挑战' : '今日次数已尽', true, left <= 0)
+    });
+  }
+
+  function dungeonFail() {
+    const s = state();
+    const run = s.run;
+    const id = run && run.kind === 'dungeon' ? run.dungeon : null;
+    const diff = run ? run.diff : 0;
+    const def = id && XY.Dungeon.get(id);
+    const df = def && def.diffs[diff];
+    s.run = null;
+    XY.State.save();
+    const body = `<div class="center"><h2>${def ? def.name : '副本'} · ${df ? df.name + '难度' : ''}</h2><p>挑战失败，次数未扣除。</p></div>
+      <section class="card"><h3>无惩罚重来</h3><p>副本只在通关时消耗次数。可重新挑战，或返回历练页换一档难度。</p></section>`;
+    metaPage('副本中断', body, {
+      retry: () => {
+        if (id != null) XY.UI.startDungeon(id, diff);
+        else dungeonTab();
+      }
+    }, {
+      back: dungeonTab, tab: 'dungeon', seal: '挫折',
+      footer: btn('back', '返回历练') + btn('retry', '重新挑战', true)
+    });
+  }
+
+  /* ---------- 万象 ---------- */
+  function world() {
+    const s = state();
+    const m = s.meta;
+    const gachaUnlocked = XY.Meta.unlocked(s, 'gacha');
+    const fashionUnlocked = XY.Meta.unlocked(s, 'fashion');
+    const codexUnlocked = XY.Meta.unlocked(s, 'codex');
+    const cx = XY.Meta.codexInfo(s);
+    const cards = [
+      { key: 'goGacha', glyph: '宝', title: '顺风耳 · 寻宝', sub: '乾坤袋 · 概率公示', status: gachaUnlocked ? ('寻宝令 ' + (m.tickets || 0) + ' · 保底 ' + (XY.Gacha.NORMAL.pityMax - m.gacha.normalPity) + ' 抽') : '', need: XY.Meta.FEATURES.gacha, unlocked: gachaUnlocked, dot: gachaUnlocked && (m.tickets || 0) > 0 },
+      { key: 'goWardrobe', glyph: '衣', title: '织女 · 时装', sub: '程序化配色 · 零战力', status: fashionUnlocked ? ('已藏 ' + XY.Fashion.ownedCount(s) + ' 套 · 风华 ' + XY.Fashion.glamour(s)) : '', need: XY.Meta.FEATURES.fashion, unlocked: fashionUnlocked, dot: false },
+      { key: 'goCodex', glyph: '鉴', title: '书中仙 · 西游图鉴', sub: '八十一难妖王录', status: codexUnlocked ? ('已入册 ' + cx.count + '/' + cx.total) : '', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked, dot: codexUnlocked && cx.milestones.some(x => x.can) }
+    ];
+    const grid = cards.map(c => c.unlocked
+      ? `<button class="world-card" data-do="${c.key}"><i>${c.glyph}</i><span><b>${c.title}</b><small>${c.status || c.sub}</small></span>${c.dot ? '<em></em>' : ''}</button>`
+      : `<button class="world-card locked" disabled><i>${c.glyph}</i><span><b>${c.title}</b><small>通关第${c.need}难解锁</small></span></button>`
+    ).join('');
+    const body = strip(s) + `<div class="world-grid">${grid}</div>
+      <section class="card"><h3>万象</h3><p>顺风耳管寻宝，织女管衣裳，书中仙记妖王。主线推进到第 9 难后，万象逐步开放。</p></section>`;
+    metaPage('万象', body, { goGacha: gacha, goWardrobe: wardrobe, goCodex: codex }, {
+      tab: 'world', seal: '万象', back: XY.UI.home
+    });
+  }
+
+  /* ---------- 寻宝 ---------- */
+  function gacha() {
+    const s = state();
+    const N = XY.Gacha.NORMAL;
+    const G = XY.Gacha;
+    const m = s.meta;
+    if (!XY.Meta.unlocked(s, 'gacha')) {
+      metaPage('寻宝', strip(s) + `<div class="card locked-panel"><h3>乾坤袋尚未开张</h3><p>通关第${XY.Meta.FEATURES.gacha}难后解锁寻宝。</p></div>`, {}, {
+        back: world, tab: 'world', seal: '寻宝'
+      });
+      return;
+    }
+    const g = m.gacha;
+    const left = N.pityMax - g.normalPity;
+    const pulls = lastPull ? `<section class="card gacha-result"><h3>本次寻宝 · ${lastPull.pay === 'ticket' ? '消耗寻宝令 ' + lastPull.cost : '消耗银两 ' + lastPull.cost}</h3>
+      <div class="pulls">${lastPull.results.map(r => `<div class="pull tier-${r.tier}"><b>${r.tierName}</b><span>${r.name}</span></div>`).join('')}</div>
+      <p>神品保底进度：${left}/60 抽 · 十连必出灵品以上</p></section>` : '';
+    const canT1 = G.canAfford(s, 1, 'ticket'), canT10 = G.canAfford(s, 10, 'ticket');
+    const canS1 = G.canAfford(s, 1, 'silver'), canS10 = G.canAfford(s, 10, 'silver');
+    const rates = N.table.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+    const fashionShop = XY.Fashion.collectibles().map(it => {
+      const owned = XY.Fashion.isOwned(s, it.id);
+      const cost = it.essence || 300;
+      const ok = !owned && (m.essence || 0) >= cost;
+      return `<div class="shop-row"><span><b>${it.name}</b><small>${it.rarity}品 · ${XY.Fashion.HERO_NAMES[it.hero] || it.hero} · 风华 ${it.glamour}</small></span>
+        ${owned ? '<small class="owned-tag">已拥有</small>' : `<button data-do="redeem-${it.id}" ${ok ? '' : 'disabled'}>灵蕴 ${cost}</button>`}</div>`;
+    }).join('');
+    const meritShop = G.MERIT_SHOP.map(e => {
+      const ok = (m.merit || 0) >= e.merit;
+      return `<div class="shop-row"><span><b>${e.name}</b><small>功德 ${e.merit}</small></span>
+        <button data-do="buy-${e.id}" ${ok ? '' : 'disabled'}>兑换</button></div>`;
+    }).join('');
+    const logs = G.history(s, 12).map(h => `<div class="log-row"><span class="tier-tag tier-${h.tier}">${h.tierName}</span><span>${h.name}</span><small>${fmtTime(h.t)}</small></div>`).join('') || '<p>尚无寻宝记录。</p>';
+    const body = `<div class="meta-strip"><span>寻宝令 <b>${m.tickets || 0}</b></span><span>银两 <b>${s.silver}</b></span><span>保底 <b>${left} 抽</b></span></div>
+      ${pulls}
+      <section class="card gacha-box">
+        <h3>顺风耳 · 乾坤袋</h3>
+        <p>单抽 1 寻宝令 / 1500 银两；十连 9 折且必出灵品以上。每 60 抽必出神品，重复仙 / 神品转灵蕴 60 / 150。新手前 10 抽必出灵品以上。</p>
+        <div class="gacha-btns">
+          ${btn('pullT1', '寻宝令 · 单抽', true, !canT1)}
+          ${btn('pullT10', '寻宝令 · 十连（9 折）', true, !canT10)}
+          ${btn('pullS1', '银两 · 单抽 1500', false, !canS1)}
+          ${btn('pullS10', '银两 · 十连 13500', false, !canS10)}
+        </div>
+      </section>
+      <details class="fold"><summary>概率公示</summary>
+        <table class="rate-table"><thead><tr><th>品阶</th><th>概率</th><th>可得</th></tr></thead><tbody>${rates}</tbody></table>
+        <p>十连保底：若十抽内无灵品以上，最后一抽提升为灵品。神品保底：累计 60 抽必出神品。重复仙 / 神品转灵蕴 60 / 150。</p>
+      </details>
+      <details class="fold"><summary>灵蕴兑换 · 永久时装与皮肤</summary>${fashionShop}</details>
+      <details class="fold"><summary>功德商店</summary>${meritShop}</details>
+      <details class="fold"><summary>最近寻宝记录（${g.history.length}）</summary><div class="gacha-log">${logs}</div></details>`;
+    function doPull(count, pay) {
+      const r = XY.Gacha.pull(s, count, pay);
+      if (!r.ok) return toast(r.msg);
+      lastPull = r;
+      const best = r.results.reduce((mx, x) => Math.max(mx, x.tier), 0);
+      gacha();
+      toast(`寻宝完成 ${count} 抽 · 最高${XY.Gacha.tierName(best)}品`);
+    }
+    const actions = {
+      pullT1: () => doPull(1, 'ticket'),
+      pullT10: () => doPull(10, 'ticket'),
+      pullS1: () => doPull(1, 'silver'),
+      pullS10: () => doPull(10, 'silver')
+    };
+    XY.Fashion.collectibles().forEach(it => {
+      actions['redeem-' + it.id] = () => {
+        const r = XY.Gacha.redeem(s, it.id);
+        if (!r.ok) return toast(r.msg);
+        gacha();
+        toast('已兑换 · ' + r.item.name);
+      };
+    });
+    G.MERIT_SHOP.forEach(e => {
+      actions['buy-' + e.id] = () => {
+        const r = XY.Gacha.meritBuy(s, e.id);
+        if (!r.ok) return toast(r.msg || '功德不足');
+        gacha();
+        toast('兑换成功 · ' + r.rewards.join('、'));
+      };
+    });
+    metaPage('寻宝', body, actions, { back: world, tab: 'world', seal: '寻宝' });
+  }
+
+  /* ---------- 时装 ---------- */
+  function wardrobe() {
+    const s = state();
+    const F = XY.Fashion;
+    if (!XY.Meta.unlocked(s, 'fashion')) {
+      metaPage('时装', strip(s) + `<div class="card locked-panel"><h3>织女的针线盒还没打开</h3><p>通关第${XY.Meta.FEATURES.fashion}难后解锁时装外观。</p></div>`, {}, {
+        back: world, tab: 'world', seal: '时装'
+      });
+      return;
+    }
+    const trial = F.trialActive(s);
+    const actions = {};
+    const heroCards = F.SLOTS.map(hero => {
+      const eq = F.equippedItem(s, hero);
+      const fits = F.forHero(hero).map(it => {
+        const owned = F.isOwned(s, it.id);
+        const on = eq && eq.id === it.id;
+        actions['wear-' + it.id] = () => {
+          const r = F.equip(s, it.id);
+          if (!r.ok) return toast(r.msg);
+          wardrobe();
+          toast('已换上 · ' + r.item.name);
+        };
+        return `<div class="fit${owned ? ' owned' : ' locked'}${on ? ' on' : ''}">
+          ${owned ? img(hero, it.skin || null) : '<span class="silhouette">？</span>'}
+          <b>${it.name}</b>
+          <small>${it.rarity === 'default' ? '初始' : it.rarity + '品 · 风华 ' + it.glamour}</small>
+          ${owned ? `<button data-do="wear-${it.id}" ${on ? 'disabled' : ''}>${on ? '已穿' : '穿戴'}</button>` : '<small>寻宝 / 灵蕴兑换</small>'}
+        </div>`;
+      }).join('');
+      return `<section class="fit-card">
+        <div class="fit-head">${img(hero)}<div><h3>${F.HERO_NAMES[hero]}</h3><p>当前：${eq ? eq.name : '默认'}${trial && trial.hero === hero ? ' · 试用中：' + trial.name : ''}</p></div></div>
+        <div class="fit-grid">${fits}</div>
+      </section>`;
+    }).join('');
+    const skins = F.collectibles().filter(it => !F.SLOTS.includes(it.hero)).map(it => {
+      const owned = F.isOwned(s, it.id);
+      return `<div class="shop-row"><span><b>${it.name}</b><small>${F.HERO_NAMES[it.hero] || it.hero} · ${it.rarity}品 · 风华 ${it.glamour}</small></span>
+        <small class="owned-tag">${owned ? '已拥有' : '寻宝获得'}</small></div>`;
+    }).join('');
+    const body = `<div class="meta-strip"><span>风华值 <b>${F.glamour(s)}</b></span><span>已收集 <b>${F.ownedCount(s)}/${F.collectibles().length}</b></span></div>
+      ${trial ? `<section class="card"><h3>体验时装</h3><p>${trial.name} 试用中，至 ${fmtTime(trial.until)} 失效。装备永久时装后以永久时装为准。</p></section>` : ''}
+      ${heroCards}
+      <section class="fit-card"><div class="fit-head"><div><h3>坐骑 · 宠物皮肤</h3><p>只计风华，不改战斗数值</p></div></div>${skins}</section>
+      <section class="card"><h3>零战力承诺</h3><p>所有时装、坐骑与宠物皮肤仅改变立绘配色与配饰，不影响任何战斗数值；风华值记录收藏成就。</p></section>`;
+    metaPage('时装', body, actions, { back: world, tab: 'world', seal: '时装' });
+  }
+
+  /* ---------- 西游图鉴 ---------- */
+  function codex() {
+    const s = state();
+    const info = XY.Meta.codexInfo(s);
+    if (!info.unlocked) {
+      metaPage('西游图鉴', `<div class="card locked-panel"><h3>书中仙还在打盹</h3><p>通关第${XY.Meta.FEATURES.codex}难后解锁西游图鉴，收录沿途妖王。</p></div>`, {}, {
+        back: world, tab: 'world', seal: '图鉴'
+      });
+      return;
+    }
+    const c = s.meta.codex;
+    const seenAll = new Set(c.seen.concat(c.boss)).size;
+    const milestones = info.milestones.map(m => `<div class="shop-row">
+      <span><b>${m.n} 位妖王</b><small>${rewardText(m.reward)}${m.title ? ' + 称号「' + m.title + '」' : ''}</small></span>
+      <button data-do="codex-${m.n}" ${m.can ? '' : 'disabled'}>${m.claimed ? '已领' : m.can ? '领取' : (info.count + '/' + m.n)}</button>
+    </div>`).join('');
+    const vols = XY.VOLUMES.map((vname, vi) => {
+      const start = vi * 9;
+      const entries = XY.STAGES.slice(start, start + 9).map(st => {
+        if (c.boss.includes(st.id)) {
+          return `<div class="codex-entry seen"><img class="portrait" src="${XY.portrait(st.id)}" alt="">
+            <span><b>${st.boss}</b><small>${XY.UI.number(st)} · ${st.name} · 已降服<br>${XY.Meta.stageFlavor(st)}</small></span></div>`;
+        }
+        if (c.seen.includes(st.id)) {
+          return `<div class="codex-entry seen"><span class="codex-sil">？</span>
+            <span><b>${st.boss}</b><small>${XY.UI.number(st)} · ${st.name} · 已见踪迹，尚未降服</small></span></div>`;
+        }
+        const hint = st.id === 1 ? '西行起点' : '通关第' + XY.UI.cn(st.id - 1) + '难后现形';
+        return `<div class="codex-entry locked"><span class="codex-sil">？</span>
+          <span><b>？？？</b><small>第${XY.UI.cn(st.id)}难 · ${hint}</small></span></div>`;
+      }).join('');
+      const volCount = c.boss.filter(id => id > start && id <= start + 9).length;
+      return `<details class="fold vol"><summary>卷${XY.UI.cn(vi + 1)} · ${vname}（${volCount}/9）</summary><div class="codex-list">${entries}</div></details>`;
+    }).join('');
+    const body = `<div class="meta-strip"><span>已入册 <b>${info.count}/${info.total}</b></span><span>已见妖王 <b>${seenAll}</b></span></div>
+      <div class="progress"><i style="width:${Math.min(100, info.count / info.total * 100)}%"></i></div>
+      <section class="card"><h3>图鉴里程碑</h3>${milestones}</section>
+      ${vols}`;
+    const actions = {};
+    info.milestones.forEach(m => {
+      actions['codex-' + m.n] = () => {
+        const r = XY.Meta.codexClaim(s, m.n);
+        if (!r.ok) return toast(r.msg || '无法领取');
+        codex();
+        toast('里程碑奖励：' + r.rewards.join('、'));
+      };
+    });
+    metaPage('西游图鉴', body, actions, { back: world, tab: 'world', seal: '图鉴' });
+  }
+
+  /* ---------- 页签入口 ---------- */
+  function tab(name) {
+    const s = state();
+    if (!s) return XY.UI.home();
+    XY.Meta.tick(s);
+    if (name === 'inn') return inn();
+    if (name === 'dungeon') return dungeonTab();
+    if (name === 'world') return world();
+    return XY.UI.home();
+  }
+
+  return {
+    tab, inn, signPage, activityPage, offlinePage,
+    dungeonTab, dungeonWin, dungeonFail, world, gacha, wardrobe, codex
+  };
+})();

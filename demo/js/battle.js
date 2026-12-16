@@ -70,7 +70,7 @@ XY.Battle = (function () {
     s.paused = true;
     $('.bt-pause').hidden = false;
   }
-  function start(stage, checkpoint, formation, auto) {
+  function start(stage, checkpoint, formation, auto, opts) {
     stop();
     const st = XY.State.get(), cp = checkpoint || {}, ec = XY.BALANCE.econ;
     const gear = [XY.RELICS[st.relic], XY.MOUNTS[st.mount], XY.PETS[st.pet]];
@@ -82,7 +82,8 @@ XY.Battle = (function () {
     });
     s = { stage, id:stage.id, env:stage.id === 81, team, wave:cp.wave || 1, earned:cp.earned || 0,
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
-      auto:auto !== false, speed:1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations };
+      auto:auto !== false, speed:1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
+      opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0 };
     root = document.getElementById('screen');
     begin();
     root.classList.add('battle');
@@ -109,16 +110,18 @@ XY.Battle = (function () {
       count:counts(stage)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
     // 固定关卡强度，让装备成长在回刷时仍有收益。
     const scale = XY.BALANCE.enemyScale;
-    const dps = [0,39,50,66,335,480,615,685,730,850][id] || 825 + (id-6)*30;
+    const o = s.opts || {};
+    const dps = o.dps != null ? o.dps : ([0,39,50,66,335,480,615,685,730,850][id] || 825 + (id-6)*30);
     s.mobHp = Math.max(1,dps*[0,46,58,50][wave]*scale.hp/s.count);
-    s.bossHp = dps*(stage.trial || stage.trait ? 105 : 68)*scale.hp;
-    s.damage = (id <= 3 ? 14 + id*2 : [0,0,0,0,38,49][id] || 63 + (id-6)*1.7)*scale.atk;
+    s.bossHp = dps*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? 105 : 68))*scale.hp;
+    s.damage = (o.damage != null ? o.damage : (id <= 3 ? 14 + id*2 : ([0,0,0,0,38,49][id] || 63 + (id-6)*1.7)))*scale.atk;
     if (s.env) {
       s.main = makeFoe('scroll',68,51,s.mobHp*15,{name:tasks[wave-1]});
       s.foes.push(s.main);
     }
     s.initial = s.env ? s.main.max : s.count;
-    report(s.env ? tasks[wave-1] : ['','山道伏兵 · 点敌人集火','精英拦路 · 怒满自动施放绝技',stage.boss+' · 清场后现身'][wave]);
+    const names = s.opts && s.opts.waveNames || ['山道伏兵','精英拦路'];
+    report(s.env ? tasks[wave-1] : ['',names[0]+' · 点敌人集火',names[1]+' · 怒满自动施放绝技',stage.boss+' · 清场后现身'][wave]);
   }
   function home(h, form=s.form) {
     return s.team.length === 1 ? [43,51] : formations[form].pos[XY.HERO_ORDER.indexOf(h.id)];
@@ -411,6 +414,7 @@ XY.Battle = (function () {
     }
   }
   function mechanism() {
+    if (s.dungeon) return;
     const { id, main } = s;
     const t=s.t-s.bossAt;
     if (s.breakAt && (t >= s.breakAt || (id === 9 && rate(main) < .75 && s.cycle > 0))) {
@@ -458,7 +462,7 @@ XY.Battle = (function () {
       s.heavy -= dt;
       if (s.heavy<=0) {
         const pure = s.id === 72 && !s.counter;
-        party.forEach(h => hurt(h,damage*(s.id<=3 ? 4 : 2.1),true,pure));
+        party.forEach(h => hurt(h,damage*(s.id>=1 && s.id<=3 ? 4 : 2.1),true,pure));
         if (s.id === 8 && s.form !== '龟甲') party[0].lock = 2;
         s.heavy = 23-2*s.phase;
         report(s.form === '龟甲' && !pure ? '龟甲生效 · 已卸去重击' : '重击落下 · 留意全队血量');
@@ -587,7 +591,7 @@ XY.Battle = (function () {
     }
   }
   function mount() {
-    const bg = s.env ? 5 : (s.id-1)%9+1;
+    const bg = s.bg || (s.env ? 5 : (s.id-1)%9+1);
     root.innerHTML = `
       <div class="bt-head"><strong class="bt-title"></strong><span>西行</span></div>
       <div class="bt-area" style="background-image:linear-gradient(#f4ecd329,#f4ecd34d),url('assets/bg/s${bg}.webp')">
@@ -603,7 +607,7 @@ XY.Battle = (function () {
           const kit = s.team.find(u => u.id === id)?.skills || [];
           const slots = [0,1,2,3].map(i => `<i>${icon(kit[i])}</i>`).join('');
           return `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name}">
-          <img alt="" src="${XY.portrait(id)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]}</b><div class="bt-track"><i></i></div><div class="bt-track bt-rage"><i></i></div>
+          <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]}</b><div class="bt-track"><i></i></div><div class="bt-track bt-rage"><i></i></div>
           <div class="bt-dots">${slots}</div></button>`;
         }).join('')}</div>
         <div class="bt-legend">实心　可用　　空心　尚未解锁</div>
@@ -646,7 +650,7 @@ XY.Battle = (function () {
     text('.bt-title',s.stage.name+' · 第'+s.wave+'段');
     s.warning = !s.delay && (boss() || s.env) && s.heavy<=6;
     const progress = s.env ? 1-remaining() : remaining();
-    text('.bt-name',(s.env ? tasks[wave-1] : boss() ? s.stage.boss : wave === 1 ? '山道伏兵' : '巡山精英')+' · '+s.stage.elem);
+    text('.bt-name',(s.env ? tasks[wave-1] : boss() ? s.stage.boss : (s.opts && s.opts.waveNames ? s.opts.waveNames[wave-1] : (wave === 1 ? '山道伏兵' : '巡山精英')))+' · '+s.stage.elem);
     text('.bt-percent',s.main?Math.ceil(progress*100)+'%':`击杀 ${s.kills}/${s.count}`);
     $('.bt-bar i').style.width = (progress*100)+'%';
     text('.bt-notice',notice());
