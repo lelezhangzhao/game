@@ -1,10 +1,11 @@
 (() => {
-  const settings = {sound:true, vibrate:true, auto:true, formation:'锋矢'};
+  const settings = {sound:true, vibrate:true, auto:true, formation:'锋矢', speed:1};
   const key = 'xy_settings_v1';
   try {
     const old = JSON.parse(localStorage.getItem(key));
     for (const k of ['sound','vibrate','auto']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
+    if ([1,2,3].includes(old?.speed)) settings.speed = old.speed;
   } catch {}
   XY.Settings = {
     get: () => settings,

@@ -25,6 +25,9 @@ XY.UI = {
   checkpoint(point) { checkpoint = structuredClone(point); },
   end(win,earned,stats) { result = {win,earned,stats}; }
 };
+const prefs = {speed:1};
+const settings = {get:()=>prefs, saved:0, save(){settings.saved++;}};
+XY.Settings = settings;
 let seed = 15;
 Math.random = () => (seed = seed*16807%2147483647)/2147483647;
 XY.State.load();
@@ -68,6 +71,8 @@ for (const stage of XY.STAGES) {
     if (stage.id===1 && i===3) {
       const cycle = () => { press({do:'speed'}); return battle.speed; };
       assert.deepEqual([cycle(),cycle(),cycle()], [2,3,1], '速度应 ×1 → ×2 → ×3 循环');
+      assert.equal(prefs.speed, 1, '切换倍速应写回设置');
+      assert.equal(settings.saved, 3, '每次切换倍速都应保存设置');
     }
     if (stage.id!==7 || result) continue;
     if (i===5) {
@@ -99,4 +104,12 @@ for (const stage of XY.STAGES) {
   XY.Battle.stop();
   XY.State.reward(stage);
 }
-console.log(`通过 ${XY.STAGES.length} 难三段战斗、单人佛光缩放、切阵冷却与断点恢复`);
+// 倍速跨战斗持久化：新战斗沿用已保存速度，切换后写回设置。
+prefs.speed = 3;
+XY.Battle.start(XY.STAGES[0],null,'锋矢',true);
+assert.equal(battle.speed, 3, '新战斗应沿用已保存倍速');
+press({do:'speed'});
+assert.equal(battle.speed, 1);
+assert.equal(prefs.speed, 1, '切换倍速应写回设置');
+XY.Battle.stop();
+console.log(`通过 ${XY.STAGES.length} 难三段战斗、单人佛光缩放、倍速持久化、切阵冷却与断点恢复`);

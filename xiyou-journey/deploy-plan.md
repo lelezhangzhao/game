@@ -212,3 +212,10 @@ location ^~ /xiyou/api/ {
 - **测试**：`tools/battle-test.js` 增断言：转段 `delay < .9` 不得存在 `buddha` 特效、`delay < .5` 时 `effects` 应全部淡出（多队 `guard` 1s 特效在转段初段允许存在）。
 - **本地复验**：Playwright 捕获 wave1 清场：`delay=1.55` 时 `effects=(buddha28, guard9, heal8)` → `delay=1.08` 仅剩 `buddha28` → `delay=0.98` 为空；截图确认仅唐僧身周单道金色法轮淡出；0 console 错误。`check-js.sh` OK、9 套 node 回归全过、`pytest` 19 passed、`smoke.sh` PASS。
 - **APK 与下载页**：版本升 v0.4.4（`demo/js/data.js`、`app/package.json`、`app/package-lock.json`、`app/android/app/build.gradle` versionCode 16 / versionName 0.4.4）；`CI=true npm run build:android </dev/null` 构建 APK 7,197,400 B（application-label=一路向西，包内 `assets/public/js/battle.js` 含转段过滤/单道法轮/敌人判断，`data.js` 为 0.4.4）；上传 `/var/www/xiyou-dl/xiyou-0.4.4.apk`，`deploy/apk/index.html` 更新为 v0.4.4 文案与更新说明并手动 scp 替换 `/var/www/xiyou-dl/index.html`。
+
+## 18. v0.4.5 发布记录（2026-12-16：倍速记忆）
+
+- **需求**：「游戏倍速改完后要保存，不要每关都改」。原实现 `battle.js` 每次 `start()` 固定 `speed:1`，速度按钮仅改当前战斗。
+- **实现**：`demo/js/main.js` 设置对象新增 `speed:1`（读取 `xy_settings_v1` 时校验仅接受 1/2/3）；`demo/js/battle.js` `start()` 从 `XY.Settings.get().speed` 初始化（缺省/非法回退 1），点击 `speed` 按钮切换后立即写回设置并 `XY.Settings.save()`；`tools/battle-test.js` mock `XY.Settings` 断言切换写回与保存次数，并验证新战斗沿用已保存倍速。
+- **验收**：`check-js.sh` OK；9 套 node 回归全过；`cd server && .venv/bin/python -m pytest -q` 19 passed；`tools/smoke.sh` PASS；本地 headless 375px：默认 ×1 → 点两次 ×3 且 `xy_settings_v1` speed=3 → 刷新重进新战斗按钮与 `s.speed` 仍为 ×3，0 console 错误。
+- **APK 与下载页**：版本升 v0.4.5（`demo/js/data.js`、`app/package.json`、`app/package-lock.json`、`app/android/app/build.gradle` versionCode 17 / versionName 0.4.5）；`CI=true npm run build:android </dev/null` 构建 APK 7,197,495 B（application-label=一路向西，包内 main.js/battle.js/data.js 均为 0.4.5）；上传 `/var/www/xiyou-dl/xiyou-0.4.5.apk`，`deploy/apk/index.html` 更新为 v0.4.5 文案并手动 scp 替换 `/var/www/xiyou-dl/index.html`。
