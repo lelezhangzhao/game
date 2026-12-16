@@ -14,7 +14,8 @@ from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
 NAMES = ['west', 'inn', 'trial', 'world', 'profile',
-         'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex']
+         'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex',
+         'map', 'bag', 'team']
 SIZE = 256
 PAD = 10  # 画布四周留白（px）
 

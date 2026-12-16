@@ -44,6 +44,12 @@ for (const [ic, glyph] of [['west', '行'], ['inn', '栈'], ['trial', '历'], ['
   assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '首页应渲染 3D 页签图标 ' + ic);
   assert.ok(screen.innerHTML.includes('ico3d-fb">' + glyph + '<'), '页签应保留汉字兜底 ' + glyph);
 }
+// 首页三按钮改为图文牌匾：图标 + 汉字 + 兜底汉字 + 无障碍标签。
+assert.equal((screen.innerHTML.match(/class="hub-plaque"/g) || []).length, 3, '首页应有 3 枚牌匾');
+for (const [action, icon, text, glyph] of [['map', 'map', '取经图', '图'], ['bag', 'bag', '行囊', '囊'], ['team', 'team', '队伍', '队']]) {
+  const re = new RegExp('<button class="hub-plaque" data-do="' + action + '" aria-label="' + text + '">[\\s\\S]*?assets/icons/' + icon + '\\.webp[\\s\\S]*?ico3d-fb">' + glyph + '<[\\s\\S]*?class="hub-tx">' + text + '<');
+  assert.match(screen.innerHTML, re, '牌匾 ' + text + ' 应为图标+汉字形式');
+}
 
 // 客栈 → 6 个 NPC，签到 / 活跃 / 离线可用。
 click('tab:inn');

@@ -1,7 +1,7 @@
 /* 3D 按钮图标（木雕青铜）：注册表 + 带汉字兜底的图标渲染 */
 XY.Icon = (() => {
   const BASE = 'assets/icons/';
-  const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex'];
+  const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'map', 'bag', 'team'];
   const has = name => LIST.includes(name);
   function img(name, cls) {
     if (!has(name)) return '';

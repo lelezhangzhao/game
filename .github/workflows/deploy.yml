@@ -51,6 +51,7 @@ jobs:
           node tools/fashion-test.js
           node tools/meta-ui-test.js
           node tools/icon-test.js
+          node tools/effect-test.js
 
       - name: Run pytest
         run: cd server && python -m pytest -q

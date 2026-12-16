@@ -124,7 +124,7 @@ XY.Battle = (function () {
     s.team.forEach((h,i) => {
       const [x,y] = home(h);
       Object.assign(h, { x,y, lock:0, next:.3+i*.19, hitUntil:0, attackUntil:0, barrier:0, barrierUntil:0,
-        tauntUntil:0, reflectUntil:0, dashUntil:0, combo:0, bombard:0,
+        tauntUntil:0, reflectUntil:0, dashUntil:0, combo:0, bombard:0, guardFxAt:-9, reflectFxAt:-9,
         dotUntil:0, dotDps:0, dotAcc:0, healCutUntil:0 });
       if (h.cd.length < 5) h.cd = normalizeCd(h.cd);
       if (!h.uses || typeof h.uses !== 'object') h.uses = {};
@@ -212,7 +212,12 @@ XY.Battle = (function () {
     report('识破幻影 · 真身已锁定');
   }
   function report(text) { s.status = text; s.statusUntil = s.t+2.6; }
-  function effect(type,u,r,time=.45) { s.effects.push({type,x:u.x,y:u.y,r,until:s.t+time}); }
+  function effect(type,u,r,time=.45,extra) {
+    const life = extra && extra.life != null ? extra.life : time;
+    const fx = {type,x:u.x,y:u.y,r,until:s.t+life,t0:s.t,life};
+    if (extra) for (const k in extra) if (k !== 'life') fx[k] = extra[k];
+    s.effects.push(fx);
+  }
   function heal(amount) {
     if (s.team.length === 1 && s.id <= 3) amount *= .6;
     allies().forEach(h => {
@@ -239,7 +244,10 @@ XY.Battle = (function () {
       hurt(sand,damage*share,heavy,false,source,true);
       dealt *= 1-share;
     }
-    if (!pure && h.tauntUntil>s.t) dealt *= .55;
+    if (!pure && h.tauntUntil>s.t) {
+      dealt *= .55;
+      if (h.id==='sha' && s.t - h.guardFxAt >= .18) { h.guardFxAt = s.t; effect('sandBlock',h,11,.28); }
+    }
     if (h.barrierUntil>s.t && h.barrier>0) {
       const absorbed = Math.min(h.barrier,dealt*(heavy ? .6 : 1));
       h.barrier -= absorbed;
@@ -249,7 +257,10 @@ XY.Battle = (function () {
     tally().saved += Math.max(0,raw-dealt-(sand && sand !== h && !shared && !pure && (s.form === '龟甲' || sand.reflectUntil>s.t) ? raw*(sand.reflectUntil>s.t ? .4 : .25) : 0));
     h.hp = Math.max(0,h.hp-Math.round(dealt));
     h.hitUntil = s.t+.18;
-    if (source && h.reflectUntil>s.t) damageFoe(source,raw*.75);
+    if (source && h.reflectUntil>s.t) {
+      damageFoe(source,raw*.75);
+      if (h.id==='sha' && s.t - h.reflectFxAt >= .15) { h.reflectFxAt = s.t; effect('reflectHit',source,8,.3,{dir:source.x>h.x?1:-1}); }
+    }
     if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下了'); }
   }
   function target(h) {
@@ -301,9 +312,9 @@ XY.Battle = (function () {
     e.hate.set(h,Math.min(32,hate+damage/e.max*18));
     return dealt;
   }
-  function splash(h,e,coef,radius,type,slow=0) {
+  function splash(h,e,coef,radius,type,slow=0,extra) {
     if (!e) return;
-    effect(type,e,radius);
+    effect(type,e,radius,(extra&&extra.time)||.45,extra);
     for (const u of enemies()) {
       if (distance(e,u)>radius) continue;
       strike(h,u,coef,h.cfg.magic,true);
@@ -316,6 +327,7 @@ XY.Battle = (function () {
       .sort((a,b) => distance(e,a) - distance(e,b))
       .slice(0, 2);
     effect('buddha', e, 10);
+    effect('foHit', e, 10, .4);
     for (const u of targets) {
       strike(h,u,h.cfg.coef*.5,h.cfg.magic,true);
       effect('strike',u,5);
@@ -335,6 +347,7 @@ XY.Battle = (function () {
     switch (skill.kind) {
       case 'heal': {
         heal(.18*(1+h.stats.heal/100)*healPenalty());
+        if (h.id==='tang') effect('foHeal', h, 14, .85);
         break;
       }
       case 'barrier':
@@ -344,13 +357,18 @@ XY.Battle = (function () {
           u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+4);
           effect('guard', u, 9);
         });
+        if (h.id==='tang') effect('foGuard', h, 15, .85);
         break;
-      case 'boost': buff('boost', 8); break;
+      case 'boost':
+        if (h.id==='tang') effect('foBoost', h, 15, .85);
+        buff('boost', 8);
+        break;
       case 'revive':
         dead.hp = Math.round(dead.max*.25);
         dead.healCutUntil = s.t+10;
         Object.assign(dead, { hitUntil:0, attackUntil:0, dashUntil:0, lock:0 });
         effect('heal', dead, 10);
+        if (h.id==='tang') effect('foRevive', dead, 14, .95);
         break;
       case 'strike': {
         const e = target();
@@ -360,15 +378,23 @@ XY.Battle = (function () {
       }
       case 'dash': {
         const e = target(h);
-        effect('dash',h,7);
+        const dir = h.x <= e.x ? 1 : -1, fx = h.x, fy = h.y;
+        if (h.id === 'wukong') effect('jindou', h, 9, .5, { fx, fy, tx:e.x, ty:e.y, dir, mode:'launch' });
+        else effect('dash', h, 7);
         h.x = clamp(e.x+(h.x<e.x ? -5 : 5)); h.y = e.y;
         h.dashUntil = s.t+.4;
-        effect('dash',h,8);
+        if (h.id === 'wukong') {
+          effect('jindou', h, 10, .4, { fx, fy, tx:e.x, ty:e.y, dir, mode:'land' });
+          effect('wukong_hit', e, 8, .32, { dir, strong:true });
+        } else effect('dash', h, 8);
         strike(h,e,skill.coef);
         break;
       }
-      case 'water': splash(h,target(h),skill.coef,skill.radius*(s.form === '雁行' ? 1.4 : 1),'water',3); break;
-      case 'taunt': h.tauntUntil = s.t+4; effect('guard',h,24,1); break;
+      case 'water': splash(h,target(h),skill.coef,skill.radius*(s.form === '雁行' ? 1.4 : 1),'tianhe',3,{life:.95}); break;
+      case 'taunt':
+        h.tauntUntil = s.t+4;
+        if (h.id==='sha') effect('sandBurst',h,24,.65); else effect('guard',h,24,1);
+        break;
       case 'aoe': enemies().forEach(e => { strike(h,e,skill.coef); e.bleed = 4; }); break;
       case 'dispel':
         s.shield = s.fog = 0;
@@ -412,15 +438,31 @@ XY.Battle = (function () {
           u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+4);
           effect('guard', u, 9);
         });
+        effect('foPudu', h, solo ? 30 : 18, 1.0);
         if (solo) {
           enemies().forEach(u => strike(h,u,2.5,true,true));
           effect('buddha', h, 28, .6);
         }
         break;
       }
-      case 'combo': h.combo=3; h.tick=s.t; break;
-      case 'bombard': h.bombard=4; h.tick=s.t; break;
-      case 'reflect': h.reflectUntil=s.t+6; effect('guard',h,20); break;
+      case 'combo': {
+        h.combo=3; h.tick=s.t;
+        if (h.id==='wukong') {
+          const te = target(h);
+          effect('wukong_combo', h, 11, .5, { hit:0, dir: h.x <= (te?.x ?? h.x) ? 1 : -1 });
+        }
+        break;
+      }
+      case 'bombard': {
+        h.bombard=4; h.tick=s.t;
+        const be = target();
+        if (s.shield>0 && be) effect('jiuchi', be, s.form==='雁行'?28:20, 1, { shot:0, star:true });
+        break;
+      }
+      case 'reflect':
+        h.reflectUntil=s.t+6;
+        if (h.id==='sha') effect('mingBurst',h,20,.95); else effect('guard',h,20);
+        break;
     }
     h.attackUntil=s.t+.26;
     const light = skill.kind === 'pudu' && s.team.length === 1 && s.id <= 3;
@@ -452,16 +494,24 @@ XY.Battle = (function () {
     const e=target(h);
     if (!e) {h.next=0;return;}
     if (h.combo && s.t>=h.tick) {
-      h.combo--; h.tick=s.t+.32; strike(h,e,h.cfg.ult.coef); effect('strike',e,9);
+      h.combo--; h.tick=s.t+.32; strike(h,e,h.cfg.ult.coef);
+      if (h.id==='wukong') effect('wukong_combo', e, 9, .3, { hit:3-h.combo, fin:h.combo===0, dir:h.x<=e.x?1:-1 });
+      else effect('strike',e,9);
     } else if (h.bombard && s.t>=h.tick) {
-      h.bombard--; h.tick=s.t+.8; splash(h,e,h.cfg.ult.coef,s.form==='雁行'?28:20,'fire');
+      const shot = 5-h.bombard, radius = s.form==='雁行'?28:20;
+      h.bombard--; h.tick=s.t+.8;
+      splash(h,e,h.cfg.ult.coef,radius,'jiuchi',0,{shot,star:s.shield>0,life:shot===4?.6:.45});
     }
     if (h.next<=0 && alive(e)) {
       h.next += h.stats.interval;
-      if (h.id==='bajie' || (s.form==='雁行' && h.id==='wukong')) splash(h,e,h.cfg.coef,s.form==='雁行'?14:10,h.cfg.magic?'water':'strike');
+      if (h.id==='bajie') splash(h,e,h.cfg.coef,s.form==='雁行'?14:10,'watersplash');
+      else if (s.form==='雁行' && h.id==='wukong') splash(h,e,h.cfg.coef,14,'wukong_hit',0,{sweep:true,dir:h.x<=e.x?1:-1,life:.4});
       else {
         if(s.form==='锥形' && h.id==='wukong' && s.focus===e){h.x=clamp(e.x-5);h.y=e.y;h.dashUntil=s.t+.45;}
-        strike(h,e,h.cfg.coef);effect('strike',e,6);
+        strike(h,e,h.cfg.coef);
+        if (h.id==='wukong') effect('wukong_hit',e,6,.3,{dir:h.x<=e.x?1:-1});
+        else if (h.id==='sha') effect('staffHit',e,6,.35,{dir:h.x<=e.x?1:-1});
+        else effect('strike',e,6);
         if (solo) halo(h,e);
       }
     }

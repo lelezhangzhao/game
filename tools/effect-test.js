@@ -1,0 +1,154 @@
+// 技能特效回归：图集帧无裁切、专属特效齐全、Canvas2D 全路径可绘制
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '..');
+const fieldSrc = fs.readFileSync(path.join(ROOT, 'demo/js/field.js'), 'utf8');
+const battleSrc = fs.readFileSync(path.join(ROOT, 'demo/js/battle.js'), 'utf8');
+
+// 专属特效：唐僧佛系 6 种 + 悟空 3 种 + 八戒 3 种 + 沙僧 5 种
+const SPECIAL = [
+  'foHeal', 'foGuard', 'foBoost', 'foRevive', 'foPudu', 'foHit',
+  'wukong_hit', 'wukong_combo', 'jindou',
+  'watersplash', 'tianhe', 'jiuchi',
+  'staffHit', 'sandBlock', 'sandBurst', 'mingBurst', 'reflectHit'
+];
+const LEGACY = ['heal', 'fire', 'water', 'guard', 'strike', 'dash', 'buddha'];
+const NEW_STAMPS = [
+  'fo', 'foHead', 'falun', 'jingu', 'jindou', 'huoyan', 'dou',
+  'rake', 'tianhe', 'lotus', 'star',
+  'staff', 'sandSwirl', 'sandDune', 'mingwang', 'mingFlame', 'bell', 'glyphSha', 'glyphDing'
+];
+
+// 1) 源码约束：无新增 Math.random、特效层不 new Path2D、无怒气字样
+assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不应使用 Math.random');
+assert.equal((battleSrc.match(/Math\.random/g) || []).length, 6, 'battle.js 不应新增 Math.random');
+assert.ok(!/rage/i.test(battleSrc), 'battle.js 不应出现 rage 字样');
+assert.equal((fieldSrc.match(/new Path2D/g) || []).length, 2, 'Path2D 只允许在 paint 中创建');
+
+// 2) 专属特效注册表与命中颜色齐全
+const specialBlock = fieldSrc.slice(fieldSrc.indexOf('const special={'), fieldSrc.indexOf('function effect('));
+const defined = [...specialBlock.matchAll(/^ {4}([a-zA-Z_]+)\(e,t,size,x,y,r,left,q,a,color\)\s*\{/gm)].map(m => m[1]);
+assert.deepEqual(defined.slice().sort(), SPECIAL.slice().sort(), '专属特效注册表应完整');
+const colorsBlock = fieldSrc.slice(fieldSrc.indexOf('const colors={'), fieldSrc.indexOf('};', fieldSrc.indexOf('const colors={')));
+for (const type of SPECIAL) assert.ok(new RegExp('\\b' + type + ':0x').test(colorsBlock), '缺少特效命中色 ' + type);
+// 战斗端所有 effect('...') 调用端都应有渲染实现
+const called = [...new Set([...battleSrc.matchAll(/effect\('([a-zA-Z0-9_]+)'/g)].map(m => m[1]))];
+for (const type of called) {
+  assert.ok(SPECIAL.includes(type) || LEGACY.includes(type), 'battle.js 触发了未实现的特效 ' + type);
+}
+for (const type of SPECIAL.concat(['watersplash', 'jiuchi'])) {
+  assert.ok(battleSrc.includes("'" + type + "'"), 'battle.js 应触发特效 ' + type);
+}
+const splashArg = /splash\(([^;]*)\)/.exec(battleSrc);
+assert.ok(splashArg, 'battle.js 应保留 splash 通用溅射');
+assert.match(fieldSrc, /const dur=e\.life\|\|e\.time\|\|\.6/, 'effect 应优先使用 e.life 计算进度');
+assert.match(battleSrc, /effect\(type,u,r,time=\.45,extra\)/, 'battle.effect 应支持 extra 扩展字段');
+
+// 3) 画布桩：真实执行 field.mount → paint()，校验图集尺寸与所有 blit 帧
+const counter = { draw: 0, text: 0 };
+function makeCtx() {
+  return {
+    fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', lineJoin: '', font: '',
+    textAlign: '', textBaseline: '', globalAlpha: 1, globalCompositeOperation: '',
+    save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, setTransform() {},
+    clearRect() {}, beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {},
+    closePath() {}, arc() {}, ellipse() {}, bezierCurveTo() {}, quadraticCurveTo() {},
+    fill() {}, stroke() {}, fillRect() {}, strokeRect() {},
+    drawImage() { counter.draw++; },
+    fillText() { counter.text++; }, strokeText() { counter.text++; },
+    measureText() { return { width: 10 }; },
+    createLinearGradient() { return { addColorStop() {} }; },
+    createRadialGradient() { return { addColorStop() {} }; }
+  };
+}
+function makeCanvas() {
+  return { width: 0, height: 0, style: {}, getContext() { return makeCtx(); }, remove() {} };
+}
+class FakePath2D {
+  moveTo() {} lineTo() {} closePath() {} arc() {} ellipse() {} rect() {}
+  bezierCurveTo() {} quadraticCurveTo() {}
+}
+global.window = global;
+global.document = { createElement: () => makeCanvas() };
+global.Path2D = FakePath2D;
+global.XY = {};
+vm.runInThisContext(fieldSrc, { filename: 'demo/js/field.js' });
+
+const host = { clientWidth: 375, clientHeight: 667, appendChild() {} };
+const ally = (id, x, y) => ({ id, kind: id, hp: 100, max: 100, x, y });
+const scene = {
+  t: 2, form: '锋矢', formCd: 0,
+  team: [ally('tang', 22, 60), ally('wukong', 20, 42), ally('bajie', 30, 72), ally('sha', 22, 54)],
+  foes: [{ kind: 'normal', hp: 50, max: 50, x: 80, y: 48 }],
+  effects: []
+};
+XY.Field.mount(host, scene);
+const info = XY.Field.info();
+assert.equal(info.count, 85, '图集应为 85 帧（原 66 + 新 19）');
+assert.equal(info.cols, 10);
+assert.equal(info.rows, 9);
+assert.equal(info.width, 1920);
+assert.equal(info.height, 1728);
+assert.ok(info.width <= 2048 && info.height <= 2048, '图集尺寸需在 2048 内');
+const keys = new Set(info.keys);
+for (const [k, pose] of [['tang', 0], ['wukong', 2], ['sha', 1], ['normal', 0], ['boss', 2], ['scroll', 2]]) {
+  assert.ok(keys.has(k + pose), '角色帧缺 ' + k + pose);
+}
+for (const k of NEW_STAMPS) assert.ok(keys.has(k), '缺少新特效帧 ' + k);
+for (const k of LEGACY) assert.ok(keys.has(k), '缺少旧特效帧 ' + k);
+for (const k of ['dash', 'buddha', 'jingu', 'wukong2', 'fo', 'glyphDing']) assert.ok(keys.has(k), '图集末段帧被裁切：' + k);
+// 所有字面量 blit 帧必须存在于图集
+const literal = [...new Set([...fieldSrc.matchAll(/blit\('([a-zA-Z0-9]+)'/g)].map(m => m[1]))];
+assert.ok(literal.length >= 25);
+for (const k of literal) assert.ok(keys.has(k), 'blit 引用了未定义帧 ' + k);
+
+// 4) 逐特效渲染：每个特效在其生命周期内都应真实产出 drawImage
+const variants = [
+  ['foHeal'], ['foGuard'], ['foBoost'], ['foRevive'], ['foPudu'], ['foHit'],
+  ['wukong_hit', {}], ['wukong_hit', { sweep: true, dir: 1 }],
+  ['jindou', { fx: 10, fy: 20, tx: 80, ty: 40, mode: 'launch', dir: 1 }],
+  ['jindou', { fx: 10, fy: 20, tx: 80, ty: 40, mode: 'land', dir: 1 }],
+  ['wukong_combo', { hit: 0, dir: 1 }], ['wukong_combo', { hit: 1, dir: 1 }],
+  ['wukong_combo', { hit: 2, dir: -1 }], ['wukong_combo', { hit: 3, fin: true, dir: 1 }],
+  ['watersplash'], ['tianhe'],
+  ['jiuchi', { shot: 0, star: true }], ['jiuchi', { shot: 2, star: false }], ['jiuchi', { shot: 4, star: true }],
+  ['staffHit', { dir: 1 }], ['sandBlock'], ['sandBurst'], ['mingBurst'], ['reflectHit', { dir: 1 }],
+  ...LEGACY.map(type => [type])
+];
+for (const [type, extra] of variants) {
+  for (const t of [2, 2.35, 2.78]) {
+    scene.t = t;
+    scene.team.forEach(u => Object.assign(u, { combo: 0, tauntUntil: 0, reflectUntil: 0, attackUntil: 0, hitUntil: 0 }));
+    scene.effects = [{ type, x: 60, y: 45, r: 18, t0: 2, life: 0.8, until: 2.8, ...(extra || {}) }];
+    counter.draw = 0;
+    XY.Field.draw(scene);
+    assert.ok(counter.draw > 6, `${type} 在 t=${t} 应产出特效绘制`);
+  }
+}
+
+// 5) 持续状态层：流沙壁垒沙环、不动明王金钟/定字/分摊连线、悟空分身残影与武器切换
+scene.t = 2.5;
+scene.effects = [];
+scene.team.forEach(u => Object.assign(u, { combo: 0, tauntUntil: 0, reflectUntil: 0, attackUntil: 0, hitUntil: 0 }));
+counter.draw = 0;
+XY.Field.draw(scene);
+const baseDraw = counter.draw;
+scene.team[0].reflectUntil = 8;
+scene.team[3].tauntUntil = 8;
+scene.team[1].combo = 2;
+scene.team[1].attackUntil = 3;
+scene.team[3].attackUntil = 3;
+scene.team[0].hitUntil = 3;
+counter.draw = 0;
+XY.Field.draw(scene);
+assert.ok(counter.draw > baseDraw + 20, '持续状态光环/残影/分摊连线应显著增加绘制量');
+// 残血/阵亡不报错
+scene.team[2].hp = 0;
+XY.Field.draw(scene);
+XY.Field.stop();
+assert.equal(XY.Field.info(), null, 'stop 后应清空图集信息');
+
+console.log('通过技能特效回归：85 帧图集无裁切，19 新帧 + 17 专属特效 + 7 旧特效全部可绘制');

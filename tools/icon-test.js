@@ -7,9 +7,9 @@ const vm = require('node:vm');
 global.window = global;
 global.XY = {};
 const ROOT = path.join(__dirname, '..');
-const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex'];
+const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'map', 'bag', 'team'];
 
-// 1) 资源：11 个透明 WebP 存在、格式正确、体积在预算内
+// 1) 资源：14 个透明 WebP 存在、格式正确、体积在预算内
 const dir = path.join(ROOT, 'demo/assets/icons');
 let total = 0;
 for (const name of LIST) {
@@ -46,7 +46,11 @@ const tabIcons = [...ui.matchAll(/\['(?:home|inn|dungeon|world|profile)','[^']+'
 assert.deepEqual(tabIcons, ['west', 'inn', 'trial', 'world', 'profile']);
 const refIcons = [...uiMeta.matchAll(/icon: '([a-z]+)'/g)].map(m => m[1]);
 assert.deepEqual(refIcons, ['sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'gacha', 'wardrobe', 'codex']);
-for (const name of [...tabIcons, ...refIcons]) assert.ok(XY.Icon.has(name), '引用了未注册图标 ' + name);
+const hubItems = [...ui.matchAll(/\['(?:map|bag|team)','([^']+)','([^']+)','([a-z]+)'\]/g)].map(m => ({ text: m[1], glyph: m[2], icon: m[3] }));
+assert.deepEqual(hubItems.map(x => x.icon), ['map', 'bag', 'team'], '营地三牌匾应使用 3D 图标 map/bag/team');
+assert.deepEqual(hubItems.map(x => x.text), ['取经图', '行囊', '队伍']);
+assert.deepEqual(hubItems.map(x => x.glyph), ['图', '囊', '队']);
+for (const name of [...tabIcons, ...refIcons, ...hubItems.map(x => x.icon)]) assert.ok(XY.Icon.has(name), '引用了未注册图标 ' + name);
 const html = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
 assert.ok(html.includes('js/icons.js'), 'index.html 应引入 icons.js');
 const css = fs.readFileSync(path.join(ROOT, 'demo/css/meta.css'), 'utf8');
@@ -55,5 +59,9 @@ assert.match(css, /\.npc-grid[^{]*\{[^}]*repeat\(2,1fr\)/, 'npc-grid 应为 2 �
 assert.match(css, /\.world-grid[^{]*\{[^}]*repeat\(2,1fr\)/, 'world-grid 应与 npc-grid 同 2 列网格');
 assert.match(css, /\.npc > span > b/, '客栈/万象卡片应使用鎏金竖牌铭牌样式');
 assert.match(css, /\.npc\.locked:disabled[^{]*\{[^}]*opacity:1/, '未解锁卡片需保持不透明');
+assert.ok(ui.includes('hub-plaque'), '首页营地按钮应改为图文牌匾');
+assert.match(css, /#screen\.camp \.hub\.hub3 \.hub-plaque\{[^}]*grid-template-columns:auto 1fr/, '牌匾应为图标+汉字双列布局');
+assert.match(css, /\.hub-plaque \.hub-ico\{/, '牌匾应有圆徽图标底');
+assert.match(css, /\.hub-plaque \.hub-tx\{/, '牌匾应有汉字名');
 
-console.log('通过 3D 图标回归：11 个资源共 ' + (total / 1024).toFixed(1) + ' KB，注册表与引用一致');
+console.log('通过 3D 图标回归：14 个资源共 ' + (total / 1024).toFixed(1) + ' KB，注册表与引用一致（含营地三牌匾）');

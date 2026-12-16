@@ -18,6 +18,9 @@ XY.UI = (() => {
   const scene = (st,badge) => `<div class="vista" style="background-image:url(${bg(st)})">${badge}</div>`;
   const center = (name,desc) => `<div class="center"><h2>${name}</h2><p>${desc}</p></div>`;
   const TAB_ITEMS = [['home','西行','行','west'],['inn','客栈','栈','inn'],['dungeon','历练','历','trial'],['world','万象','象','world'],['profile','我的','我','profile']];
+  const HUB_ITEMS = [['map','取经图','图','map'],['bag','行囊','囊','bag'],['team','队伍','队','team']];
+  const hubIco = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, 'hub-ico') : `<i class="ico3d hub-ico ico3d-fb-on"><b class="ico3d-fb">${glyph}</b></i>`;
+  const plaque = ([action, text, glyph, icon]) => `<button class="hub-plaque" data-do="${action}" aria-label="${text}">${hubIco(icon, glyph)}<span class="hub-tx">${text}</span></button>`;
   function tabs(active) {
     let dot = false;
     try { dot = !!(XY.Meta && XY.Meta.hasRedDot && XY.Meta.hasRedDot(state(), Date.now())); } catch {}
@@ -78,7 +81,7 @@ XY.UI = (() => {
       <section class="camp-body"><div><h1>${number(st)}　${st.name}</h1>
       <p>${count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss}</p>${lvHTML}</div>
       ${crew()}${btn('prepare','整备出发',true)}</section>
-      <nav class="hub hub3">${btn('map','取经图')+btn('bag','行囊')+btn('team','队伍')}</nav>`;
+      <nav class="hub hub3" aria-label="营地功能">${HUB_ITEMS.map(plaque).join('')}</nav>`;
     page('一路向西',body,'',{
       prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team
     },null,'camp','<span class="seal">西行</span>','home');
