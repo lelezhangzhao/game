@@ -42,7 +42,8 @@ for entry in re.findall(r"<entry>(.*?)</entry>", s, re.S):
 [ "$(cat "$FAILED" 2>/dev/null || true)" = "$tag" ] && exit 0
 
 log "found $tag, downloading"
-if ! curl -fsSL -m 120 -o "$TMP" "$DOWNLOAD/$tag/xiyou-release.tar.gz"; then
+# 腾讯云到 GitHub 的下载较慢（约十几 KB/s），用断点续传 + 长超时等待包下完。
+if ! curl -fsSL --retry 3 --retry-delay 5 -C - -m 900 -o "$TMP" "$DOWNLOAD/$tag/xiyou-release.tar.gz"; then
   log "download failed: $tag"
   rm -f "$TMP"
   exit 1
