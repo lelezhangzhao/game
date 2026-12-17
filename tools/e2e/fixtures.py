@@ -11,6 +11,7 @@ DAY = str(_DAY_KEY)
 WEEK = "W" + str((_DAY_KEY + 3) // 7)  # W2924
 
 SLOT_IDS = ["head", "body", "shoe", "weapon", "neck", "ring", "relic", "mount", "pet"]
+HERO_IDS = ["tang", "wukong", "bajie", "sha"]
 
 DEFAULT_SETTINGS = {
     "sound": True, "music": True, "vibrate": True, "auto": True, "formation": "锋矢", "speed": 1,
@@ -62,15 +63,18 @@ def empty_slots():
     return {sid: {"lv": 0, "items": [], "equipped": 0} for sid in SLOT_IDS}
 
 
+def fresh_hero_gear():
+    return {hid: {"slots": empty_slots(), "presets": [None, None, None]} for hid in HERO_IDS}
+
+
 def fresh_state():
     return {
         "stage": 1, "maxStage": 1, "level": 1, "exp": 0, "keys": [],
-        "incense": 3, "run": None, "presets": [None, None, None],
+        "incense": 3, "run": None,
         "heroes": ["tang"],
         "silver": 320,
         "charms": {"5": 2, "10": 0, "20": 0, "30": 0, "50": 0},
-        "slots": empty_slots(),
-        "relic": None, "mount": None, "pet": None,
+        "heroGear": fresh_hero_gear(),
         "speed": 2,
         "uid": 1,
         "cleared": {},
@@ -127,7 +131,7 @@ GEAR_ITEMS = {
 }
 
 
-def gear_slots(levels=None, equipped=None):
+def gear_slots(levels=None, equipped=None, offset=0):
     levels = levels or {}
     equipped = equipped or {}
     out = {}
@@ -135,6 +139,7 @@ def gear_slots(levels=None, equipped=None):
         items = copy.deepcopy(GEAR_ITEMS.get(sid, []))
         for it in items:
             it["slot"] = sid
+            it["uid"] = it["uid"] + offset
         out[sid] = {
             "lv": int(levels.get(sid, 0)),
             "items": items,
@@ -147,15 +152,19 @@ def geared_state():
     s = rich_state()
     s["silver"] = 50000
     s["charms"] = {"5": 1, "10": 1, "20": 1, "30": 1, "50": 1}
-    s["slots"] = gear_slots({"head": 2, "shoe": 1})
-    s["uid"] = 908
+    s["heroGear"] = {
+        hid: {"slots": gear_slots({"head": 2, "shoe": 1}, offset=i * 10), "presets": [None, None, None]}
+        for i, hid in enumerate(HERO_IDS)
+    }
+    s["uid"] = 1000
     return s
 
 
 def _slots_all_zero(base=None, silver=None):
     s = copy.deepcopy(base or geared_state())
-    for sid in SLOT_IDS:
-        s["slots"][sid]["lv"] = 0
+    for hid in HERO_IDS:
+        for sid in SLOT_IDS:
+            s["heroGear"][hid]["slots"][sid]["lv"] = 0
     if silver is not None:
         s["silver"] = silver
     return s
@@ -361,23 +370,25 @@ def _broke():
 @fixture("maxed")
 def _maxed():
     s = geared_state()
-    for sid in SLOT_IDS:
-        s["slots"][sid]["lv"] = 120
+    for hid in HERO_IDS:
+        for sid in SLOT_IDS:
+            s["heroGear"][hid]["slots"][sid]["lv"] = 120
     return {"storage": _state_storage(s), "mock": None}
 
 
 @fixture("enhance_test")
 def _enhance_test():
     s = geared_state()
-    s["slots"]["head"]["lv"] = 40
+    for hid in HERO_IDS:
+        s["heroGear"][hid]["slots"]["head"]["lv"] = 40
     return {"storage": _state_storage(s), "mock": None}
 
 
 @fixture("preset_saved")
 def _preset_saved():
     s = geared_state()
-    s["slots"]["head"]["equipped"] = 1
-    s["presets"] = [{"head": 901}, None, None]
+    s["heroGear"]["tang"]["slots"]["head"]["equipped"] = 1
+    s["heroGear"]["tang"]["presets"] = [{"head": 901}, None, None]
     return {"storage": _state_storage(s), "mock": None}
 
 

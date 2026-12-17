@@ -56,10 +56,10 @@ for (const stage of XY.STAGES) {
   if (stage.id<=3) assert.ok(teamSize===1 && total>=70 && total<=110, `第 ${stage.id} 难单人怪数应缩减`);
   else if (stage.id===4) assert.ok(teamSize===2 && total>=120 && total<=180, '第 4 难双人怪数应适度缩减');
   else if (!stage.environment) assert.ok(total>=300 && total<=500);
-  for (const slot of Object.values(state.slots)) slot.lv = Math.floor(stage.id/5);
-  for (const kind of ['relic','mount','pet']) {
-    const items = state.slots[kind].items;
-    if (items.length) XY.State.equip(kind,items.length-1);
+  for (const hid of XY.HERO_ORDER) for (const slot of Object.values(state.heroGear[hid].slots)) slot.lv = Math.floor(stage.id/5);
+  for (const hid of state.heroes) for (const kind of ['relic','mount','pet']) {
+    const items = state.heroGear[hid].slots[kind].items;
+    if (items.length) XY.State.equip(kind,items.length-1, hid);
   }
   result = null;
   const expStart = stage.id===1 ? totalExp() : 0;

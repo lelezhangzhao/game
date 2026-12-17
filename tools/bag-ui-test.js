@@ -47,15 +47,15 @@ XY.Sound = { play: (name, vol) => sounds.push(name) };
 const s = XY.State.load();
 s.heroes = ['tang', 'wukong'];
 s.silver = 2000;
-s.slots.weapon.items = [
+s.heroGear.tang.slots.weapon.items = [
   { uid: 1, slot: 'weapon', q: 2, school: 'phys', affixes: { atk: 10 }, name: '金箍棒', set: 'qujing', from: 3 },
   { uid: 2, slot: 'weapon', q: 3, school: 'burst', affixes: { crit: 5, atk: 4 }, name: '九环锡杖', set: 'huoyun', from: 5 }
 ];
-s.slots.weapon.equipped = 0;
-s.slots.head.items = [
+s.heroGear.tang.slots.weapon.equipped = 0;
+s.heroGear.tang.slots.head.items = [
   { uid: 3, slot: 'head', q: 1, school: 'guard', affixes: { hp: 20 }, name: '毗卢帽', set: 'qujing', from: 1 }
 ];
-s.slots.head.equipped = 0;
+s.heroGear.tang.slots.head.equipped = 0;
 
 const clickEl = (bag, disabled) => ({
   disabled: !!disabled,
@@ -113,7 +113,7 @@ assert.match(html(), /银两 2000/);
 assert.equal(count(/data-bag="hero:/g), 4, '应有 4 个角色切换 chip');
 assert.match(html(), /class="eq-hero-chip on"[^>]*data-bag="hero:tang"[^>]*aria-pressed="true"/);
 assert.match(html(), /class="eq-hero-chip absent"[^>]*data-bag="hero:bajie"/);
-assert.match(html(), /九槽全队共享/);
+assert.match(html(), /每人独立九槽/);
 assert.match(html(), /class="eq-rune"/, '应渲染法阵 SVG');
 assert.match(html(), /class="eq-defs"/, '应渲染装备图标共享 defs');
 assert.match(html(), /class="eq-stage" data-slot="weapon" data-kind="gear"/, '初始应选中多藏品槽 weapon');
@@ -155,15 +155,22 @@ assert.match(html(), /data-bag="compare"/);
 assert.match(html(), /data-bag="enhance"/);
 for (const ic of ['preset', 'compare', 'enhance']) assert.match(html(), new RegExp('assets/icons/' + ic + '\\.webp'), '装备页底栏应含 3D 图标 ' + ic);
 
-// 2) 切换角色：chip 选中态与立绘同步，槽位不变（全队共享）。
+// 2) 切换角色：chip 选中态与立绘同步；每人独立九槽，未入队角色空槽。
 click('hero:wukong');
 assert.equal(root.dataset.page, 'gear');
 assert.match(html(), /class="eq-hero-chip on"[^>]*data-bag="hero:wukong"[^>]*aria-pressed="true"/);
 assert.match(html(), /class="eq-hero-chip"[^>]*data-bag="hero:tang"/);
 assert.equal(heroImg(), XY.fullBody('wukong', XY.Fashion.skinFor(s, 'wukong')), '应切换为悟空全身立绘');
 assert.notEqual(heroImg(), XY.fullBody('tang', null));
+assert.equal(s.heroGear.wukong.slots.weapon.items.length, 0, '悟空应有自己的空九槽');
+assert.match(html(), /class="eq-slot[^"]*empty[^"]*" data-bag="slot:weapon"/, '切到悟空后不应显示唐僧的武器');
+click('slot:weapon');
+assert.match(html(), /武器槽为空/);
 click('hero:bajie');
 assert.match(html(), /class="eq-hero-chip on absent"[^>]*data-bag="hero:bajie"/, '未入队角色也可切换展示');
+click('hero:tang');
+assert.match(html(), /class="eq-hero-chip on"[^>]*data-bag="hero:tang"/);
+assert.match(html(), /灵 · 金箍棒/);
 
 // 3) 切换槽位：法阵舞台 data-slot、选中态与详情同步；异宝槽可展示空态。
 click('slot:head');
@@ -187,7 +194,7 @@ const writesBeforeEquip = writes;
 click('item:1');
 assert.match(html(), /data-bag="item:1" class="chosen has-ico"[\s\S]*?assets\/icons\/equip\.webp/, '选中的候选装备应保留 chosen 态并带 equip 图标');
 click('equip');
-assert.equal(s.slots.weapon.equipped, 1, '应换上第二件武器');
+assert.equal(s.heroGear.tang.slots.weapon.equipped, 1, '应换上第二件武器');
 assert.equal(root.dataset.page, 'gear');
 assert.match(html(), /仙 · 九环锡杖/);
 assert.equal(writes, writesBeforeEquip + 1, '换装应落盘一次');
@@ -200,35 +207,35 @@ assert.equal(count(/data-bag="store:/g), 3);
 assert.match(html(), /data-bag="apply:0"[^>]*disabled/, '空预设的「一键换套」应禁用');
 click('store:0');
 assert.match(toasts[toasts.length - 1], /已记录当前穿戴/);
-assert.equal(s.presets[0].weapon, 2);
+assert.equal(s.heroGear.tang.presets[0].weapon, 2);
 click('back');
 assert.equal(root.dataset.page, 'gear');
 click('compare');
 click('item:0');
 click('equip');
-assert.equal(s.slots.weapon.equipped, 0);
+assert.equal(s.heroGear.tang.slots.weapon.equipped, 0);
 click('presets');
 click('apply:0');
-assert.equal(s.slots.weapon.equipped, 1, '一键换套应恢复记录的武器');
+assert.equal(s.heroGear.tang.slots.weapon.equipped, 1, '一键换套应恢复记录的武器');
 assert.equal(root.dataset.page, 'gear');
 
 // 6) 用符强化子页：选符、成功/失败、等级与符消耗、特效类名与音效。
-s.slots.weapon.lv = 20; // 让基础成功率低于 99%，可观察到用符提升
+s.heroGear.tang.slots.weapon.lv = 20; // 让基础成功率低于 99%，可观察到用符提升
 click('enhance');
 assert.equal(root.dataset.page, 'enhance');
 assert.match(html(), /强化 · 武器槽/);
 assert.match(html(), /data-bag="tier:5"[^>]*class="has-ico"[\s\S]*?assets\/icons\/charm\.webp[\s\S]*?btn-tx">5% ×2</);
 assert.match(html(), /data-bag="tier:0" class="chosen has-ico"[\s\S]*?assets\/icons\/nocharm\.webp/, '不用符按钮应带 nocharm 图标');
-const baseRate = XY.State.enhanceRate(s.slots.weapon.lv);
+const baseRate = XY.State.enhanceRate(s.heroGear.tang.slots.weapon.lv);
 click('tier:5');
 assert.match(html(), /data-bag="tier:5" class="chosen has-ico"[\s\S]*?assets\/icons\/charm\.webp/, '选中的强化符档位应带 charm 图标');
-assert.ok(XY.State.enhanceRate(s.slots.weapon.lv, 5) > baseRate, '用符应提高成功率');
+assert.ok(XY.State.enhanceRate(s.heroGear.tang.slots.weapon.lv, 5) > baseRate, '用符应提高成功率');
 const origRandom = Math.random;
 Math.random = () => 0; // 必成
-const lv0 = s.slots.weapon.lv;
+const lv0 = s.heroGear.tang.slots.weapon.lv;
 const charms0 = s.charms[5];
 click('up');
-assert.equal(s.slots.weapon.lv, lv0 + 1, '强化成功应 +1 级');
+assert.equal(s.heroGear.tang.slots.weapon.lv, lv0 + 1, '强化成功应 +1 级');
 assert.equal(s.charms[5], charms0 - 1, '应消耗一枚 5% 符');
 assert.match(html(), /class="bag-dark focus fx-up"/);
 assert.match(html(), /class="eq-float"[^>]*>\+21</);
@@ -245,9 +252,9 @@ Math.random = () => 0.9999;
 s.charms[5] = 1;
 click('enhance');
 click('tier:5');
-const lv1 = s.slots.weapon.lv;
+const lv1 = s.heroGear.tang.slots.weapon.lv;
 click('up');
-assert.equal(s.slots.weapon.lv, lv1, '失败不掉级');
+assert.equal(s.heroGear.tang.slots.weapon.lv, lv1, '失败不掉级');
 assert.equal(s.charms[5], 0);
 assert.match(html(), /class="bag-dark focus fx-fail"/);
 assert.match(html(), /强化失败，等级保留 · \+/);
@@ -257,7 +264,7 @@ click('back');
 assert.equal(root.dataset.page, 'gear');
 
 // 7) 装备主页一键强化（默认九槽齐强）：点击立即执行（无确认条）→ 九槽各强 1 次、一次落盘、逐槽特效。
-for (const sl of XY.SLOTS) s.slots[sl.id].lv = 5;
+for (const sl of XY.SLOTS) s.heroGear.tang.slots[sl.id].lv = 5;
 s.silver = 2000;
 click('slot:weapon');
 assert.match(html(), /class="eq-detail" aria-live="polite"[\s\S]*九环锡杖/);
@@ -273,7 +280,7 @@ assert.doesNotMatch(html(), /class="eq-confirm"/, '一键强化不应展开确�
 assert.doesNotMatch(html(), /data-bag="auto:ok"/, '一键强化不应渲染确认按钮');
 assert.equal(writes, silWrites + 1, '齐强应只落盘一次');
 assert.equal(sounds.filter(x => x === 'cast').length, cast0, '直接强化不应播放确认提示音');
-for (const sl of XY.SLOTS) assert.equal(s.slots[sl.id].lv, 6, '齐强后九槽各 +1：' + sl.id);
+for (const sl of XY.SLOTS) assert.equal(s.heroGear.tang.slots[sl.id].lv, 6, '齐强后九槽各 +1：' + sl.id);
 assert.equal(s.silver, silverBefore - cost5 * 9, '应花费九槽各一次的费用');
 assert.match(html(), /class="eq-slot[^"]*fx-burst[^"]*" data-bag="slot:weapon"/, '焦点槽应加 fx-burst');
 assert.equal(count(/fx-bump/g), 8, '其余八槽应加 fx-bump');
@@ -289,23 +296,23 @@ assert.doesNotMatch(html(), /fx-burst|fx-bump|eq-ring-burst|eq-float/);
 
 // 8) 等级不一致：CTA 显示补齐目标，点击一键强化直接补齐并齐强；本槽连强保留单槽确认与执行。
 s.silver = 1200;
-for (const sl of XY.SLOTS) s.slots[sl.id].lv = 7;
-s.slots.head.lv = 3;
+for (const sl of XY.SLOTS) s.heroGear.tang.slots[sl.id].lv = 7;
+s.heroGear.tang.slots.head.lv = 3;
 click('slot:head');
 assert.match(html(), /补齐 \+3→\+7 后齐强 · 最多 1200 两 · 不含符/);
 const alignWrites = writes;
 click('auto');
 assert.doesNotMatch(html(), /class="eq-confirm"/, '一键强化补齐也不弹确认条');
 assert.equal(writes, alignWrites + 1, '补齐+齐强应只落盘一次');
-for (const sl of XY.SLOTS) assert.equal(s.slots[sl.id].lv, 8, '补齐后九槽同级 +8：' + sl.id);
+for (const sl of XY.SLOTS) assert.equal(s.heroGear.tang.slots[sl.id].lv, 8, '补齐后九槽同级 +8：' + sl.id);
 assert.equal(s.silver, 1200 - (XY.ENHANCE.cost(3) + XY.ENHANCE.cost(4) + XY.ENHANCE.cost(5) + XY.ENHANCE.cost(6) + XY.ENHANCE.cost(7) * 9), '补齐齐强应扣对应银两');
 assert.match(html(), /class="eq-msg">九槽齐强：补齐 \+3→\+7/);
 timers[timers.length - 1].fn();
 // 本槽连强：只影响当前选中槽（银两 ≥500 时保留单槽确认条）。
 s.silver = 1200;
 click('slot:weapon');
-const headLv = s.slots.head.lv;
-const weaponLv = s.slots.weapon.lv;
+const headLv = s.heroGear.tang.slots.head.lv;
+const weaponLv = s.heroGear.tang.slots.weapon.lv;
 click('autoslot');
 assert.match(html(), /本槽强化将花最多 1200 两 · 不含强化符/);
 const autoSlotSilver = s.silver;
@@ -316,43 +323,43 @@ click('autoslot');
 click('auto:ok');
 assert.equal(writes, writesBeforeSlot + 1, '本槽连强应只落盘一次');
 assert.ok(s.silver < autoSlotSilver);
-assert.ok(s.slots.weapon.lv > weaponLv, '本槽连强应提升选中槽');
-assert.equal(s.slots.head.lv, headLv, '本槽连强不应改动其他槽');
+assert.ok(s.heroGear.tang.slots.weapon.lv > weaponLv, '本槽连强应提升选中槽');
+assert.equal(s.heroGear.tang.slots.head.lv, headLv, '本槽连强不应改动其他槽');
 assert.match(html(), /class="eq-msg">强化成功 \+/);
 assert.match(html(), /class="eq-slot[^"]*fx-burst[^"]*" data-bag="slot:weapon"/);
 timers[timers.length - 1].fn();
 
 // 9) 银两充足也直接执行（无 500 两确认门槛）；银两不足时按钮禁用且点击无效。
-for (const sl of XY.SLOTS) s.slots[sl.id].lv = 0;
+for (const sl of XY.SLOTS) s.heroGear.tang.slots[sl.id].lv = 0;
 s.silver = 100;
 click('slot:head');
 const lowWrites = writes;
 click('auto');
 assert.doesNotMatch(html(), /class="eq-confirm"/, '银两充足/不足均不弹确认条');
 assert.equal(writes, lowWrites + 1);
-assert.ok(s.slots.head.lv > 0, '低银两直接齐强应生效');
+assert.ok(s.heroGear.tang.slots.head.lv > 0, '低银两直接齐强应生效');
 let lowOpen = 0;
-for (const sl of XY.SLOTS) if (s.slots[sl.id].lv > 0) lowOpen++;
+for (const sl of XY.SLOTS) if (s.heroGear.tang.slots[sl.id].lv > 0) lowOpen++;
 assert.equal(lowOpen, 5, '100 两可成功 5 槽各一次');
 assert.match(html(), /class="eq-msg">九槽齐强：\+0 起各强 1 次 · 成功 5\/9 · 花 90 两 · 银两不足已停/);
 // 不足一次强化费用：点击无效果。
 s.silver = 5;
-for (const sl of XY.SLOTS) s.slots[sl.id].lv = 3;
+for (const sl of XY.SLOTS) s.heroGear.tang.slots[sl.id].lv = 3;
 click('slot:head');
 const toastN = toasts.length, writeN = writes;
 assert.match(html(), /class="eq-cta" data-bag="auto" disabled/, '银两不足时 CTA 应禁用');
 click('auto');
-assert.equal(s.slots.head.lv, 3);
+assert.equal(s.heroGear.tang.slots.head.lv, 3);
 assert.equal(s.silver, 5);
 assert.equal(writes, writeN);
 assert.equal(toasts.length, toastN);
 Math.random = origRandom;
 
 // 10) 状态层 autoEnhanceAll：对齐到最高等级 + 齐强一轮、低等级优先、满级跳过、单次 save。
-const setAllLv = lv => { for (const sl of XY.SLOTS) s.slots[sl.id].lv = lv; };
+const setAllLv = lv => { for (const sl of XY.SLOTS) s.heroGear.tang.slots[sl.id].lv = lv; };
 s.silver = 10000;
 setAllLv(0);
-s.slots.relic.lv = XY.ENHANCE.max;
+s.heroGear.tang.slots.relic.lv = XY.ENHANCE.max;
 Math.random = () => 0;
 const w0 = writes;
 const r = XY.State.autoEnhanceAll(500);
@@ -361,13 +368,13 @@ assert.ok(r.spend <= 500 && r.spend > 0, '应受预算约束');
 assert.equal(r.ups, r.tries, 'Math.random=0 时全成');
 assert.equal(s.silver, 10000 - r.spend);
 assert.equal(r.perSlot.relic.tries, 0, '满级槽不应再消耗');
-assert.equal(s.slots.relic.lv, XY.ENHANCE.max);
+assert.equal(s.heroGear.tang.slots.relic.lv, XY.ENHANCE.max);
 assert.equal(XY.SLOTS.reduce((n, sl) => n + r.perSlot[sl.id].tries, 0), r.tries);
 assert.equal(r.phases.align.tries, 0);
 assert.equal(r.phases.align.complete, true);
 assert.equal(r.phases.round.tries, 8, '八槽各齐强一次');
 assert.equal(r.equal, true);
-const lvList = XY.SLOTS.filter(sl => sl.id !== 'relic').map(sl => s.slots[sl.id].lv);
+const lvList = XY.SLOTS.filter(sl => sl.id !== 'relic').map(sl => s.heroGear.tang.slots[sl.id].lv);
 assert.ok(Math.max.apply(null, lvList) - Math.min.apply(null, lvList) <= 1, '应优先强化最低等级槽');
 const w1 = writes;
 setAllLv(XY.ENHANCE.max);
@@ -389,11 +396,11 @@ assert.equal(ra.tries, 9); assert.equal(ra.ups, 9);
 assert.equal(ra.spend, XY.ENHANCE.cost(7) * 9);
 assert.equal(ra.equal, true);
 assert.equal(ra.stopped, null);
-for (const sl of XY.SLOTS) assert.equal(s.slots[sl.id].lv, 8);
+for (const sl of XY.SLOTS) assert.equal(s.heroGear.tang.slots[sl.id].lv, 8);
 assert.equal(writes, wa + 1);
 
 // 10c) 等级不一致：先低等级优先补齐到最高等级 target，再九槽各 1 次。
-setAllLv(7); s.slots.head.lv = 3; s.silver = 100000; Math.random = () => 0;
+setAllLv(7); s.heroGear.tang.slots.head.lv = 3; s.silver = 100000; Math.random = () => 0;
 const alignSpend = [3, 4, 5, 6].reduce((n, lv) => n + XY.ENHANCE.cost(lv), 0);
 const rb = XY.State.autoEnhanceAll(100000);
 assert.equal(rb.target, 7);
@@ -406,52 +413,198 @@ assert.equal(rb.spend, alignSpend + XY.ENHANCE.cost(7) * 9);
 assert.equal(rb.perSlot.head.before, 3); assert.equal(rb.perSlot.head.after, 8);
 assert.equal(rb.perSlot.head.tries, 5);
 assert.equal(rb.equal, true); assert.equal(rb.stopped, null);
-for (const sl of XY.SLOTS) assert.equal(s.slots[sl.id].lv, 8);
+for (const sl of XY.SLOTS) assert.equal(s.heroGear.tang.slots[sl.id].lv, 8);
 
 // 10d) 对齐中途银两不足：只砸最低槽，不越过它去升高级槽。
-setAllLv(7); s.slots.head.lv = 0; s.silver = 60; Math.random = () => 0;
+setAllLv(7); s.heroGear.tang.slots.head.lv = 0; s.silver = 60; Math.random = () => 0;
 const rc = XY.State.autoEnhanceAll(60);
 assert.equal(rc.tries, 2);
 assert.equal(rc.phases.align.complete, false);
 assert.equal(rc.phases.align.tries, 2);
 assert.equal(rc.phases.round.tries, 0);
 assert.equal(rc.stopped, 'silver');
-assert.equal(s.slots.head.lv, 2);
+assert.equal(s.heroGear.tang.slots.head.lv, 2);
 assert.equal(s.silver, 17);
-for (const sl of XY.SLOTS) if (sl.id !== 'head') assert.equal(s.slots[sl.id].lv, 7);
+for (const sl of XY.SLOTS) if (sl.id !== 'head') assert.equal(s.heroGear.tang.slots[sl.id].lv, 7);
 assert.equal(rc.perSlot.head.tries, 2);
 assert.equal(rc.perSlot.weapon.tries, 0);
 assert.ok(rc.after.spread <= rc.before.spread);
 
 // 10e) 全败时仍始终优先最低等级槽。
-setAllLv(0); s.slots.head.lv = 0; s.slots.weapon.lv = 5; for (const sl of XY.SLOTS) if (sl.id !== 'head') s.slots[sl.id].lv = 5;
+setAllLv(0); s.heroGear.tang.slots.head.lv = 0; s.heroGear.tang.slots.weapon.lv = 5; for (const sl of XY.SLOTS) if (sl.id !== 'head') s.heroGear.tang.slots[sl.id].lv = 5;
 s.silver = 1000; Math.random = () => 0.9999;
 const rd = XY.State.autoEnhanceAll(1000);
 assert.equal(rd.ups, 0);
 assert.equal(rd.tries, 55);
 assert.equal(rd.perSlot.head.tries, rd.tries);
 assert.equal(rd.perSlot.weapon.tries, 0);
-assert.equal(s.slots.head.lv, 0);
+assert.equal(s.heroGear.tang.slots.head.lv, 0);
 assert.equal(s.silver, 10);
 assert.equal(rd.stopped, 'silver');
 
 // 10f) 满级槽不参与对齐且不阻塞齐强。
-setAllLv(4); s.slots.relic.lv = XY.ENHANCE.max; s.silver = 10000; Math.random = () => 0;
+setAllLv(4); s.heroGear.tang.slots.relic.lv = XY.ENHANCE.max; s.silver = 10000; Math.random = () => 0;
 const re = XY.State.autoEnhanceAll(10000);
 assert.equal(re.phases.round.total, 8);
 assert.equal(re.phases.round.tries, 8);
 assert.equal(re.perSlot.relic.tries, 0);
-assert.equal(s.slots.relic.lv, XY.ENHANCE.max);
-for (const sl of XY.SLOTS) if (sl.id !== 'relic') assert.equal(s.slots[sl.id].lv, 5);
+assert.equal(s.heroGear.tang.slots.relic.lv, XY.ENHANCE.max);
+for (const sl of XY.SLOTS) if (sl.id !== 'relic') assert.equal(s.heroGear.tang.slots[sl.id].lv, 5);
 
 // 10g) 极低成功率触发 200 次上限。
-setAllLv(20); s.slots.head.lv = 0; s.silver = 1e9; Math.random = () => 0.9999;
+setAllLv(20); s.heroGear.tang.slots.head.lv = 0; s.silver = 1e9; Math.random = () => 0.9999;
 const rf = XY.State.autoEnhanceAll(1e9);
 assert.equal(rf.tries, 200);
 assert.equal(rf.stopped, 'cap');
 assert.equal(rf.phases.align.complete, false);
 assert.equal(rf.perSlot.head.tries, 200);
 Math.random = origRandom;
+
+// 10h) 每人独立装备：切换角色显示各自九槽，强化/预设/比较互不影响。
+for (const hid of ['tang', 'wukong']) {
+  for (const sl of XY.SLOTS) {
+    const b = s.heroGear[hid].slots[sl.id];
+    b.lv = 0; b.items = []; b.equipped = 0;
+  }
+  s.heroGear[hid].presets = [null, null, null];
+}
+s.heroGear.tang.slots.weapon.items = [{ uid: 501, slot: 'weapon', q: 2, school: 'phys', affixes: { atk: 10 }, name: '金箍棒', set: 'qujing', from: 3 }];
+s.heroGear.tang.slots.weapon.equipped = 0;
+s.heroGear.wukong.slots.weapon.items = [{ uid: 502, slot: 'weapon', q: 1, school: 'guard', affixes: { def: 5 }, name: '如意棒', set: 'qujing', from: 1 }];
+s.heroGear.wukong.slots.weapon.equipped = 0;
+s.silver = 5000; s.charms[5] = 2;
+click('hero:tang');
+click('slot:weapon');
+assert.match(html(), /灵 · 金箍棒/);
+click('presets');
+click('store:0');
+assert.equal(s.heroGear.tang.presets[0].weapon, 501);
+assert.equal(s.heroGear.wukong.presets[0], null, '预设按角色独立');
+click('back');
+assert.equal(root.dataset.page, 'gear');
+click('hero:wukong');
+assert.match(html(), /良 · 如意棒/);
+assert.doesNotMatch(html(), /金箍棒/);
+Math.random = () => 0;
+click('enhance');
+assert.equal(root.dataset.page, 'enhance');
+assert.match(html(), /孙悟空 · 武器槽/);
+assert.match(html(), /强化等级跟着角色与槽位走/);
+click('tier:5');
+click('up');
+assert.equal(s.heroGear.wukong.slots.weapon.lv, 1, '悟空强化只作用于本人槽位');
+assert.equal(s.heroGear.tang.slots.weapon.lv, 0, '唐僧槽位强化不受影响');
+assert.equal(s.heroGear.wukong.slots.head.lv, 0, '悟空其他槽位不受影响');
+click('back');
+assert.equal(root.dataset.page, 'gear');
+click('hero:tang');
+click('compare');
+assert.match(html(), /角色强化/);
+assert.doesNotMatch(html(), /共享强化|队伍属性/);
+click('back');
+assert.equal(root.dataset.page, 'gear');
+Math.random = origRandom;
+
+// 10i) 旧共享存档迁移：九槽+预设清洗后复制给四位英雄，tang 保留原 uid，其余重编号并重映射预设。
+const legacyRaw = {
+  stage: 1, maxStage: 1, level: 1, exp: 0, keys: [], incense: 3, run: null,
+  heroes: ['tang'], silver: 777, charms: { 5: 2, 10: 0, 20: 0, 30: 0, 50: 0 },
+  slots: {
+    weapon: { lv: 3, items: [{ uid: 901, q: 2, school: 'phys', affixes: { atk: 10 }, name: '旧武器', set: 'qujing', from: 3 }], equipped: 0 },
+    head: { lv: 1, items: [], equipped: 0 }
+  },
+  presets: [{ weapon: 901 }, null, null],
+  relic: 'zhaoyao', mount: null, pet: null,
+  speed: 2, uid: 902, cleared: {}
+};
+XY.Storage.read = () => legacyRaw;
+const old = XY.State.load();
+for (const key of ['slots', 'presets', 'relic', 'mount', 'pet']) assert.ok(!(key in old), '旧字段应移除：' + key);
+for (const hid of XY.HERO_ORDER) {
+  const g = old.heroGear[hid];
+  assert.equal(g.slots.weapon.lv, 3, hid + ' 应继承旧共享强化等级');
+  assert.equal(g.slots.weapon.items.length, 1);
+  assert.equal(g.slots.weapon.items[0].name, '旧武器');
+  assert.equal(g.slots.weapon.equipped, 0);
+  assert.equal(g.slots.head.lv, 1);
+}
+assert.equal(old.heroGear.tang.slots.weapon.items[0].uid, 901, 'tang 保留原装备 uid');
+assert.equal(old.heroGear.tang.presets[0].weapon, 901, 'tang 预设保持原 uid');
+for (const hid of ['wukong', 'bajie', 'sha']) {
+  const it = old.heroGear[hid].slots.weapon.items[0];
+  assert.notEqual(it.uid, 901, hid + ' 装备应重新编号');
+  assert.ok(it.uid >= 902, hid + ' 新 uid 应来自全局自增');
+  assert.equal(old.heroGear[hid].presets[0].weapon, it.uid, hid + ' 预设 uid 应重映射');
+}
+assert.equal(JSON.stringify(XY.State.heroGearStats('tang')), JSON.stringify(XY.State.heroGearStats('wukong')), '迁移后四英雄属性一致');
+old.heroGear.tang.slots.weapon.lv = 9;
+assert.equal(old.heroGear.wukong.slots.weapon.lv, 3, '迁移后各英雄为独立副本');
+assert.equal(old.uid, Math.max(...XY.HERO_ORDER.map(hid => old.heroGear[hid].slots.weapon.items[0].uid)) + 1, 'uid 指针推进');
+
+// 10j) 入队继承：首次收徒复制队长整套九槽/强化/预设（重新编号），已有进度不覆盖。
+XY.Storage.read = () => null;
+const joined = XY.State.load();
+joined.heroes = ['tang'];
+joined.heroGear.tang.slots.weapon.lv = 4;
+joined.heroGear.tang.slots.weapon.items = [{ uid: 801, slot: 'weapon', q: 2, school: 'phys', affixes: { atk: 10 }, name: '传家棒', set: 'qujing', from: 3 }];
+joined.heroGear.tang.slots.weapon.equipped = 0;
+joined.heroGear.tang.presets[0] = { weapon: 801 };
+XY.State.unlockFor(XY.STAGES.find(st => st.unlock === 'wukong'), true);
+assert.deepEqual(Array.from(joined.heroes), ['tang', 'wukong']);
+assert.equal(joined.heroGear.wukong.slots.weapon.lv, 4, '新徒弟继承队长强化等级');
+assert.equal(joined.heroGear.wukong.slots.weapon.items[0].name, '传家棒');
+assert.notEqual(joined.heroGear.wukong.slots.weapon.items[0].uid, 801, '继承装备应重新编号');
+assert.equal(joined.heroGear.wukong.presets[0].weapon, joined.heroGear.wukong.slots.weapon.items[0].uid, '继承预设应重映射 uid');
+assert.equal(joined.heroGear.bajie.slots.weapon.lv, 0, '未入队英雄不应获得继承');
+joined.heroes = ['tang'];
+joined.heroGear.bajie.slots.head.lv = 6;
+XY.State.unlockFor(XY.STAGES.find(st => st.unlock === 'bajie'), true);
+assert.equal(joined.heroGear.bajie.slots.head.lv, 6, '目标已有进度时入队不应覆盖');
+assert.equal(joined.heroGear.bajie.slots.weapon.lv, 0, '已有进度时不继承队长整套');
+
+// 10k) 异宝按角色入槽并决定各自战斗技能；掉落/奖励按入队英雄各自结算。
+const realm = XY.State.load();
+realm.heroes = ['tang', 'wukong'];
+const relicStage = XY.STAGES.find(st => st.relic);
+XY.State.unlockFor(relicStage, true);
+for (const hid of XY.HERO_ORDER) {
+  const b = realm.heroGear[hid].slots.relic;
+  assert.equal(b.items.length, 1, hid + ' 应获得法宝');
+  assert.equal(b.items[0].skill, relicStage.relic);
+  assert.equal(b.equipped, 0);
+}
+assert.equal(XY.State.heroGearSkills('tang')[0], XY.RELICS[relicStage.relic], '唐僧法宝技能来自本人槽位');
+assert.equal(XY.State.heroGearSkills('wukong')[0], XY.RELICS[relicStage.relic]);
+realm.heroGear.wukong.slots.relic.items.push({ uid: 999, slot: 'relic', skill: 'fake', q: 2, school: 'phys', affixes: {}, name: '测试镜', set: 'huoyun', from: 99 });
+XY.State.equip('relic', 1, 'wukong');
+assert.equal(XY.State.heroGearSkills('wukong')[0], undefined, '异宝技能按本人当前穿戴读取');
+assert.equal(XY.State.heroGearSkills('tang')[0], XY.RELICS[relicStage.relic], '唐僧不受悟空换装影响');
+for (const hid of XY.HERO_ORDER) for (const sl of XY.SLOTS) {
+  const b = realm.heroGear[hid].slots[sl.id];
+  b.lv = 0; b.items = []; b.equipped = 0;
+  realm.heroGear[hid].presets = [null, null, null];
+}
+realm.heroGear.tang.slots.weapon.items = [{ uid: 998, slot: 'weapon', q: 2, school: 'phys', affixes: { atk: 10 }, name: '测试棒', set: 'qujing', from: 3 }];
+realm.heroGear.tang.slots.weapon.equipped = 0;
+assert.ok(XY.State.heroStats('tang').atk > XY.HEROES.tang.atk, '唐僧装备属性生效');
+assert.equal(XY.State.heroStats('wukong').atk, XY.HEROES.wukong.atk, '悟空属性不受唐僧装备影响');
+const countItems = hid => XY.SLOTS.reduce((n, sl) => n + realm.heroGear[hid].slots[sl.id].items.length, 0);
+Math.random = () => 0;
+const beforeDrop = { tang: countItems('tang'), wukong: countItems('wukong'), bajie: countItems('bajie'), sha: countItems('sha') };
+const loot = XY.State.drop(7, true);
+assert.equal(loot.grants.length, 2, '每位入队英雄各自一件掉落');
+assert.deepEqual(Array.from(loot.grants, g => g.hero), ['tang', 'wukong']);
+assert.equal(countItems('tang'), beforeDrop.tang + 1, '唐僧获得独立掉落');
+assert.equal(countItems('wukong'), beforeDrop.wukong + 1, '悟空获得独立掉落');
+assert.equal(countItems('bajie'), beforeDrop.bajie, '未入队八戒不掉落');
+assert.equal(countItems('sha'), beforeDrop.sha, '未入队沙僧不掉落');
+const multiReward = XY.State.reward(XY.STAGES[0]);
+assert.equal(multiReward.filter(l => /^唐僧 · |^孙悟空 · /.test(l)).length, 2, '多人奖励文案按英雄分行');
+realm.heroes = ['tang'];
+const soloReward = XY.State.reward(XY.STAGES[1]);
+assert.equal(soloReward.filter(l => /^唐僧 · /.test(l)).length, 0, '单人奖励保持原格式');
+Math.random = origRandom;
+XY.Storage.read = () => null;
 
 // 11) 装备主页返回调用 onBack。
 click('back');

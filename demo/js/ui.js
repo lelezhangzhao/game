@@ -168,9 +168,9 @@ XY.UI = (() => {
     const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时普攻溅射周围最多两只小妖（50% 伤害）' : '');
     const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：全体 250% 法伤并回复生命' : '');
     page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+kit+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
-      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id))});
+      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id),id)});
   }
-  function bag(back) { enter('gear',back); XY.Bag.open(back); }
+  function bag(back,heroId) { enter('gear',back); XY.Bag.open(back,heroId); }
   function profile() {
     const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);

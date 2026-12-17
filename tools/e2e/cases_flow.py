@@ -189,10 +189,13 @@ def settle_win(h):
     h.expect_eq(row_text(h, "本场银两"), "+500", "本场银两")
     h.expect_eq(row_text(h, "收获 1"), "获得 无相佛", "首通异宝")
     h.expect_eq(row_text(h, "收获 2"), "香火 +1", "试炼香火")
-    h.expect_eq(row_text(h, "收获 3"), "圣 · 归真冠", "随机装备掉落")
-    h.expect_eq(row_text(h, "收获 4"), "强化符 5% ×1", "强化符掉落")
-    h.expect_eq(row_text(h, "收获 5"), "西游图鉴 · 老鼋湿经 入册", "图鉴入册")
-    h.expect_eq(row_text(h, "收获 6"), "经验 +1214 · 升至 Lv.18", "首通经验")
+    h.expect_eq(row_text(h, "收获 3"), "唐僧 · 圣 · 归真冠", "唐僧随机装备掉落")
+    h.expect_eq(row_text(h, "收获 4"), "孙悟空 · 圣 · 归真冠", "孙悟空随机装备掉落")
+    h.expect_eq(row_text(h, "收获 5"), "猪八戒 · 圣 · 归真冠", "猪八戒随机装备掉落")
+    h.expect_eq(row_text(h, "收获 6"), "沙悟净 · 圣 · 归真冠", "沙悟净随机装备掉落")
+    h.expect_eq(row_text(h, "收获 7"), "强化符 5% ×1", "强化符掉落")
+    h.expect_eq(row_text(h, "收获 8"), "西游图鉴 · 老鼋湿经 入册", "图鉴入册")
+    h.expect_eq(row_text(h, "收获 9"), "经验 +1214 · 升至 Lv.18", "首通经验")
     h.expect_eq(row_text(h, "等级"), "Lv.18 · 升级！ · 经验 151/406", "等级行")
     h.expect_eq(row_text(h, "现有银两"), "50500", "现有银两")
     h.expect("下一难" not in row_map(h), "全集通关不应有下一难")
@@ -208,9 +211,9 @@ def settle_win(h):
     h.expect_eq(s["charms"]["5"], 3, "强化符入账")
     h.expect(81 in s["meta"]["codex"]["boss"], "图鉴收录老鼋湿经")
     h.expect("西行圆满" not in s["meta"]["wardrobe"]["titles"], "称号不随通关直接发放")
-    pet_items = s["slots"]["pet"]["items"]
+    pet_items = s["heroGear"]["tang"]["slots"]["pet"]["items"]
     h.expect(any(it.get("name") == "无相佛" for it in pet_items), "宠物槽获得无相佛")
-    head = s["slots"]["head"]
+    head = s["heroGear"]["tang"]["slots"]["head"]
     top = [it for it in head["items"] if it.get("name") == "归真冠" and it.get("q") == 5]
     h.expect(len(top) == 1, "头槽掉落圣品归真冠")
     h.expect_eq(head["items"][head["equipped"]].get("name"), "归真冠", "高品质装备自动穿上")
@@ -243,7 +246,7 @@ def settle_auto_continue(h):
     h.expect_eq(s["run"]["failed"], False, "自动续行未失败")
     h.expect_eq(s["run"]["freeUsed"], False, "自动续行不占护持")
     h.expect_eq(s["run"]["point"]["wave"], 1, "自动续行从第一段开始")
-    head = s["slots"]["head"]
+    head = s["heroGear"]["tang"]["slots"]["head"]
     h.expect(any(it.get("name") == "凤翅金冠" and it.get("q") == 3 for it in head["items"]), "头槽掉落仙品凤翅金冠")
     h.expect_eq(head["items"][head["equipped"]].get("name"), "凤翅金冠", "高品质装备自动穿上")
 

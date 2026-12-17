@@ -108,10 +108,10 @@ XY.Battle = (function () {
   function start(stage, checkpoint, formation, auto, opts) {
     stop();
     const st = XY.State.get(), cp = checkpoint || {}, ec = XY.BALANCE.econ;
-    const gear = [XY.RELICS[st.relic], XY.MOUNTS[st.mount], XY.PETS[st.pet]];
     const team = XY.HERO_ORDER.filter(id => st.heroes.includes(id)).map((id,i) => {
       const cfg = XY.HEROES[id], stats = XY.State.heroStats(id);
       const saved = cp.team?.[id];
+      const gear = XY.State.heroGearSkills ? XY.State.heroGearSkills(id) : [undefined, undefined, undefined];
       const skills = [cfg.skill, ...(cfg.support || gear), cfg.ult];
       const hp = cp.revived ? Math.round(stats.hp*.5) : Math.min(stats.hp, saved?.hp ?? stats.hp);
       return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), uses:normalizeUses(saved?.uses, skills), next:.3+i*.19, lock:0 };
