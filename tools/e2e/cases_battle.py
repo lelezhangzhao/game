@@ -334,3 +334,44 @@ def battle_controls(h):
     h.wait_title("西梁女国 · 战前")
     h.click("do:back", settle=0.1)
     h.wait_title("一路向西")
+
+
+@case("battle_auto_form", "battle_full", "自动托管按推荐自动切阵并进入冷却，手动托管不自动切阵", timeout=20000)
+def battle_auto_form(h):
+    h.wait_title("一路向西")
+    h.click("do:prepare", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    h.expect_eq(label_of(h, "do:mode"), "手动", "初始手动托管")
+    rec = h.js(
+        "() => { const m = document.querySelector('.bt-focus').textContent.match(/推荐([^ ｜]+)/); return m ? m[1] : ''; }"
+    )
+    h.expect_in(rec, ["锋矢", "雁行", "龟甲", "锥形"], "读取推荐阵形")
+    away = "雁行" if rec != "雁行" else "龟甲"
+    h.click("do:form@" + away, settle=0.05)
+    h.expect_eq(_form_active(h), away, "手动改为非推荐阵形")
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "自动", "切到自动托管")
+    h.expect_eq(h.settings()["auto"], True, "自动托管设置")
+    h.expect_eq(h.stored_settings()["auto"], True, "自动托管持久化")
+    h.wait_js(
+        "() => { const b = document.querySelector('.bt-forms button.active'); const m = document.querySelector('.bt-focus').textContent.match(/推荐([^ ｜]+)/); return !!b && !!m && b.dataset.id === m[1]; }",
+        timeout=6000,
+        label="自动托管切到推荐阵形",
+    )
+    h.expect_in("自动跟随", h.text(".bt-focus"), "自动跟随提示")
+    h.expect_in("自动托管 · 技能与阵形自动切换", inner_text(h, ".bt-legend"), "自动托管提示文案")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.bt-forms button')).every(b => b.disabled)"),
+        True,
+        "自动切阵后进入冷却",
+    )
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "手动", "切回手动托管")
+    h.expect_eq(h.settings()["auto"], False, "手动托管设置")
+    _wait_form_ready(h, away)
+    h.click("do:form@" + away, settle=0.05)
+    h.expect_eq(_form_active(h), away, "手动再次改为非推荐阵形")
+    _wait_form_ready(h, rec)
+    h.expect_eq(_form_active(h), away, "手动托管冷却结束后不自动切阵")

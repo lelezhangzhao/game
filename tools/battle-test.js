@@ -88,13 +88,14 @@ for (const stage of XY.STAGES) {
     }
     if (stage.id!==7 || result) continue;
     if (i===5) {
-      select('雁行'); select('龟甲');
-      assert.equal(battle.form,'雁行');
+      assert.ok(battle.stats.switches>=1, '自动托管应自动切换阵形');
+      assert.notEqual(battle.form,'锋矢', '自动托管应切离初始阵形');
     }
     if (checkpoint.wave===2 && !resumed) {
+      const switches = battle.stats.switches;
       XY.Battle.start(stage,checkpoint,'锋矢',true);
-      assert.equal(battle.stats.switches,1);
-      assert.equal(battle.form,'雁行');
+      assert.equal(battle.stats.switches,switches, '断点恢复保留切换次数');
+      assert.equal(battle.form,checkpoint.formation, '断点恢复保留阵形');
       resumed=true;
     }
     if (battle.copies) click({target:{closest:sel=>sel.includes('ground')?root:null}});
@@ -126,4 +127,25 @@ press({do:'speed'});
 assert.equal(battle.speed, 1);
 assert.equal(prefs.speed, 1, '切换倍速应写回设置');
 XY.Battle.stop();
-console.log(`通过 ${XY.STAGES.length} 难三段战斗、冷却制 5 槽技能、单人佛光缩放、倍速持久化、切阵冷却与断点恢复`);
+// 阵形：手动托管不自动切阵且手动切阵有 3 秒冷却；自动托管按推荐自动切阵并同样进入冷却。
+let clock2 = performance.now();
+XY.Battle.start(XY.STAGES[6], null, '锋矢', false);
+assert.equal(battle.auto, false, '手动托管状态');
+for (let i=0; i<20 && !battle.over; i++) frame(clock2+=300);
+assert.equal(battle.stats.switches, 0, '手动托管不应自动切阵');
+assert.equal(battle.form, '锋矢', '手动托管保持所选阵形');
+select('雁行'); select('龟甲');
+assert.equal(battle.form, '雁行', '手动切阵生效且冷却中不可再切');
+assert.equal(battle.stats.switches, 1, '手动切阵计一次切换');
+XY.Battle.stop();
+clock2 = performance.now();
+XY.Battle.start(XY.STAGES[6], null, '锋矢', true);
+let autoSwitched = false;
+for (let i=0; i<40 && !battle.over; i++) {
+  frame(clock2+=300);
+  if (battle.stats.switches > 0) { autoSwitched = true; assert.ok(battle.formCd>0, '自动切阵后进入冷却'); break; }
+}
+assert.ok(autoSwitched, '自动托管应按推荐自动切阵');
+assert.notEqual(battle.form, '锋矢', '自动切阵离开初始阵形');
+XY.Battle.stop();
+console.log(`通过 ${XY.STAGES.length} 难三段战斗、冷却制 5 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却与断点恢复`);

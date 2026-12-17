@@ -614,6 +614,10 @@ XY.Battle = (function () {
     for (const key of ['guard','haste','pierce','shield','turned','fog','boost']) s[key] = Math.max(0,s[key]-dt);
     s.effects=s.effects.filter(f=>f.until>s.t);
     if (!s.main) spawn(); else if (boss()) mechanism();
+    if (s.auto && !s.formCd && s.t>=1.2 && s.foes.length) {
+      const want = recommend();
+      if (want !== s.form) switchForm(want);
+    }
     for(const h of allies()) {
       if(h.dashUntil>s.t && !s.shift) continue;
       const [x,y]=home(h), k=s.shift ? Math.min(1,dt/Math.max(.001,s.formCd-2.4+dt)) : Math.min(1,dt*6);
@@ -678,6 +682,13 @@ XY.Battle = (function () {
     if (s.foes.some(e=>e.kind==='assassin' && e.x<33 && e.y>32 && e.y<70)) return '龟甲';
     if (s.foes.length>=24) return '雁行';
     return s.foes.some(e=>e.kind==='healer'||e.kind==='summoner'||e.kind==='hexer'||e.kind==='breaker')?'锥形':'锋矢';
+  }
+  function switchForm(name) {
+    if (!formNames.includes(name) || name === s.form) return false;
+    s.form = name; s.shift = true; s.stats.switches++;
+    s.formCd = 3;
+    s.statusUntil = 0;
+    return true;
   }
   function approach(dt,party,foes){
     const sand=party.find(h=>h.id==='sha');
@@ -796,7 +807,7 @@ XY.Battle = (function () {
       b.disabled=!!s.formCd;
     }
     const f=tally();
-    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
+    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
     text('.bt-log',`${form}　伤害 ${Math.round(f.damage)}　击杀 ${f.kills}　减免 ${Math.round(f.saved)}`);
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false };
     const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
@@ -831,7 +842,7 @@ XY.Battle = (function () {
     });
     $('.bt-skills').hidden = !selected;
     $('.bt-legend').hidden = !!selected;
-    text('.bt-legend',s.statusUntil>s.t?s.status:focus?'集火 · '+focus.name:'点头像手动施法 · 技能冷却完毕即可释放');
+    text('.bt-legend',s.statusUntil>s.t?s.status:focus?'集火 · '+focus.name:auto?'自动托管 · 技能与阵形自动切换':'点头像手动施法 · 技能冷却完毕即可释放');
     text('[data-do="mode"] .btn-tx',auto ? '自动' : '手动');
     text('[data-do="speed"] .btn-tx','× '+s.speed);
   }
@@ -863,11 +874,7 @@ XY.Battle = (function () {
       s.speed = s.speed % 3 + 1;
       if (XY.Settings?.get) { XY.Settings.get().speed = s.speed; XY.Settings.save(); }
     }
-    if (action === 'form' && !s.formCd && !s.delay && formNames.includes(id) && id!==s.form) {
-      s.form=id; s.shift=true; s.stats.switches++;
-      s.formCd = 3;
-      s.statusUntil = 0;
-    }
+    if (action === 'form' && !s.formCd && !s.delay) switchForm(id);
     if (action === 'select') {
       if (s.auto) {s.auto=false;XY.UI.mode(false);}
       s.selected = s.selected?.id === id ? null : s.team.find(h => h.id === id);
