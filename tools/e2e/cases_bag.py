@@ -1,4 +1,4 @@
-"""装备与套装用例：九槽切换、换装比较、强化、一键强化、预设。"""
+"""装备与套装用例：十槽切换、换装比较、强化、一键强化、预设。"""
 import re
 
 from .cases import (
@@ -10,7 +10,7 @@ from .cases import (
 def _open_bag(h):
     h.wait_title("一路向西")
     h.click("do:bag", settle=0.1)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "装备页标题")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "装备页标题")
 
 
 def _slot_items_js():
@@ -22,11 +22,11 @@ def _slot_items_js():
     )
 
 
-@case("bag_gear_compare", "geared", "九槽两列布局、角色全身立绘与换装比较装备")
+@case("bag_gear_compare", "geared", "十槽左右各 5 格布局、角色全身立绘与换装比较装备")
 def bag_gear_compare(h):
     _open_bag(h)
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 50000", "装备页银两")
-    h.expect_eq(inner_text(h, ".eq-share"), "每人独立九槽", "角色栏独立九槽提示")
+    h.expect_eq(inner_text(h, ".eq-share"), "每人独立十槽", "角色栏独立十槽提示")
     h.expect_eq(h.attr(".eq-stage", "data-slot"), "head", "默认选中头槽")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 毗卢帽", "头槽在穿")
 
@@ -61,9 +61,9 @@ def bag_gear_compare(h):
         stageOverflow: stage.scrollWidth <= stage.clientWidth + 0.5 && ring.scrollWidth <= ring.clientWidth + 0.5,
       };
     }""")
-    h.expect_eq(layout["n"], 9, "两列九槽数量")
-    h.expect_eq(layout["overlaps"], [], "九槽不应重叠")
-    h.expect_eq(layout["glyphs"], 9, "九槽图标 SVG 数量")
+    h.expect_eq(layout["n"], 10, "两列十槽数量")
+    h.expect_eq(layout["overlaps"], [], "十槽不应重叠")
+    h.expect_eq(layout["glyphs"], 10, "十槽图标 SVG 数量")
     h.expect_eq(layout["iconViewBox"], "0 0 64 64", "水墨图标视框")
     h.expect(layout["defs"], "共享水墨/金箔 defs 应就位")
     h.expect(layout["heroIsSvg"], "全身立绘应为 SVG")
@@ -79,9 +79,9 @@ def bag_gear_compare(h):
     hero = layout["hero"]
     for sid in ["head", "neck", "body", "ring", "shoe"]:
         h.expect(by_id[sid]["right"] <= hero["x"] + 1, "左列 %s 应在立绘左侧" % sid)
-    for sid in ["weapon", "relic", "pet", "mount"]:
+    for sid in ["weapon", "relic", "pet", "ring2", "mount"]:
         h.expect(by_id[sid]["x"] >= hero["x"] + hero["w"] - 1, "右列 %s 应在立绘右侧" % sid)
-    h.expect(layout["overflowX"] and layout["stageOverflow"], "两列九槽布局不应横向溢出")
+    h.expect(layout["overflowX"] and layout["stageOverflow"], "两列十槽布局不应横向溢出")
 
     hero_names = h.js("() => { const o = {}; XY.HERO_ORDER.forEach(id => o[id] = XY.HEROES[id].name); return o; }")
     for hid in ["tang", "wukong", "bajie", "sha"]:
@@ -97,7 +97,7 @@ def bag_gear_compare(h):
     h.expect_eq(
         h.js("() => document.querySelector('.eq-hero-chip.on').dataset.bag"),
         "hero:tang",
-        "回到唐僧再校验九槽",
+        "回到唐僧再校验十槽",
     )
 
     serial = h.js(
@@ -124,7 +124,7 @@ def bag_gear_compare(h):
     h.click("bag:item:1", settle=0.04)
     h.expect(not btn_disabled(h, "bag:equip"), "换装项确认应可点")
     h.click("bag:equip", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "换上后回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "换上后回装备页")
     h.expect_eq(h.state()["heroGear"]["tang"]["slots"]["head"]["equipped"], 1, "头槽装备索引")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "灵 · 锦襕帽", "换上锦襕帽")
 
@@ -187,19 +187,19 @@ def bag_enhance(h):
     h.expect_eq(s["silver"], 48806, "失败仍扣银两")
 
     h.click("bag:back:top", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "返回装备页")
-    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "+41", "九槽槽位等级")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "返回装备页")
+    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "+41", "十槽槽位等级")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 48806", "装备页银两同步")
     h.click("bag:back:top", settle=0.08)
     h.wait_title("一路向西")
 
 
-@case("bag_auto_run", "geared", "一键强化九槽直接执行（无确认框）与本槽连强确认执行")
+@case("bag_auto_run", "geared", "一键强化十槽直接执行（无确认框）与本槽连强确认执行")
 def bag_auto_run(h):
     _open_bag(h)
     h.expect_eq(
         h.attr(".eq-cta", "aria-label"),
-        "一键强化全部九槽：先补齐再各强 1 次",
+        "一键强化全部十槽：先补齐再各强 1 次",
         "一键强化说明",
     )
     h.expect_eq(inner_text(h, ".eq-cta small"), "补齐 +0→+2 后齐强 · 最多 50000 两 · 不含符", "一键强化副标")
@@ -208,31 +208,31 @@ def bag_auto_run(h):
     h.set_random(0)
     h.click("bag:auto", settle=0.1)
     h.expect(not has_key(h, "bag:auto:ok"), "一键强化直接执行不出现确认框")
-    expect_all = "九槽齐强：补齐 +0→+2（升 15 · 尝试 15）· 一轮成功 9/9 · 花 623 两"
+    expect_all = "十槽齐强：补齐 +0→+2（升 17 · 尝试 17）· 一轮成功 10/10 · 花 699 两"
     h.expect_toast(expect_all)
-    h.expect_eq(inner_text(h, ".eq-msg"), expect_all, "九槽结果文案")
+    h.expect_eq(inner_text(h, ".eq-msg"), expect_all, "十槽结果文案")
     s = h.state()
     for sid, box in s["heroGear"]["tang"]["slots"].items():
-        h.expect_eq(box["lv"], 3, "九槽强化后 " + sid)
-    h.expect_eq(s["silver"], 49377, "九槽强化后银两")
-    h.expect_eq(inner_text(h, ".eq-top > span"), "银两 49377", "银两显示同步")
+        h.expect_eq(box["lv"], 3, "十槽强化后 " + sid)
+    h.expect_eq(s["silver"], 49301, "十槽强化后银两")
+    h.expect_eq(inner_text(h, ".eq-top > span"), "银两 49301", "银两显示同步")
 
     h.click("bag:autoslot", settle=0.05)
     h.expect_eq(
         inner_text(h, ".eq-confirm span"),
-        "本槽强化将花最多 49377 两 · 不含强化符",
+        "本槽强化将花最多 49301 两 · 不含强化符",
         "本槽确认文案",
     )
     h.click("bag:auto:cancel", settle=0.05)
     h.expect(not has_key(h, "bag:auto:ok"), "取消本槽确认")
     before_state = h.state()
     h.expect_eq(before_state["heroGear"]["tang"]["slots"]["head"]["lv"], 3, "取消不改头槽等级")
-    h.expect_eq(before_state["silver"], 49377, "取消不扣银两")
+    h.expect_eq(before_state["silver"], 49301, "取消不扣银两")
 
     h.click("bag:autoslot", settle=0.05)
     h.expect_eq(
         inner_text(h, ".eq-confirm span"),
-        "本槽强化将花最多 49377 两 · 不含强化符",
+        "本槽强化将花最多 49301 两 · 不含强化符",
         "本槽二次确认文案",
     )
     h.click("bag:auto:ok", settle=0.12)
@@ -246,9 +246,9 @@ def bag_auto_run(h):
     h.expect_eq(ups, tries, "全成功时成功数等于尝试数")
     h.expect_eq(lv, 3 + ups, "头槽等级=起始+成功数")
     h.expect_eq(s["heroGear"]["tang"]["slots"]["head"]["lv"], lv, "头槽实际等级")
-    h.expect_eq(s["silver"], 49377 - spend, "本槽花费扣减")
+    h.expect_eq(s["silver"], 49301 - spend, "本槽花费扣减")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 %d" % s["silver"], "本槽银两显示")
-    for sid in ["body", "shoe", "weapon", "neck", "ring", "relic", "mount", "pet"]:
+    for sid in ["body", "shoe", "weapon", "neck", "ring", "ring2", "relic", "mount", "pet"]:
         h.expect_eq(s["heroGear"]["tang"]["slots"][sid]["lv"], 3, "其他槽不受本槽连强影响 " + sid)
 
     h.click("bag:back:top", settle=0.08)
@@ -270,11 +270,11 @@ def bag_low_silver(h):
     h.click("bag:auto", settle=0.1)
     expect_all = "对齐中：+0→+0（目标 +3）· 尝试 1 次 · 升 1 · 花 18 两 · 银两不足已停"
     h.expect_toast(expect_all)
-    h.expect_eq(inner_text(h, ".eq-msg"), expect_all, "低银两九槽文案")
+    h.expect_eq(inner_text(h, ".eq-msg"), expect_all, "低银两十槽文案")
     s = h.state()
     h.expect_eq(s["heroGear"]["tang"]["slots"]["body"]["lv"], 1, "补齐首个槽升级")
     h.expect_eq(s["heroGear"]["tang"]["slots"]["head"]["lv"], 3, "已选中的头槽不变")
-    h.expect_eq(s["silver"], 6, "九槽余银")
+    h.expect_eq(s["silver"], 6, "十槽余银")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 6", "银两显示")
 
     h.click("bag:enhance", settle=0.06)
@@ -284,15 +284,15 @@ def bag_low_silver(h):
     clear_toast(h)
     h.click_disabled("bag:up", check_state=True)
     h.click("bag:back:top", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "返回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "返回装备页")
     h.click("bag:back:top", settle=0.08)
     h.wait_title("一路向西")
 
 
-@case("bag_hero_gear", "geared", "每个角色独立九槽：切角色强化、换装与预设互不影响")
+@case("bag_hero_gear", "geared", "每个角色独立十槽：切角色强化、换装与预设互不影响")
 def bag_hero_gear(h):
     _open_bag(h)
-    h.expect_eq(inner_text(h, ".eq-share"), "每人独立九槽", "角色栏独立九槽提示")
+    h.expect_eq(inner_text(h, ".eq-share"), "每人独立十槽", "角色栏独立十槽提示")
     h.expect_eq(h.state()["heroGear"]["tang"]["slots"]["head"]["lv"], 2, "唐僧初始头槽 +2")
     h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "+2", "唐僧头槽槽位等级")
 
@@ -341,14 +341,14 @@ def bag_hero_gear(h):
     h.expect_eq(h.state()["heroGear"]["tang"]["presets"], [None, None, None], "唐僧预设仍为空")
 
     h.click("bag:back:foot", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "预设页脚返回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "预设页脚返回装备页")
     h.click("bag:hero:tang", settle=0.05)
     h.click("bag:presets", settle=0.06)
     h.expect_eq(inner_text(h, ".bag-card strong"), "预设 · 甲 · 唐僧", "唐僧预设卡片带角色名")
     h.expect_eq(label_of(h, "bag:store:0"), "保存当前", "唐僧预设 0 仍为空")
     h.expect(btn_disabled(h, "bag:apply:0"), "唐僧预设 0 不可换套")
     h.click("bag:back:foot", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "返回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "返回装备页")
     h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "+2", "唐僧头槽仍为 +2")
     h.click("bag:back:top", settle=0.08)
     h.wait_title("一路向西")
@@ -369,7 +369,7 @@ def bag_presets(h):
     h.click_disabled("bag:apply:2", check_state=True)
 
     h.click("bag:apply:0", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "换套后回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "换套后回装备页")
     h.expect_toast("已换套，空位保留原穿戴")
     h.expect_eq(h.state()["heroGear"]["tang"]["slots"]["head"]["equipped"], 0, "预设甲换回旧帽")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 毗卢帽", "换套后详情")
@@ -385,7 +385,7 @@ def bag_presets(h):
         " XY.SLOTS.forEach(sl => { const b = s.heroGear.tang.slots[sl.id]; const it = b.items[b.equipped];"
         " if (it) o[sl.id] = it.uid; }); return o; }"
     )
-    h.expect_eq(set(expected.keys()), {"head", "body", "shoe", "weapon", "neck", "ring", "relic", "mount", "pet"}, "预设记录槽位")
+    h.expect_eq(set(expected.keys()), {"head", "body", "shoe", "weapon", "neck", "ring", "ring2", "relic", "mount", "pet"}, "预设记录槽位")
     h.expect_eq(expected["head"], 902, "头槽当前在穿锦襕帽")
     h.click("bag:presets", settle=0.06)
     for i in range(3):
@@ -394,10 +394,10 @@ def bag_presets(h):
         h.expect_eq(h.state()["heroGear"]["tang"]["presets"][i], expected, "预设 %d 记录" % i)
 
     h.click("bag:back:foot", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "预设页脚返回")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "预设页脚返回")
     h.click("bag:presets", settle=0.06)
     h.click("bag:apply:1", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "换套乙回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "换套乙回装备页")
     h.expect_toast("已换套，空位保留原穿戴")
     h.expect_eq(h.state()["heroGear"]["tang"]["slots"]["head"]["equipped"], 1, "预设乙恢复锦襕帽")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "灵 · 锦襕帽", "换套乙详情")
@@ -408,10 +408,10 @@ def bag_presets(h):
     h.wait_title("一路向西")
 
 
-@case("bag_maxed_disabled", "maxed", "九槽满级时一键强化与强化按钮禁用")
+@case("bag_maxed_disabled", "maxed", "十槽满级时一键强化与强化按钮禁用")
 def bag_maxed_disabled(h):
     _open_bag(h)
-    h.expect_eq(inner_text(h, ".eq-cta small"), "九槽已满级", "满级副标")
+    h.expect_eq(inner_text(h, ".eq-cta small"), "十槽已满级", "满级副标")
     clear_toast(h)
     h.click_disabled("bag:auto", check_state=True)
     h.click_disabled("bag:autoslot", check_state=True)
@@ -428,6 +428,6 @@ def bag_maxed_disabled(h):
     clear_toast(h)
     h.click_disabled("bag:up", check_state=True)
     h.click("bag:back:top", settle=0.06)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "返回装备页")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "返回装备页")
     h.click("bag:back:top", settle=0.08)
     h.wait_title("一路向西")

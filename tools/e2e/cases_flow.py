@@ -106,7 +106,7 @@ def recovery_failed_nocus(h):
     h.wait_title("第二十八难 · 回营")
     h.expect_eq(row_text(h, "现有银两"), "50060", "现有银两")
     h.click("do:bag", settle=0.1)
-    h.expect_eq(inner_text(h, ".eq-top strong"), "装备 · 九槽", "结算后查看装备")
+    h.expect_eq(inner_text(h, ".eq-top strong"), "装备 · 十槽", "结算后查看装备")
     h.click("bag:back:top", settle=0.1)
     h.wait_title("一路向西")
 

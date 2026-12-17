@@ -10,7 +10,7 @@ _DAY_KEY = (FIXED_MS + _TZ - _RESET) // _DAY_MS
 DAY = str(_DAY_KEY)
 WEEK = "W" + str((_DAY_KEY + 3) // 7)  # W2924
 
-SLOT_IDS = ["head", "body", "shoe", "weapon", "neck", "ring", "relic", "mount", "pet"]
+SLOT_IDS = ["head", "body", "shoe", "weapon", "neck", "ring", "ring2", "relic", "mount", "pet"]
 HERO_IDS = ["tang", "wukong", "bajie", "sha"]
 
 DEFAULT_SETTINGS = {
@@ -128,6 +128,7 @@ GEAR_ITEMS = {
     "weapon": [{"uid": 905, "q": 1, "school": "phys", "affixes": {"atk": 10}, "name": "九环锡杖", "set": "qujing", "from": 1}],
     "neck": [{"uid": 906, "q": 1, "school": "magic", "affixes": {"magic": 6}, "name": "骷髅念珠", "set": "qujing", "from": 1}],
     "ring": [{"uid": 907, "q": 1, "school": "burst", "affixes": {"crit": 2}, "name": "定风环", "set": "qujing", "from": 1}],
+    "ring2": [{"uid": 908, "q": 1, "school": "burst", "affixes": {"crit": 2}, "name": "凤鸣戒", "set": "qujing", "from": 1}],
 }
 
 

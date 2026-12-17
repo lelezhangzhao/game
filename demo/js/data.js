@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.17';
+XY.VERSION = '0.4.18';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -187,14 +187,15 @@ XY.SETS = [
   XY.STAGES[80].environment = true;
 })();
 
-/* 装备：六件常装 + 三件异宝 */
+/* 装备：七件常装（含左右双戒）+ 三件异宝 */
 XY.SLOTS = [
   { id: 'head', name: '头', base: { hp: 120 }, main: 'hp' },
   { id: 'body', name: '衣', base: { hp: 180, def: 8 }, main: 'hp' },
   { id: 'shoe', name: '鞋', base: { def: 14, spd: 3 }, main: 'def' },
   { id: 'weapon', name: '武器', base: { atk: 42 }, main: 'atk' },
   { id: 'neck', name: '项链', base: { magic: 26 }, main: 'magic' },
-  { id: 'ring', name: '戒指', base: { crit: 4 }, main: 'crit' },
+  { id: 'ring', name: '左戒', base: { crit: 4 }, main: 'crit' },
+  { id: 'ring2', name: '右戒', base: { crit: 4 }, main: 'crit' },
   { id: 'relic', name: '法宝', base: { magic: 14 }, main: 'magic', catalog: XY.RELICS },
   { id: 'mount', name: '坐骑', base: { spd: 3, hp: 80 }, main: 'spd', catalog: XY.MOUNTS },
   { id: 'pet', name: '宠物', base: { atk: 18 }, main: 'atk', catalog: XY.PETS }
@@ -241,7 +242,8 @@ XY.ITEM_NAMES = {
   shoe: ['藕丝步云履', '麻鞋', '踏云靴', '行者履'],
   weapon: ['九环锡杖', '金箍棒', '九齿钉耙', '降妖宝杖'],
   neck: ['骷髅念珠', '定风珠', '观音璎珞', '虎睛链'],
-  ring: ['定风环', '金刚镯', '避火罩环', '照妖戒']
+  ring: ['定风环', '金刚镯', '避火罩环', '照妖戒'],
+  ring2: ['凤鸣环', '护心戒', '如意环', '镇妖戒']
 };
 
 /* 强化：99% → 1% 线性，银两消耗递增；强化符 5~50% 乘法（参数见 XY.BALANCE.enhance） */

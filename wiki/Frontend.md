@@ -26,11 +26,12 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 | `gacha.js` | 状态 | 寻宝抽卡：概率、保底（60 抽神/十连必灵/新手 10 抽）、重复转灵蕴、记录、灵蕴兑换、功德商店 | `XY.Gacha.*` |
 | `dungeon.js` | 状态 | 日常副本（五庄观/火焰山，三档难度）：解锁、次数、首通/扫荡、构造战斗 `stage()/battleOpts()` | `XY.Dungeon.*` |
 | `audio.js` | 表现 | WebAudio 程序化音效（压缩器、噪声、节流、`?sound=0`、手势解锁） | `XY.Sound.*` |
-| `portraits.js` | 表现 | 头像/技能图标内联 SVG dataURL 缓存与皮肤配色 | `XY.portrait/skillIcon` |
+| `portraits.js` | 表现 | 头像/技能图标/全身立绘内联 SVG dataURL 缓存与皮肤配色 | `XY.portrait/skillIcon/fullBody` |
+| `equip-icons.js` | 表现 | 十槽装备水墨金箔 3D 浮雕 SVG 图标 + 共享 defs 与缓存 | `XY.EquipIcon.*` |
 | `icons.js` | 表现 | 41 枚 3D 图标注册表 + 汉字兜底 | `XY.Icon.*` |
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集、PIXI Sprite 池 + 2D 回退、阵型/特效/命中拾取 | `XY.Field.*` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、5 槽冷却、四阵型、集火、AI、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
-| `bag.js` | 界面 | 装备页：九槽 3D 星盘、对比/强化/预设、一键强化、特效 | `XY.Bag.open` |
+| `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、对比/强化/预设、一键强化、特效 | `XY.Bag.open` |
 | `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经图、侦察、队伍、我的、战斗入口、检查点/结算/续行、失败恢复、战术评级 | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |

@@ -40,7 +40,7 @@
 .xy-bag .bag-row .loss { color:#ac4127; }
 @media(max-width:360px){ .xy-bag { padding:9px; } .xy-bag button { font-size:12px; padding-inline:2px; } .xy-bag .bag-options button.has-ico { gap:3px; padding:5px 6px; } .xy-bag .bag-options button .btn-ico { width:17px; height:17px; } }
 
-/* 装备页（方案 D：人形居中 · 九槽左右两列 · 水墨金箔浮雕图标） */
+/* 装备页（方案 D：人形居中 · 十槽左右各 5 格 · 水墨金箔浮雕图标） */
 .xy-bag .eq-top{flex:none;gap:8px;min-height:38px}
 .xy-bag .eq-top strong{font-size:19px;letter-spacing:.04em;margin-right:auto;white-space:nowrap}
 .xy-bag .eq-top span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -68,10 +68,11 @@
 .xy-bag .eq-slot[data-slot="body"]{left:20px;top:172px}
 .xy-bag .eq-slot[data-slot="ring"]{left:20px;top:248px}
 .xy-bag .eq-slot[data-slot="shoe"]{left:20px;top:324px}
-.xy-bag .eq-slot[data-slot="weapon"]{right:20px;top:58px}
-.xy-bag .eq-slot[data-slot="relic"]{right:20px;top:134px}
-.xy-bag .eq-slot[data-slot="pet"]{right:20px;top:210px}
-.xy-bag .eq-slot[data-slot="mount"]{right:20px;top:286px}
+.xy-bag .eq-slot[data-slot="weapon"]{right:20px;top:20px}
+.xy-bag .eq-slot[data-slot="relic"]{right:20px;top:96px}
+.xy-bag .eq-slot[data-slot="pet"]{right:20px;top:172px}
+.xy-bag .eq-slot[data-slot="ring2"]{right:20px;top:248px}
+.xy-bag .eq-slot[data-slot="mount"]{right:20px;top:324px}
 .xy-bag .eq-slot .eq-glyph{position:absolute;left:50%;top:50%;z-index:1;display:block;width:42px;height:42px;margin:-21px 0 0 -21px;padding:0;border:none;border-radius:0;background:none;box-shadow:none;font-size:0;overflow:visible;pointer-events:none;filter:drop-shadow(0 1px 1px #0f0d0b40)}
 .xy-bag .eq-slot .eq-glyph svg{display:block;width:100%;height:100%;overflow:visible}
 .xy-bag .eq-slot .eq-lv{position:absolute;z-index:2;top:-6px;right:-6px;height:16px;padding:0 5px;border-radius:8px;background:#153b34;color:#ffe08a;font-size:10px;line-height:16px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px #0f0d0b55;border:1px solid #e4c07a}
@@ -137,10 +138,11 @@
   .xy-bag .eq-slot[data-slot="body"]{left:16px;top:126px}
   .xy-bag .eq-slot[data-slot="ring"]{left:16px;top:186px}
   .xy-bag .eq-slot[data-slot="shoe"]{left:16px;top:246px}
-  .xy-bag .eq-slot[data-slot="weapon"]{right:16px;top:36px}
-  .xy-bag .eq-slot[data-slot="relic"]{right:16px;top:96px}
-  .xy-bag .eq-slot[data-slot="pet"]{right:16px;top:156px}
-  .xy-bag .eq-slot[data-slot="mount"]{right:16px;top:216px}
+  .xy-bag .eq-slot[data-slot="weapon"]{right:16px;top:6px}
+  .xy-bag .eq-slot[data-slot="relic"]{right:16px;top:66px}
+  .xy-bag .eq-slot[data-slot="pet"]{right:16px;top:126px}
+  .xy-bag .eq-slot[data-slot="ring2"]{right:16px;top:186px}
+  .xy-bag .eq-slot[data-slot="mount"]{right:16px;top:246px}
   .xy-bag .eq-slot .eq-glyph{width:38px;height:38px;margin:-19px 0 0 -19px}
   .xy-bag .eq-rune{top:153px}
   .xy-bag .eq-cta b{font-size:14.5px}
@@ -171,10 +173,11 @@
   .xy-bag .eq-slot[data-slot="body"]{left:20px;top:132px}
   .xy-bag .eq-slot[data-slot="ring"]{left:20px;top:192px}
   .xy-bag .eq-slot[data-slot="shoe"]{left:20px;top:252px}
-  .xy-bag .eq-slot[data-slot="weapon"]{right:20px;top:42px}
-  .xy-bag .eq-slot[data-slot="relic"]{right:20px;top:102px}
-  .xy-bag .eq-slot[data-slot="pet"]{right:20px;top:162px}
-  .xy-bag .eq-slot[data-slot="mount"]{right:20px;top:222px}
+  .xy-bag .eq-slot[data-slot="weapon"]{right:20px;top:12px}
+  .xy-bag .eq-slot[data-slot="relic"]{right:20px;top:72px}
+  .xy-bag .eq-slot[data-slot="pet"]{right:20px;top:132px}
+  .xy-bag .eq-slot[data-slot="ring2"]{right:20px;top:192px}
+  .xy-bag .eq-slot[data-slot="mount"]{right:20px;top:252px}
   .xy-bag .eq-slot .eq-glyph{width:38px;height:38px;margin:-19px 0 0 -19px}
   .xy-bag .eq-rune{top:168px}
 }

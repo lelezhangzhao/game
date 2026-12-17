@@ -64,7 +64,7 @@ XY.State = (function () {
     return { slots: slots, presets: presets };
   }
 
-  /* 旧档九槽全队共享 → 复制为每人独立一份（tang 保留原 uid，其余重新编号） */
+  /* 旧档全队共享装备 → 复制为每人独立一份（tang 保留原 uid，其余重新编号） */
   function migrateGear(raw) {
     var out = {};
     var hasHeroGear = raw.heroGear && typeof raw.heroGear === 'object' && !Array.isArray(raw.heroGear);
@@ -242,10 +242,11 @@ XY.State = (function () {
   }
 
   function makeGear(lv) {
-    var idx = Math.floor(Math.random() * 6), slot = XY.SLOTS[idx];
+    var gearSlots = XY.SLOTS.filter(function (sl) { return !sl.catalog; });
+    var idx = Math.floor(Math.random() * gearSlots.length), slot = gearSlots[idx];
     var q = qualityFor(lv), school = pickWeighted(XY.schoolWeights(lv));
     var pool = XY.ITEM_NAMES[slot.id], volume = Math.floor((lv - 1) / 9);
-    var theme = Math.random() < 0.3;
+    var theme = idx < 6 && Math.random() < 0.3;
     return {
       uid: S.uid++, slot: slot.id, q: q, school: school, affixes: rollAffixes(q),
       name: theme ? XY.STAGES[volume * 9 + idx].prize : pool[Math.floor(Math.random() * pool.length)],
@@ -309,7 +310,7 @@ XY.State = (function () {
   function setCounts(heroId, candidate) {
     var slots = slotsOf(heroId);
     var counts = {};
-    XY.SLOTS.slice(0, 6).forEach(function (sl) {
+    XY.SLOTS.filter(function (sl) { return !sl.catalog; }).forEach(function (sl) {
       var box = slots[sl.id];
       var it = candidate && candidate.slot === sl.id ? candidate : box.items[box.equipped];
       if (it) counts[it.set] = (counts[it.set] || 0) + 1;
@@ -503,7 +504,7 @@ XY.State = (function () {
       if (r.success) { ups++; align.ups++; perSlot[pick].ups++; }
     }
 
-    // 阶段二：对齐后九槽各尝试 1 次
+    // 阶段二：对齐后十槽各尝试 1 次
     if (align.complete) {
       for (var j = 0; j < active.length; j++) {
         if (tries >= CAP) { stopped = 'cap'; break; }

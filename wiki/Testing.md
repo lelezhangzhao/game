@@ -19,12 +19,12 @@
 | `meta-ui-test.js` | 客栈系 UI 渲染 |
 | `icon-test.js` | 图标注册表与兜底 |
 | `effect-test.js` | 战斗特效 |
-| `bag-ui-test.js` | 装备页 UI 与状态层（九槽布局 / 强化 / 每人独立九槽、旧档迁移与入队继承） |
+| `bag-ui-test.js` | 装备页 UI 与状态层（十槽左 5 右 5 布局 / 强化 / 每人独立十槽、旧档迁移与入队继承） |
 | `music-test.js` | 音乐系统：共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算 cue、URL 静音与降级 |
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，43 用例 / 208 按钮覆盖门禁 / 1598 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，43 用例 / 209 按钮覆盖门禁 / 1605 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
 
 ## 全按钮真实点击 e2e
 

@@ -1,6 +1,6 @@
 XY.Bag = (() => {
   const labels = { hp:'生命', def:'防御', atk:'物攻', magic:'法攻', crit:'暴击', spd:'攻速', heal:'治疗' };
-  const GLYPH = { head:'头', body:'衣', shoe:'鞋', weapon:'武', neck:'链', ring:'戒', relic:'法', mount:'骑', pet:'宠' };
+  const GLYPH = { head:'头', body:'衣', shoe:'鞋', weapon:'武', neck:'链', ring:'戒', ring2:'戒', relic:'法', mount:'骑', pet:'宠' };
   const RUNE = `<svg class="eq-rune" viewBox="0 0 200 200" aria-hidden="true"><g class="spin"><circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><circle cx="100" cy="100" r="82" fill="none" stroke="currentColor" stroke-width=".8" stroke-dasharray="3 4" opacity=".55"/><rect x="40" y="40" width="120" height="120" fill="none" stroke="currentColor" stroke-width="1" transform="rotate(45 100 100)" opacity=".32"/><path d="M100 6V22M100 178V194M6 100H22M178 100H194M34 34L45 45M155 155L166 166M166 34L155 45M45 155L34 166" stroke="currentColor" stroke-width="1.2" opacity=".45"/></g><circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" stroke-width=".8" opacity=".28"/></svg>`;
   let lastHero = null;
   const num = n => Math.round(n * 10) / 10;
@@ -52,7 +52,7 @@ XY.Bag = (() => {
           const n = 2*(i+1);
           return `<span class="${count >= n ? 'lit' : ''}">${n}件${labels[k]}${fmt(k, state.units[k]*n)}</span>`;
         }).join(' · ');
-        return `<strong>${set.name}套　${count} / 6</strong><small>${bonus}</small>`;
+        return `<strong>${set.name}套　${Math.min(count, 6)} / 6</strong><small>${bonus}</small>`;
       }).join('');
     }
 
@@ -73,7 +73,7 @@ XY.Bag = (() => {
         const sk = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, id) : null;
         return `<button type="button" class="eq-hero-chip${id === hero ? ' on' : ''}${has ? '' : ' absent'}" data-bag="hero:${id}" aria-pressed="${id === hero}" aria-label="${h.name}${has ? '' : '（未入队）'}"><img src="${XY.portrait(id, sk)}" alt=""><span>${h.short}</span></button>`;
       }).join('');
-      return `<div class="eq-heroes" role="group" aria-label="切换角色展示">${chips}<small class="eq-share">每人独立九槽</small></div>`;
+      return `<div class="eq-heroes" role="group" aria-label="切换角色展示">${chips}<small class="eq-share">每人独立十槽</small></div>`;
     }
     function slotCard(sl) {
       const b = slots()[sl.id], it = b.items[b.equipped];
@@ -108,13 +108,13 @@ XY.Bag = (() => {
     }
     function stage() {
       const left = ['head','neck','body','ring','shoe'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
-      const right = ['weapon','relic','pet','mount'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
+      const right = ['weapon','relic','pet','ring2','mount'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
       const skin = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, hero) : null;
       const body = XY.fullBody ? XY.fullBody(hero, skin) : XY.portrait(hero, skin);
       const o = openLevels();
-      const sub = !o ? '九槽已满级' : (o.lo < o.hi
+      const sub = !o ? '十槽已满级' : (o.lo < o.hi
         ? `补齐 +${o.lo}→+${o.hi} 后齐强 · 最多 ${s.silver} 两 · 不含符`
-        : `九槽同为 +${o.hi} · 各强 1 次 · 最多 ${s.silver} 两 · 不含符`);
+        : `十槽同为 +${o.hi} · 各强 1 次 · 最多 ${s.silver} 两 · 不含符`);
       const confirmText = confirmMode === 'slot' ? `本槽强化将花最多 ${s.silver} 两 · 不含强化符` : '';
       const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认强化"><span>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
       return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
@@ -126,7 +126,7 @@ XY.Bag = (() => {
           ${right}
         </div>
         <div class="eq-cta-wrap">
-          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽：先补齐再各强 1 次"><b>${ico('enhance','强')}<span class="btn-tx">一键强化 <em>九槽</em></span></b><small>${sub}</small></button>
+          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部十槽：先补齐再各强 1 次"><b>${ico('enhance','强')}<span class="btn-tx">一键强化 <em>十槽</em></span></b><small>${sub}</small></button>
           <button type="button" class="eq-all has-ico" data-bag="autoslot" ${canAuto() ? '' : 'disabled'} aria-label="本槽连强：${slot.name}槽">${ico('enhance','强')}<span class="btn-tx">本槽连强</span></button>
         </div>
         ${confirm}
@@ -188,18 +188,18 @@ XY.Bag = (() => {
       confirmMode = null;
       if (mode === 'all') {
         const r = state.autoEnhanceAll(s.silver, hero);
-        if (!r.tries) { message = r.stopped === 'full' ? '九槽已满级' : '银两不足，无法强化'; fx = null; }
+        if (!r.tries) { message = r.stopped === 'full' ? '十槽已满级' : '银两不足，无法强化'; fx = null; }
         else {
           const al = r.phases.align, rd = r.phases.round;
           const stopTail = r.stopped === 'cap' ? ' · 已达次数上限' : (r.stopped === 'silver' ? ' · 银两不足已停' : '');
           if (!r.ups) {
-            const head = al.complete ? '九槽齐强未成' : '对齐未尽';
+            const head = al.complete ? '十槽齐强未成' : '对齐未尽';
             const prog = al.tries ? ` · 补齐 +${al.from}→+${r.after.min}/+${al.to}` : '';
             message = `${head}：尝试 ${r.tries} 次 · 花 ${r.spend} 两${prog}${stopTail}`;
           } else if (al.complete) {
             message = al.tries
-              ? `九槽齐强：补齐 +${al.from}→+${al.to}（升 ${al.ups} · 尝试 ${al.tries}）· 一轮成功 ${rd.ups}/${rd.total} · 花 ${r.spend} 两${stopTail}`
-              : `九槽齐强：+${r.target} 起各强 1 次 · 成功 ${rd.ups}/${rd.total} · 花 ${r.spend} 两${stopTail}`;
+              ? `十槽齐强：补齐 +${al.from}→+${al.to}（升 ${al.ups} · 尝试 ${al.tries}）· 一轮成功 ${rd.ups}/${rd.total} · 花 ${r.spend} 两${stopTail}`
+              : `十槽齐强：+${r.target} 起各强 1 次 · 成功 ${rd.ups}/${rd.total} · 花 ${r.spend} 两${stopTail}`;
           } else {
             message = `对齐中：+${al.from}→+${r.after.min}（目标 +${al.to}）· 尝试 ${al.tries} 次 · 升 ${al.ups} · 花 ${r.spend} 两${stopTail}`;
           }
@@ -225,7 +225,7 @@ XY.Bag = (() => {
       XY.UI.toast(message);
     }
     function render() {
-      const title = { gear:'装备 · 九槽', compare:'比较 · '+slot.name+'槽', enhance:'强化 · '+slot.name+'槽', presets:'套装 · 预设' };
+      const title = { gear:'装备 · 十槽', compare:'比较 · '+slot.name+'槽', enhance:'强化 · '+slot.name+'槽', presets:'套装 · 预设' };
       const content = { gear: overview, compare, enhance, presets };
       const isGear = page === 'gear';
       let foot = '';

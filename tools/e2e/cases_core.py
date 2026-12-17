@@ -53,7 +53,7 @@ def fresh_nav(h):
     h.expect_eq(row_text(h, "入队条件"), "通过第五难", "沙僧入队条件")
 
     h.click("do:bag", settle=0.08)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "装备页标题")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "装备页标题")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "头槽为空", "空槽标题")
     h.expect_in("挑战妖王，随机获得装备", inner_text(h, ".eq-detail"), "空槽提示")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 320", "装备页银两")
@@ -146,7 +146,7 @@ def scout_forms(h):
         )
 
     h.click("do:bag", settle=0.08)
-    h.expect_eq(eq_title(h), "装备 · 九槽", "战前打开装备")
+    h.expect_eq(eq_title(h), "装备 · 十槽", "战前打开装备")
     h.click("bag:back:top", settle=0.08)
     h.wait_title("双叉岭 · 战前")
     h.expect_in("锥形 · 战中可切换", inner_text(h, "#screen .panel"), "返回战前保持阵形")

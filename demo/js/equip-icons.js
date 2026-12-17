@@ -1,4 +1,4 @@
-/* 装备图标：水墨金箔 3D 浮雕九槽 SVG（共享单份 defs，挂 XY.EquipIcon） */
+/* 装备图标：水墨金箔 3D 浮雕十槽 SVG（共享单份 defs，挂 XY.EquipIcon） */
 XY.EquipIcon = (() => {
   function arcDots(cx, cy, r, n, a0, a1, rad, attr) {
     let s = '';
@@ -64,6 +64,14 @@ ${arcDots(32, 24, 15, 4, 30, 150, 1, 'fill="#fff" opacity=".55"')}
 <path d="M17 30 Q24 25.5 34 25" fill="none" stroke="#fff" stroke-width="1.2" opacity=".45" stroke-linecap="round"/>
 <path d="M26 24.5 Q32 21 38 24.5" fill="none" stroke="#EBC97F" stroke-width="1.1" opacity=".8"/>
 <path d="M24 40 Q28 44 34 44" fill="none" stroke="#1E1B18" stroke-width="1" opacity=".35"/>
+</g>`,
+    ring2: `<g filter="url(#eqSh)">
+<path fill-rule="evenodd" d="M17 41 a15 11 0 1 0 30 0 a15 11 0 1 0 -30 0 Z M24 41 a8 5.4 0 1 1 16 0 a8 5.4 0 1 1 -16 0 Z" fill="url(#eqGold)" stroke="#F8E3AE" stroke-width="1.3"/>
+<path d="M22 30 L27 17 L37 17 L42 30 L32 37 Z" fill="#B23A2E" stroke="#F4DC9E" stroke-width="1.2" stroke-linejoin="round"/>
+<path d="M27 17 L32 24 L37 17" fill="none" stroke="#F4DC9E" stroke-width="1.1" opacity=".85"/>
+<circle cx="32" cy="28" r="3" fill="#E45B4A" stroke="#FBEBC1" stroke-width=".9"/>
+<path d="M20 37 Q22 31 31 30" fill="none" stroke="#fff" stroke-width="1.1" opacity=".45" stroke-linecap="round"/>
+<path d="M25 45 Q30 48 36 47" fill="none" stroke="#3A2A12" stroke-width="1" opacity=".35"/>
 </g>`,
     relic: `<g filter="url(#eqSh)">
 <path d="M28 12 H36 Q35 20 39 24 Q47 30 45 42 Q43 55 32 56 Q21 55 19 42 Q17 30 25 24 Q29 20 28 12 Z" fill="url(#eqInk)" stroke="#F2D389" stroke-width="1.3" stroke-linejoin="round"/>
