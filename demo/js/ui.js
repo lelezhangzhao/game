@@ -245,7 +245,7 @@ XY.UI = (() => {
     const free = !!(failed && (run.kind || 'main') === 'main' && run.id <= 5 && !run.freeUsed);
     const refundPct = Math.round(XY.BALANCE.econ.failBack * 100);
     const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?(free?'全队倒下，自动西行中断。新手护持可直接免费续行，或结算回营整备。':'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。'):'从本段开头继续，不重复发奖。')+
-      (failed ? row('本场已获',run.earned+' 两')+row('回营返还 '+refundPct+'%',refund(run)+' 两')+row(free?'新手护持':'剩余香火',free?'本难首次失败 · 免香火':s.incense+' 份')+card(free?'新手护持 · 免香火':'消耗一份香火',free?'前五难首次失败可直接满血续行本段，不消耗香火，保留之前的收益。':'全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
+      (failed ? row('本场已获',run.earned+' 两')+row('回营返还 '+refundPct+'%',refund(run)+' 两')+row(free?'新手护持':'剩余香火',free?'本难首次失败 · 免香火':s.incense+' 份')+card(free?'新手护持 · 免香火':'消耗一份香火',free?'前五难首次失败可直接续行本段，不消耗香火，保留之前的收益。':'全队恢复半血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
     page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?(free?'免费续行':'香火复活'):'继续前行',true,failed&&!free&&!s.incense,failed?'revive':'march'),{
       leave:()=>{
         if(failed) return settle(false);
