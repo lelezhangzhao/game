@@ -203,3 +203,16 @@
   .xy-bag .eq-actions button.has-ico{font-size:12px;gap:2px;padding-inline:2px}
 }
 
+/* 套装 · 图录（槽位套装） */
+.xy-bag .eq-set-group > strong{display:block;font-size:15px;color:#23463d;margin-bottom:4px}
+.xy-bag .eq-set-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 0;border-top:1px dashed #d8c8a64d}
+.xy-bag .eq-set-row strong{font-size:13.5px;font-weight:600;color:#6b6a5a}
+.xy-bag .eq-set-row strong em{font-style:normal;font-size:11px;color:#9b9380;margin-left:6px}
+.xy-bag .eq-set-row.owned strong{color:#8f2f1c}
+.xy-bag .eq-set-row.owned strong em{color:#267663}
+.xy-bag .eq-set-row small{flex:1 1 100%;margin:0;font-size:11px;line-height:1.35;color:#536a60}
+.xy-bag .eq-set-row.owned small{color:#2f5a4c}
+.xy-bag .eq-actions button.has-ico{gap:2px;padding-inline:2px;font-size:12px}
+.xy-bag .eq-actions button .btn-ico{width:17px;height:17px}
+.xy-bag .bag-actions.eq-actions button:first-child:not(:only-child):nth-last-child(4){flex:.9}
+

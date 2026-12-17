@@ -1,6 +1,6 @@
 # 玩法与数值
 
-> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.18）。
+> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.19）。
 
 ## 战斗
 
@@ -26,8 +26,9 @@
 ## 装备与强化
 
 - **每人独立十槽**：每位英雄各自拥有独立的一套十槽（7 常装头/身/鞋/武器/项链/左戒/右戒 + 3 异宝法宝/坐骑/宠物）、3 个预设、强化等级与穿戴，互不共享；存档为 `heroGear[hero] = {slots, presets}`（旧共享 `slots/presets` 载入时自动迁移为四份，唐僧保留原 uid 与预设，其余重编号并重映射预设；新收徒入队且队长有装备进度、新人无进度时复制队长整套装备并重编号，旧档已迁移的四人模型不覆盖；旧 `relic/mount/pet` 指针兼容解锁）。
-- **装备字段**：`uid/slot/q(0-5 品阶)/school(六流派)/affixes/set/name/from`；`qualityFor(lv)` 决定品阶上限。
+- **装备字段**：`uid/slot/q(0-5 品阶)/school(六流派)/affixes/set/name/from/slotSet`；`qualityFor(lv)` 决定品阶上限。
 - **套装与属性**：`XY.SETS` 2/4/6 件加成，`setCounts(heroId)` / `heroGearStats(heroId)` / `heroStats(heroId)` 按角色汇总，`teamPower()` 累加每位出战英雄各自属性。
+- **槽位套装**（v0.4.19，与旧 15 套并行）：`XY.SLOT_SETS` 衣装（body）/ 项链（neck）/ 戒指（ring）各 10 套，左右双戒共用戒指池；掉落 `makeGear` 末尾独立抽样 `slotSet`，不扰动原掉落随机序列，判重含 `slotSet`。品质定阶 `slotSetTier(q)`：凡/良/灵（q0-2）一阶、仙（q3-4）二阶、神（q5）三阶；对 body/neck/ring/ring2 穿戴装，按 `def.stats[i]` 满足 `min(3, tier + pair) >= i+1` 时叠加 `units[stat]·(i+1)·slotSetScale`（热更参数 `slotSetScale=0.25` 可关；`slotSetPair=1` 双戒同套共鸣 +1 阶，仅作用于双戒且封顶三阶）。旧档缺 / 非法 `slotSet` 由不含 uid 的 FNV-1a hash 幂等回填，四英雄属性一致。装备页新增「套装 · 图录」页展示 30 套分组与已得统计，与 `setCounts` 2/4/6 件加成并行结算。
 - **强化跟角色槽位**：`enhance(slotId, charmTier, defer, heroId)` / `autoEnhance` / `autoEnhanceAll` / `equip` / `preset` 均带可选 `heroId`（默认队长）；成功率 `enhanceRate(lv, charmTier)` 99% → 约 1%，强化符 5/10/20/30/50% **乘法叠乘**成功率，失败不掉级；银两消耗 `costBase + costLv·lv + costQuad·lv²`。
 - **一键强化**：按当前角色十槽计算；单槽最多 200 次预算；十槽两阶段（先对齐低槽到最高，再各强一次）。
 - **异宝与掉落**：`heroGearSkills(heroId)` 读取该英雄自己穿戴的法宝/坐骑/宠物 `skill` 映射 `XY.RELICS/MOUNTS/PETS` 作为战斗第 2/3/4 格技能；异宝首通 `unlockFor` 为四位英雄各自添加并自动穿戴；`drop(stageLv)` 为每位已入队英雄各掉一件（重复/低档折银，空槽或更高品阶自动穿戴），多人结算按英雄逐行显示「角色 · 品阶 · 装备」。

@@ -93,19 +93,19 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - 禁用按钮不允许只做 `disabled` 检查：用例必须真实点击（`click_disabled` 会先确认 `disabled` / 状态未变化，再尝试点击并断言 `state` 未被改变）。
 - 覆盖按「按钮 key」而非「点击次数」计：同一 key 在多个状态下的点击合并计数，状态分支通过多个 fixture / 用例覆盖。
 
-## 六、用例清单（43 个）
+## 六、用例清单（44 个）
 
 | 文件 | 用例（fixture） |
 |---|---|
 | `cases_core.py` | `fresh_nav`(fresh) 首页 / 页签 / 锁定页 / 队伍 / 空装备槽；`scout_forms`(fresh) 战前阵形与持久化；`profile_prefs`(fresh) 我的页设置、诊断复制、反馈与云端入口 |
 | `cases_cloud.py` | `cloud_login_existing`(cloud_login_existing) 登录校验 / 已有账号登录 / 排行上报 / 退出注册；`cloud_import`(cloud_import) 注册并复制游客进度；`cloud_synced_pull_rank`(cloud_synced) 自动同步 / 恢复云端 / 排行刷新；`cloud_conflict_remote`(cloud_conflict) 冲突恢复云端；`cloud_conflict_local`(cloud_conflict) 冲突保留本机覆盖云端 |
-| `cases_bag.py` | `bag_gear_compare`(geared) 两列十槽布局（左 5 右 5 夹全身立绘、双戒）、 几何与换装比较、每人独立十槽提示；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_run`(geared) 一键十槽直接执行（无确认框）/ 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_hero_gear`(geared) 切角色独立强化 /  换装 / 预设互不影响且落到各自 `heroGear`；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套（含 ring2）；`bag_maxed_disabled`(maxed) 满级禁用 |
+| `cases_bag.py` | `bag_gear_compare`(geared) 两列十槽布局（左 5 右 5 夹全身立绘、双戒）、 几何与换装比较、每人独立十槽提示；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_run`(geared) 一键十槽直接执行（无确认框）/ 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_hero_gear`(geared) 切角色独立强化 /  换装 / 预设互不影响且落到各自 `heroGear`；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套（含 ring2）；`bag_slot_sets`(slot_sets) 槽位套装详情 / 比较 / 双戒共鸣 / 图录页 30 套分组已得与三阶加成 / 预设摘要；`bag_maxed_disabled`(maxed) 满级禁用 |
 | `cases_flow.py` | `recovery_failed_free`(run_failed_free) 首败免费护持与香火复活；`recovery_failed_incense`(run_failed_rich)；`recovery_failed_nocus`(run_failed_nocus)；`recovery_continue`(run_continue) 继续取经与放弃确认；`recovery_continue_play`(run_continue) 续行战斗 / 暂停 / 撤退 / 结算；`settle_win`(almost_cleared) 第八十一难通关；`settle_auto_continue`(run_stage28) 自动续行第二十九难 |
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
 | `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全卷图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像施法、四角色技能栏、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 提示文案 / 手动托管不自动切阵 |
 | `cases_audio.py` | `music_flow`(fresh) 首屏未手势不建 AudioContext / 客栈·营地·战斗场景切换 / 我的页音乐开关与持久化 / 暂停压低 / 撤退结算乐句回落 / 生命周期挂起恢复 / `?music=0&sound=0` 静音种子；`music_legacy_muted`(legacy_muted) 旧档 `sound=false` 无 `music` 字段迁移为音乐关闭并可手动开启 |
 
-当前基线：**43 用例全过、209/209 按钮已点击、未覆盖 0、步骤 514、断言 1605**。按钮流 覆盖：activity 10、atlas 39、bag 39、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 7、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线：**44 用例全过、210/210 按钮已点击、未覆盖 0、步骤 525、断言 1635**。按钮流 覆盖：activity 10、atlas 39、bag 40、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 7、recovery 6、scout 4、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 

@@ -35,11 +35,52 @@ XY.Bag = (() => {
     const setFor = item => state.sets.find(set => set.id === item.set);
     const tag = it => `${XY.QUALITY[it.q].name} · ${safe(it.name)}`;
     const affixes = it => Object.entries(it.affixes || {}).map(([k,v]) => labels[k] + fmt(k,v)).join('　');
+    const slotSetDef = it => (it && it.slotSet && XY.SLOT_SET_MAP && XY.SLOT_SET_MAP[it.slotSet]) || null;
+    const slotSetPair = it => {
+      const def = slotSetDef(it);
+      if (!def || def.slot !== 'ring') return 0;
+      const otherId = it.slot === 'ring' ? 'ring2' : 'ring';
+      const ob = slots()[otherId];
+      const other = ob && ob.items[ob.equipped];
+      return other && other.slotSet === it.slotSet ? state.slotSetPairStep() : 0;
+    };
+    const slotSetTier = (it, pair) => Math.min(3, XY.slotSetTier(it.q) + (pair || 0));
+    const slotSetTag = it => {
+      const def = slotSetDef(it);
+      if (!def) return '无';
+      const pair = slotSetPair(it);
+      return `${XY.SLOT_SET_GROUP_NAMES[def.slot]}「${def.name}」${XY.SLOT_SET_TIER_NAMES[slotSetTier(it, pair)]}${pair ? '·共鸣' : ''}`;
+    };
+    const slotSetBrief = it => {
+      const def = slotSetDef(it);
+      if (!def) return '';
+      const st = state.slotSetItemStats(it, slotSetPair(it));
+      const bonus = Object.entries(st).map(([k,v]) => labels[k] + fmt(k,v)).join(' · ');
+      return slotSetTag(it) + (bonus ? ` ${bonus}` : '');
+    };
+    const slotSetSummary = () => {
+      const parts = [];
+      ['body', 'neck', 'ring', 'ring2'].forEach(id => {
+        const b = slots()[id], it = b && b.items[b.equipped];
+        const def = slotSetDef(it);
+        if (!def) return;
+        const sl = XY.SLOT_MAP[id];
+        parts.push(`${sl ? sl.name : id} ${def.name}${XY.SLOT_SET_TIER_NAMES[slotSetTier(it, slotSetPair(it))]}`);
+      });
+      return parts.length ? `<small>槽位套装　${parts.join(' · ')}</small>` : '';
+    };
+    const slotSetCompare = item => {
+      const cur = current();
+      if (!slotSetDef(cur) && !slotSetDef(item)) return '';
+      const a = slotSetTag(cur), b = slotSetTag(item);
+      return row('槽位套装', a === b ? a + ' 不变' : a + ' → ' + b);
+    };
 
     function gear(it) {
       if (!it) return '尚未获得';
       const stats = state.gearStats(it, box().lv);
-      const info = slot.catalog ? slot.catalog[it.skill].desc : `${setFor(it).name}套 · 词条 ${affixes(it)}`;
+      const ssBrief = slot.catalog ? '' : slotSetBrief(it);
+      const info = slot.catalog ? slot.catalog[it.skill].desc : `${setFor(it).name}套 · ${ssBrief ? ssBrief + ' · ' : ''}词条 ${affixes(it)}`;
       return `<strong>${tag(it)}</strong><small>${XY.SCHOOL_MAP[it.school].name} · ${labels[slot.main]} ${fmt(slot.main,stats[slot.main])} · 第${Number(it.from)}难</small><small>${info}</small>`;
     }
     function sets(candidate, limit) {
@@ -148,7 +189,7 @@ XY.Bag = (() => {
       return `<div class="bag-card">在穿　${gear(current())}</div>
         <div class="bag-options bag-stock">${box().items.map((it,i) => btn('item:'+i,tag(it)+' · '+XY.SCHOOL_MAP[it.school].name,choice===i?'chosen':'',false,'equip')).join('')}</div>
         <div class="bag-card alt">候选　${gear(item)}</div>
-        <h3>换上后</h3>${diff || row('角色属性','不变')}${row('角色强化','+'+box().lv+' 不变')}
+        <h3>换上后</h3>${diff || row('角色属性','不变')}${slotSetCompare(item)}${row('角色强化','+'+box().lv+' 不变')}
         <div class="bag-card">${sets(item)}</div>`;
     }
     function enhance() {
@@ -167,7 +208,26 @@ XY.Bag = (() => {
     function presets() {
       return presetsOf().map((p,i) => `<div class="bag-card"><strong>预设 · ${'甲乙丙'[i]} · ${XY.HEROES[hero].name}</strong>
         <small>${p ? XY.SLOTS.map(sl => safe(slots()[sl.id].items.find(it => it.uid === p[sl.id])?.name || '—')).join(' / ') : '尚未记录'}</small>
-        <div class="bag-actions">${btn('store:'+i,p?'覆盖为当前':'保存当前','',false,'preset')}${btn('apply:'+i,'一键换套','primary',!p,'preset')}</div></div>`).join('') + '<div class="bag-dark">'+sets()+'</div>';
+        <div class="bag-actions">${btn('store:'+i,p?'覆盖为当前':'保存当前','',false,'preset')}${btn('apply:'+i,'一键换套','primary',!p,'preset')}</div></div>`).join('') + '<div class="bag-dark">'+sets()+slotSetSummary()+'</div>';
+    }
+    function setCodex() {
+      const owned = state.slotSetCounts();
+      const total = XY.SLOT_SETS.filter(s => owned[s.id]).length;
+      const scale = state.slotSetScale();
+      const head = `<div class="bag-card"><strong>槽位套装图录　${total} / ${XY.SLOT_SETS.length}</strong><small>衣装 / 项链 / 戒指各 10 套，左右双戒共用戒指池；品阶定阶：凡良灵一阶 · 仙神二阶 · 圣三阶；双戒同套 +${state.slotSetPairStep()} 阶；在穿即生效，与原卷主题 / 流派 2 / 4 / 6 件加成并行。</small></div>`;
+      return head + ['body', 'neck', 'ring'].map(group => {
+        const list = XY.SLOT_SETS.filter(s => s.slot === group);
+        const have = list.filter(s => owned[s.id]).length;
+        const rows = list.map(s => {
+          const n = owned[s.id] || 0;
+          const tiers = s.stats.map((stat, i) => {
+            const val = state.units[stat] * (i + 1) * scale;
+            return `${XY.SLOT_SET_TIER_NAMES[i + 1]} ${labels[stat]}${fmt(stat, val)}`;
+          }).join(' · ');
+          return `<div class="eq-set-row${n ? ' owned' : ''}" data-sset="${s.id}"><strong>${s.name}套<em>${n ? '已得 ×' + n : '未得'}</em></strong><small>${tiers}</small></div>`;
+        }).join('');
+        return `<section class="bag-card eq-set-group" data-group="${group}"><strong>${XY.SLOT_SET_GROUP_NAMES[group]} · ${have} / ${list.length}</strong>${rows}</section>`;
+      }).join('');
     }
     function playFx() {
       if (!fx) return;
@@ -225,14 +285,14 @@ XY.Bag = (() => {
       XY.UI.toast(message);
     }
     function render() {
-      const title = { gear:'装备 · 十槽', compare:'比较 · '+slot.name+'槽', enhance:'强化 · '+slot.name+'槽', presets:'套装 · 预设' };
-      const content = { gear: overview, compare, enhance, presets };
+      const title = { gear:'装备 · 十槽', compare:'比较 · '+slot.name+'槽', enhance:'强化 · '+slot.name+'槽', presets:'套装 · 预设', sets:'套装 · 图录' };
+      const content = { gear: overview, compare, enhance, presets, sets: setCodex };
       const isGear = page === 'gear';
       let foot = '';
-      if (isGear) foot = btn('presets','套装预设','',false,'preset') + btn('compare','换装 · 比较','',!current(),'compare') + btn('enhance','用符强化 ▸','',false,'enhance');
+      if (isGear) foot = btn('presets','套装预设','',false,'preset') + btn('sets','图录','',false,'codex') + btn('compare','换装 · 比较','',!current(),'compare') + btn('enhance','用符强化 ▸','',false,'enhance');
       else if (page === 'compare') foot = btn('equip','确认换上','primary',choice===box().equipped,'check');
       else if (page === 'enhance') foot = btn('up','强化一次','primary',box().lv>=XY.ENHANCE.max || s.silver<XY.ENHANCE.cost(box().lv),'enhance');
-      else if (page === 'presets') foot = btn('back','返回装备','',false,'back');
+      else if (page === 'presets' || page === 'sets') foot = btn('back','返回装备','',false,'back');
       root.dataset.page = page;
       root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back has-ico" data-bag="back">${ico('back','返')}<span class="btn-tx">${isGear ? '返回' : '装备'}</span></button><strong>${title[page]}</strong><span>银两 ${s.silver}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
     }
@@ -255,7 +315,7 @@ XY.Bag = (() => {
         case 'compare': page = action; choice = (box().equipped + 1) % Math.max(1, box().items.length); break;
         case 'item': choice = +arg; break;
         case 'equip': state.equip(slot.id, choice, hero); page = 'gear'; break;
-        case 'presets': case 'enhance': page = action; tier = 0; break;
+        case 'presets': case 'enhance': case 'sets': page = action; tier = 0; break;
         case 'store': state.preset(+arg, true, hero); XY.UI.toast('已记录当前穿戴'); break;
         case 'apply': state.preset(+arg, false, hero); page = 'gear'; XY.UI.toast('已换套，空位保留原穿戴'); break;
         case 'tier': tier = +arg; break;

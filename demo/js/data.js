@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.18';
+XY.VERSION = '0.4.19';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -10,7 +10,8 @@ XY.ELEM_RATE = { strong: 1.3, weak: 0.8 };
 XY.BALANCE = {
   enhance: { max: 120, rateMax: 99, rateMin: 1, costBase: 18, costLv: 7, costQuad: 0.18 },
   enemyScale: { hp: 1, atk: 1, def: 1 },
-  econ: { clearBase: 90, clearLv: 45, failBack: 0.5 }
+  econ: { clearBase: 90, clearLv: 45, failBack: 0.5 },
+  slotSetScale: 0.25, slotSetPair: 1
 };
 
 /* 等级：全队共享，最高 120 级；升级所需经验随等级二次增长，属性按等级线性加成 */
@@ -234,6 +235,38 @@ XY.schoolWeights = function (lv) {
   if (lv <= 27) return XY.SCHOOL_WEIGHTS;
   var values = lv <= 54 ? [20, 20, 20, 10, 20, 10] : [5, 20, 20, 40, 10, 5];
   return XY.SCHOOLS.map(function (school, i) { return { id: school.id, w: values[i] }; });
+};
+
+/* 槽位套装：衣装 / 项链 / 戒指各 10 套，左右双戒共用戒指池。
+ * 品质定阶（凡良灵一阶 · 仙神二阶 · 圣三阶），在穿即按 tier 累计 stats。 */
+XY.SLOT_SET_TIERS = [0, 3, 5];
+XY.SLOT_SET_TIER_NAMES = ['', '一阶', '二阶', '三阶'];
+XY.SLOT_SET_GROUP_NAMES = { body: '衣装', neck: '项链', ring: '戒指' };
+XY.SLOT_SETS = [
+  ['sb01', 'body', '蝉衣', 'hp', 'def', 'heal'], ['sb02', 'body', '玄甲', 'def', 'hp', 'atk'],
+  ['sb03', 'body', '虎纹', 'atk', 'crit', 'spd'], ['sb04', 'body', '霞帔', 'magic', 'heal', 'hp'],
+  ['sb05', 'body', '火浣', 'atk', 'magic', 'crit'], ['sb06', 'body', '流云', 'spd', 'hp', 'def'],
+  ['sb07', 'body', '百衲', 'heal', 'hp', 'def'], ['sb08', 'body', '避水', 'def', 'magic', 'spd'],
+  ['sb09', 'body', '紫电', 'magic', 'crit', 'spd'], ['sb10', 'body', '玄裳', 'crit', 'atk', 'heal'],
+  ['sn01', 'neck', '舍利', 'magic', 'heal', 'hp'], ['sn02', 'neck', '琉璃', 'magic', 'crit', 'spd'],
+  ['sn03', 'neck', '宝相', 'hp', 'def', 'heal'], ['sn04', 'neck', '禅心', 'heal', 'magic', 'crit'],
+  ['sn05', 'neck', '玉髓', 'hp', 'magic', 'def'], ['sn06', 'neck', '星陨', 'atk', 'magic', 'crit'],
+  ['sn07', 'neck', '龙涎', 'magic', 'heal', 'spd'], ['sn08', 'neck', '凤羽', 'spd', 'crit', 'atk'],
+  ['sn09', 'neck', '玄珠', 'def', 'magic', 'hp'], ['sn10', 'neck', '净瓶', 'heal', 'hp', 'magic'],
+  ['sr01', 'ring', '凌霄', 'crit', 'atk', 'spd'], ['sr02', 'ring', '焚天', 'atk', 'crit', 'magic'],
+  ['sr03', 'ring', '逐风', 'spd', 'crit', 'atk'], ['sr04', 'ring', '磐石', 'def', 'hp', 'crit'],
+  ['sr05', 'ring', '寒玉', 'magic', 'crit', 'def'], ['sr06', 'ring', '镇海', 'hp', 'def', 'magic'],
+  ['sr07', 'ring', '连理', 'heal', 'hp', 'crit'], ['sr08', 'ring', '龙鳞', 'def', 'atk', 'hp'],
+  ['sr09', 'ring', '栖梧', 'magic', 'spd', 'heal'], ['sr10', 'ring', '破军', 'atk', 'spd', 'crit']
+].map(function (row) { return { id: row[0], slot: row[1], name: row[2], stats: row.slice(3) }; });
+XY.SLOT_SET_MAP = {};
+XY.SLOT_SETS.forEach(function (s) { XY.SLOT_SET_MAP[s.id] = s; });
+XY.SLOT_SET_POOL = { body: [], neck: [], ring: [], ring2: [] };
+XY.SLOT_SETS.forEach(function (s) { XY.SLOT_SET_POOL[s.slot].push(s.id); });
+XY.SLOT_SET_POOL.ring2 = XY.SLOT_SET_POOL.ring.slice();
+XY.slotSetTier = function (q) {
+  var n = Math.floor(Number(q) || 0);
+  return n >= XY.SLOT_SET_TIERS[2] ? 3 : n >= XY.SLOT_SET_TIERS[1] ? 2 : 1;
 };
 
 XY.ITEM_NAMES = {

@@ -41,6 +41,13 @@ XY.Balance = (function () {
           if (num(cfg.econ[k])) ec[k] = cfg.econ[k];
         });
       }
+      var ssScale = cfg.slotSetScale, ssPair = cfg.slotSetPair;
+      if (cfg.slotSet && typeof cfg.slotSet === 'object') {
+        if (ssScale == null) ssScale = cfg.slotSet.scale;
+        if (ssPair == null) ssPair = cfg.slotSet.pair;
+      }
+      if (num(ssScale) && ssScale >= 0) XY.BALANCE.slotSetScale = ssScale;
+      if (num(ssPair) && ssPair >= 0) XY.BALANCE.slotSetPair = ssPair;
       if (cfg.elemRate) {
         if (num(cfg.elemRate.strong)) XY.ELEM_RATE.strong = cfg.elemRate.strong;
         if (num(cfg.elemRate.weak)) XY.ELEM_RATE.weak = cfg.elemRate.weak;

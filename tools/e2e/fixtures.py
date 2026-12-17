@@ -393,6 +393,24 @@ def _preset_saved():
     return {"storage": _state_storage(s), "mock": None}
 
 
+@fixture("slot_sets")
+def _slot_sets():
+    s = geared_state()
+    for hid in ["wukong", "bajie", "sha"]:
+        for sid in ["body", "neck", "ring", "ring2"]:
+            s["heroGear"][hid]["slots"][sid]["items"] = []
+    g = s["heroGear"]["tang"]["slots"]
+    g["body"]["items"][0].update({"q": 3, "slotSet": "sb01"})
+    g["body"]["items"].append({
+        "uid": 950, "slot": "body", "q": 0, "school": "guard",
+        "affixes": {"hp": 8}, "name": "玄甲袍", "set": "qujing", "from": 2, "slotSet": "sb02",
+    })
+    g["neck"]["items"][0].update({"q": 1, "slotSet": "sn01"})
+    g["ring"]["items"][0].update({"q": 3, "slotSet": "sr01"})
+    g["ring2"]["items"][0].update({"q": 3, "slotSet": "sr01"})
+    return {"storage": _state_storage(s), "mock": None}
+
+
 @fixture("unlocked3")
 def _unlocked3():
     return {"storage": _state_storage(unlocked3_state()), "mock": None}

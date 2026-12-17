@@ -17,7 +17,7 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 
 | 文件 | 层次 | 职责 | 主要接口 |
 |---|---|---|---|
-| `data.js` | 数据 | 静态数值与内容表：五行、`BALANCE`、`LEVEL`(120 级)、`HEROES`、`STAGES`(81 难)、`SLOTS/QUALITY/SCHOOLS/SETS`、`RELICS/MOUNTS/PETS`、`ENHANCE`、`buildWaves/buildRoute/battleCounts/power`、`apiBase`、`VERSION` | 表与纯函数 |
+| `data.js` | 数据 | 静态数值与内容表：五行、`BALANCE`、`LEVEL`(120 级)、`HEROES`、`STAGES`(81 难)、`SLOTS/QUALITY/SCHOOLS/SETS`、`SLOT_SETS`(衣/链/戒各 10 套)、`RELICS/MOUNTS/PETS`、`ENHANCE`、`buildWaves/buildRoute/battleCounts/power`、`apiBase`、`VERSION` | 表与纯函数 |
 | `balance.js` | 数据 | 数值热更新：启动读缓存覆盖白名单字段，异步拉 `/config/manifest` 写缓存（下次启动生效） | `apply/check/loadCache` |
 | `cloud.js` | 基础 | `localStorage` 封装（账号隔离 key、`:bak`、`:conflict`、v1 迁移）、登录/注册、Bearer+refresh、15s 超时、409 冲突、乐观锁同步状态机、存档 UI | `XY.Storage`、`XY.Cloud.*` |
 | `state.js` | 状态 | 唯一权威存档 `S`：`fresh/load/save/reset`；装备掉落/穿脱/套装/强化/预设；等级经验；`reward()`；关卡解锁与进度 | `XY.State.*` |
@@ -31,7 +31,7 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 | `icons.js` | 表现 | 41 枚 3D 图标注册表 + 汉字兜底 | `XY.Icon.*` |
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集、PIXI Sprite 池 + 2D 回退、阵型/特效/命中拾取 | `XY.Field.*` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、5 槽冷却、四阵型、集火、AI、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
-| `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、对比/强化/预设、一键强化、特效 | `XY.Bag.open` |
+| `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、对比/强化/预设/套装图录、一键 强化、特效 | `XY.Bag.open` |
 | `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经图、侦察、队伍、我的、战斗入口、检查点/结算/续行、失败恢复、战术评级 | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |

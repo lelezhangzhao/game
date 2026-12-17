@@ -35,7 +35,7 @@ global.document = { getElementById: id => id === 'screen' ? screen : null };
 global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
 global.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
 
-for (const file of ['data', 'fashion', 'meta', 'state', 'portraits', 'icons', 'equip-icons', 'bag']) {
+for (const file of ['data', 'balance', 'fashion', 'meta', 'state', 'portraits', 'icons', 'equip-icons', 'bag']) {
   const name = path.join(ROOT_DIR, 'demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -153,7 +153,7 @@ assert.match(html(), /class="eq-detail" aria-live="polite">[\s\S]*灵 · 金箍�
 assert.match(html(), /data-bag="presets"/);
 assert.match(html(), /data-bag="compare"/);
 assert.match(html(), /data-bag="enhance"/);
-for (const ic of ['preset', 'compare', 'enhance']) assert.match(html(), new RegExp('assets/icons/' + ic + '\\.webp'), '装备页底栏应含 3D 图标 ' + ic);
+for (const ic of ['preset', 'codex', 'compare', 'enhance']) assert.match(html(), new RegExp('assets/icons/' + ic + '\\.webp'), '装备页底栏应含 3D 图标 ' + ic);
 
 // 2) 切换角色：chip 选中态与立绘同步；每人独立十槽，未入队角色空槽。
 click('hero:wukong');
@@ -618,9 +618,229 @@ assert.equal(ringDrop.slot, 'ring2', '第七件常装为右戒槽');
 assert.ok(XY.ITEM_NAMES.ring2.includes(ringDrop.name), '右戒掉落名称来自右戒名称池');
 XY.Storage.read = () => null;
 
+// 10m) 槽位套装数据与掉落：衣/链/戒各 10 套、品质三阶、双戒共用戒池、makeGear 末尾抽样。
+assert.equal(XY.SLOT_SETS.length, 30, '槽位套装共 30 套');
+for (const group of ['body', 'neck', 'ring']) {
+  assert.equal(XY.SLOT_SETS.filter(x => x.slot === group).length, 10, group + ' 应有 10 套槽位套装');
+  assert.equal(XY.SLOT_SET_POOL[group].length, 10);
+}
+assert.equal(JSON.stringify(XY.SLOT_SET_POOL.ring2), JSON.stringify(XY.SLOT_SET_POOL.ring), '右戒共用戒指池');
+assert.equal(new Set(XY.SLOT_SETS.map(x => x.id)).size, 30, '槽位套装 id 唯一');
+assert.equal(new Set(XY.SLOT_SETS.map(x => x.name)).size, 30, '槽位套装名称唯一');
+for (const def of XY.SLOT_SETS) {
+  assert.equal(def.stats.length, 3, def.id + ' 应有三阶词条');
+  for (const k of def.stats) assert.ok(['hp', 'def', 'atk', 'magic', 'crit', 'spd', 'heal'].includes(k), def.id + ' 词条非法 ' + k);
+}
+assert.deepEqual([0, 1, 2, 3, 4, 5].map(XY.slotSetTier), [1, 1, 1, 2, 2, 3], '品质三阶映射');
+{
+  XY.Storage.read = () => null;
+  const dropState = XY.State.load();
+  Math.random = () => 0.15;
+  const g = XY.State.makeGear(1);
+  Math.random = origRandom;
+  assert.equal(g.slot, 'body');
+  assert.equal(g.q, 0);
+  assert.equal(g.school, 'guard');
+  assert.equal(g.set, 'qujing');
+  assert.equal(g.name, '锦襕袈裟', '既有掉落随机序列不应被槽位套装扰动');
+  assert.equal(g.slotSet, 'sb02', '掉落按槽位套装池抽样');
+  const box = dropState.heroGear.tang.slots.body;
+  box.items = [Object.assign({}, g, { uid: 7001 })];
+  box.equipped = 0;
+  const silver0 = dropState.silver;
+  Math.random = () => 0.15;
+  const dup = XY.State.drop(1, true);
+  assert.equal(dup.type, 'silver', '同槽位套装重复掉落折银');
+  assert.equal(dropState.silver, silver0 + XY.QUALITY[0].silver);
+  box.items[0].slotSet = 'sb03';
+  Math.random = () => 0.15;
+  const fresh2 = XY.State.drop(1, true);
+  Math.random = origRandom;
+  assert.equal(fresh2.type, 'gear', '槽位套装不同不视为重复');
+  assert.equal(fresh2.item.slotSet, 'sb02');
+  assert.equal(box.items.length, 2);
+}
+
+// 10n) 旧档回填 slotSet：幂等、纠正非法值、四英雄同装属性一致。
+{
+  const legacy = {
+    stage: 1, maxStage: 1, level: 1, exp: 0, keys: [], incense: 3, run: null,
+    heroes: ['tang'], silver: 0, charms: { 5: 0, 10: 0, 20: 0, 30: 0, 50: 0 },
+    speed: 2, uid: 3000, cleared: {},
+    slots: {
+      body: { lv: 2, equipped: 0, items: [{ uid: 3101, q: 3, school: 'guard', affixes: { def: 5 }, name: '旧袍', set: 'qujing', from: 4 }] },
+      neck: { lv: 0, equipped: 0, items: [{ uid: 3102, q: 1, school: 'magic', affixes: { magic: 3 }, name: '旧链', set: 'huoyun', from: 12 }] },
+      ring: { lv: 0, equipped: 0, items: [{ uid: 3103, q: 2, school: 'burst', affixes: { crit: 2 }, name: '旧戒', set: 'pansi', from: 37 }] },
+      ring2: { lv: 0, equipped: 0, items: [{ uid: 3104, slot: 'ring2', q: 4, school: 'burst', affixes: { crit: 3 }, name: '旧戒二', set: 'guizhen', from: 73, slotSet: 'sb01' }] }
+    }
+  };
+  XY.Storage.read = () => legacy;
+  const loaded = XY.State.load();
+  for (const hid of XY.HERO_ORDER) {
+    const sl = loaded.heroGear[hid].slots;
+    for (const sid of ['body', 'neck', 'ring', 'ring2']) {
+      const it = sl[sid].items[0];
+      assert.ok(it.slotSet, hid + ' ' + sid + ' 应回填 slotSet');
+      const pool = sid === 'ring2' ? XY.SLOT_SET_POOL.ring : XY.SLOT_SET_POOL[sid];
+      assert.ok(pool.includes(it.slotSet), hid + ' ' + sid + ' slotSet 应属于槽位池');
+    }
+    assert.notEqual(sl.ring2.items[0].slotSet, 'sb01', hid + ' 非法 slotSet 应被替换为戒池');
+  }
+  assert.equal(JSON.stringify(XY.State.heroGearStats('tang')), JSON.stringify(XY.State.heroGearStats('wukong')), '回填后四英雄属性一致');
+  const once = JSON.stringify(loaded.heroGear);
+  XY.Storage.read = () => JSON.parse(JSON.stringify(loaded));
+  const again = XY.State.load();
+  assert.equal(JSON.stringify(again.heroGear), once, 'slotSet 回填应幂等');
+  // v0.4.18 每人独立存档缺 slotSet，且各英雄 uid 不同：回填结果应一致。
+  const rawPer = { stage: 1, maxStage: 1, level: 1, exp: 0, keys: [], incense: 3, run: null, heroes: ['tang'], silver: 0, charms: { 5: 0, 10: 0, 20: 0, 30: 0, 50: 0 }, speed: 2, uid: 5000, cleared: {}, heroGear: {} };
+  for (const hid of XY.HERO_ORDER) {
+    rawPer.heroGear[hid] = {
+      slots: {
+        body: { lv: 0, equipped: 0, items: [{ uid: 4100 + hid.length, slot: 'body', q: 4, school: 'guard', affixes: { hp: 5 }, name: '同款袍', set: 'qujing', from: 8 }] },
+        ring: { lv: 0, equipped: 0, items: [{ uid: 4200 + hid.length, slot: 'ring', q: 3, school: 'burst', affixes: { crit: 2 }, name: '同款戒', set: 'pansi', from: 28 }] }
+      },
+      presets: [null, null, null]
+    };
+  }
+  XY.Storage.read = () => rawPer;
+  const per = XY.State.load();
+  const ssSet = new Set();
+  for (const hid of XY.HERO_ORDER) {
+    ssSet.add(per.heroGear[hid].slots.body.items[0].slotSet);
+    assert.equal(JSON.stringify(XY.State.heroGearStats(hid)), JSON.stringify(XY.State.heroGearStats('tang')), hid + ' 缺 slotSet 旧档回填后属性一致');
+  }
+  assert.equal(ssSet.size, 1, '回填 hash 不含 uid，四英雄同款装备 slotSet 一致');
+}
+
+// 10o) 槽位套装加成：品质三阶累计、候选覆盖、双戒同套 +1 阶、scale=0 关闭与图录计数。
+{
+  XY.Storage.read = () => null;
+  const st = XY.State.load();
+  const slots = st.heroGear.tang.slots;
+  for (const sid of ['body', 'neck', 'ring', 'ring2']) { slots[sid].items = []; slots[sid].equipped = 0; slots[sid].lv = 0; }
+  const mk = (slot, q, slotSet, uid) => ({ uid: uid || 5000 + q, slot, q, school: 'guard', affixes: {}, name: '测' + slot, set: 'qujing', from: 1, slotSet });
+  const pure = cand => {
+    const old = XY.BALANCE.slotSetScale;
+    XY.BALANCE.slotSetScale = 0;
+    const r = XY.State.heroGearStats('tang', cand);
+    XY.BALANCE.slotSetScale = old;
+    return r;
+  };
+  const slotDelta = cand => {
+    const a = XY.State.heroGearStats('tang', cand), b = pure(cand), o = {};
+    Object.keys(a).forEach(k => { const d = Math.round((a[k] - b[k]) * 100) / 100; if (d) o[k] = d; });
+    return o;
+  };
+  slots.body.items = [mk('body', 0, 'sb01')];
+  assert.deepEqual(slotDelta(), { hp: 30 }, 'q0 凡品一阶只给首词条');
+  slots.body.items = [mk('body', 3, 'sb01')];
+  assert.deepEqual(slotDelta(), { hp: 30, def: 7 }, 'q3 仙品二阶累计前两条');
+  slots.body.items = [mk('body', 5, 'sb01')];
+  assert.deepEqual(slotDelta(), { hp: 30, def: 7, heal: 6 }, 'q5 圣品三阶三条全开');
+  slots.body.items = [mk('body', 0, 'sb01')];
+  assert.deepEqual(slotDelta(mk('body', 5, 'sb01', 5999)), { hp: 30, def: 7, heal: 6 }, '候选换装按候选 slotSet 结算');
+  assert.deepEqual(slotDelta(mk('body', 0, 'sb02', 5998)), { def: 3.5 }, '候选换套按新套结算');
+  assert.deepEqual(XY.State.slotSetItemStats(mk('body', 5, 'sr01'), 0), {}, '错槽位套装不生效');
+  slots.body.items = [];
+  slots.ring.items = [mk('ring', 1, 'sr01', 5101)];
+  slots.ring2.items = [mk('ring2', 1, 'sr01', 5102)];
+  assert.deepEqual(slotDelta(), { crit: 1, atk: 24 }, '双戒同套各 +1 阶（一阶→二阶）');
+  slots.ring2.items = [mk('ring2', 0, 'sr10', 5103)];
+  assert.deepEqual(slotDelta(), { crit: 0.5, atk: 6 }, '双戒不同套不共鸣');
+  slots.ring.items = [mk('ring', 5, 'sr01', 5104)];
+  slots.ring2.items = [mk('ring2', 5, 'sr01', 5105)];
+  assert.deepEqual(slotDelta(), { crit: 1, atk: 24, spd: 3 }, '双戒共鸣封顶三阶');
+  const oldScale = XY.BALANCE.slotSetScale;
+  XY.BALANCE.slotSetScale = 0;
+  assert.deepEqual(XY.State.slotSetItemStats(mk('body', 5, 'sb01'), 0), {}, 'scale=0 关闭槽位套装');
+  XY.BALANCE.slotSetScale = oldScale;
+  st.heroGear.wukong.slots.neck.items = [mk('neck', 2, 'sn03', 5201), mk('neck', 0, 'sn03', 5202)];
+  const counts = XY.State.slotSetCounts();
+  assert.equal(counts.sr01, 2, '双戒同名套计两件');
+  assert.equal(counts.sn03, 2, '图录统计含未穿装备');
+}
+
+// 10p) 数值热更白名单：slotSetScale / slotSetPair 可覆盖，负数与非数值忽略。
+{
+  const oScale = XY.BALANCE.slotSetScale, oPair = XY.BALANCE.slotSetPair;
+  assert.equal(XY.Balance.apply({ slotSetScale: 0.5, slotSetPair: 2 }), true);
+  assert.equal(XY.BALANCE.slotSetScale, 0.5);
+  assert.equal(XY.BALANCE.slotSetPair, 2);
+  XY.Balance.apply({ slotSet: { scale: 0.2, pair: 0 } });
+  assert.equal(XY.BALANCE.slotSetScale, 0.2);
+  assert.equal(XY.BALANCE.slotSetPair, 0);
+  XY.Balance.apply({ slotSetScale: -1, slotSetPair: 'x' });
+  assert.equal(XY.BALANCE.slotSetScale, 0.2, '负数忽略');
+  assert.equal(XY.BALANCE.slotSetPair, 0, '非数值忽略');
+  XY.BALANCE.slotSetScale = oScale; XY.BALANCE.slotSetPair = oPair;
+}
+
 // 11) 装备主页返回调用 onBack。
 click('back');
 assert.equal(onBackCalls, 1, '装备主页返回应触发 onBack');
+
+// 11b) 套装 · 图录页：入口按钮、30 套分组与已得状态、详情/比较/预设槽位套装文案。
+{
+  XY.Storage.read = () => null;
+  const cs = XY.State.load();
+  const mk = (slot, q, slotSet, name, uid) => ({ uid, slot, q, school: 'guard', affixes: { hp: 5 }, name, set: 'qujing', from: 1, slotSet });
+  cs.heroGear.tang.slots.body.items = [mk('body', 3, 'sb01', '蝉衣袍', 6001)];
+  cs.heroGear.tang.slots.body.equipped = 0;
+  cs.heroGear.tang.slots.neck.items = [mk('neck', 1, 'sn03', '宝相链', 6002)];
+  cs.heroGear.tang.slots.neck.equipped = 0;
+  cs.heroGear.tang.slots.ring.items = [mk('ring', 3, 'sr01', '凌霄戒', 6003), mk('ring', 0, 'sr10', '破军戒', 6004)];
+  cs.heroGear.tang.slots.ring.equipped = 0;
+  cs.heroGear.tang.slots.ring2.items = [mk('ring2', 3, 'sr01', '凌霄戒二', 6005)];
+  cs.heroGear.tang.slots.ring2.equipped = 0;
+  cs.heroGear.wukong.slots.body.items = [mk('body', 0, 'sb05', '火浣袍', 6006)];
+  cs.heroGear.wukong.slots.body.equipped = 0;
+  let back2 = 0;
+  XY.Bag.open(() => { back2++; }, 'tang');
+  const root2 = screen.firstElementChild;
+  const click2 = bag => root2.onclick({ target: clickEl(bag) });
+  const html2 = () => root2.innerHTML;
+  const count2 = re => (html2().match(re) || []).length;
+  assert.equal(root2.dataset.page, 'gear');
+  assert.match(html2(), /data-bag="sets"/);
+  assert.match(html2(), /data-bag="sets"[^>]*>[\s\S]*?assets\/icons\/codex\.webp[\s\S]*?btn-tx">图录</, '图录按钮应带 codex 图标');
+  click2('slot:body');
+  assert.match(html2(), /class="eq-detail"[\s\S]*取经人套 · 衣装「蝉衣」二阶 生命\+30 · 防御\+7/, '详情应展示槽位套装与当前加成');
+  click2('slot:ring');
+  assert.match(html2(), /戒指「凌霄」三阶·共鸣/, '双戒同套详情显示共鸣三阶');
+  click2('sets');
+  assert.equal(root2.dataset.page, 'sets');
+  assert.match(html2(), /套装 · 图录/);
+  assert.equal(count2(/class="eq-set-row/g), 30, '图录应列出 30 套');
+  assert.equal(count2(/data-group="/g), 3, '衣装/项链/戒指三组');
+  assert.match(html2(), /槽位套装图录　5 \/ 30/);
+  assert.match(html2(), /衣装 · 2 \/ 10/);
+  assert.match(html2(), /项链 · 1 \/ 10/);
+  assert.match(html2(), /戒指 · 2 \/ 10/);
+  for (const g of ['body', 'neck', 'ring']) {
+    const m = html2().match(new RegExp('data-group="' + g + '">([\\s\\S]*?)</section>'));
+    assert.ok(m, g + ' 分组存在');
+    assert.equal((m[1].match(/class="eq-set-row/g) || []).length, 10, g + ' 组应有 10 行');
+  }
+  assert.match(html2(), /class="eq-set-row owned" data-sset="sb01"[\s\S]*?蝉衣套<em>已得 ×1<\/em>[\s\S]*?一阶 生命\+30 · 二阶 防御\+7 · 三阶 治疗\+6%/);
+  assert.match(html2(), /class="eq-set-row" data-sset="sb02"[\s\S]*?未得/);
+  assert.match(html2(), /class="eq-set-row owned" data-sset="sr01"[\s\S]*?已得 ×2/);
+  click2('back');
+  assert.equal(root2.dataset.page, 'gear');
+  click2('slot:ring');
+  click2('compare');
+  assert.equal(root2.dataset.page, 'compare');
+  assert.match(html2(), /槽位套装/);
+  assert.match(html2(), /戒指「凌霄」三阶·共鸣 → 戒指「破军」一阶/);
+  click2('back');
+  assert.equal(root2.dataset.page, 'gear');
+  click2('presets');
+  assert.match(html2(), /class="bag-dark"[\s\S]*槽位套装　衣 蝉衣二阶 · 项链 宝相一阶 · 左戒 凌霄三阶 · 右戒 凌霄三阶/);
+  click2('back');
+  assert.equal(root2.dataset.page, 'gear');
+  click2('back');
+  assert.equal(back2, 1, '图录/预设返回后装备主页仍调用 onBack');
+  XY.Storage.read = () => null;
+}
 
 // 12) 静态约束：方案 D 样式与图标/全身立绘接入；bag.js 无随机数；文案与音效接入。
 const bagSrc = fs.readFileSync(path.join(ROOT_DIR, 'demo/js/bag.js'), 'utf8');

@@ -408,6 +408,65 @@ def bag_presets(h):
     h.wait_title("一路向西")
 
 
+@case("bag_slot_sets", "slot_sets", "槽位套装：衣/链/戒各 10 套、图录页、双戒共鸣与比较页槽套变化")
+def bag_slot_sets(h):
+    _open_bag(h)
+    h.expect(has_key(h, "bag:sets"), "装备页底栏应有图录入口")
+    h.click("bag:slot:body", settle=0.03)
+    detail = inner_text(h, ".eq-detail")
+    h.expect_in("取经人套", detail, "详情保留原卷主题套")
+    h.expect_in("衣装「蝉衣」二阶", detail, "详情显示槽位套装与阶位")
+    h.expect_in("生命+30 · 防御+7", detail, "详情显示槽位套装当前加成")
+
+    h.click("bag:compare", settle=0.06)
+    h.expect_eq(eq_title(h), "比较 · 衣槽", "比较页标题")
+    h.expect_eq(bag_row(h, "槽位套装"), "衣装「蝉衣」二阶 → 衣装「玄甲」一阶", "比较页槽位套装变化")
+    h.click("bag:back:top", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "比较返回装备页")
+
+    h.click("bag:slot:ring", settle=0.03)
+    h.expect_in("戒指「凌霄」三阶·共鸣", inner_text(h, ".eq-detail"), "双戒同套详情共鸣三阶")
+    h.click("bag:slot:ring2", settle=0.03)
+    h.expect_in("戒指「凌霄」三阶·共鸣", inner_text(h, ".eq-detail"), "右戒同样显示共鸣三阶")
+
+    h.click("bag:sets", settle=0.06)
+    h.expect_eq(eq_title(h), "套装 · 图录", "图录页标题")
+    h.expect_eq(inner_text(h, ".bag-card strong"), "槽位套装图录　4 / 30", "图录已得统计")
+    stats = h.js("""() => {
+      const rows = Array.from(document.querySelectorAll('.eq-set-row'));
+      const groups = {};
+      document.querySelectorAll('.eq-set-group').forEach(g => {
+        groups[g.dataset.group] = {
+          title: (g.querySelector(':scope > strong').textContent || '').trim(),
+          rows: g.querySelectorAll('.eq-set-row').length,
+        };
+      });
+      const owned = rows.filter(r => r.classList.contains('owned')).map(r => r.dataset.sset);
+      return { n: rows.length, groups, owned, divRows: rows.every(r => r.tagName === 'DIV') };
+    }""")
+    h.expect_eq(stats["n"], 30, "图录 30 套")
+    h.expect_eq(sorted(stats["owned"]), ["sb01", "sb02", "sn01", "sr01"], "已得槽位套装")
+    h.expect(stats["divRows"], "图录行应为 div（不新增按钮）")
+    h.expect_eq(stats["groups"]["body"], {"title": "衣装 · 2 / 10", "rows": 10}, "衣装分组")
+    h.expect_eq(stats["groups"]["neck"], {"title": "项链 · 1 / 10", "rows": 10}, "项链分组")
+    h.expect_eq(stats["groups"]["ring"], {"title": "戒指 · 1 / 10", "rows": 10}, "戒指分组")
+    h.expect_eq(inner_text(h, '.eq-set-row[data-sset="sb01"] strong'), "蝉衣套已得 ×1", "蝉衣已得")
+    h.expect_eq(inner_text(h, '.eq-set-row[data-sset="sb03"] strong'), "虎纹套未得", "未得行")
+    h.expect_eq(inner_text(h, '.eq-set-row[data-sset="sr01"] strong'), "凌霄套已得 ×2", "双戒同名套计两件")
+    h.expect_eq(inner_text(h, '.eq-set-row[data-sset="sb01"] small'), "一阶 生命+30 · 二阶 防御+7 · 三阶 治疗+6%", "图录三阶加成")
+    h.click("bag:back:foot", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "图录页脚返回装备页")
+
+    h.click("bag:presets", settle=0.06)
+    h.expect_in("槽位套装", inner_text(h, ".bag-dark"), "预设页槽位套装摘要")
+    h.expect_in("衣 蝉衣二阶", inner_text(h, ".bag-dark"), "预设页衣装摘要")
+    h.expect_in("左戒 凌霄三阶", inner_text(h, ".bag-dark"), "预设页双戒摘要")
+    h.click("bag:back:foot", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "预设页脚返回")
+    h.click("bag:back:top", settle=0.08)
+    h.wait_title("一路向西")
+
+
 @case("bag_maxed_disabled", "maxed", "十槽满级时一键强化与强化按钮禁用")
 def bag_maxed_disabled(h):
     _open_bag(h)

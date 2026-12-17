@@ -19,6 +19,28 @@ XY.State = (function () {
     return o;
   }
 
+  function slotSetGroup(slotId) { return slotId === 'ring2' ? 'ring' : slotId; }
+  function slotSetPool(slotId) {
+    var group = slotSetGroup(slotId);
+    return (XY.SLOT_SET_POOL && XY.SLOT_SET_POOL[group]) || null;
+  }
+  function slotSetDefFor(item) {
+    if (!item || !item.slotSet || !XY.SLOT_SET_MAP) return null;
+    var def = XY.SLOT_SET_MAP[item.slotSet];
+    return def && slotSetGroup(item.slot) === def.slot ? def : null;
+  }
+  function slotSetValid(sl, id) {
+    var def = id && XY.SLOT_SET_MAP && XY.SLOT_SET_MAP[id];
+    return !!(def && def.slot === slotSetGroup(sl.id));
+  }
+  /* 旧档无 slotSet：用物品自身字段做 FNV-1a 幂等回填（不含 uid，四英雄一致） */
+  function slotSetHash(it, sl) {
+    var key = [sl.id, it.set || '', it.school || '', it.name || '', it.from == null ? '' : it.from].join('|');
+    var h = 2166136261;
+    for (var i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
   function cleanBox(src, sl) {
     var box = src && typeof src === 'object' ? src : { lv: 0, items: [], equipped: 0 };
     box.lv = Math.min(XY.ENHANCE.max, Math.max(0, Math.floor(box.lv) || 0));
@@ -28,7 +50,11 @@ XY.State = (function () {
       if (!it.slot) it.slot = sl.id;
       if (!it.uid) it.uid = S.uid++;
       S.uid = Math.max(S.uid, it.uid + 1);
-      if (!sl.catalog && !it.affixes) it.affixes = rollAffixes(it.q, true);
+      if (!sl.catalog) {
+        if (!it.affixes) it.affixes = rollAffixes(it.q, true);
+        var ssPool = slotSetPool(sl.id);
+        if (ssPool && !slotSetValid(sl, it.slotSet)) it.slotSet = ssPool[slotSetHash(it, sl) % ssPool.length];
+      }
     });
     if (!box.items[box.equipped]) box.equipped = 0;
     return box;
@@ -247,11 +273,14 @@ XY.State = (function () {
     var q = qualityFor(lv), school = pickWeighted(XY.schoolWeights(lv));
     var pool = XY.ITEM_NAMES[slot.id], volume = Math.floor((lv - 1) / 9);
     var theme = idx < 6 && Math.random() < 0.3;
-    return {
+    var item = {
       uid: S.uid++, slot: slot.id, q: q, school: school, affixes: rollAffixes(q),
       name: theme ? XY.STAGES[volume * 9 + idx].prize : pool[Math.floor(Math.random() * pool.length)],
       set: theme ? XY.SETS[volume].id : school, from: lv
     };
+    var ssPool = slotSetPool(slot.id);
+    if (ssPool) item.slotSet = ssPool[Math.floor(Math.random() * ssPool.length)];
+    return item;
   }
 
   /* 掉落：每位已入队英雄各自一件；重复或低档 → 折银 */
@@ -263,7 +292,7 @@ XY.State = (function () {
       var item = makeGear(stageLv);
       var slot = slotsOf(hid)[item.slot];
       var better = slot.items.some(function (it) {
-        return it.school === item.school && it.set === item.set && it.q >= item.q;
+        return it.school === item.school && it.set === item.set && it.q >= item.q && (it.slotSet || '') === (item.slotSet || '');
       });
       var res;
       if (better) {
@@ -323,6 +352,42 @@ XY.State = (function () {
     return { id: school.id, name: school.name, stats: [keys[0], keys[1] || keys[0], keys[0]] };
   }));
 
+  function slotSetScale() {
+    var v = XY.BALANCE && XY.BALANCE.slotSetScale;
+    return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
+  }
+  function slotSetPairStep() {
+    var v = XY.BALANCE && XY.BALANCE.slotSetPair;
+    return typeof v === 'number' && isFinite(v) && v > 0 ? v : 0;
+  }
+  function slotSetItemStats(item, pair) {
+    var out = {};
+    var def = slotSetDefFor(item);
+    if (!def) return out;
+    var scale = slotSetScale();
+    if (!scale) return out;
+    var tier = Math.min(3, XY.slotSetTier(item.q) + (pair || 0));
+    def.stats.forEach(function (stat, i) {
+      if (tier >= i + 1) out[stat] = (out[stat] || 0) + units[stat] * (i + 1) * scale;
+    });
+    return out;
+  }
+  function slotSetCounts() {
+    var counts = {};
+    XY.HERO_ORDER.forEach(function (hid) {
+      var g = S && S.heroGear && S.heroGear[hid];
+      if (!g || !g.slots) return;
+      ['body', 'neck', 'ring', 'ring2'].forEach(function (id) {
+        var box = g.slots[id];
+        if (!box || !Array.isArray(box.items)) return;
+        box.items.forEach(function (it) {
+          if (slotSetDefFor(it)) counts[it.slotSet] = (counts[it.slotSet] || 0) + 1;
+        });
+      });
+    });
+    return counts;
+  }
+
   function heroGearStats(heroId, candidate) {
     var slots = slotsOf(heroId);
     var sum = { hp: 0, atk: 0, def: 0, magic: 0, crit: 0, spd: 0, heal: 0 };
@@ -338,6 +403,21 @@ XY.State = (function () {
       set.stats.forEach(function (stat, i) {
         if (counts[set.id] >= (i + 1) * 2) sum[stat] += units[stat] * (i + 1) * 2;
       });
+    });
+    var eq = {};
+    ['body', 'neck', 'ring', 'ring2'].forEach(function (id) {
+      var box = slots[id];
+      eq[id] = candidate && candidate.slot === id ? candidate : (box ? box.items[box.equipped] : null);
+    });
+    var ringDef = slotSetDefFor(eq.ring), ring2Def = slotSetDefFor(eq.ring2);
+    var pairOn = !!(ringDef && ring2Def && ringDef.slot === 'ring' && eq.ring.slotSet === eq.ring2.slotSet);
+    var pairStep = slotSetPairStep();
+    ['body', 'neck', 'ring', 'ring2'].forEach(function (id) {
+      var it = eq[id];
+      if (!it) return;
+      var pair = pairOn && (id === 'ring' || id === 'ring2') ? pairStep : 0;
+      var st = slotSetItemStats(it, pair);
+      Object.keys(st).forEach(function (k) { sum[k] = (sum[k] || 0) + st[k]; });
     });
     return sum;
   }
@@ -651,6 +731,8 @@ XY.State = (function () {
     enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance, autoEnhanceAll: autoEnhanceAll,
     equip: equip, unlockFor: unlockFor, clearStage: clearStage,
     pickWeighted: pickWeighted, available: available, reward: reward, preset: preset,
-    setCounts: setCounts, sets: sets, units: units
+    setCounts: setCounts, sets: sets, units: units,
+    slotSetScale: slotSetScale, slotSetPairStep: slotSetPairStep,
+    slotSetItemStats: slotSetItemStats, slotSetCounts: slotSetCounts
   };
 })();
