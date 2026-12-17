@@ -336,6 +336,52 @@ def battle_controls(h):
     h.wait_title("一路向西")
 
 
+@case("battle_kill_exp", "battle_full", "击杀小怪即时获得经验并升级刷新 HUD，失败撤退回滚本段击杀经验", timeout=15000)
+def battle_kill_exp(h):
+    h.wait_title("一路向西")
+    h.js("() => { const s = XY.State.get(); s.level = 15; s.exp = XY.LEVEL.need(15) - 1; }")
+    h.click("do:prepare", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    h.expect_eq(label_of(h, "do:select@tang"), "唐僧 Lv.15", "战斗初始等级")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.bt-party .bt-lv')).every(e => e.textContent.trim() === 'Lv.15')"),
+        True,
+        "HUD 初始等级",
+    )
+    # 等击杀小怪：日志出现击杀与经验，全队 HUD 实时升到 Lv.16。
+    h.wait_js(
+        "() => { const el = document.querySelector('.bt-log');"
+        " return !!el && /击杀 [1-9]/.test(el.textContent) && /经验 \\+\\d+/.test(el.textContent); }",
+        timeout=8000,
+        label="击杀小怪出现经验日志",
+    )
+    h.wait_js(
+        "() => Array.from(document.querySelectorAll('.bt-party .bt-lv')).every(e => e.textContent.trim() === 'Lv.16')",
+        timeout=8000,
+        label="击杀升级后 HUD 等级刷新",
+    )
+    h.expect_eq(label_of(h, "do:select@tang"), "唐僧 Lv.16", "升级后头像可访问文案同步")
+    h.expect_eq(h.state()["level"], 16, "击杀经验即时升级")
+    # 撤退按失败回滚本段击杀经验（含刚升的等级）。
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")
+    h.click("do:quit", settle=0.1)
+    h.wait_title("全队倒下")
+    s = h.state()
+    h.expect_eq(s["level"], 15, "失败撤退回滚击杀升级")
+    h.expect_eq(s["exp"], 328, "失败撤退回滚击杀经验")
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二十八难 · 回营")
+    h.expect_eq(row_text(h, "等级"), "Lv.15 · 经验 328/329", "回营展示回滚后的等级")
+    h.expect_eq(row_text(h, "返还银两"), "+0", "未过段返还银两")
+    h.click("do:next", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")
+
+
 @case("battle_auto_form", "battle_full", "自动托管按推荐自动切阵并进入冷却，手动托管不自动切阵", timeout=20000)
 def battle_auto_form(h):
     h.wait_title("一路向西")

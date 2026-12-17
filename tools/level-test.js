@@ -28,6 +28,15 @@ for (let i = 2; i <= 120; i++) assert.ok(XY.LEVEL.need(i) >= XY.LEVEL.need(i - 1
 assert.equal(XY.LEVEL.clearExp({ lv: 1 }), 94);
 assert.equal(XY.LEVEL.repeatExp({ lv: 1 }), 47);
 assert.equal(XY.LEVEL.clearExp({ id: 5 }), 150);
+// 击杀小怪经验：普通/特殊小怪 1，精英 3，妖王 5；幻影/镜像幻身/经卷不计。
+for (const kind of ['normal','armor','resist','assassin','ranged','flying','healer','summoner','hexer','breaker']) {
+  assert.equal(XY.LEVEL.killExp({ lv: 1 }, { kind }), 1, kind + ' 击杀经验');
+}
+assert.equal(XY.LEVEL.killExp({ lv: 1 }, { kind: 'elite' }), 3, '精英击杀经验');
+assert.equal(XY.LEVEL.killExp({ lv: 1 }, { kind: 'boss' }), 5, '妖王击杀经验');
+for (const foe of [null, undefined, { kind: 'boss', fake: true }, { kind: 'elite', clone: {} }, { kind: 'scroll' }]) {
+  assert.equal(XY.LEVEL.killExp({ lv: 1 }, foe), 0, '不计经验的敌人');
+}
 
 // 2) 新档与旧存档清洗。
 let s = fresh();
@@ -131,4 +140,4 @@ assert.ok(XY.HEROES.tang.support.every(sk => sk.cd > 0 || sk.kind === 'x'), '辅
 assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => XY.HEROES[id].ult.cd > 0), '所有绝技应配置冷却');
 assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => !('rage' in XY.HEROES[id])), '角色数据不应再有怒气');
 
-console.log('通过等级系统回归（120 级曲线 / 存档清洗 / 经验升级与满级 / 属性加成 / 主线与 meta 经验 / 去怒气）');
+console.log('通过等级系统回归（120 级曲线 / 击杀小怪经验 / 存档清洗 / 经验升级与满级 / 属性加成 / 主线与 meta 经验 / 去怒气）');

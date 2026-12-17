@@ -90,6 +90,10 @@ XY.Battle = (function () {
     if (!s || s.over) return;
     s.over = true;
     cancelAnimationFrame(raf);
+    if (!win && s.expBase && XY.State?.get) {
+      const st = XY.State.get();
+      if (st) { st.level = s.expBase.level; st.exp = s.expBase.exp; }
+    }
     sound(win ? 'kill' : 'death');
     XY.Music?.battleEnd(win);
     XY.UI.end(win, s.earned, s.stats);
@@ -115,7 +119,7 @@ XY.Battle = (function () {
     s = { stage, id:stage.id, env:stage.id === 81, team, wave:cp.wave || 1, earned:cp.earned || 0,
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
       auto:auto !== false, speed:[1,2,3].includes(XY.Settings?.get?.().speed) ? XY.Settings.get().speed : 1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
-      opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0 };
+      opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0, expGained:0 };
     XY.Music?.battleStart(!!(s.dungeon || s.env || stage.trial || stage.trait));
     root = document.getElementById('screen');
     begin();
@@ -127,8 +131,13 @@ XY.Battle = (function () {
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
+  function snapshotExp() {
+    const st = XY.State && XY.State.get ? XY.State.get() : null;
+    s.expBase = st ? { level: st.level, exp: st.exp } : null;
+  }
   function begin() {
     const { wave, id, stage } = s;
+    snapshotExp();
     s.team.forEach((h,i) => {
       const [x,y] = home(h);
       Object.assign(h, { x,y, lock:0, next:.3+i*.19, hitUntil:0, attackUntil:0, barrier:0, barrierUntil:0,
@@ -293,6 +302,11 @@ XY.Battle = (function () {
       if (e.kind !== 'scroll') row.kills++;
       if (e.base) s.kills++;
       if (s.focus === e) s.focus = null;
+      const gain = XY.LEVEL.killExp ? XY.LEVEL.killExp(s.stage, e) : 0;
+      if (gain > 0 && XY.State && XY.State.addExp) {
+        const up = XY.State.addExp(gain);
+        s.expGained = (s.expGained || 0) + up.gained;
+      }
     }
     return amount;
   }
@@ -655,6 +669,7 @@ XY.Battle = (function () {
     if (!s.foes.length || (s.copies && !alive(s.main))) {
       s.delay = 1.6;
       s.earned = Math.round(s.total*[0,.2,.5,1][s.wave]);
+      snapshotExp();
       report(s.wave === 3 ? '功成 · 取经路上再进一步' : '此段已过 · 休整回气');
       return;
     }
@@ -769,6 +784,7 @@ XY.Battle = (function () {
       h.hpBar = card.querySelector('.bt-track i');
       h.expBar = card.querySelector('.bt-exp i');
       h.expTrack = card.querySelector('.bt-exp');
+      h.lvTag = card.querySelector('.bt-lv');
       h.dots = card.querySelectorAll('.bt-dots i');
     });
   }
@@ -807,9 +823,10 @@ XY.Battle = (function () {
       b.disabled=!!s.formCd;
     }
     const f=tally();
-    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
-    text('.bt-log',`${form}　伤害 ${Math.round(f.damage)}　击杀 ${f.kills}　减免 ${Math.round(f.saved)}`);
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false };
+    const lvText = 'Lv.' + lv.level;
+    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
+    text('.bt-log',`${form}　伤害 ${Math.round(f.damage)}　击杀 ${f.kills}　${lv.maxed ? '经验 已满级' : '经验 +' + (s.expGained || 0)}`);
     const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
     s.team.forEach(h => {
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
@@ -818,6 +835,11 @@ XY.Battle = (function () {
       h.hpBar.style.width = rate(h)*100+'%';
       if (h.expBar) h.expBar.style.width = expPct+'%';
       if (h.expTrack) h.expTrack.classList.toggle('maxed',!!lv.maxed);
+      if (h.lvTag && h.lvTag.textContent !== lvText) h.lvTag.textContent = lvText;
+      if (typeof h.card.setAttribute === 'function') {
+        const aria = h.cfg.name + ' ' + lvText;
+        if (h.card.getAttribute('aria-label') !== aria) h.card.setAttribute('aria-label', aria);
+      }
       h.skills.forEach((skill,i) => {
         const used = !!(skill && skill.uses && ((h.uses && h.uses[skill.id]) || 0) >= skill.uses);
         const canRevive = !(skill && skill.kind === 'revive') || s.team.some(u => !alive(u));

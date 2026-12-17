@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.15';
+XY.VERSION = '0.4.16';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -26,7 +26,13 @@ XY.LEVEL = {
     return 1 + (lv - 1) * XY.LEVEL.perLevel;
   },
   clearExp: function (stage) { return 80 + 14 * (stage.lv || stage.id || 1); },
-  repeatExp: function (stage) { return 40 + 7 * (stage.lv || stage.id || 1); }
+  repeatExp: function (stage) { return 40 + 7 * (stage.lv || stage.id || 1); },
+  killExp: function (stage, foe) {
+    if (!foe || foe.fake || foe.clone || foe.kind === 'scroll') return 0;
+    if (foe.kind === 'elite') return 3;
+    if (foe.kind === 'boss') return 5;
+    return 1;
+  }
 };
 
 XY.elemRate = function (atkElem, defElem) {

@@ -34,6 +34,12 @@ XY.State.load();
 const state = XY.State.get();
 const select = id => click({target:{closest:()=>({dataset:{do:'form',id}})}});
 const press = dataset => click({target:{closest:()=>({dataset})}});
+const totalExp = () => {
+  const i = XY.State.expInfo();
+  let sum = 0;
+  for (let l = 1; l < i.level; l++) sum += XY.LEVEL.need(l);
+  return sum + i.exp;
+};
 // 人数缩放：单人前 3 难、双人第 4 难缩怪，显式 counts 与三人及以上不变。
 assert.deepEqual(XY.battleCounts(XY.STAGES[0], 1), [26,26,30]);
 assert.deepEqual(XY.battleCounts(XY.STAGES[1], 1), [28,28,34]);
@@ -56,6 +62,8 @@ for (const stage of XY.STAGES) {
     if (items.length) XY.State.equip(kind,items.length-1);
   }
   result = null;
+  const expStart = stage.id===1 ? totalExp() : 0;
+  let killedExp = false;
   XY.Battle.start(stage,null,'锋矢',true);
   if (stage.id===1) {
     assert.equal(battle.rage, undefined, '战斗不应再有怒气状态');
@@ -80,6 +88,10 @@ for (const stage of XY.STAGES) {
     if (battle.delay > 0 && battle.delay < .9) assert.ok(!battle.effects.some(f=>f.type==='buddha'),'转段不应遗留佛光特效');
     if (battle.delay > 0 && battle.delay < .5) assert.equal(battle.effects.length,0,'转段等待后特效应全部淡出');
     assert.ok(battle.foes.filter(e=>e.hp>0).length<=100);
+    if (stage.id===1 && battle.expGained>0) {
+      assert.ok(totalExp() > expStart, '击杀小怪应即时增加经验');
+      killedExp = true;
+    }
     if (stage.id===1 && i===3) {
       const cycle = () => { press({do:'speed'}); return battle.speed; };
       assert.deepEqual([cycle(),cycle(),cycle()], [2,3,1], '速度应 ×1 → ×2 → ×3 循环');
@@ -101,6 +113,11 @@ for (const stage of XY.STAGES) {
     if (battle.copies) click({target:{closest:sel=>sel.includes('ground')?root:null}});
   }
   assert.ok(result?.win,`第 ${stage.id} 难未通关，停在第 ${checkpoint.wave} 段`);
+  if (stage.id===1) {
+    assert.ok(killedExp, '首难战斗击杀小怪应获得经验');
+    assert.ok(battle.expGained>0, '首难击杀经验应累计到日志统计');
+    assert.equal(totalExp() - expStart, battle.expGained, '击杀经验应即时计入等级经验');
+  }
   assert.deepEqual([...waves],[1,2,3]);
   const elapsed = steps*0.3;
   if (stage.id<=3) {
@@ -127,6 +144,25 @@ press({do:'speed'});
 assert.equal(battle.speed, 1);
 assert.equal(prefs.speed, 1, '切换倍速应写回设置');
 XY.Battle.stop();
+// 击杀小怪即时得经验；失败/撤退回滚本段未结算的击杀经验，防复活与重试刷取。
+assert.ok(state.level < XY.LEVEL.max, '测试存档不应已满级');
+const lvBase = state.level, expBase = state.exp, totalBase = totalExp();
+result = null;
+XY.Battle.start(XY.STAGES[0], null, '锋矢', false);
+let clock3 = performance.now();
+for (let i=0; i<600 && result===null; i++) {
+  frame(clock3+=300);
+  if (battle.kills > 0 && battle.expGained > 0) break;
+}
+assert.ok(battle.kills > 0 && battle.expGained > 0, '击杀小怪应即时获得经验');
+assert.ok(totalExp() > totalBase, '击杀经验应立刻计入等级经验');
+press({do:'pause'});
+assert.equal(battle.paused, true, '撤退前应进入暂停');
+press({do:'quit'});
+assert.equal(result?.win, false, '撤退按失败结算');
+assert.deepEqual([state.level, state.exp], [lvBase, expBase], '失败撤退应回滚本段未结算击杀经验');
+assert.equal(totalExp(), totalBase, '失败撤退后总经验回到段首');
+XY.Battle.stop();
 // 阵形：手动托管不自动切阵且手动切阵有 3 秒冷却；自动托管按推荐自动切阵并同样进入冷却。
 let clock2 = performance.now();
 XY.Battle.start(XY.STAGES[6], null, '锋矢', false);
@@ -148,4 +184,4 @@ for (let i=0; i<40 && !battle.over; i++) {
 assert.ok(autoSwitched, '自动托管应按推荐自动切阵');
 assert.notEqual(battle.form, '锋矢', '自动切阵离开初始阵形');
 XY.Battle.stop();
-console.log(`通过 ${XY.STAGES.length} 难三段战斗、冷却制 5 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却与断点恢复`);
+console.log(`通过 ${XY.STAGES.length} 难三段战斗、击杀小怪即时经验与失败回滚、冷却制 5 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却与断点恢复`);
