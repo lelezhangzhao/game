@@ -23,8 +23,9 @@
 | `tools/e2e/mock_api.py` | 与 `server/` 路由契约一致的内存 Mock：注册 / 登录 / refresh、云存档 CAS 与 409 冲突、排行榜、公告、配置；记录请求日志 |
 | `tools/e2e/fixtures.py` | 确定性存档 fixture：固定时间 `2026-01-15 12:00 +08:00`、固定日 / 周键、新号 / 富余 / 装备 / 强化 / 预设 / 满级 / 续行 / 失败 / 副本 / 云端冲突等存档，以及纯 Python 等级经验复算 |
 | `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图 |
+| `tools/e2e/audio_stub.js` | 确定性 WebAudio 桩（与 `tools/music-test.js` 共用）：Mock `AudioContext` / 参数 / 振荡器 / 噪声源 / 增益 / 滤波器，记录 `window.__audio`（contexts / oscs / sources / gains / starts / stops / resumes / suspends），不产生真实声音 |
 | `tools/e2e/cases.py` | `@case` 注册表、公共断言与 DOM 读取工具（`inner_text`、`row_text`、`label_of`、`wait_title`、`btn_disabled` 等） |
-| `tools/e2e/cases_*.py` | 38 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 |
+| `tools/e2e/cases_*.py` | 40 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 |
 | `tools/e2e/report.py` | 汇总报告：按钮流分组、未覆盖清单、JSON 落盘、退出码判定 |
 
 ## 三、运行方式
@@ -71,7 +72,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - **同源单服务**：页面与 Mock API 同端口同源，不依赖公网 / 后端数据库；云存档、登录、冲突、排行榜均在内存 Mock 中复现真实契约（含 revision CAS、409 冲突带当前档、401）。
 - **固定时间与随机**：`Date` 固定到 `2026-01-15T12:00:00+08:00`（日键 / 周键确定）；`Math.random` 为固定种子 LCG，用例可用 `__setRandom(value)` / `__setRandomSeq([...])` 覆盖（如强化成功 0.01 / 失败 0.99、抽卡保底）。
 - **隔离**：每用例新建浏览器 context，先打开 `/xiyou/__blank` 清空再写入 fixture 的 `localStorage` 后进入游戏；`MockAPI.reset()` 清空内存数据。
-- **无副作用桩**：`navigator.vibrate` 记录调用，`clipboard.writeText` 记录文本，`wakeLock` 记录申请 / 释放，声音在无头环境不阻塞。
+- **无副作用桩**：`navigator.vibrate` 记录调用，`clipboard.writeText` 记录文本，`wakeLock` 记录申请 / 释放；`AudioContext` 由 `audio_stub.js` Mock 并记录节点 / 调度，声音在无头环境不阻塞、不产生真实音频。
 - **零噪声门禁**：除用例显式 `allow_console(pattern)` 的预期错误（如错误密码 401 资源报错）外，任何 `console.error`、未捕获异常、非预期对话框都会使该用例失败。
 
 ## 五、按钮发现、归一化与覆盖门禁
@@ -92,7 +93,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - 禁用按钮不允许只做 `disabled` 检查：用例必须真实点击（`click_disabled` 会先确认 `disabled` / 状态未变化，再尝试点击并断言 `state` 未被改变）。
 - 覆盖按「按钮 key」而非「点击次数」计：同一 key 在多个状态下的点击合并计数，状态分支通过多个 fixture / 用例覆盖。
 
-## 六、用例清单（38 个）
+## 六、用例清单（40 个）
 
 | 文件 | 用例（fixture） |
 |---|---|
@@ -102,8 +103,9 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | `cases_flow.py` | `recovery_failed_free`(run_failed_free) 首败免费护持与香火复活；`recovery_failed_incense`(run_failed_rich)；`recovery_failed_nocus`(run_failed_nocus)；`recovery_continue`(run_continue) 继续取经与放弃确认；`recovery_continue_play`(run_continue) 续行战斗 / 暂停 / 撤退 / 结算；`settle_win`(almost_cleared) 第八十一难通关；`settle_auto_continue`(run_stage28) 自动续行第二十九难 |
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
 | `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全卷图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像施法、四角色技能栏、倍速、托管、暂停撤退与结算 |
+| `cases_audio.py` | `music_flow`(fresh) 首屏未手势不建 AudioContext / 客栈·营地·战斗场景切换 / 我的页音乐开关与持久化 / 暂停压低 / 撤退结算乐句回落 / 生命周期挂起恢复 / `?music=0&sound=0` 静音种子；`music_legacy_muted`(legacy_muted) 旧档 `sound=false` 无 `music` 字段迁移为音乐关闭并可手动开启 |
 
-当前基线：**38 用例全过、207/207 按钮已点击、未覆盖 0、步骤 463、断言 1442**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 6、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线：**40 用例全过、208/208 按钮已点击、未覆盖 0、步骤 482、断言 1519**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 7、recovery 6、scout 4、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 
@@ -127,7 +129,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 
 - 本套件验证浏览器中的 Web 包（同一份 `demo/` 同步为 APK 的 `app/www`），不替代真机安装、启动与人工抽查；MIUI 真机 `adb` 受 `INJECT_EVENTS` 限制无法注入点击，仍以 `install -r` + 启动 + 人工点击为准。
 - 使用 `prefers-reduced-motion: reduce` 与 390×844 视口保证稳定和速度；360px 窄屏与动效观感由既有静态测试 / 专项巡检覆盖。
-- Canvas 战斗画面像素、音效播放不在此套件断言范围，战斗用例断言战斗状态、技能冷却、按钮文案与结算数据。
+- Canvas 战斗画面像素与真实听感不在此套件断言范围：战斗用例断言战斗状态、技能冷却、按钮文案与结算数据；音乐合成通过 Mock AudioContext 断言共享上下文、场景状态机、调度节点带 stop、duck / cue / 挂起与静音种子，音色与听感仍需人工抽查。
 - **新增按钮必须同时扩展用例**：界面新增按钮后，全量运行会因出现未点击 key 返回退出码 3。扩展步骤：
   1. 在对应 `cases_*.py` 中用 `@case("名称", "fixture", "说明")` 新增用例，或用例内点击新按钮；
   2. 需要新存档状态时在 `tools/e2e/fixtures.py` 增加 fixture 与存档构造；

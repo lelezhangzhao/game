@@ -19,8 +19,8 @@ XY.UI = (() => {
     if (/^(redeem|buy)-/.test(action)) return 'exchange';
     if (/^wear-/.test(action)) return 'wardrobe';
     if (/^codex-/.test(action)) return 'claim';
-    const t = /^toggle:(auto|sound|vibrate)$/.exec(action);
-    if (t) return t[1];
+    const t = /^toggle:(auto|music|sound|vibrate)$/.exec(action);
+    if (t) return t[1] === 'music' ? 'sound' : t[1];
     return '';
   };
   const btn = (action,text,primary=false,disabled=false,icon,aria='') => {
@@ -69,6 +69,10 @@ XY.UI = (() => {
   }
   function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null) {
     enter(type,back);
+    if (XY.Music) {
+      if (type === 'meta') XY.Music.scene(tab === 'inn' ? 'inn' : 'camp');
+      else if (type !== 'battle' && type !== 'gear' && type !== 'sync') XY.Music.scene('camp');
+    }
     screen.innerHTML = `<header class="mast"><h2>${title}</h2>${right}</header>` +
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
@@ -176,7 +180,7 @@ XY.UI = (() => {
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
     const lvText = lv ? `　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}` : '';
     page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}${lvText}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
-      row('技能释放',toggle('auto','自动','手动'))+row('音效',toggle('sound'))+row('振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
+      row('技能释放',toggle('auto','自动','手动'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
       row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},

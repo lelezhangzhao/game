@@ -4,7 +4,7 @@
 
 1. `pip install -r server/requirements.txt -r server/requirements-dev.txt`
 2. `bash tools/check-js.sh`（`demo/js/*.js` 语法检查）
-3. 12 套 node 回归：
+3. 13 套 node 回归：
 
 | 脚本 | 覆盖 |
 |---|---|
@@ -20,10 +20,11 @@
 | `icon-test.js` | 图标注册表与兜底 |
 | `effect-test.js` | 战斗特效 |
 | `bag-ui-test.js` | 装备页 UI |
+| `music-test.js` | 音乐系统：共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算 cue、URL 静音与降级 |
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，38 用例 / 207 按钮覆盖门禁 / 1442 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，40 用例 / 208 按钮覆盖门禁 / 1519 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
 
 ## 全按钮真实点击 e2e
 

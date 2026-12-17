@@ -1,16 +1,24 @@
 (() => {
-  const settings = {sound:true, vibrate:true, auto:true, formation:'锋矢', speed:1};
+  const settings = {sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1};
   const key = 'xy_settings_v1';
+  const urlSoundOff = /[?&]sound=0(?:&|$)/.test(location.search);
+  const urlMusicOff = /[?&]music=0(?:&|$)/.test(location.search);
   try {
     const old = JSON.parse(localStorage.getItem(key));
     for (const k of ['sound','vibrate','auto']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
+    if (typeof old?.music === 'boolean') settings.music = old.music;
+    else if (old && old.sound === false) settings.music = false;
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
     if ([1,2,3].includes(old?.speed)) settings.speed = old.speed;
   } catch {}
+  // URL 静音是启动种子：优先级高于本地旧档，避免启动 setOn 把它覆盖回去。
+  if (urlSoundOff) settings.sound = false;
+  if (urlMusicOff) settings.music = false;
   XY.Settings = {
     get: () => settings,
     save() {
       XY.Sound.setOn(settings.sound);
+      XY.Music?.setOn(settings.music);
       try { localStorage.setItem(key, JSON.stringify(settings)); }
       catch { XY.UI.toast('设置无法写入，请检查存储空间'); }
     }
@@ -28,9 +36,13 @@
   }
   function pause() {
     if (XY.Battle.isBattling()) XY.Battle.pause();
+    XY.Music?.suspend('lifecycle');
     keepAwake(false);
   }
-  function resume() { if (XY.Battle.isBattling()) keepAwake(true); }
+  function resume() {
+    XY.Music?.resume('lifecycle');
+    if (XY.Battle.isBattling()) keepAwake(true);
+  }
   XY.Native = {
     app: !!window.Capacitor?.isNativePlatform?.(), keepAwake,
     onAppPause:pause, onAppResume:resume,
@@ -46,13 +58,14 @@
   document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
   window.addEventListener('pagehide', pause);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') XY.Native.onBack(); });
-  document.addEventListener('pointerdown', () => XY.Sound.unlock(), {once:true});
+  document.addEventListener('pointerdown', () => { XY.Sound.unlock(); XY.Music?.unlock(); }, {once:true});
   document.addEventListener('click', e => {
     if (settings.vibrate && e.target.closest('button')) navigator.vibrate?.(10);
   }, true);
   window.addEventListener('error', e => { XY.LAST_ERROR = e.message; XY.UI.toast('运行异常：' + e.message); });
   window.addEventListener('unhandledrejection', e => XY.UI.toast('操作未完成：' + (e.reason?.message || '请重试')));
   XY.Sound.setOn(settings.sound);
+  XY.Music?.setOn(settings.music);
   XY.State.load();
   if (XY.Meta && XY.Meta.boot) {
     XY.Meta.boot(XY.State.get());

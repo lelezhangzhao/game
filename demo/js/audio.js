@@ -8,8 +8,8 @@ XY.Sound = (function () {
   try { if (/[?&]sound=0/.test(location.search)) ON = false; } catch (e) {}
   var last = {};
 
-  function ensure() {
-    if (!ON) return null;
+  // 只负责建/恢复共享 AudioContext，不受音效开关影响（背景音乐复用同一上下文与压缩器）。
+  function ensureCtx() {
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -19,14 +19,24 @@ XY.Sound = (function () {
       var comp = ctx.createDynamicsCompressor();   // 防叠加爆音
       master.connect(comp);
       comp.connect(ctx.destination);
-      // 预生成 0.6s 白噪声（挥击/命中底噪复用）
+      // 预生成 0.6s 白噪声（挥击/命中/鼓点底噪复用）
       var len = Math.floor(ctx.sampleRate * 0.6);
       noise = ctx.createBuffer(1, len, ctx.sampleRate);
       var d = noise.getChannelData(0);
       for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') { try { ctx.resume(); } catch (e) {} }
+    if (ctx.state === 'suspended') {
+      try {
+        var p = ctx.resume();
+        if (p && p.catch) p.catch(function () {});
+      } catch (e) {}
+    }
     return ctx;
+  }
+
+  function ensure() {
+    if (!ON) return null;
+    return ensureCtx();
   }
 
   function env(g, t0, a, d, peak) {
@@ -115,10 +125,13 @@ XY.Sound = (function () {
     }
   }
 
-  function unlock() { ensure(); }
+  function unlock() { if (ON) ensureCtx(); }
 
   return {
-    play: play, unlock: unlock,
+    play: play, unlock: unlock, ensureCtx: ensureCtx,
+    context: function () { return ctx; },
+    master: function () { return master; },
+    noise: function () { return noise; },
     setOn: function (v) { ON = !!v; },
     isOn: function () { return ON; }
   };

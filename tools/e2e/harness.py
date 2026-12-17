@@ -7,6 +7,8 @@ from pathlib import Path
 from . import fixtures
 from .fixtures import FIXED_MS
 
+AUDIO_STUB_JS = Path(__file__).with_name("audio_stub.js").read_text(encoding="utf-8")
+
 INIT_JS = r"""
 (() => {
   const FIXED = __FIXED_MS__;
@@ -190,7 +192,7 @@ class Harness:
             locale="zh-CN",
             reduced_motion="reduce",
         )
-        self.context.add_init_script(INIT_JS)
+        self.context.add_init_script(INIT_JS + "\n" + AUDIO_STUB_JS)
         self.page = self.context.new_page()
         self.page.set_default_timeout(timeout)
         self.page_errors = []

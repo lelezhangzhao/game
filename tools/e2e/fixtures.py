@@ -13,7 +13,7 @@ WEEK = "W" + str((_DAY_KEY + 3) // 7)  # W2924
 SLOT_IDS = ["head", "body", "shoe", "weapon", "neck", "ring", "relic", "mount", "pet"]
 
 DEFAULT_SETTINGS = {
-    "sound": True, "vibrate": True, "auto": True, "formation": "锋矢", "speed": 1,
+    "sound": True, "music": True, "vibrate": True, "auto": True, "formation": "锋矢", "speed": 1,
 }
 
 
@@ -404,7 +404,7 @@ def _gacha_poor():
 @fixture("unlocked3_battle")
 def _unlocked3_battle():
     return {
-        "storage": _state_storage(unlocked3_state(), _settings({"auto": False, "vibrate": False, "sound": False})),
+        "storage": _state_storage(unlocked3_state(), _settings({"auto": False, "vibrate": False, "sound": False, "music": False})),
         "mock": None,
     }
 
@@ -412,7 +412,7 @@ def _unlocked3_battle():
 @fixture("battle_ready")
 def _battle_ready():
     return {
-        "storage": _state_storage(rich_state(), _settings({"auto": False, "vibrate": False, "sound": False})),
+        "storage": _state_storage(rich_state(), _settings({"auto": False, "vibrate": False, "sound": False, "music": False})),
         "mock": None,
     }
 
@@ -422,9 +422,16 @@ def _battle_full():
     s = rich_state()
     s["heroes"] = ["tang", "wukong", "bajie", "sha"]
     return {
-        "storage": _state_storage(s, _settings({"auto": False, "vibrate": False, "sound": False})),
+        "storage": _state_storage(s, _settings({"auto": False, "vibrate": False, "sound": False, "music": False})),
         "mock": None,
     }
+
+
+@fixture("legacy_muted")
+def _legacy_muted():
+    # 旧版本存档没有 music 字段：sound=false 时迁移为音乐默认关闭。
+    legacy = compact({"sound": False, "vibrate": True, "auto": True, "formation": "锋矢", "speed": 1})
+    return {"storage": {"xy_settings_v1": legacy}, "mock": None}
 
 
 @fixture("run_continue")

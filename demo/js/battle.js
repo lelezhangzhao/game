@@ -91,6 +91,7 @@ XY.Battle = (function () {
     s.over = true;
     cancelAnimationFrame(raf);
     sound(win ? 'kill' : 'death');
+    XY.Music?.battleEnd(win);
     XY.UI.end(win, s.earned, s.stats);
   }
   function pause() {
@@ -98,6 +99,7 @@ XY.Battle = (function () {
     cancelAnimationFrame(raf);
     s.paused = true;
     $('.bt-pause').hidden = false;
+    XY.Music?.duck(true);
   }
   function start(stage, checkpoint, formation, auto, opts) {
     stop();
@@ -114,6 +116,7 @@ XY.Battle = (function () {
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
       auto:auto !== false, speed:[1,2,3].includes(XY.Settings?.get?.().speed) ? XY.Settings.get().speed : 1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
       opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0 };
+    XY.Music?.battleStart(!!(s.dungeon || s.env || stage.trial || stage.trait));
     root = document.getElementById('screen');
     begin();
     root.classList.add('battle');
@@ -192,6 +195,7 @@ XY.Battle = (function () {
     s.initial = s.foes.reduce((sum,e) => sum+e.max,0);
     Object.assign(s,{heavy:10, heavyN:0, nextAttack:1.5, pulse:1, bossAt:s.t, phase:1, round:0, focus:null});
     sound('roar');
+    XY.Music?.battleVariant('boss');
     if (id === 7 && !s.counter) illusions();
     if ((id === 33 || id === 80) && !s.counter) {
       const heroes = allies().sort((a,b) => XY.power(b.stats)-XY.power(a.stats));
@@ -847,6 +851,7 @@ XY.Battle = (function () {
       if (action === 'resume') {
         s.paused = false;
         $('.bt-pause').hidden = true;
+        XY.Music?.duck(false);
         last = performance.now();
         raf = requestAnimationFrame(frame);
       }

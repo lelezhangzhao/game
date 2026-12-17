@@ -164,6 +164,7 @@ def profile_prefs(h):
 
     for key, on, off, field in [
         ("do:toggle:auto", "自动", "手动", "auto"),
+        ("do:toggle:music", "开", "关", "music"),
         ("do:toggle:sound", "开", "关", "sound"),
         ("do:toggle:vibrate", "开", "关", "vibrate"),
     ]:
