@@ -19,7 +19,9 @@ LEGACY = ['west', 'inn', 'trial', 'world', 'profile',
 NEW = ['back', 'march', 'fight', 'retry', 'revive', 'sweep', 'claim',
        'enhance', 'preset', 'compare', 'activity', 'exchange', 'check',
        'cancel', 'pause', 'speed', 'auto', 'arrow', 'wing', 'shell', 'cone',
-       'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank']
+       'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank',
+       'charm', 'nocharm', 'equip', 'fate', 'artifact', 'mount', 'pet',
+       'ult', 'next']
 NAMES = LEGACY + NEW
 SIZE = 256        # 旧图标尺寸
 SMALL_SIZE = 160  # 新增按钮图标尺寸

@@ -36,6 +36,8 @@ XY.Battle = (function () {
   const icon = skill => skill ? (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`) : '';
   // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
   const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
+  const skillSlotNames = ['本命','法宝','坐骑','灵宠','绝技'];
+  const SKILL_ICO = ['fate', 'artifact', 'mount', 'pet', 'ult'];
   const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
   function copyStats(saved) {
     const value = n => Number.isFinite(n) ? Math.max(0,n) : 0;
@@ -739,7 +741,7 @@ XY.Battle = (function () {
           <div class="bt-dots">${slots}</div></button>`;
         }).join('')}</div>
         <div class="bt-legend">点头像手动施法 · 技能冷却完毕即可释放</div>
-        <div class="bt-skills" hidden>${['本命','法宝','坐骑','灵宠','绝技'].map((slot,i) => `<button data-do="skill" data-id="${i}" aria-label="${slot}"></button>`).join('')}</div>
+        <div class="bt-skills" hidden>${skillSlotNames.map((slot,i) => `<button class="bt-skill has-ico" data-do="skill" data-id="${i}" aria-label="${slot}">${uiIco(SKILL_ICO[i])}<span class="btn-tx"></span></button>`).join('')}</div>
         <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">暂停</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">× 1</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
       </div>
       <div class="bt-pause" hidden><div><strong>暂歇片刻</strong><p>撤退将按失败结算</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">撤退</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">继续西行</span></button></div></div>`;
@@ -816,7 +818,10 @@ XY.Battle = (function () {
           if (!b) return;
           b.disabled = !ready;
           const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : canRevive ? skill.name : '无人倒下';
-          if (b.textContent !== label) b.textContent = label;
+          const tx = b.querySelector('.btn-tx');
+          if (tx && tx.textContent !== label) tx.textContent = label;
+          const aria = (skillSlotNames[i] || '技能') + ' · ' + label;
+          if (b.getAttribute('aria-label') !== aria) b.setAttribute('aria-label', aria);
         }
       });
     });

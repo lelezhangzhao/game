@@ -5,7 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 let frame, click, battle, checkpoint;
 const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(5).fill(node)};
-const skillsNode = {children:Array(5).fill(null).map(()=>({disabled:false}))};
+const mkSkillBtn = () => { const tx = {textContent:''}; return {disabled:false,querySelector:sel=>sel==='.btn-tx'?tx:null,getAttribute:()=>null,setAttribute(){}}; };
+const skillsNode = {children:Array(5).fill(null).map(mkSkillBtn)};
 const root = {classList:{add(){}},
   querySelector: sel => sel === '.bt-skills' ? skillsNode : node,
   addEventListener: (_, handler) => { click = handler; },

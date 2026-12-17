@@ -1,0 +1,209 @@
+"""核心流程用例：首页 / 队伍 / 战前 / 我的 / 装备 / 云端 / 主流程续行结算。"""
+from .cases import (
+    case, inner_text, row_text, bag_row, eq_title, label_of, clear_toast,
+    wait_text, wait_key, row_map, bag_row_map, fill, pick_select, wait_sel, wait_title, btn_disabled,
+    meta_active, has_key,
+)
+from .fixtures import FIXED_MS, DAY, WEEK, add_exp
+
+
+def _settings_persisted(h, field, value, label=""):
+    h.expect_eq(h.settings()[field], value, label + " 内存设置")
+    h.expect_eq(h.stored_settings()[field], value, label + " 持久化设置")
+
+
+@case("fresh_nav", "fresh", "新号首页、页签与锁定页、角色队伍与空装备槽")
+def fresh_nav(h):
+    h.wait_title("一路向西")
+    h.expect_in("第一难　双叉岭", inner_text(h, "#screen h1"), "首页关卡")
+    home_p = inner_text(h, "#screen .camp-body p")
+    h.expect_in("一人上路", home_p, "首页进度")
+    h.expect_in("下一站 · 寅将军", home_p, "首页下一站")
+    h.expect_in("卷一 · 收徒", inner_text(h, ".ribbon"), "卷标")
+    h.expect_in("Lv.1", inner_text(h, ".lv-tag"), "等级")
+    keys = h.scan()
+    for k in [
+        "do:hero:tang", "do:hero:wukong", "do:hero:bajie", "do:hero:sha",
+        "do:prepare", "do:map", "do:bag", "do:team",
+        "do:tab:home", "do:tab:inn", "do:tab:dungeon", "do:tab:world", "do:tab:profile",
+    ]:
+        h.expect(k in keys, "首页缺少按钮 " + k)
+
+    h.click("do:hero:tang", settle=0.08)
+    h.wait_title("西行队伍")
+    h.expect_eq(inner_text(h, ".team-view h2"), "唐僧 · 水", "唐僧面板")
+    rows = row_map(h)
+    h.expect("生命 / 防御" in rows and "攻击 / 法力" in rows, "唐僧属性行缺失: %r" % rows)
+    h.expect_eq(row_text(h, "全队战力"), str(h.js("() => XY.State.teamPower()")), "全队战力")
+    h.expect_eq(row_text(h, "携带异宝"), "尚未获得", "异宝")
+
+    h.click("do:hero:wukong", settle=0.06)
+    h.wait_title("西行队伍")
+    h.expect_eq(inner_text(h, ".team-view h2"), "孙悟空 · 金", "悟空面板")
+    h.expect_eq(row_text(h, "入队条件"), "通过第三难", "悟空入队条件")
+
+    h.click("do:hero:bajie", settle=0.06)
+    h.wait_title("西行队伍")
+    h.expect_eq(inner_text(h, ".team-view h2"), "猪八戒 · 木", "八戒面板")
+    h.expect_eq(row_text(h, "入队条件"), "通过第四难", "八戒入队条件")
+
+    h.click("do:hero:sha", settle=0.06)
+    h.wait_title("西行队伍")
+    h.expect_eq(inner_text(h, ".team-view h2"), "沙悟净 · 土", "沙僧面板")
+    h.expect_eq(row_text(h, "入队条件"), "通过第五难", "沙僧入队条件")
+
+    h.click("do:bag", settle=0.08)
+    h.expect_eq(eq_title(h), "装备 · 九槽", "装备页标题")
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "头槽为空", "空槽标题")
+    h.expect_in("挑战妖王，随机获得装备", inner_text(h, ".eq-detail"), "空槽提示")
+    h.expect_eq(inner_text(h, ".eq-top > span"), "银两 320", "装备页银两")
+    h.expect(btn_disabled(h, "bag:compare"), "空槽时比较应禁用")
+    h.click_disabled("bag:compare", check_state=True)
+    h.click("bag:back:top", settle=0.08)
+    h.wait_title("西行队伍")
+    h.expect_eq(inner_text(h, ".team-view h2"), "沙悟净 · 土", "返回队伍保持角色")
+    h.click("do:back", settle=0.08)
+    h.wait_title("一路向西")
+
+    h.click("do:team", settle=0.08)
+    h.wait_title("西行队伍")
+    h.expect_eq(inner_text(h, ".team-view h2"), "唐僧 · 水", "队伍入口默认唐僧")
+    h.click("do:back", settle=0.08)
+    h.wait_title("一路向西")
+
+    h.click("do:tab:inn", settle=0.08)
+    h.wait_title("客栈")
+    npcs = h.js(
+        "() => Array.from(document.querySelectorAll('.npc-grid .npc')).map(b => ({dis:!!b.disabled, txt:(b.innerText||'').replace(/\\s+/g,' ')}))"
+    )
+    h.expect_eq(len(npcs), 6, "客栈 NPC 数")
+    h.expect(all(n["dis"] for n in npcs), "新号客栈 NPC 应全部锁定")
+    for i in range(6):
+        h.click_disabled("raw:npc#%d" % i, check_state=True)
+
+    h.click("do:tab:world", settle=0.08)
+    h.wait_title("万象")
+    cards = h.js(
+        "() => Array.from(document.querySelectorAll('.world-card')).map(b => ({dis:!!b.disabled, txt:(b.innerText||'').replace(/\\s+/g,' ')}))"
+    )
+    h.expect_eq(len(cards), 3, "万象卡片数")
+    h.expect(all(c["dis"] for c in cards), "新号万象卡片应全部锁定")
+    for i in range(3):
+        h.click_disabled("raw:world#%d" % i, check_state=True)
+
+    h.click("do:tab:dungeon", settle=0.08)
+    h.wait_title("历练")
+    h.expect_eq(meta_active(h), "tab:dungeon", "历练页签高亮")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-card.locked').length"), 2, "历练锁定卡片数")
+    body = inner_text(h, "#screen")
+    h.expect_in("通关第9难解锁", body, "人参果园解锁提示")
+    h.expect_in("通关第27难解锁", body, "炼器坊解锁提示")
+
+    h.click("do:tab:profile", settle=0.08)
+    h.wait_title("我的 · 行者")
+    h.click("do:back", settle=0.08)
+    h.wait_title("一路向西")
+    h.click("do:tab:home", settle=0.08)
+    h.wait_title("一路向西")
+
+
+@case("scout_forms", "fresh", "战前页阵形切换、持久化与装备返回")
+def scout_forms(h):
+    h.wait_title("一路向西")
+    h.click("do:prepare", settle=0.08)
+    h.wait_title("双叉岭 · 战前")
+    h.expect_eq(inner_text(h, ".center h2"), "寅将军", "战前妖王")
+    cp = inner_text(h, ".center p")
+    expectation = {"第一难": cp, "土": cp, "一人上路": cp}
+    for needle in expectation:
+        h.expect_in(needle, cp, "战前信息")
+    expected_counts = h.js(
+        "() => XY.Battle.counts(XY.STAGES[0], XY.State.get().heroes.length).join(' → ') + ' → 妖王'"
+    )
+    h.expect_eq(row_text(h, "三段妖潮"), expected_counts, "三段妖潮")
+    h.expect_in("点敌集火", inner_text(h, "#screen .panel"), "应对之策")
+    h.expect_in("随机装备 ×1", row_text(h, "通关所得"), "通关所得")
+
+    descs = {
+        "锋矢": "正面迎敌，攻击提高 20%，受到的伤害降低 20%。",
+        "雁行": "横向展开清理密集妖群，八戒法术范围扩大 40%，悟空横扫。",
+        "龟甲": "保护唐僧，减伤 40%，输出降低 20%。适合抵挡重击。",
+        "锥形": "点选敌人集火，悟空对其伤害提高 50%。留意后排遇袭。",
+    }
+    for name in ["锋矢", "雁行", "龟甲", "锥形"]:
+        h.click("do:form:" + name, settle=0.04)
+        _settings_persisted(h, "formation", name, "阵形 " + name)
+        h.expect_eq(h.attr('[data-do="form:%s"]' % name, "aria-pressed"), "true", name + " aria-pressed")
+        h.expect_eq(
+            h.js("() => { const h3 = Array.from(document.querySelectorAll('#screen .card h3')).find(x => x.textContent.includes('战中可切换')); return h3 ? h3.textContent : ''; }"),
+            name + " · 战中可切换",
+            name + " 说明标题",
+        )
+        h.expect_eq(
+            h.js("() => { const h3 = Array.from(document.querySelectorAll('#screen .card h3')).find(x => x.textContent.includes('战中可切换')); return h3 && h3.nextElementSibling ? h3.nextElementSibling.textContent : ''; }"),
+            descs[name],
+            name + " 说明文案",
+        )
+
+    h.click("do:bag", settle=0.08)
+    h.expect_eq(eq_title(h), "装备 · 九槽", "战前打开装备")
+    h.click("bag:back:top", settle=0.08)
+    h.wait_title("双叉岭 · 战前")
+    h.expect_in("锥形 · 战中可切换", inner_text(h, "#screen .panel"), "返回战前保持阵形")
+    h.click("do:back", settle=0.08)
+    h.wait_title("一路向西")
+
+
+@case("profile_prefs", "fresh", "我的页设置切换、诊断复制、反馈与云端入口")
+def profile_prefs(h):
+    h.click("do:tab:profile", settle=0.08)
+    h.wait_title("我的 · 行者")
+    card = inner_text(h, "#screen .card")
+    for needle in ["已渡 0 难", "战力", "Lv.1", "经验 0/50", "银两 320", "香火 3", "功德 0", "灵蕴 0", "寻宝令 0", "限定券 0", "风华值 0", "本机存档"]:
+        h.expect_in(needle, card, "手记")
+
+    for key, on, off, field in [
+        ("do:toggle:auto", "自动", "手动", "auto"),
+        ("do:toggle:sound", "开", "关", "sound"),
+        ("do:toggle:vibrate", "开", "关", "vibrate"),
+    ]:
+        h.click(key, settle=0.05)
+        h.expect_eq(label_of(h, key), off, key + " 第一次标签")
+        _settings_persisted(h, field, False, key)
+        h.click(key, settle=0.05)
+        h.expect_eq(label_of(h, key), on, key + " 第二次标签")
+        _settings_persisted(h, field, True, key)
+    h.expect(h.js("() => window.__vibrations.length") > 0, "开启振动时点击按钮应触发 navigator.vibrate")
+
+    h.click("do:copy", settle=0.12)
+    h.expect_toast("诊断信息已复制")
+    h.wait_js("() => window.__clipboardText.includes('一路向西')", label="剪贴板写入")
+    copied = h.js("() => window.__clipboardText")
+    version = h.js("() => XY.VERSION")
+    for needle in ["一路向西 " + version, "第1难", "390×844", "本机存档"]:
+        h.expect_in(needle, copied, "诊断信息")
+    h.js("() => { window.__clipboardFail = true; }")
+    h.click("do:copy", settle=0.12)
+    h.expect_toast("无法访问剪贴板")
+    h.js("() => { window.__clipboardFail = false; }")
+
+    h.allow_console(r"mailto|Not allowed to launch|Failed to launch|ERR_ABORTED|External protocol|scheme")
+    h.click("do:feedback", settle=0.15)
+    h.expect_in("/xiyou", h.js("() => location.href"), "反馈后仍停留在游戏页")
+
+    h.click("do:cloud", settle=0.12)
+    h.wait_js("() => !!document.querySelector('#cloud-tabs')", label="云存档页")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('#cloud-tabs button')).map(b => b.dataset.tab).join(',')"),
+        "account,save,rank",
+        "云端页签",
+    )
+    h.click("cloud:tab:save", settle=0.1)
+    h.wait_text("#cloud-save", "登录后可同步进度")
+    h.expect(has_key(h, "cloud:account"), "游客存档页应有前往登录按钮")
+    h.click("cloud:account", settle=0.08)
+    h.wait_sel("#cloud-user")
+    h.click("cloud:back", settle=0.1)
+    h.wait_title("我的 · 行者")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")

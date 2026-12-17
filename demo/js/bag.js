@@ -146,7 +146,7 @@ XY.Bag = (() => {
         return v ? row('队伍' + labels[k], fmt(k,v), v < 0 ? 'loss' : '') : '';
       }).join('');
       return `<div class="bag-card">在穿　${gear(current())}</div>
-        <div class="bag-options bag-stock">${box().items.map((it,i) => btn('item:'+i,tag(it)+' · '+XY.SCHOOL_MAP[it.school].name,choice===i?'chosen':'')).join('')}</div>
+        <div class="bag-options bag-stock">${box().items.map((it,i) => btn('item:'+i,tag(it)+' · '+XY.SCHOOL_MAP[it.school].name,choice===i?'chosen':'',false,'equip')).join('')}</div>
         <div class="bag-card alt">候选　${gear(item)}</div>
         <h3>换上后</h3>${diff || row('队伍属性','不变')}${row('共享强化','+'+box().lv+' 不变')}
         <div class="bag-card">${sets(item)}</div>`;
@@ -158,7 +158,7 @@ XY.Bag = (() => {
       const floatTxt = fx && !quiet ? `<span class="eq-float${fx.ups ? '' : ' fail'}" aria-hidden="true">${fx.ups ? '+' + fx.lv : '未成'}</span>` : '';
       return `<div class="bag-dark focus${fxc}">${slot.name}槽<strong>+ ${lv}　${full ? '已满级' : '→　+ '+(lv+1)}</strong>${floatTxt || (fx && quiet ? `<small>${fx.ups ? '强化成功 · +' + fx.lv : '强化失败，等级保留'}</small>` : '')}</div>
         ${row('基础成功率',full ? '—' : state.enhanceRate(lv)+'%')}
-        <div class="bag-options">${[0,...XY.ENHANCE.charmTiers].map(t => btn('tier:'+t, t ? `${t}% ×${s.charms[t]}` : '不用符', tier===t?'chosen':'', t && !s.charms[t])).join('')}</div>
+        <div class="bag-options">${[0,...XY.ENHANCE.charmTiers].map(t => btn('tier:'+t, t ? `${t}% ×${s.charms[t]}` : '不用符', tier===t?'chosen':'', t && !s.charms[t], t ? 'charm' : 'nocharm')).join('')}</div>
         ${row('本次成功率',full ? '—' : state.enhanceRate(lv,tier)+'%')}
         ${row('持有 / 消耗',s.silver+' / '+(full ? 0 : cost)+' 两', !full && s.silver < cost ? 'loss' : '')}
         <div class="bag-card alt">强化等级跟着槽位走<small>基础概率 × ${(1+tier/100).toFixed(2)}，最高 99%。失败消耗银两与所选符，不掉级，不累积保底。</small></div>

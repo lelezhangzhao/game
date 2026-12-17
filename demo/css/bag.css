@@ -25,16 +25,20 @@
 .xy-bag .bag-grid small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-bottom:0; }
 .xy-bag .chosen small { color:inherit; }
 .xy-bag .bag-actions,.xy-bag .bag-options { display:flex; gap:6px; }
-.xy-bag .bag-options { flex-wrap:wrap; }
+.xy-bag .bag-options { flex:none; flex-wrap:wrap; }
 .xy-bag .bag-stock { max-height:140px; overflow-y:auto; }
 .xy-bag .bag-options button { flex:auto; font-size:13px; padding:8px; }
+.xy-bag .bag-options button.has-ico { display:inline-flex; align-items:center; justify-content:center; gap:4px; padding:6px 7px; }
+.xy-bag .bag-options button .btn-ico { width:19px; height:19px; }
+.xy-bag .bag-stock button.has-ico { text-align:left; justify-content:flex-start; }
+.xy-bag .bag-stock button.has-ico .btn-tx { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .xy-bag .bag-actions button { flex:1; }
 .xy-bag .bag-actions button:first-child:not(:only-child):nth-last-child(4) { flex:.65; }
 .xy-bag footer { border-top:1px solid #b696654d; padding-top:10px; }
 .xy-bag .bag-row { padding:10px 0; border-bottom:1px solid #ad945938; }
 .xy-bag .bag-row b { color:#267663; }
 .xy-bag .bag-row .loss { color:#ac4127; }
-@media(max-width:360px){ .xy-bag { padding:9px; } .xy-bag button { font-size:12px; padding-inline:2px; } }
+@media(max-width:360px){ .xy-bag { padding:9px; } .xy-bag button { font-size:12px; padding-inline:2px; } .xy-bag .bag-options button.has-ico { gap:3px; padding:5px 6px; } .xy-bag .bag-options button .btn-ico { width:17px; height:17px; } }
 
 /* 装备页（方案 A：立绘环绕 · 法阵星盘） */
 .xy-bag .eq-top{flex:none;gap:8px;min-height:38px}

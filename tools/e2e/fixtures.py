@@ -1,0 +1,545 @@
+"""确定性存档 fixture：与 demo/js 的 fresh/ensure 形状保持一致。"""
+import copy
+import json
+
+FIXED_MS = 1768449600000  # 2026-01-15T12:00:00+08:00
+_TZ = 8 * 3600 * 1000
+_RESET = 5 * 3600 * 1000
+_DAY_MS = 86400 * 1000
+_DAY_KEY = (FIXED_MS + _TZ - _RESET) // _DAY_MS
+DAY = str(_DAY_KEY)
+WEEK = "W" + str((_DAY_KEY + 3) // 7)  # W2924
+
+SLOT_IDS = ["head", "body", "shoe", "weapon", "neck", "ring", "relic", "mount", "pet"]
+
+DEFAULT_SETTINGS = {
+    "sound": True, "vibrate": True, "auto": True, "formation": "锋矢", "speed": 1,
+}
+
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def record(state, revision=0, dirty=False, conflict=None):
+    rec = {"payload": compact(state), "revision": revision, "dirty": dirty, "time": FIXED_MS}
+    if conflict is not None:
+        rec["conflict"] = conflict
+    return rec
+
+
+def record_json(state, revision=0, dirty=False, conflict=None):
+    return compact(record(state, revision, dirty, conflict))
+
+
+def fresh_meta():
+    return {
+        "v": 2, "merit": 0, "jade": 0, "essence": 0, "tickets": 0, "limitedTickets": 0,
+        "sign": {"day": 1, "last": ""},
+        "activity": {"date": "", "pts": 0, "claimed": [], "counts": {}},
+        "week": {"id": "", "pts": 0, "tasks": {}, "claimed": []},
+        "offline": {"at": 0},
+        "dungeon": {
+            "dailyDate": "", "left": {}, "cleared": {}, "weekId": "", "weekCleared": {},
+            "ladderBest": 0, "ladderClaimed": [], "ngRound": 1, "ngCleared": {},
+        },
+        "gacha": {
+            "normalPity": 0, "limitedPity": 0, "limitedSeason": "", "guaranteed": "",
+            "history": [], "normalPulls": 0, "newbieGot": False,
+            "meritWeek": {"id": "", "ticket": 0},
+        },
+        "wardrobe": {
+            "owned": [],
+            "equipped": {"tang": "", "wukong": "", "bajie": "", "sha": "", "mount": "", "pet": "", "trail": "", "frame": "", "title": ""},
+            "titles": [], "frames": [], "trial": None,
+        },
+        "codex": {"boss": [], "seen": [], "achievements": [], "claimed": []},
+        "membership": {"monthlyUntil": 0, "lifetime": False, "pass": {"season": "", "level": 0, "exp": 0, "paid": False}},
+    }
+
+
+def empty_slots():
+    return {sid: {"lv": 0, "items": [], "equipped": 0} for sid in SLOT_IDS}
+
+
+def fresh_state():
+    return {
+        "stage": 1, "maxStage": 1, "level": 1, "exp": 0, "keys": [],
+        "incense": 3, "run": None, "presets": [None, None, None],
+        "heroes": ["tang"],
+        "silver": 320,
+        "charms": {"5": 2, "10": 0, "20": 0, "30": 0, "50": 0},
+        "slots": empty_slots(),
+        "relic": None, "mount": None, "pet": None,
+        "speed": 2,
+        "uid": 1,
+        "cleared": {},
+        "meta": fresh_meta(),
+    }
+
+
+def rich_meta():
+    m = fresh_meta()
+    m.update({"merit": 500, "essence": 400, "tickets": 15, "limitedTickets": 2})
+    m["activity"] = {"date": DAY, "pts": 65, "claimed": [], "counts": {"login": 1}}
+    m["week"] = {
+        "id": WEEK, "pts": 0,
+        "tasks": {"clear15": 15, "dungeon6": 6, "gacha10": 2, "enhance20": 20, "offline3": 0},
+        "claimed": [],
+    }
+    m["offline"] = {"at": FIXED_MS - 9 * 3600 * 1000}
+    m["dungeon"] = {
+        "dailyDate": DAY, "left": {"garden": 2, "forge": 2},
+        "cleared": {"garden:0": True, "forge:0": True},
+        "weekId": WEEK, "weekCleared": {}, "ladderBest": 0, "ladderClaimed": [],
+        "ngRound": 1, "ngCleared": {},
+    }
+    m["wardrobe"] = {
+        "owned": ["tang_changan", "wukong_dasheng", "bajie_gaolaozhuang", "sha_liusha"],
+        "equipped": {"tang": "tang_changan", "wukong": "", "bajie": "", "sha": "", "mount": "", "pet": "", "trail": "", "frame": "", "title": ""},
+        "titles": [], "frames": [], "trial": None,
+    }
+    m["codex"] = {"boss": list(range(1, 28)), "seen": [], "achievements": [], "claimed": []}
+    return m
+
+
+def rich_state():
+    s = fresh_state()
+    s.update({
+        "stage": 28, "maxStage": 35, "level": 15, "exp": 0,
+        "silver": 50000, "incense": 5,
+        "cleared": {str(i): True for i in range(1, 28)},
+        "meta": rich_meta(),
+    })
+    return s
+
+
+GEAR_ITEMS = {
+    "head": [
+        {"uid": 901, "q": 1, "school": "guard", "affixes": {"hp": 12}, "name": "毗卢帽", "set": "qujing", "from": 1},
+        {"uid": 902, "q": 2, "school": "phys", "affixes": {"atk": 8, "crit": 2}, "name": "锦襕帽", "set": "huoyun", "from": 10},
+    ],
+    "body": [{"uid": 903, "q": 1, "school": "guard", "affixes": {"def": 5}, "name": "锦襕袈裟", "set": "qujing", "from": 1}],
+    "shoe": [{"uid": 904, "q": 1, "school": "guard", "affixes": {"spd": 1}, "name": "藕丝步云履", "set": "qujing", "from": 1}],
+    "weapon": [{"uid": 905, "q": 1, "school": "phys", "affixes": {"atk": 10}, "name": "九环锡杖", "set": "qujing", "from": 1}],
+    "neck": [{"uid": 906, "q": 1, "school": "magic", "affixes": {"magic": 6}, "name": "骷髅念珠", "set": "qujing", "from": 1}],
+    "ring": [{"uid": 907, "q": 1, "school": "burst", "affixes": {"crit": 2}, "name": "定风环", "set": "qujing", "from": 1}],
+}
+
+
+def gear_slots(levels=None, equipped=None):
+    levels = levels or {}
+    equipped = equipped or {}
+    out = {}
+    for sid in SLOT_IDS:
+        items = copy.deepcopy(GEAR_ITEMS.get(sid, []))
+        for it in items:
+            it["slot"] = sid
+        out[sid] = {
+            "lv": int(levels.get(sid, 0)),
+            "items": items,
+            "equipped": int(equipped.get(sid, 0)),
+        }
+    return out
+
+
+def geared_state():
+    s = rich_state()
+    s["silver"] = 50000
+    s["charms"] = {"5": 1, "10": 1, "20": 1, "30": 1, "50": 1}
+    s["slots"] = gear_slots({"head": 2, "shoe": 1})
+    s["uid"] = 908
+    return s
+
+
+def _slots_all_zero(base=None, silver=None):
+    s = copy.deepcopy(base or geared_state())
+    for sid in SLOT_IDS:
+        s["slots"][sid]["lv"] = 0
+    if silver is not None:
+        s["silver"] = silver
+    return s
+
+
+def unlocked3_state():
+    s = fresh_state()
+    s.update({
+        "stage": 4, "maxStage": 4,
+        "cleared": {"1": True, "2": True, "3": True},
+        "heroes": ["tang", "wukong"],
+    })
+    return s
+
+
+def rich_week_state():
+    s = rich_state()
+    m = s["meta"]
+    m["activity"] = {"date": DAY, "pts": 100, "claimed": [], "counts": {"login": 1}}
+    m["week"] = {
+        "id": WEEK, "pts": 300,
+        "tasks": {"clear15": 15, "dungeon6": 6, "gacha10": 10, "enhance20": 20, "offline3": 3},
+        "claimed": [],
+    }
+    return s
+
+
+def codex81_state():
+    s = rich_state()
+    s["meta"]["codex"] = {
+        "boss": list(range(1, 82)), "seen": [], "achievements": [], "claimed": [10, 25, 50, 75],
+    }
+    return s
+
+
+def gacha_poor_state():
+    s = rich_state()
+    s["silver"] = 0
+    m = s["meta"]
+    m["tickets"] = 0
+    m["merit"] = 0
+    m["essence"] = 0
+    return s
+
+
+def _with_run(base, run, **overrides):
+    s = copy.deepcopy(base)
+    s["run"] = run
+    s.update(overrides)
+    return s
+
+
+def main_run(stage_id, formation="锋矢", failed=False, free_used=False, earned=500):
+    return {
+        "kind": "main", "id": stage_id, "formation": formation, "failed": failed,
+        "freeUsed": free_used, "earned": earned,
+        "point": {"stageId": stage_id, "wave": 1, "team": {}, "earned": earned, "formation": formation, "stats": {}},
+    }
+
+
+def dungeon_run(dungeon="garden", diff=0, formation="锋矢", failed=False, free_used=False):
+    return {
+        "kind": "dungeon", "dungeon": dungeon, "diff": diff, "formation": formation,
+        "failed": failed, "freeUsed": free_used,
+        "point": {"stageId": 0, "wave": 1, "team": {}, "earned": 0, "formation": formation, "stats": {}},
+    }
+
+
+def run_stage28_state():
+    s = rich_state()
+    s["run"] = main_run(28)
+    return s
+
+
+def almost_cleared_state():
+    s = rich_state()
+    s["stage"] = 81
+    s["cleared"] = {str(i): True for i in range(1, 81)}
+    s["run"] = main_run(81)
+    return s
+
+
+def run_failed_free_state():
+    s = fresh_state()
+    s["cleared"] = {"1": True}
+    s["stage"] = 2
+    s["run"] = main_run(2, failed=True, earned=120)
+    return s
+
+
+def run_failed_rich_state(incense=4):
+    s = rich_state()
+    s["incense"] = incense
+    s["run"] = main_run(28, failed=True, earned=120)
+    return s
+
+
+def run_continue_state():
+    s = rich_state()
+    s["run"] = main_run(28)
+    return s
+
+
+def dungeon_win_state():
+    s = rich_state()
+    s["meta"]["dungeon"]["cleared"] = {}
+    s["meta"]["dungeon"]["left"] = {"garden": 2, "forge": 2}
+    s["run"] = dungeon_run("garden", 0, failed=False)
+    return s
+
+
+def dungeon_last_state():
+    s = rich_state()
+    s["meta"]["dungeon"]["left"] = {"garden": 1, "forge": 2}
+    s["meta"]["dungeon"]["cleared"] = {"garden:0": True, "forge:0": True}
+    s["run"] = dungeon_run("garden", 0, failed=False)
+    return s
+
+
+def dungeon_continue_state():
+    s = rich_state()
+    s["run"] = dungeon_run("garden", 0, failed=False)
+    return s
+
+
+def dungeon_failed_state():
+    s = rich_state()
+    s["run"] = dungeon_run("garden", 0, failed=True)
+    return s
+
+
+def _settings(overrides=None):
+    st = dict(DEFAULT_SETTINGS)
+    if overrides:
+        st.update(overrides)
+    return compact(st)
+
+
+def _state_storage(state, settings=None):
+    out = {"xy_demo_v2:guest": record_json(state, revision=0, dirty=False)}
+    if settings is not None:
+        out["xy_settings_v1"] = settings
+    return out
+
+
+def _auth_storage(state, username="tester", revision=0, dirty=True):
+    return {
+        "xy_auth_v1": compact({
+            "username": username,
+            "access_token": "tok_access_" + username,
+            "refresh_token": "tok_refresh_" + username,
+        }),
+        "xy_demo_v2:user:" + username: record_json(state, revision=revision, dirty=dirty),
+    }
+
+
+def _remote_variant(state, silver=77777):
+    s = copy.deepcopy(state)
+    s["silver"] = silver
+    return s
+
+
+FIXTURES = {}
+
+
+def fixture(name):
+    def deco(fn):
+        FIXTURES[name] = fn
+        return fn
+    return deco
+
+
+@fixture("fresh")
+def _fresh():
+    return {"storage": {}, "mock": None}
+
+
+@fixture("rich")
+def _rich():
+    return {"storage": _state_storage(rich_state()), "mock": None}
+
+
+@fixture("geared")
+def _geared():
+    return {"storage": _state_storage(geared_state()), "mock": None}
+
+
+@fixture("low_silver")
+def _low_silver():
+    return {"storage": _state_storage(_slots_all_zero(silver=100)), "mock": None}
+
+
+@fixture("slot_mid")
+def _slot_mid():
+    return {"storage": _state_storage(_slots_all_zero(silver=600)), "mock": None}
+
+
+@fixture("broke")
+def _broke():
+    return {"storage": _state_storage(_slots_all_zero(silver=0)), "mock": None}
+
+
+@fixture("maxed")
+def _maxed():
+    s = geared_state()
+    for sid in SLOT_IDS:
+        s["slots"][sid]["lv"] = 120
+    return {"storage": _state_storage(s), "mock": None}
+
+
+@fixture("enhance_test")
+def _enhance_test():
+    s = geared_state()
+    s["slots"]["head"]["lv"] = 40
+    return {"storage": _state_storage(s), "mock": None}
+
+
+@fixture("preset_saved")
+def _preset_saved():
+    s = geared_state()
+    s["slots"]["head"]["equipped"] = 1
+    s["presets"] = [{"head": 901}, None, None]
+    return {"storage": _state_storage(s), "mock": None}
+
+
+@fixture("unlocked3")
+def _unlocked3():
+    return {"storage": _state_storage(unlocked3_state()), "mock": None}
+
+
+@fixture("rich_week")
+def _rich_week():
+    return {"storage": _state_storage(rich_week_state()), "mock": None}
+
+
+@fixture("codex81")
+def _codex81():
+    return {"storage": _state_storage(codex81_state()), "mock": None}
+
+
+@fixture("gacha_poor")
+def _gacha_poor():
+    return {"storage": _state_storage(gacha_poor_state()), "mock": None}
+
+
+@fixture("unlocked3_battle")
+def _unlocked3_battle():
+    return {
+        "storage": _state_storage(unlocked3_state(), _settings({"auto": False, "vibrate": False, "sound": False})),
+        "mock": None,
+    }
+
+
+@fixture("battle_ready")
+def _battle_ready():
+    return {
+        "storage": _state_storage(rich_state(), _settings({"auto": False, "vibrate": False, "sound": False})),
+        "mock": None,
+    }
+
+
+@fixture("battle_full")
+def _battle_full():
+    s = rich_state()
+    s["heroes"] = ["tang", "wukong", "bajie", "sha"]
+    return {
+        "storage": _state_storage(s, _settings({"auto": False, "vibrate": False, "sound": False})),
+        "mock": None,
+    }
+
+
+@fixture("run_continue")
+def _run_continue():
+    return {"storage": _state_storage(run_continue_state()), "mock": None}
+
+
+@fixture("run_failed_free")
+def _run_failed_free():
+    return {"storage": _state_storage(run_failed_free_state()), "mock": None}
+
+
+@fixture("run_failed_rich")
+def _run_failed_rich():
+    return {"storage": _state_storage(run_failed_rich_state(4)), "mock": None}
+
+
+@fixture("run_failed_nocus")
+def _run_failed_nocus():
+    return {"storage": _state_storage(run_failed_rich_state(0)), "mock": None}
+
+
+@fixture("run_stage28")
+def _run_stage28():
+    return {"storage": _state_storage(run_stage28_state()), "mock": None}
+
+
+@fixture("almost_cleared")
+def _almost_cleared():
+    return {"storage": _state_storage(almost_cleared_state()), "mock": None}
+
+
+@fixture("dungeon_win")
+def _dungeon_win():
+    return {"storage": _state_storage(dungeon_win_state()), "mock": None}
+
+
+@fixture("dungeon_last")
+def _dungeon_last():
+    return {"storage": _state_storage(dungeon_last_state()), "mock": None}
+
+
+@fixture("dungeon_continue")
+def _dungeon_continue():
+    return {"storage": _state_storage(dungeon_continue_state()), "mock": None}
+
+
+@fixture("dungeon_failed")
+def _dungeon_failed():
+    return {"storage": _state_storage(dungeon_failed_state()), "mock": None}
+
+
+@fixture("cloud_import")
+def _cloud_import():
+    return {
+        "storage": {"xy_demo_v2:guest": record_json(rich_state(), revision=0, dirty=True)},
+        "mock": None,
+    }
+
+
+@fixture("cloud_login_existing")
+def _cloud_login_existing():
+    def setup(mock):
+        mock.add_user("tester", "password123")
+    return {"storage": {}, "mock": setup}
+
+
+@fixture("cloud_synced")
+def _cloud_synced():
+    def setup(mock):
+        mock.add_user("tester", "password123")
+        mock.set_leaderboard("power", "s1", [("wukong", 999999), ("tester", 1)])
+    return {"storage": _auth_storage(rich_state(), revision=0, dirty=True), "mock": setup}
+
+
+@fixture("cloud_conflict")
+def _cloud_conflict():
+    def setup(mock):
+        mock.add_user("tester", "password123")
+        remote = _remote_variant(rich_state(), 77777)
+        mock.set_save("tester", 1, revision=3, payload=compact(remote), updated_at="2026-01-14T00:00:00Z")
+    return {"storage": _auth_storage(rich_state(), revision=2, dirty=True), "mock": setup}
+
+
+def build(name):
+    if name not in FIXTURES:
+        raise KeyError("unknown fixture: %s" % name)
+    fx = FIXTURES[name]()
+    fx.setdefault("storage", {})
+    fx.setdefault("mock", None)
+    return fx
+
+
+def add_exp(level, exp, amount):
+    """与 XY.State.addExp 一致的纯 Python 复算。"""
+    gain = max(0, int(amount or 0))
+    level = max(1, min(120, int(level or 1)))
+    exp = max(0, int(exp or 0))
+
+    def need(lv):
+        k = max(0, min(119, lv - 1))
+        return int(round(50 + 15 * k + 0.35 * k * k))
+
+    before = level
+    while gain > 0 and level < 120:
+        n = need(level)
+        room = max(1, n - exp)
+        if gain < room:
+            exp += gain
+            gain = 0
+            break
+        exp = 0
+        gain -= room
+        level += 1
+    if level >= 120:
+        level = 120
+        exp = 0
+    return level, exp, level > before

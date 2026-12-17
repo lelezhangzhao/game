@@ -8,10 +8,10 @@ global.window = global;
 global.XY = {};
 const ROOT = path.join(__dirname, '..');
 const LEGACY = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'map', 'bag', 'team'];
-const NEW = ['back', 'march', 'fight', 'retry', 'revive', 'sweep', 'claim', 'enhance', 'preset', 'compare', 'activity', 'exchange', 'check', 'cancel', 'pause', 'speed', 'auto', 'arrow', 'wing', 'shell', 'cone', 'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank'];
+const NEW = ['back', 'march', 'fight', 'retry', 'revive', 'sweep', 'claim', 'enhance', 'preset', 'compare', 'activity', 'exchange', 'check', 'cancel', 'pause', 'speed', 'auto', 'arrow', 'wing', 'shell', 'cone', 'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank', 'charm', 'nocharm', 'equip', 'fate', 'artifact', 'mount', 'pet', 'ult', 'next'];
 const LIST = LEGACY.concat(NEW);
 
-// 1) 资源：41 个透明 WebP 存在、格式正确、体积在预算内
+// 1) 资源：50 个透明 WebP 存在、格式正确、体积在预算内
 const dir = path.join(ROOT, 'demo/assets/icons');
 let total = 0;
 for (const name of LIST) {
@@ -76,6 +76,7 @@ collect(uiMeta, /btnIco\('([a-z]+)'/g);
 collect(bag, /ico\('([a-z]+)'/g);
 collect(bag, /btn\([^\n]*,'([a-z]+)'\)/g);
 collect(battle.match(/const FORM_ICO = \{([^}]*)\}/)[1], /'([a-z]+)'/g);
+collect(battle.match(/const SKILL_ICO = \[([^\]]*)\]/)[1], /'([a-z]+)'/g);
 collect(battle, /uiIco\('([a-z]+)'/g);
 collect(cloud.match(/const BTN_ICO = \{([^}]*)\}/)[1], /'([a-z]+)'/g);
 collect(cloud, /ico\('([a-z]+)'/g);
@@ -86,6 +87,12 @@ for (const name of NEW) {
 }
 assert.ok(battle.includes("text('[data-do=\"mode\"] .btn-tx'"), '战斗模式文案应写入 .btn-tx 子节点');
 assert.ok(battle.includes("text('[data-do=\"speed\"] .btn-tx'"), '战斗倍速文案应写入 .btn-tx 子节点');
+assert.ok(battle.includes("const label = !skill ? '未得'"), '战斗技能文案应保留动态状态');
+assert.ok(battle.includes("b.querySelector('.btn-tx')"), '战斗技能文案应写入 .btn-tx，避免覆盖图标');
+assert.ok(bag.includes("btn('item:'+i,tag(it)+' · '+XY.SCHOOL_MAP[it.school].name,choice===i?'chosen':'',false,'equip')"), '换装候选列表应使用 equip 图标');
+assert.ok(bag.includes("t ? 'charm' : 'nocharm'"), '用符强化档位应使用 charm/nocharm 图标');
+assert.ok(ui.includes("btn('prev','',false,vol===1,'back','上一卷')"), '取经图上一卷应使用 back 图标');
+assert.ok(ui.includes("btn('next','',false,vol===9,'next','下一卷')"), '取经图下一卷应使用 next 图标');
 
 // 5) 样式与降级：通用图标按钮样式、禁用灰化、缩动效降级与各页适配
 const html = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
@@ -109,13 +116,15 @@ assert.match(css, /prefers-reduced-motion[\s\S]*\.ico3d\.btn-ico \.ico3d-img[^{]
 const bagCss = fs.readFileSync(path.join(ROOT, 'demo/css/bag.css'), 'utf8');
 const battleCss = fs.readFileSync(path.join(ROOT, 'demo/css/battle.css'), 'utf8');
 const styleCss = fs.readFileSync(path.join(ROOT, 'demo/css/style.css'), 'utf8');
-for (const key of ['.eq-back.has-ico', '.eq-cta .btn-ico', '.eq-all.has-ico', '.eq-confirm button .btn-tx', '.eq-actions button.has-ico']) {
+for (const key of ['.eq-back.has-ico', '.eq-cta .btn-ico', '.eq-all.has-ico', '.eq-confirm button .btn-tx', '.eq-actions button.has-ico', '.bag-options button.has-ico', '.bag-options button .btn-ico', '.bag-stock button.has-ico']) {
   assert.ok(bagCss.includes(key), 'bag.css 缺少 ' + key);
 }
-for (const key of ['.bt-form .btn-ico', '.bt-form .btn-tx', '.bt-controls .btn-ico', '.bt-pause .btn-ico']) {
+for (const key of ['.bt-form .btn-ico', '.bt-form .btn-tx', '.bt-controls .btn-ico', '.bt-pause .btn-ico', '.bt-skills button.has-ico', '.bt-skills .btn-ico', '.bt-skills .btn-tx']) {
   assert.ok(battleCss.includes(key), 'battle.css 缺少 ' + key);
 }
+assert.match(styleCss, /\.chapters button\.has-ico\{[^}]*justify-content:center/, 'style.css 应适配取经图章节图标按钮');
+assert.match(styleCss, /\.chapters button\.has-ico \.btn-ico\{[^}]*width:28px/, 'style.css 应限制章节图标尺寸');
 assert.ok(styleCss.includes('.story .crew .unit[aria-pressed=true] img'), '阵形图标不应被 Crew 高亮描边命中');
 assert.ok(!styleCss.includes('.story .crew [aria-pressed=true] img'), '旧的宽泛高亮选择器应改用 .unit');
 
-console.log('通过 3D 图标回归：41 个资源共 ' + (total / 1024).toFixed(1) + ' KB，注册表与全界面按钮引用一致（含营地三牌匾与 27 枚新按钮图标）');
+console.log('通过 3D 图标回归：' + LIST.length + ' 个资源共 ' + (total / 1024).toFixed(1) + ' KB，注册表与全界面按钮引用一致（含强化符、换装候选、战斗技能栏与章节翻页）');

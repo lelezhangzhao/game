@@ -23,10 +23,10 @@ XY.UI = (() => {
     if (t) return t[1];
     return '';
   };
-  const btn = (action,text,primary=false,disabled=false,icon) => {
+  const btn = (action,text,primary=false,disabled=false,icon,aria='') => {
     const ic = icon === undefined ? actionIcon(action) : icon;
     const cls = [primary ? 'primary' : '', ic ? 'has-ico' : ''].filter(Boolean).join(' ');
-    return `<button data-do="${action}"${cls ? ` class="${cls}"` : ''} ${disabled?'disabled':''}>${ic ? btnIco(ic) + `<span class="btn-tx">${text}</span>` : text}</button>`;
+    return `<button data-do="${action}"${cls ? ` class="${cls}"` : ''}${aria ? ` aria-label="${aria}"` : ''} ${disabled?'disabled':''}>${ic ? btnIco(ic) + `<span class="btn-tx">${text}</span>` : text}</button>`;
   };
   const FORM_ICON = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const img = (id, skin) => {
@@ -119,7 +119,7 @@ XY.UI = (() => {
     const body = `<div class="chart"><div class="land">${nodes}</div></div>
       <div class="place"><h2>${st.name}　/　${ready ? (state().cleared[id]?'已渡':'可挑战') : lock}</h2>
       ${row(st.environment?'险境':'妖王',st.boss+' · '+st.elem)}${row(source?'异宝所在':'掉落',source ? source.name : st.reward)}</div>`;
-    const nav = `<div class="chapters">${btn('prev','‹',false,vol===1)}<select aria-label="选择卷章">${XY.VOLUMES.map((name,i)=>`<option value="${i*9+1}" ${i+1===vol?'selected':''}>卷${cn(i+1)} · ${name}</option>`).join('')}</select>${btn('next','›',false,vol===9)}</div>`;
+    const nav = `<div class="chapters">${btn('prev','',false,vol===1,'back','上一卷')}<select aria-label="选择卷章">${XY.VOLUMES.map((name,i)=>`<option value="${i*9+1}" ${i+1===vol?'selected':''}>卷${cn(i+1)} · ${name}</option>`).join('')}</select>${btn('next','',false,vol===9,'next','下一卷')}</div>`;
     page('取经图',body,btn('back','回营地')+btn('go',ready?'查看敌情':source?'前往取宝':'未解锁',true,!ready&&!source),{
       select:n=>atlas(+n), prev:()=>atlas(start-8),next:()=>atlas(start+10),
       go:()=>source?atlas(source.id):scout(st,()=>atlas(id))
@@ -183,7 +183,7 @@ XY.UI = (() => {
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
         copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
-      },'home','story','<span class="seal">我的</span>','profile');
+      },home,'story','<span class="seal">我的</span>','profile');
     const cardEl = screen.querySelector('.card p');
     if (cardEl && XY.Cloud) cardEl.append(document.createElement('br'),XY.Cloud.status());
   }

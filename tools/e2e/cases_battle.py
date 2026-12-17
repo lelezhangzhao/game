@@ -1,0 +1,336 @@
+"""取经图与战斗用例：章节切换、主流程挑战、站位/阵形/技能/倍速/自动托管/暂停撤退。"""
+import json
+import re
+
+from .cases import (
+    case, inner_text, row_text, label_of, clear_toast, has_key,
+    wait_text, wait_title, btn_disabled, pick_select,
+)
+
+
+def _wait_form_ready(h, name):
+    expr = "() => { const b = document.querySelector(%s); return !!b && !b.disabled; }" % json.dumps(
+        '.bt-forms [data-id="%s"]' % name
+    )
+    h.wait_js(expr, label="%s阵可再次切换" % name)
+
+
+def _form_active(h):
+    return h.js(
+        "() => { const b = document.querySelector('.bt-forms button.active'); return b ? b.dataset.id : ''; }"
+    )
+
+
+def _skills_visible(h):
+    h.wait_js(
+        "() => { const k = document.querySelector('.bt-skills'); return !!k && k.hidden === false; }",
+        label="技能栏展开",
+    )
+
+
+def _skills_hidden(h):
+    h.wait_js(
+        "() => { const k = document.querySelector('.bt-skills'); return !!k && k.hidden === true; }",
+        label="技能栏收起",
+    )
+
+
+def _skill_texts(h):
+    return h.js(
+        "() => Array.from(document.querySelectorAll('.bt-skills button')).map(b => { const tx = b.querySelector('.btn-tx'); return (tx ? tx.textContent : b.innerText || b.textContent || '').trim(); })"
+    )
+
+
+def _wait_skill_ready(h, idx):
+    expr = "() => { const b = document.querySelector(%s); return !!b && !b.disabled; }" % json.dumps(
+        '.bt-skills [data-id="%d"]' % idx
+    )
+    h.wait_js(expr, label="技能 %d 就绪" % idx)
+
+
+@case("atlas_nav", "fresh", "取经图章节前后切换、关卡选择、解锁状态与战前入口")
+def atlas_nav(h):
+    h.wait_title("一路向西")
+    h.click("do:map", settle=0.1)
+    h.wait_title("取经图")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .pin').length"), 9, "首卷关卡数")
+    place = inner_text(h, ".place h2")
+    h.expect_in("双叉岭", place, "默认关卡")
+    h.expect_in("可挑战", place, "默认可挑战")
+    h.expect_eq(btn_disabled(h, "do:prev"), True, "首卷上一卷禁用")
+    h.expect_eq(btn_disabled(h, "do:next"), False, "首卷下一卷可点")
+    clear_toast(h)
+    h.click_disabled("do:prev", check_state=True)
+    for sid in range(1, 10):
+        h.click("do:select:%d" % sid, settle=0.05)
+        wait_text(h, ".place h2", h.js("() => XY.STAGES[%d].name" % (sid - 1)))
+
+    h.click("do:select:2", settle=0.08)
+    wait_text(h, ".place h2", "两界山")
+    place = inner_text(h, ".place h2")
+    h.expect_in("请先通过上一难", place, "锁定关卡提示")
+    h.expect_eq(label_of(h, "do:go"), "未解锁", "锁定关卡按钮")
+    h.expect_eq(btn_disabled(h, "do:go"), True, "锁定关卡进入禁用")
+    clear_toast(h)
+    h.click_disabled("do:go", check_state=True)
+
+    h.click("do:select:1", settle=0.08)
+    wait_text(h, ".place h2", "双叉岭")
+    h.expect_eq(label_of(h, "do:go"), "查看敌情", "可挑战关卡按钮")
+    h.expect_eq(btn_disabled(h, "do:go"), False, "可挑战关卡进入可点")
+    h.click("do:go", settle=0.1)
+    h.wait_title("双叉岭 · 战前")
+    h.expect_eq(inner_text(h, ".center h2"), "寅将军", "战前妖王")
+    h.click("do:back", settle=0.1)
+    h.wait_title("取经图")
+
+    h.click("do:next", settle=0.1)
+    wait_text(h, ".place h2", "宝象国")
+    place = inner_text(h, ".place h2")
+    h.expect_in("请先完成上卷", place, "跨卷锁定提示")
+    h.expect_eq(btn_disabled(h, "do:go"), True, "未解锁卷进入禁用")
+    clear_toast(h)
+    h.click_disabled("do:go", check_state=True)
+    for sid in range(10, 19):
+        h.click("do:select:%d" % sid, settle=0.05)
+        wait_text(h, ".place h2", h.js("() => XY.STAGES[%d].name" % (sid - 1)))
+
+    h.click("do:prev", settle=0.1)
+    wait_text(h, ".place h2", "双叉岭")
+    h.expect_eq(btn_disabled(h, "do:prev"), True, "回到首卷上一卷禁用")
+    h.expect_eq(btn_disabled(h, "do:next"), False, "回到首卷下一卷可点")
+
+    pick_select(h, "73")
+    wait_text(h, ".place h2", "通天河畔")
+    h.expect_eq(btn_disabled(h, "do:next"), True, "末卷下一卷禁用")
+    h.expect_eq(btn_disabled(h, "do:prev"), False, "末卷上一卷可点")
+    clear_toast(h)
+    h.click_disabled("do:next", check_state=True)
+    for sid in range(73, 82):
+        h.click("do:select:%d" % sid, settle=0.05)
+        wait_text(h, ".place h2", h.js("() => XY.STAGES[%d].name" % (sid - 1)))
+
+    h.click("do:prev", settle=0.1)
+    wait_text(h, ".place h2", "铜台府")
+    for sid in range(64, 73):
+        h.click("do:select:%d" % sid, settle=0.05)
+        wait_text(h, ".place h2", h.js("() => XY.STAGES[%d].name" % (sid - 1)))
+    h.click("do:next", settle=0.1)
+    wait_text(h, ".place h2", "通天河畔")
+    h.expect_eq(btn_disabled(h, "do:next"), True, "末卷再次确认下一卷禁用")
+
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("battle_controls", "battle_full", "主线战斗布阵、头像施法、阵形切换、倍速、托管与暂停撤退", timeout=25000)
+def battle_controls(h):
+    h.wait_title("一路向西")
+    h.click("do:prepare", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.expect_eq(h.attr('[data-do="form:锋矢"]', "aria-pressed"), "true", "战前默认阵形")
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "主线战斗已开始")
+    run = h.state()["run"]
+    h.expect_eq(run["kind"], "main", "行程类型")
+    h.expect_eq(run["id"], 28, "行程关卡")
+    h.expect_eq(run["formation"], "锋矢", "行程阵形")
+    h.expect_eq(run["failed"], False, "行程失败标记")
+
+    h.expect_eq(_form_active(h), "锋矢", "默认阵形高亮")
+    labels = [label_of(h, "do:form@" + name) for name in ("锋矢", "雁行", "龟甲", "锥形")]
+    h.expect_eq(labels, ["锋矢阵", "雁行阵", "龟甲阵", "锥形阵"], "阵形按钮文案")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.bt-forms button')).every(b => !b.disabled)"),
+        True,
+        "阵形按钮初始均可点",
+    )
+    h.expect_eq(label_of(h, "do:speed"), "× 1", "初始倍速")
+    h.expect_eq(label_of(h, "do:mode"), "手动", "初始托管文案")
+    for key, text in [
+        ("do:select@tang", "唐僧 Lv.15"),
+        ("do:select@wukong", "孙悟空 Lv.15"),
+        ("do:select@bajie", "猪八戒 Lv.15"),
+        ("do:select@sha", "沙悟净 Lv.15"),
+    ]:
+        h.expect_eq(label_of(h, key), text, key + " 文案")
+        h.expect_eq(btn_disabled(h, key), False, key + " 可点")
+
+    # 倍速：×1 -> ×2 -> ×3（后续阵形冷却按 3 倍速等待）
+    h.click("do:speed", settle=0.05)
+    h.expect_eq(label_of(h, "do:speed"), "× 2", "二倍速文案")
+    h.expect_eq(h.settings()["speed"], 2, "二倍速设置")
+    h.expect_eq(h.stored_settings()["speed"], 2, "二倍速持久化")
+    h.click("do:speed", settle=0.05)
+    h.expect_eq(label_of(h, "do:speed"), "× 3", "三倍速文案")
+    h.expect_eq(h.settings()["speed"], 3, "三倍速设置")
+    h.expect_eq(h.stored_settings()["speed"], 3, "三倍速持久化")
+
+    # 战中阵形切换：每次切换 3 秒冷却（3 倍速约 1 秒）
+    switches = [
+        ("雁行", "水阵扩展、悟空横扫", "龟甲"),
+        ("龟甲", "护住唐僧、沙僧挡怪", "锥形"),
+        ("锥形", "悟空集火突袭、后排易伤", "锋矢"),
+        ("锋矢", "正面攻防加成", None),
+    ]
+    for name, tip, next_name in switches:
+        h.click("do:form@" + name, settle=0.05)
+        h.expect_eq(_form_active(h), name, name + " 高亮")
+        h.expect_in(name + "：" + tip, h.text(".bt-focus"), name + " 阵形说明")
+        h.expect_eq(btn_disabled(h, "do:form@" + name), True, name + " 切换后进入冷却")
+        if next_name:
+            _wait_form_ready(h, next_name)
+
+    # 点击唐僧头像：展开技能栏
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(h.attr(".bt-party .bt-picked", "data-id"), "tang", "唐僧头像选中")
+    h.expect_eq(_skill_texts(h), ["甘露", "护身", "龙马", "无人倒下", "普度"], "唐僧技能栏文案")
+    for idx in (0, 1, 2, 4):
+        h.expect_eq(btn_disabled(h, "do:skill@%d" % idx), False, "唐僧技能 %d 可点" % idx)
+    h.expect_eq(btn_disabled(h, "do:skill@3"), True, "还魂无人倒下禁用")
+
+    # 取消选中，再重新选中
+    h.click("do:select@tang", settle=0.08)
+    _skills_hidden(h)
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .bt-picked').length"), 0, "取消头像选中")
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+
+    # 禁用技能点击无效果（带动态状态校验）
+    clear_toast(h)
+    h.click_disabled("do:skill@3", check_state=False, dynamic="() => document.querySelectorAll('#screen .bt-picked').length")
+
+    # 唐僧逐个施放技能
+    h.click("do:skill@0", settle=0.08)
+    h.expect_in("唐僧 · 甘露", inner_text(h, ".bt-legend"), "甘露施放提示")
+    _skills_hidden(h)
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(btn_disabled(h, "do:skill@0"), True, "甘露冷却禁用")
+    h.expect(re.match(r"^\d+s$", inner_text(h, '.bt-skills [data-id="0"]')), "甘露冷却读秒")
+
+    h.click("do:skill@1", settle=0.08)
+    h.expect_in("唐僧 · 护身", inner_text(h, ".bt-legend"), "护身施放提示")
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    _wait_skill_ready(h, 2)
+    h.click("do:skill@2", settle=0.08)
+    h.expect_in("唐僧 · 龙马", inner_text(h, ".bt-legend"), "龙马施放提示")
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    _wait_skill_ready(h, 4)
+    h.click("do:skill@4", settle=0.08)
+    h.expect_in("唐僧 · 普度", inner_text(h, ".bt-legend"), "普度施放提示")
+
+    # 孙悟空：本命、法宝、坐骑、灵宠、绝技五格逐一施放
+    h.click("do:select@wukong", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(h.attr(".bt-party .bt-picked", "data-id"), "wukong", "孙悟空头像选中")
+    h.expect_eq(
+        _skill_texts(h),
+        ["筋斗云", "照妖镜", "白龙马", "哪吒", "分身连击"],
+        "孙悟空技能栏文案",
+    )
+    for idx, skill_name in [
+        (0, "筋斗云"),
+        (1, "照妖镜"),
+        (2, "白龙马"),
+        (3, "哪吒"),
+        (4, "分身连击"),
+    ]:
+        if idx != 0:
+            h.click("do:select@wukong", settle=0.08)
+            _skills_visible(h)
+        _wait_skill_ready(h, idx)
+        h.click("do:skill@%d" % idx, settle=0.08)
+        h.expect_in("孙悟空 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
+
+    # 猪八戒与沙悟净：本命技能施放
+    h.click("do:select@bajie", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(
+        _skill_texts(h),
+        ["天河水阵", "照妖镜", "白龙马", "哪吒", "天蓬轰击"],
+        "猪八戒技能栏文案",
+    )
+    _wait_skill_ready(h, 0)
+    h.click("do:skill@0", settle=0.08)
+    h.expect_in("猪八戒 · 天河水阵", inner_text(h, ".bt-legend"), "天河水阵施放提示")
+
+    h.click("do:select@sha", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(
+        _skill_texts(h),
+        ["流沙壁垒", "照妖镜", "白龙马", "哪吒", "不动明王"],
+        "沙悟净技能栏文案",
+    )
+    _wait_skill_ready(h, 0)
+    h.click("do:skill@0", settle=0.08)
+    h.expect_in("沙悟净 · 流沙壁垒", inner_text(h, ".bt-legend"), "流沙壁垒施放提示")
+
+    # 倍速回到 ×1
+    h.click("do:speed", settle=0.05)
+    h.expect_eq(label_of(h, "do:speed"), "× 1", "倍速回到一倍")
+    h.expect_eq(h.settings()["speed"], 1, "一倍速设置")
+    h.expect_eq(h.stored_settings()["speed"], 1, "一倍速持久化")
+
+    # 自动/手动托管切换；自动状态下点选头像会切回手动
+    h.expect_eq(label_of(h, "do:mode"), "手动", "当前手动托管")
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "自动", "切到自动托管")
+    h.expect_eq(h.settings()["auto"], True, "自动托管设置")
+    h.expect_eq(h.stored_settings()["auto"], True, "自动托管持久化")
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "手动", "切回手动托管")
+    h.expect_eq(h.settings()["auto"], False, "手动托管设置")
+    h.expect_eq(h.stored_settings()["auto"], False, "手动托管持久化")
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "自动", "再次自动托管")
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(label_of(h, "do:mode"), "手动", "自动时点选头像切回手动")
+    h.expect_eq(h.settings()["auto"], False, "点选头像保存手动")
+    h.expect_eq(h.stored_settings()["auto"], False, "点选头像持久化手动")
+    h.click("do:select@tang", settle=0.08)
+    _skills_hidden(h)
+
+    # 暂停、继续、再暂停并撤退
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")
+    pause_text = inner_text(h, ".bt-pause")
+    h.expect_in("暂歇片刻", pause_text, "暂停面板标题")
+    h.expect_in("撤退将按失败结算", pause_text, "暂停面板提示")
+    h.click("do:resume", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === true; }", label="继续西行关闭暂停面板")
+    h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "继续后战斗仍在进行")
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="再次暂停")
+    h.click("do:quit", settle=0.1)
+
+    h.wait_title("全队倒下")
+    h.expect_eq(inner_text(h, ".center h2"), "西梁女国 · 第一段", "失败续行标题")
+    h.expect_eq(
+        inner_text(h, ".center p"),
+        "全队倒下，自动西行中断。请香火复活续行，或结算回营整备。",
+        "失败续行说明",
+    )
+    run = h.state()["run"]
+    h.expect(run is not None, "失败后保留行程")
+    h.expect_eq(run["failed"], True, "撤退标记失败")
+    earned = run["earned"]
+    refund = earned // 2
+    h.expect_eq(row_text(h, "本场已获"), "%d 两" % earned, "本场已获")
+    h.expect_eq(row_text(h, "回营返还 50%"), "%d 两" % refund, "回营返还")
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二十八难 · 回营")
+    h.expect_eq(row_text(h, "返还银两"), "+%d" % refund, "结算返还银两")
+    h.expect_eq(row_text(h, "现有银两"), str(50000 + refund), "结算现有银两")
+    s = h.state()
+    h.expect_eq(s["silver"], 50000 + refund, "结算后银两")
+    h.expect_eq(s["run"], None, "结算清除行程")
+    h.click("do:next", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")

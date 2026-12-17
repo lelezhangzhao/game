@@ -1,0 +1,271 @@
+"""续行与结算用例：失败复活/回营、继续取经/放弃、通关结算与自动续行。"""
+from .cases import (
+    case, inner_text, row_text, label_of, clear_toast,
+    wait_text, wait_title, row_map, btn_disabled,
+)
+
+
+def _pause_quit(h, title="全队倒下"):
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")
+    h.click("do:quit", settle=0.08)
+    h.wait_title(title)
+
+
+@case("recovery_failed_free", "run_failed_free", "新手护持免费续行、再次失败后香火复活与回营结算")
+def recovery_failed_free(h):
+    h.wait_title("全队倒下")
+    h.expect_eq(inner_text(h, ".center h2"), "两界山 · 第一段", "失败续行标题")
+    h.expect_eq(row_text(h, "本场已获"), "120 两", "本场已获")
+    h.expect_eq(row_text(h, "回营返还 50%"), "60 两", "返还")
+    h.expect_eq(row_text(h, "新手护持"), "本难首次失败 · 免香火", "新手护持")
+    h.expect_in("新手护持 · 免香火", inner_text(h, "#screen .card"), "护持说明")
+    h.expect_eq(label_of(h, "do:play"), "免费续行", "免费续行按钮")
+    h.expect_eq(label_of(h, "do:leave"), "结算回营", "结算回营按钮")
+
+    h.click("do:play", settle=0.1)
+    wait_text(h, ".bt-title", "两界山 · 第1段")
+    run = h.state()["run"]
+    h.expect_eq(run["failed"], False, "免费续行后失败标记")
+    h.expect_eq(run["freeUsed"], True, "免费续行已用")
+    h.expect_eq(h.state()["incense"], 3, "免费续行不耗香火")
+    h.expect_eq(run["point"]["wave"], 1, "续行从第一段开始")
+    _pause_quit(h)
+
+    h.expect_eq(row_text(h, "本场已获"), "120 两", "二次失败本场已获")
+    h.expect_eq(row_text(h, "回营返还 50%"), "60 两", "二次失败返还")
+    h.expect_eq(row_text(h, "剩余香火"), "3 份", "剩余香火")
+    h.expect_in("消耗一份香火", inner_text(h, "#screen .card"), "香火说明")
+    h.expect_eq(label_of(h, "do:play"), "香火复活", "香火复活按钮")
+
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二难 · 回营")
+    h.expect_eq(inner_text(h, ".center h2"), "整备后再战", "回营副标题")
+    h.expect_eq(row_text(h, "返还银两"), "+60", "返还银两")
+    h.expect_eq(row_text(h, "等级"), "Lv.1 · 经验 0/50", "等级行")
+    h.expect_eq(row_text(h, "现有银两"), "380", "现有银两")
+    s = h.state()
+    h.expect_eq(s["silver"], 380, "结算后银两")
+    h.expect_eq(s["run"], None, "结算清除行程")
+
+    h.click("do:next", settle=0.1)
+    h.wait_title("两界山 · 战前")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")
+    home_p = inner_text(h, "#screen .camp-body p")
+    h.expect_in("一难已渡", home_p, "首页进度")
+    h.expect_in("下一站 · 五行山神", home_p, "首页下一站")
+
+
+@case("recovery_failed_incense", "run_failed_rich", "香火复活续行、保留收益后结算回营")
+def recovery_failed_incense(h):
+    h.wait_title("全队倒下")
+    h.expect_eq(inner_text(h, ".center h2"), "西梁女国 · 第一段", "失败续行标题")
+    h.expect_eq(row_text(h, "本场已获"), "120 两", "本场已获")
+    h.expect_eq(row_text(h, "回营返还 50%"), "60 两", "返还")
+    h.expect_eq(row_text(h, "剩余香火"), "4 份", "剩余香火")
+    h.expect_eq(label_of(h, "do:play"), "香火复活", "香火复活按钮")
+    h.expect_eq(btn_disabled(h, "do:play"), False, "香火复活可点")
+
+    h.click("do:play", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    s = h.state()
+    h.expect_eq(s["run"]["failed"], False, "复活后失败标记")
+    h.expect_eq(s["incense"], 3, "消耗一份香火")
+    _pause_quit(h)
+
+    h.expect_eq(row_text(h, "剩余香火"), "3 份", "再次失败剩余香火")
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二十八难 · 回营")
+    h.expect_eq(row_text(h, "返还银两"), "+60", "返还银两")
+    h.expect_eq(row_text(h, "等级"), "Lv.15 · 经验 0/329", "等级行")
+    h.expect_eq(row_text(h, "现有银两"), "50060", "现有银两")
+    s = h.state()
+    h.expect_eq(s["silver"], 50060, "结算后银两")
+    h.expect_eq(s["run"], None, "结算清除行程")
+
+    h.click("do:next", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")
+    home_p = inner_text(h, "#screen .camp-body p")
+    h.expect_in("二十七难已渡", home_p, "首页进度")
+    h.expect_in("下一站 · 迎阳驿", home_p, "首页下一站")
+
+
+@case("recovery_failed_nocus", "run_failed_nocus", "无香火时复活按钮禁用、结算回营与查看装备")
+def recovery_failed_nocus(h):
+    h.wait_title("全队倒下")
+    h.expect_eq(row_text(h, "剩余香火"), "0 份", "剩余香火")
+    h.expect_eq(label_of(h, "do:play"), "香火复活", "复活按钮文案")
+    h.expect_eq(btn_disabled(h, "do:play"), True, "无香火复活禁用")
+    clear_toast(h)
+    h.click_disabled("do:play", check_state=True)
+
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二十八难 · 回营")
+    h.expect_eq(row_text(h, "现有银两"), "50060", "现有银两")
+    h.click("do:bag", settle=0.1)
+    h.expect_eq(inner_text(h, ".eq-top strong"), "装备 · 九槽", "结算后查看装备")
+    h.click("bag:back:top", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("recovery_continue", "run_continue", "继续取经：放弃本场返回、保留进度与确认放弃")
+def recovery_continue(h):
+    h.wait_title("继续取经")
+    h.expect_eq(inner_text(h, ".center h2"), "西梁女国 · 第一段", "续行标题")
+    h.expect_eq(inner_text(h, ".center p"), "从本段开头继续，不重复发奖。", "续行说明")
+    h.expect_eq(row_text(h, "本地检查点"), "第二十八难", "本地检查点")
+    h.expect_eq(row_text(h, "出战阵型"), "锋矢", "出战阵型")
+    h.expect_in("保存的只有进度", inner_text(h, "#screen .card"), "续行提示卡")
+    h.expect_eq(label_of(h, "do:play"), "继续前行", "继续前行按钮")
+    h.expect_eq(label_of(h, "do:leave"), "放弃本场", "放弃本场按钮")
+
+    h.click("do:leave", settle=0.1)
+    h.wait_title("放弃本场？")
+    h.expect_eq(label_of(h, "do:back"), "保留进度", "保留进度按钮")
+    h.expect_eq(label_of(h, "do:discard"), "放弃并回营", "放弃并回营按钮")
+    h.click("do:back", settle=0.1)
+    h.wait_title("继续取经")
+    h.expect(h.state()["run"] is not None, "保留进度后行程仍在")
+
+    h.click("do:leave", settle=0.1)
+    h.wait_title("放弃本场？")
+    h.click("do:discard", settle=0.1)
+    h.wait_title("一路向西")
+    s = h.state()
+    h.expect_eq(s["run"], None, "放弃后清除行程")
+    h.expect_eq(s["silver"], 50000, "放弃不改变银两")
+    h.expect_in("二十七难已渡", inner_text(h, "#screen .camp-body p"), "首页进度")
+
+
+@case("recovery_continue_play", "run_continue", "继续前行进入战斗、暂停/继续、撤退失败与结算")
+def recovery_continue_play(h):
+    h.wait_title("继续取经")
+    h.click("do:play", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    s = h.state()
+    h.expect_eq(s["run"]["failed"], False, "续行不标记失败")
+    h.expect_eq(s["run"]["freeUsed"], False, "续行不消耗护持")
+
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")
+    h.click("do:resume", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === true; }", label="继续西行关闭暂停面板")
+    _pause_quit(h)
+
+    run = h.state()["run"]
+    earned = run["earned"]
+    refund = earned // 2
+    h.expect_eq(row_text(h, "本场已获"), "%d 两" % earned, "本场已获")
+    h.expect_eq(row_text(h, "回营返还 50%"), "%d 两" % refund, "返还")
+    h.expect_eq(row_text(h, "剩余香火"), "5 份", "剩余香火")
+    h.expect_eq(label_of(h, "do:play"), "香火复活", "香火复活按钮")
+
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二十八难 · 回营")
+    h.expect_eq(row_text(h, "返还银两"), "+%d" % refund, "返还银两")
+    h.expect_eq(row_text(h, "等级"), "Lv.15 · 经验 0/329", "等级行")
+    h.expect_eq(row_text(h, "现有银两"), str(50000 + refund), "现有银两")
+    s = h.state()
+    h.expect_eq(s["silver"], 50000 + refund, "结算后银两")
+    h.expect_eq(s["run"], None, "结算清除行程")
+    h.click("do:next", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("settle_win", "almost_cleared", "第八十一难通关结算：九九归真、首通奖励、图鉴入册与再次挑战")
+def settle_win(h):
+    h.wait_title("继续取经")
+    h.set_random(0)
+    h.js("() => XY.UI.end(true, 500, {})")
+    h.wait_title("第八十一难 · 已渡")
+    h.expect_toast("等级提升 · Lv.18")
+    h.expect_eq(inner_text(h, ".center h2"), "九九归真", "通关副标题")
+
+    h.expect_eq(row_text(h, "本场银两"), "+500", "本场银两")
+    h.expect_eq(row_text(h, "收获 1"), "获得 无相佛", "首通异宝")
+    h.expect_eq(row_text(h, "收获 2"), "香火 +1", "试炼香火")
+    h.expect_eq(row_text(h, "收获 3"), "圣 · 归真冠", "随机装备掉落")
+    h.expect_eq(row_text(h, "收获 4"), "强化符 5% ×1", "强化符掉落")
+    h.expect_eq(row_text(h, "收获 5"), "西游图鉴 · 老鼋湿经 入册", "图鉴入册")
+    h.expect_eq(row_text(h, "收获 6"), "经验 +1214 · 升至 Lv.18", "首通经验")
+    h.expect_eq(row_text(h, "等级"), "Lv.18 · 升级！ · 经验 151/406", "等级行")
+    h.expect_eq(row_text(h, "现有银两"), "50500", "现有银两")
+    h.expect("下一难" not in row_map(h), "全集通关不应有下一难")
+    h.expect_eq(label_of(h, "do:next"), "再次挑战", "再次挑战按钮")
+
+    s = h.state()
+    h.expect_eq(s["cleared"].get("81"), True, "已渡第八十一难")
+    h.expect_eq(s["stage"], 81, "通关后关卡")
+    h.expect_eq(s["level"], 18, "通关后等级")
+    h.expect_eq(s["exp"], 151, "通关后经验")
+    h.expect_eq(s["silver"], 50500, "通关后银两")
+    h.expect_eq(s["incense"], 6, "试炼香火入账")
+    h.expect_eq(s["charms"]["5"], 3, "强化符入账")
+    h.expect(81 in s["meta"]["codex"]["boss"], "图鉴收录老鼋湿经")
+    h.expect("西行圆满" not in s["meta"]["wardrobe"]["titles"], "称号不随通关直接发放")
+    pet_items = s["slots"]["pet"]["items"]
+    h.expect(any(it.get("name") == "无相佛" for it in pet_items), "宠物槽获得无相佛")
+    head = s["slots"]["head"]
+    top = [it for it in head["items"] if it.get("name") == "归真冠" and it.get("q") == 5]
+    h.expect(len(top) == 1, "头槽掉落圣品归真冠")
+    h.expect_eq(head["items"][head["equipped"]].get("name"), "归真冠", "高品质装备自动穿上")
+
+    h.click("do:next", settle=0.1)
+    h.wait_title("通天河 · 战前")
+    h.expect_eq(inner_text(h, ".center h2"), "老鼋湿经", "最终难妖王")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")
+    h.expect_in("九九归真 · 可重游旧地", inner_text(h, "#screen .camp-body p"), "首页全集通关文案")
+
+
+@case("settle_auto_continue", "run_stage28", "第二十八难通关后自动续行第二十九难，再撤退回营")
+def settle_auto_continue(h):
+    h.wait_title("继续取经")
+    h.set_random(0)
+    h.js("() => XY.UI.end(true, 300, {})")
+    wait_text(h, ".bt-title", "子母河 · 第1段")
+    h.expect_toast("第二十八难 已渡 · 升至 Lv.16 · 自动前往 第二十九难 子母河")
+
+    s = h.state()
+    h.expect_eq(s["stage"], 29, "推进到第二十九难")
+    h.expect_eq(s["silver"], 50300, "本场银两入账")
+    h.expect_eq(s["level"], 16, "通关升级")
+    h.expect_eq(s["exp"], 143, "升级后经验")
+    h.expect_eq(s["cleared"].get("28"), True, "第二十八难已渡")
+    h.expect_eq(s["charms"]["5"], 3, "强化符翻倍入账")
+    h.expect_eq(s["run"]["kind"], "main", "自动续行行程类型")
+    h.expect_eq(s["run"]["id"], 29, "自动续行关卡")
+    h.expect_eq(s["run"]["failed"], False, "自动续行未失败")
+    h.expect_eq(s["run"]["freeUsed"], False, "自动续行不占护持")
+    h.expect_eq(s["run"]["point"]["wave"], 1, "自动续行从第一段开始")
+    head = s["slots"]["head"]
+    h.expect(any(it.get("name") == "凤翅金冠" and it.get("q") == 3 for it in head["items"]), "头槽掉落仙品凤翅金冠")
+    h.expect_eq(head["items"][head["equipped"]].get("name"), "凤翅金冠", "高品质装备自动穿上")
+
+    _pause_quit(h)
+    h.expect_eq(inner_text(h, ".center h2"), "子母河 · 第一段", "续行失败标题")
+    run = h.state()["run"]
+    earned = run["earned"]
+    refund = earned // 2
+    h.expect_eq(row_text(h, "本场已获"), "%d 两" % earned, "本场已获")
+    h.expect_eq(row_text(h, "回营返还 50%"), "%d 两" % refund, "返还")
+    h.expect_eq(row_text(h, "剩余香火"), "5 份", "剩余香火")
+
+    h.click("do:leave", settle=0.1)
+    h.wait_title("第二十九难 · 回营")
+    h.expect_eq(row_text(h, "返还银两"), "+%d" % refund, "返还银两")
+    h.expect_eq(row_text(h, "等级"), "Lv.16 · 经验 143/354", "等级行")
+    h.expect_eq(row_text(h, "现有银两"), str(50300 + refund), "现有银两")
+    s = h.state()
+    h.expect_eq(s["silver"], 50300 + refund, "结算后银两")
+    h.expect_eq(s["run"], None, "结算清除行程")
+
+    h.click("do:next", settle=0.1)
+    h.wait_title("子母河 · 战前")
+    h.click("do:back", settle=0.1)
+    h.wait_title("一路向西")

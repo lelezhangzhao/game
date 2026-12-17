@@ -91,7 +91,7 @@ for ic in demo/assets/icons/*.webp; do
   [ "$CODE" = "200" ] || fail "${ic} 返回 HTTP ${CODE}"
   ICON_COUNT=$((ICON_COUNT + 1))
 done
-[ "$ICON_COUNT" -ge 41 ] || fail "3D 图标数量不足（${ICON_COUNT}）"
+[ "$ICON_COUNT" -ge 50 ] || fail "3D 图标数量不足（${ICON_COUNT}）"
 grep -q 'hub-plaque' "$DOM_FILE" || fail "首页营地按钮未渲染为图文牌匾"
 grep -q 'hub-tx">装备<' "$DOM_FILE" || fail "首页营地按钮未改为「装备」"
 grep -q 'btn-ico' "$DOM_FILE" || fail "按钮未渲染 3D 图标圆徽"

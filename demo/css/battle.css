@@ -46,6 +46,10 @@
 .bt-dots .bt-wait{background:conic-gradient(#c89543 var(--fill),#ece3cd 0);color:#4b3d28;border-color:#bda66e}
 .bt-party button:disabled .bt-dots{opacity:.6}
 .bt-skills{margin:5px 0;grid-template-columns:repeat(5,minmax(0,1fr))}
+.battle .bt-skills button.has-ico{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 1px;font-size:clamp(9px,2.5vw,11px);line-height:1;letter-spacing:0}
+.battle .bt-skills .btn-ico{width:clamp(17px,2.5vh,22px);height:clamp(17px,2.5vh,22px);background:none;border:0;box-shadow:none}
+.battle .bt-skills .btn-ico img{left:-8%;top:-8%;width:116%;height:116%;filter:drop-shadow(0 1px 1px #2f1c0d55)}
+.battle .bt-skills .btn-tx{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-controls button,.bt-skills button,.bt-pause button{height:clamp(36px,5.5vh,50px)}
 .battle .bt-controls button:last-child,.battle .bt-pause button:last-child{background:var(--dark);color:#fff9ea}
 .battle .bt-skills button:enabled{background:var(--mint);color:#fff9ea}
