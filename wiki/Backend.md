@@ -1,0 +1,68 @@
+# 后端服务（`server/`）
+
+## 技术栈与部署形态
+
+- FastAPI 0.115.6（Starlette 0.41.3 / Uvicorn 0.32.1），同步 `def` 路由，前缀 `/api/v1`。
+- SQLAlchemy 2.0.36 + PyMySQL 1.1.1 + Alembic 1.14.0，MySQL 8 `utf8mb4_unicode_ci`。
+- 鉴权：PyJWT 2.10.1（HS256，限定算法）+ bcrypt 4.2.1（`sha256 → base64 → bcrypt(cost=12)` 预哈希，规避 72 字节截断）。
+- 运行：Uvicorn 单 worker 仅监听 `127.0.0.1:8010`，Nginx 反代 `/xiyou/api/`；`docs/openapi/redoc` 关闭。
+- 配置（`app/config.py`，环境变量 + `lru_cache`）：`XIYOU_DB_DSN`、`XIYOU_JWT_SECRET`（必填，缺失启动失败）；`XIYOU_ACCESS_TTL=1800`、`XIYOU_REFRESH_TTL=2592000`、`XIYOU_MAX_SAVE_BYTES=262144`。
+- 代码量约 450 行 Python。
+
+## 接口清单
+
+| 方法 | 路径 | 鉴权 | 限流 | 请求 | 响应 / 错误 |
+|---|---|---|---|---|---|
+| GET | `/api/v1/health` | 无 | 无 | — | `{status:"ok", service:"xiyou-api"}` |
+| POST | `/api/v1/auth/register` | 无 | 10 次/60s（username+IP） | `{username, password}`（密码 8–72） | token 对 + `user{id,username}`；400/409/422/429 |
+| POST | `/api/v1/auth/login` | 无 | 10 次/60s（username+IP） | `{username, password}` | 同上；401/429 |
+| POST | `/api/v1/auth/refresh` | 体内 refresh token | 无 | `{refresh_token}` | 新 token 对；401 |
+| GET | `/api/v1/save?slot=1..3` | Bearer access | 无 | slot 1–3 | `{slot, revision, payload, updated_at}`；无档 `revision:0, payload:null` |
+| PUT | `/api/v1/save` | Bearer access | 无 | `{slot, payload(JSON 对象字符串), revision, device_id}` | `{slot, revision}`；400 非对象 JSON/413 超 256KB/409 冲突（detail 带当前档） |
+| POST | `/api/v1/leaderboard/report` | Bearer access | 无 | `{metric, season, value}` | 取历史最大，value 截断到 `[0,1e9]`；400 metric 非法 |
+| GET | `/api/v1/leaderboard?metric&season&limit` | 无 | 无 | limit 1–100 | `{items:[{rank,username,value}]}` |
+| GET | `/api/v1/notice?limit` | 无 | 无 | limit 截断 1–50 | `{items:[{id,title,body,published_at}]}`（仅 active） |
+| GET | `/api/v1/config/manifest` | 无 | 无 | — | `static/manifest.json`，缺省 `{version:0,files:[]}` |
+| GET | `/api/v1/config/file/{name}` | 无 | 无 | 正则 `^[a-z0-9_-]{1,32}\.json$` + `normpath` 前缀校验 | JSON 内容或 404 |
+
+**存档并发语义**：版本号 CAS。`revision=0` 依赖唯一约束 `(user_id, slot)` 裁决首写；`revision>0` 用 `UPDATE ... WHERE revision=?` 的 `rowcount` 裁决；冲突返回 409 + 当前完整存档，与前端 `cloud.js` 的冲突解决 UI 契约一致。
+
+## 数据模型
+
+```
+users(id PK, username varchar(32) UNIQUE, password_hash varchar(128),
+      disabled bool, created_at, last_login_at?)
+saves(id PK, user_id idx, slot int, payload text, revision int,
+      device_id varchar(64), updated_at, UNIQUE(user_id, slot))
+notices(id PK, title varchar(120), body text, active bool, published_at)
+scores(id PK, user_id idx, metric varchar(32), season varchar(16),
+       value int, updated_at, UNIQUE(user_id, metric, season))
+```
+
+- 无外键（`saves.user_id`/`scores.user_id` 仅索引）；时间统一 naive UTC（前端 `stamp()` 补 `Z`）。
+- 一个 User ↔ 最多 3 条 Save；每 `(metric, season)` 一条 Score；排行榜查询为 `Score ⨝ User`。
+
+## 鉴权与限流
+
+- JWT payload `{sub, typ(access|refresh), iat, exp, jti}`，access 30min / refresh 30d；校验限定 `HS256` 且 `typ` 匹配。
+- 限流：进程内滑动窗口 60s/10 次，key = `scene:username:client_ip`，`threading.Lock` 保护；仅覆盖 register/login，单 worker 有效。客户端 IP 取 Uvicorn 默认信任链最右侧非信任地址，Nginx 追加 XFF，攻击者伪造左侧 XFF 不能绕过。
+- 数据库账号分离：`xiyou_app` 仅 DML，`xiyou_migrator` 拥有 DDL；发布先 `alembic upgrade head` 再重启。
+
+## 迁移
+
+单一迁移 `alembic/versions/0001_init.py`；`env.py` 优先 `XIYOU_DB_MIGRATE_DSN` 否则回落 `XIYOU_DB_DSN`；`app.db` 懒加载引擎使 Alembic 导入 `Base` 不触发配置校验。
+
+## 安全基线（已做好）
+
+- 全部 ORM 参数化，无 SQL 注入；`config_file` 双校验无路径穿越。
+- CORS 显式 origin 白名单（含 Capacitor `capacitor://localhost`、`https://localhost`），未开 credentials。
+- 所有写操作以 `current_user_id` 派生 `user_id`，无水平越权；无管理员接口。
+- 日志不打印请求体/密码/DSN；`.env` 不入库且 0600；旧 token 无登出/撤销。
+
+## 主要风险（评审结论）
+
+- **P1-1 登录限流可绕过**：key 用原始 username，而 MySQL `utf8mb4_unicode_ci` 大小写不敏感 + PAD SPACE，`login` 无格式校验，大小写/尾空格变体无限换桶。
+- **P1-2 内存 DoS**：`ratelimit._hits` 过期 key 永不删除；`Credentials.username` 无 `max_length`，可用 1MB 随机用户名永久占内存；register 先限流后校验格式且可无限触发 bcrypt。
+- **P1-3 refresh 无撤销**：无状态 JWT 30 天内可无限重放，`jti` 未落库，无 logout，`/refresh` 无限流。
+- **P2**：注册/排行榜首报并发 `IntegrityError` → 500；`current_user_id` 不校验用户存在/禁用；深层嵌套 JSON 触发 `RecursionError` → 500；登录时序枚举；用户名正则 `$` 允许尾换行；发布备份把 `.env` 打进 644 tar；JWT secret 未校验强度/占位符。
+- **P3**：`decode_token` 未 `require exp/sub`；引擎懒加载非线程安全；缺 FK 与 `(metric,season,value)` 索引；写接口无限流且 `season` 可无限膨胀；无锁文件/依赖漂移；422 回显明文密码；manifest 损坏 JSON 500。

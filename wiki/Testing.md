@@ -1,0 +1,60 @@
+# 测试与质量门禁
+
+## CI 门禁（`.github/workflows/deploy.yml` → `test` job）
+
+1. `pip install -r server/requirements.txt -r server/requirements-dev.txt`
+2. `bash tools/check-js.sh`（`demo/js/*.js` 语法检查）
+3. 12 套 node 回归：
+
+| 脚本 | 覆盖 |
+|---|---|
+| `auto-chain-test.js` | 自动连推/续行 |
+| `battle-test.js` | 战斗规则、冷却、阵型 |
+| `support-test.js` | 辅助技能/唐僧 |
+| `level-test.js` | 120 级经验与成长 |
+| `meta-test.js` | 签到/活跃/离线/时间键 |
+| `gacha-test.js` | 概率、保底、灵蕴与商店 |
+| `dungeon-test.js` | 副本解锁/次数/扫荡 |
+| `fashion-test.js` | 时装归属/试穿 |
+| `meta-ui-test.js` | 客栈系 UI 渲染 |
+| `icon-test.js` | 图标注册表与兜底 |
+| `effect-test.js` | 战斗特效 |
+| `bag-ui-test.js` | 装备页 UI |
+
+4. `cd server && python -m pytest -q`（当前 19 passed）
+5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
+
+## 后端测试现状（`server/tests/`）
+
+- `conftest.py`：导入前注入 `XIYOU_DB_DSN=sqlite://` 与 `XIYOU_JWT_SECRET=test-secret`；内存 SQLite（`StaticPool`）；autouse 清限流器；`auth_headers` 夹具。
+- `test_auth.py`(7)：注册/重复 409/短密码 422/错误密码 401/refresh 新 token/无 token 401 与 `revision:0`/登录第 11 次 429。
+- `test_save.py`(7)：未认证 401/首存 revision=1/过期 revision 409 带当前档/非 JSON 400/slot 越界 400/超 256KB 413/两线程并发 CAS/非对象 JSON 400。
+- `test_leaderboard.py`(4)：上报可见/多次取最大/limit 越界 422/非法 metric 400。
+
+### 测试缺口
+
+1. 未覆盖路由：`/notice`、`/config/manifest`、`/config/file/{name}`（含 404/路径穿越/损坏 JSON）、`/health`、CORS 预检。
+2. 鉴权边界：refresh 过期/篡改/类型混用、禁用用户登录或 refresh 被拒、禁用/删除后 access 仍可用（现存缺陷无测试暴露）。
+3. 限流：仅测同 username 第 11 次；缺 register 限流、IP 维度、大小写/尾空格变体、refresh 无限流断言。
+4. 存档：缺跨用户越权隔离、slot 2/3 互不影响、GET 非法 slot、revision 边界、`device_id` 超长、深层嵌套 JSON。
+5. 排行榜：缺未认证 401、value 负数/超 1e9 截断、并发首报冲突、season 脏数据。
+6. **方言差异**：测试跑 SQLite，生产 MySQL（大小写不敏感、PAD SPACE、并发语义），P1-1/P2-1 类缺陷无法被发现；建议 CI 加 MySQL service 容器跑核心用例。
+7. 迁移：无 `alembic upgrade head` 与 `Base.metadata` 一致性校验。
+8. 配置启动：缺环境变量报错、JWT 密钥强度、`max_save_bytes` 覆盖。
+
+## 前端测试建议（按优先级）
+
+1. **脏存档模糊测试**：畸形 JSON（缺字段、错误类型、越界 `q`、非法 `heroes`、字符串 `silver`、`__proto__` 键、超大数组）→ 断言不抛异常、可回退 `:bak`/`fresh()`、输出满足归一化不变量。
+2. **帧循环回归**：可注入时钟模拟 ×3 速连推 10 关，断言仅 1 条活跃 rAF、无跨战斗时间跳跃、`stop/pause` 后无残留。
+3. **快照 → 归一化等价性**：配合存档版本迁移表。
+4. **抽卡统计**：固定 RNG 序列验证 60 抽必神、十连必灵、新手 10 抽、重复转灵蕴、周重置。
+5. **经济不变量**：随机 1000 次掉落/强化/一键强化，断言银两与强化符不为负、预算上限生效。
+6. **云同步状态机**：401/409/5xx/超时/revision 异常的本地保护与冲突备份。
+7. **渲染转义烟测**：注入 `<img onerror>`、`"` 的存档数据，断言输出无未转义 `<`/`"`。
+
+## 待补的 CI 检查
+
+- 版本一致性校验（`XY.VERSION` vs `app/package.json` vs `build.gradle` vs `deploy/apk/index.html` vs `privacy.html`）。
+- `pack.sh` 产物冒烟（必需文件存在、无 `.env`）。
+- `app/scripts/copy-web.js` 等脚本语法检查、`pip-audit` / 依赖锁文件校验、actions 固定 SHA。
+- "业务 JS 禁止裸 `innerHTML` 拼接存档字段" 的 grep 规则（白名单 `cloud.js` 的 `esc`）。
