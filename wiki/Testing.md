@@ -23,6 +23,16 @@
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
+6. `python -m playwright install --with-deps chromium` 后执行 `python3 tools/button-e2e.py`（全按钮真实点击 e2e，38 用例 / 207 按钮覆盖门禁 / 1408 断言），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+
+## 全按钮真实点击 e2e
+
+方案（3 个 plan-agent 方案的选定结果）、架构、用例矩阵、按钮 key 规则与覆盖门禁、本轮修复缺陷及扩展指南见 `docs/button-e2e.md`。要点：
+
+- 入口 `python3 tools/button-e2e.py`（`--root`/`--case`/`--list`/`--headed`）；退出码 0 通过 / 1 用例失败 / 2 环境错误 / 3 有未覆盖按钮。
+- 同源单服务器（静态 + `/xiyou/api/v1` 内存 Mock）+ 确定性时间与随机 + 每用例独立 context；390×844、`zh-CN`、`reduced_motion=reduce`。
+- 扫描 `#screen` 全部可见 `button` 并归一化 key，全量运行要求发现集合全部被真实点击；禁用按钮用 `click_disabled` 验证不可改变状态。
+- APK 构建：`app/package.json` 的 `build:android` 在 gradle 构建后自动执行 `npm run verify:buttons`（`--root www`），未通过则构建失败；CI 中该步骤失败则不会发布 Release。
 
 ## 后端测试现状（`server/tests/`）
 

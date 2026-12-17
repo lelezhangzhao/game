@@ -24,7 +24,7 @@ def _dungeon_fail_page(h, name, diff):
     diff_name = ["凡", "灵", "仙"][diff]
     h.wait_title("副本中断")
     h.expect_eq(inner_text(h, ".center h2"), "%s · %s难度" % (name, diff_name), "副本中断标题")
-    h.expect_eq(inner_text(h, ".center p"), "副本挑战失败，不扣次数。", "副本失败说明")
+    h.expect_eq(inner_text(h, ".center p"), "挑战失败，次数未扣除。", "副本失败说明")
     h.expect_in("无惩罚重来", inner_text(h, "#screen .card"), "无惩罚提示")
 
 

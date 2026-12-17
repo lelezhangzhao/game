@@ -8,7 +8,8 @@
     "add:android": "npm run sync-web && npx cap add android",
     "sync:android": "npm run sync-web && npx cap sync android",
     "open:android": "npx cap open android",
-    "build:android": "npm run sync-web && npx cap sync android && cd android && ./gradlew assembleDebug"
+    "verify:buttons": "python3 ../tools/button-e2e.py --root www",
+    "build:android": "npm run sync-web && npx cap sync android && cd android && ./gradlew assembleDebug && cd .. && npm run verify:buttons"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

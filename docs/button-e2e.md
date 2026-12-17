@@ -1,0 +1,136 @@
+# 全按钮真实点击 e2e 测试方案
+
+每次构建（Web 发版 / APK 打包）后，必须对 App 里每一个可点击按钮做真实点击验证：按钮能点、页面跳转正确、状态写入正确、文案与边界（禁用 / 二次确认 / 扣费 / 扣次数）正确，并且全量运行无遗漏按钮。
+
+本方案由 3 个 plan-agent 并行给方案后综合落地：以**方案 C**（发版级门禁 + 自动防漏 + 构建后验证）为骨架，吸收**方案 A**（Playwright 数据驱动 + 全量矩阵）的业务断言清单。
+
+## 一、3 个方案与选型
+
+| 方案 | 思路 | 评估 |
+|---|---|---|
+| A · Playwright 数据驱动 + 全量矩阵 | Python Playwright 驱动真实 Chrome，用 fixture 注入确定性存档，按「页面 × 状态 × 按钮 × 断言」数据表遍历全部按钮，逐条校验业务结果 | 业务逻辑断言最完整、可读可维护；但若只做按钮遍历，容易漏掉只在特定状态出现的按钮 |
+| B · Node 零依赖 CDP | Node 直连 Chrome DevTools Protocol，不引入浏览器自动化依赖，脚本单文件分发 | 依赖最少，但长流程等待 / 元素定位 / 调试与失败截图成本高，断言代码冗长 |
+| C · 发版级门禁 + 防漏清单 + APK 构建后验证 | 扫描 `#screen` 下所有可见 `button` 并归一化按钮 key，记录「发现 / 点击」集合；未点击按钮直接让门禁失败；接入构建与 CI，构建后必跑 | 防漏机制最可靠，天然适配「每次构建后逐按钮点击」；需要补业务断言深度 |
+
+**最终采用**：C 的覆盖门禁与构建 / CI 接入 + A 的 Python Playwright 确定性 fixture 与业务断言。实现位于 `tools/button-e2e.py` 与 `tools/e2e/`。
+
+## 二、目录与职责
+
+| 文件 | 职责 |
+|---|---|
+| `tools/button-e2e.py` | CLI 入口：启动同源测试服务器、启动 Chrome（多级回退）、逐用例执行、写 JSON 报告、输出汇总与退出码 |
+| `tools/e2e/server.py` | 单端口同源服务器：静态站点挂载在 `/xiyou/`，`/xiyou/api/v1/**` 走内存 Mock API，`/xiyou/__blank` 提供空白页用于清空 / 写入 localStorage |
+| `tools/e2e/mock_api.py` | 与 `server/` 路由契约一致的内存 Mock：注册 / 登录 / refresh、云存档 CAS 与 409 冲突、排行榜、公告、配置；记录请求日志 |
+| `tools/e2e/fixtures.py` | 确定性存档 fixture：固定时间 `2026-01-15 12:00 +08:00`、固定日 / 周键、新号 / 富余 / 装备 / 强化 / 预设 / 满级 / 续行 / 失败 / 副本 / 云端冲突等存档，以及纯 Python 等级经验复算 |
+| `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图 |
+| `tools/e2e/cases.py` | `@case` 注册表、公共断言与 DOM 读取工具（`inner_text`、`row_text`、`label_of`、`wait_title`、`btn_disabled` 等） |
+| `tools/e2e/cases_*.py` | 38 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 |
+| `tools/e2e/report.py` | 汇总报告：按钮流分组、未覆盖清单、JSON 落盘、退出码判定 |
+
+## 三、运行方式
+
+```bash
+# 全量运行（默认根目录 demo/，含覆盖门禁）
+python3 tools/button-e2e.py
+
+# 列出全部用例
+python3 tools/button-e2e.py --list
+
+# 仅跑名称包含子串的用例（可重复；子集运行跳过覆盖门禁）
+python3 tools/button-e2e.py --case battle --case cloud
+
+# 有界面模式排错 / 指定静态根 / 指定 Chrome
+python3 tools/button-e2e.py --headed
+python3 tools/button-e2e.py --root app/www
+XY_E2E_CHROME=/path/to/chrome python3 tools/button-e2e.py
+```
+
+| 参数 / 环境变量 | 说明 |
+|---|---|
+| `--root` | 静态站点根目录（需包含 `index.html`），默认 `demo/`；APK 构建后校验传 `app/www` |
+| `--report` | JSON 报告路径，默认 `.artifacts/button-e2e/report.json` |
+| `--shots` | 失败截图目录，默认 `.artifacts/button-e2e/shots` |
+| `--case` / `--list` / `--headed` | 子集过滤 / 列出用例 / 有界面运行 |
+| `XY_E2E_CHROME` 或 `CHROME_PATH` | 指定 Chrome / Chromium 可执行文件 |
+
+Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `channel=chrome` → `/usr/bin/google-chrome`、`/usr/bin/chromium`、`/usr/bin/chromium-browser` → Playwright 自带 Chromium。启动参数含 `--no-sandbox --disable-dev-shm-usage --disable-gpu`。
+
+### 退出码
+
+| 码 | 含义 |
+|---|---|
+| 0 | 全部用例通过且全量运行无未覆盖按钮 |
+| 1 | 存在失败用例（断言失败、超时、出现未允许的 console / page error、出现未预期的 `alert/confirm/prompt`） |
+| 2 | 环境错误（缺少 Playwright、无法启动浏览器、找不到 `index.html`、无匹配用例） |
+| 3 | 覆盖门禁失败：全量运行下存在已发现但从未点击过的按钮（`--case` 子集运行跳过） |
+
+失败时终端打印错误与截图路径；报告 JSON 包含 `summary`（用例 / 步骤 / 断言 / 发现与点击按钮数 / `uncovered`）、`flows`（按按钮流统计）、`labels`、逐用例结果与 `clicked_set`。
+
+## 四、测试环境与确定性
+
+- **同源单服务**：页面与 Mock API 同端口同源，不依赖公网 / 后端数据库；云存档、登录、冲突、排行榜均在内存 Mock 中复现真实契约（含 revision CAS、409 冲突带当前档、401）。
+- **固定时间与随机**：`Date` 固定到 `2026-01-15T12:00:00+08:00`（日键 / 周键确定）；`Math.random` 为固定种子 LCG，用例可用 `__setRandom(value)` / `__setRandomSeq([...])` 覆盖（如强化成功 0.01 / 失败 0.99、抽卡保底）。
+- **隔离**：每用例新建浏览器 context，先打开 `/xiyou/__blank` 清空再写入 fixture 的 `localStorage` 后进入游戏；`MockAPI.reset()` 清空内存数据。
+- **无副作用桩**：`navigator.vibrate` 记录调用，`clipboard.writeText` 记录文本，`wakeLock` 记录申请 / 释放，声音在无头环境不阻塞。
+- **零噪声门禁**：除用例显式 `allow_console(pattern)` 的预期错误（如错误密码 401 资源报错）外，任何 `console.error`、未捕获异常、非预期对话框都会使该用例失败。
+
+## 五、按钮发现、归一化与覆盖门禁
+
+每步操作前后扫描 `#screen` 内所有可见（宽高 > 0 且不在 `[hidden]` 中）的 `<button>`，按规则归一化为稳定 key：
+
+| 规则 | key 形式 | 示例 |
+|---|---|---|
+| 云存档页签 | `cloud:tab:<tab>` | `cloud:tab:me` |
+| 云存档面板按钮 | `cloud:<id 去掉 cloud- 前缀>` | `cloud:login`、`cloud:pull` |
+| 装备页按钮 | `bag:<data-bag>`，返回按位置细分 | `bag:compare`、`bag:back:top`、`bag:back:foot` |
+| 带 `data-id` 的 `data-do` | `do:<act>@<id>` | `do:select@64`、`do:form@锋矢`、`do:skill@0` |
+| 普通 `data-do` | `do:<act>` | `do:start`、`do:fight-garden-0`、`do:tab:inn` |
+| 无 `data-do` 的 NPC / 万象卡片 / 其它按钮 | `raw:npc#N` / `raw:world#N` / `raw:btn#N` | 按 DOM 顺序编号 |
+
+- 每一个被发现的 key 都会被登记到全局 `discovered`，只有真实执行过点击（含禁用态点击 `click_disabled`）才计入 `clicked`；全量运行结束时 `discovered - clicked` 必须为空，否则退出码 3。
+- 按钮文案优先取 `aria-label`，否则 `innerText`；含 3D 图标按钮的可见文字在 `.btn-tx`，隐藏的汉字兜底 `.ico3d-fb` 不参与可见文案（`innerText` 自动忽略 `display:none`）。
+- 禁用按钮不允许只做 `disabled` 检查：用例必须真实点击（`click_disabled` 会先确认 `disabled` / 状态未变化，再尝试点击并断言 `state` 未被改变）。
+- 覆盖按「按钮 key」而非「点击次数」计：同一 key 在多个状态下的点击合并计数，状态分支通过多个 fixture / 用例覆盖。
+
+## 六、用例清单（38 个）
+
+| 文件 | 用例（fixture） |
+|---|---|
+| `cases_core.py` | `fresh_nav`(fresh) 首页 / 页签 / 锁定页 / 队伍 / 空装备槽；`scout_forms`(fresh) 战前阵形与持久化；`profile_prefs`(fresh) 我的页设置、诊断复制、反馈与云端入口 |
+| `cases_cloud.py` | `cloud_login_existing`(cloud_login_existing) 登录校验 / 已有账号登录 / 排行上报 / 退出注册；`cloud_import`(cloud_import) 注册并复制游客进度；`cloud_synced_pull_rank`(cloud_synced) 自动同步 / 恢复云端 / 排行刷新；`cloud_conflict_remote`(cloud_conflict) 冲突恢复云端；`cloud_conflict_local`(cloud_conflict) 冲突保留本机覆盖云端 |
+| `cases_bag.py` | `bag_gear_compare`(geared) 九槽切换与换装比较；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_confirm`(geared) 一键九槽 / 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套；`bag_maxed_disabled`(maxed) 满级禁用 |
+| `cases_flow.py` | `recovery_failed_free`(run_failed_free) 首败免费护持与香火复活；`recovery_failed_incense`(run_failed_rich)；`recovery_failed_nocus`(run_failed_nocus)；`recovery_continue`(run_continue) 继续取经与放弃确认；`recovery_continue_play`(run_continue) 续行战斗 / 暂停 / 撤退 / 结算；`settle_win`(almost_cleared) 第八十一难通关；`settle_auto_continue`(run_stage28) 自动续行第二十九难 |
+| `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
+| `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全卷图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像施法、四角色技能栏、倍速、托管、暂停撤退与结算 |
+
+当前基线：**38 用例全过、207/207 按钮已点击、未覆盖 0、步骤 466、断言 1408**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 6、recovery 6、scout 4、wardrobe 8、world 3。
+
+## 七、构建与 CI 接入
+
+- **CI**：`.github/workflows/deploy.yml` 的 `test` job 在 `smoke.sh` 后安装 Playwright Chromium、运行 `python3 tools/button-e2e.py`，并总是上传 `.artifacts/button-e2e`（报告与失败截图）；失败则整个 `publish` 不会执行。
+- **APK 构建**：`app/package.json` 的 `build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:buttons`，即用 `--root www` 对刚同步进 APK 的 Web 资源做全量按钮点击门禁；未通过则构建命令失败。`npm run verify:buttons` 可单独复跑。
+- **依赖**：`server/requirements-dev.txt` 固定 `playwright==1.55.0`（CI 安装）；本地已装 Playwright 时直接复用系统 Chrome，无需额外下载浏览器。
+- **产物忽略**：`.artifacts/` 已加入 `.gitignore`。
+
+## 八、本轮发现并修复的问题
+
+| 类型 | 问题 | 修复 |
+|---|---|---|
+| 真实缺陷 | 「我的」页返回营地按钮抛出 `back is not a function`：`ui.js` `profile()` 传给页面的返回参数是字符串 `'home'`，点击 `data-do` 时按函数调用 | `demo/js/ui.js` 改为传入函数 `home` |
+| 真实缺陷 | 装备比较页候选装备按钮被 flex 压缩为高度 0，无法点击 | `demo/css/bag.css` `.xy-bag .bag-options` 增加 `flex:none; flex-wrap:wrap` |
+| fixture 偏差 | 装备 fixture 的物品缺少 `slot` 字段，`State.gearStats` 访问 `XY.SLOT_MAP[item.slot].base` 触发运行时异常 | `tools/e2e/fixtures.py` `gear_slots` 为每件装备写入所属槽位 `slot`（与真实掉落一致） |
+| 测试环境 | `/xiyou/__blank` 未声明 icon，浏览器请求 `/favicon.ico` 产生 404 console 错误 | `tools/e2e/server.py` 空白页加 `<link rel="icon" href="data:,">` |
+| 断言口径 | 副本失败文案存在两套页面实现：`ui-meta.js` 为「挑战失败，次数未扣除。」，`ui.js` 为「副本挑战失败，不扣次数。」 | 按各自页面实现分别对齐用例断言 |
+| 断言口径 | 3D 图标按钮的 `textContent` 含隐藏兜底汉字（如「命甘露」） | 技能栏等改取 `.btn-tx` / `innerText` 等可见文本 |
+
+## 九、已知限制与扩展指南
+
+- 本套件验证浏览器中的 Web 包（同一份 `demo/` 同步为 APK 的 `app/www`），不替代真机安装、启动与人工抽查；MIUI 真机 `adb` 受 `INJECT_EVENTS` 限制无法注入点击，仍以 `install -r` + 启动 + 人工点击为准。
+- 使用 `prefers-reduced-motion: reduce` 与 390×844 视口保证稳定和速度；360px 窄屏与动效观感由既有静态测试 / 专项巡检覆盖。
+- Canvas 战斗画面像素、音效播放不在此套件断言范围，战斗用例断言战斗状态、技能冷却、按钮文案与结算数据。
+- **新增按钮必须同时扩展用例**：界面新增按钮后，全量运行会因出现未点击 key 返回退出码 3。扩展步骤：
+  1. 在对应 `cases_*.py` 中用 `@case("名称", "fixture", "说明")` 新增用例，或用例内点击新按钮；
+  2. 需要新存档状态时在 `tools/e2e/fixtures.py` 增加 fixture 与存档构造；
+  3. 云接口有新路由时在 `tools/e2e/mock_api.py` 补充 Mock；
+  4. 本地 `python3 tools/button-e2e.py --case <名称>` 调试，再跑全量确认覆盖门禁通过；
+  5. 在 `docs/button-e2e.md` 的本节与用例清单、`wiki/Testing.md` 同步记录。

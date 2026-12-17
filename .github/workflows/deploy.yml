@@ -60,6 +60,20 @@ jobs:
       - name: Smoke test demo
         run: bash tools/smoke.sh
 
+      - name: Install Playwright Chromium
+        run: python -m playwright install --with-deps chromium
+
+      - name: Button click e2e
+        run: python3 tools/button-e2e.py
+
+      - name: Upload button e2e report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: button-e2e-report
+          path: .artifacts/button-e2e
+          if-no-files-found: ignore
+
   publish:
     needs: test
     if: github.ref == 'refs/heads/master'
