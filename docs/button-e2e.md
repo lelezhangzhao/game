@@ -98,12 +98,12 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 |---|---|
 | `cases_core.py` | `fresh_nav`(fresh) 首页 / 页签 / 锁定页 / 队伍 / 空装备槽；`scout_forms`(fresh) 战前阵形与持久化；`profile_prefs`(fresh) 我的页设置、诊断复制、反馈与云端入口 |
 | `cases_cloud.py` | `cloud_login_existing`(cloud_login_existing) 登录校验 / 已有账号登录 / 排行上报 / 退出注册；`cloud_import`(cloud_import) 注册并复制游客进度；`cloud_synced_pull_rank`(cloud_synced) 自动同步 / 恢复云端 / 排行刷新；`cloud_conflict_remote`(cloud_conflict) 冲突恢复云端；`cloud_conflict_local`(cloud_conflict) 冲突保留本机覆盖云端 |
-| `cases_bag.py` | `bag_gear_compare`(geared) 九槽切换与换装比较；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_run`(geared) 一键九槽直接执行（无确认框）/ 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套；`bag_maxed_disabled`(maxed) 满级禁用 |
+| `cases_bag.py` | `bag_gear_compare`(geared) 两列九槽布局（左 5 右 4 夹全身立绘）、几何与换装比较；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_run`(geared) 一键九槽直接执行（无确认框）/ 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套；`bag_maxed_disabled`(maxed) 满级禁用 |
 | `cases_flow.py` | `recovery_failed_free`(run_failed_free) 首败免费护持与香火复活；`recovery_failed_incense`(run_failed_rich)；`recovery_failed_nocus`(run_failed_nocus)；`recovery_continue`(run_continue) 继续取经与放弃确认；`recovery_continue_play`(run_continue) 续行战斗 / 暂停 / 撤退 / 结算；`settle_win`(almost_cleared) 第八十一难通关；`settle_auto_continue`(run_stage28) 自动续行第二十九难 |
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
 | `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全卷图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像施法、四角色技能栏、倍速、托管、暂停撤退与结算 |
 
-当前基线：**38 用例全过、207/207 按钮已点击、未覆盖 0、步骤 463、断言 1407**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 6、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线：**38 用例全过、207/207 按钮已点击、未覆盖 0、步骤 463、断言 1442**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 6、recovery 6、scout 4、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 

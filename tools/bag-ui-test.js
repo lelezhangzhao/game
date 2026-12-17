@@ -1,4 +1,4 @@
-// 装备页回归：方案 A 立绘环绕法阵（角色立绘 / 九槽 3D 环绕 / 部位高亮 / 一键强化与特效 / 子页流程）
+// 装备页回归：方案 D 人形居中 + 九槽左右两列 + 水墨金箔浮雕图标（全身立绘 / 一键强化与特效 / 子页流程）
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -35,7 +35,7 @@ global.document = { getElementById: id => id === 'screen' ? screen : null };
 global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
 global.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
 
-for (const file of ['data', 'fashion', 'meta', 'state', 'portraits', 'icons', 'bag']) {
+for (const file of ['data', 'fashion', 'meta', 'state', 'portraits', 'icons', 'equip-icons', 'bag']) {
   const name = path.join(ROOT_DIR, 'demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -71,7 +71,40 @@ const html = () => root.innerHTML;
 const heroImg = () => (html().match(/class="eq-hero"><img src="([^"]+)"/) || [])[1];
 const count = (re) => (html().match(re) || []).length;
 
-// 1) 初始为装备主页：标题/返回/银两 + 角色立绘 + 法阵 + 九槽 3D 环绕 + 异宝 + 一键强化。
+// 0) 图标与全身立绘模块：九槽 SVG 各不相同、共享 defs、四角色全身立绘齐全。
+assert.equal(XY.EquipIcon.slots.length, 9, '应有九槽图标');
+const iconsSeen = new Set();
+for (const id of ['head', 'neck', 'body', 'ring', 'shoe', 'weapon', 'relic', 'pet', 'mount']) {
+  const svg = XY.EquipIcon.html(id);
+  assert.match(svg, /^<svg viewBox="0 0 64 64"/, id + ' 图标应为 64×64 SVG');
+  assert.equal(XY.EquipIcon.html(id), svg, id + ' 图标应命中缓存');
+  iconsSeen.add(svg);
+}
+assert.equal(iconsSeen.size, 9, '九槽图标应各不相同');
+for (const token of ['id="eqInk"', 'id="eqGold"', 'id="eqJade"', 'id="eqSh"']) {
+  assert.ok(XY.EquipIcon.defs().includes(token), '共享 defs 缺少 ' + token);
+}
+const bodies = {};
+for (const hid of ['tang', 'wukong', 'bajie', 'sha']) {
+  const uri = XY.fullBody(hid, null);
+  assert.match(uri, /^data:image\/svg\+xml;charset=utf-8,/, hid + ' 全身立绘应为 SVG data URI');
+  assert.match(decodeURIComponent(uri), /viewBox="0 0 140 260"/, hid + ' 全身立绘视框应为 140×260');
+  bodies[hid] = uri;
+}
+assert.equal(new Set(Object.values(bodies)).size, 4, '四角色全身立绘应各不相同');
+assert.notEqual(bodies.tang, XY.portrait('tang', null), '全身立绘应与原有半身头像区分');
+{
+  const w = s.meta.wardrobe;
+  const oldEq = w.equipped.tang;
+  if (!w.owned.includes('tang_changan')) w.owned.push('tang_changan');
+  w.equipped.tang = 'tang_changan';
+  const skin = XY.Fashion.skinFor(s, 'tang');
+  assert.ok(skin, '穿上时装应返回 skin');
+  assert.notEqual(XY.fullBody('tang', skin), bodies.tang, '时装配色应进入全身立绘');
+  w.equipped.tang = oldEq;
+}
+
+// 1) 初始为装备主页：标题/返回/银两 + 全身立绘居中 + 左右两列九槽 + 法阵 + 一键强化。
 assert.equal(root.dataset.page, 'gear');
 assert.match(html(), /装备 · 九槽/);
 assert.match(html(), /class="eq-top"/);
@@ -82,15 +115,32 @@ assert.match(html(), /class="eq-hero-chip on"[^>]*data-bag="hero:tang"[^>]*aria-
 assert.match(html(), /class="eq-hero-chip absent"[^>]*data-bag="hero:bajie"/);
 assert.match(html(), /九槽全队共享/);
 assert.match(html(), /class="eq-rune"/, '应渲染法阵 SVG');
+assert.match(html(), /class="eq-defs"/, '应渲染装备图标共享 defs');
 assert.match(html(), /class="eq-stage" data-slot="weapon" data-kind="gear"/, '初始应选中多藏品槽 weapon');
 assert.equal(count(/class="eq-slot/g), 9, '应渲染全部九槽');
-assert.equal(count(/class="eq-face"/g), 9, '九槽各有 3D 面层');
-assert.equal(count(/class="eq-part"/g), 6, '立绘应有 6 个装备部位高亮');
-for (const p of ['head', 'body', 'shoe', 'weapon', 'neck', 'ring']) {
-  assert.match(html(), new RegExp('data-part="' + p + '"'), '缺部位 ' + p);
+assert.equal(count(/class="eq-glyph"/g), 9, '九槽各有水墨金箔图标容器');
+assert.equal(count(/<svg viewBox="0 0 64 64"/g), 9, '九槽图标应各为 64×64 SVG');
+assert.doesNotMatch(html(), /class="eq-face"|class="eq-part"|class="eq-relics"|class="eq-name"/, '方案 D 不应保留旧 3D 面层/部位/底部异宝/槽名');
+const ringHtml = (html().match(/<div class="eq-ring">([\s\S]*?)<\/div>\s*<div class="eq-cta-wrap">/) || [])[1] || '';
+assert.equal((ringHtml.match(/class="eq-slot/g) || []).length, 9, '九槽应全部位于 .eq-ring 两列');
+assert.match(ringHtml, /class="eq-hero"><img/, '全身立绘应位于两列之间的 .eq-ring 中');
+const heroAt = ringHtml.indexOf('class="eq-hero"');
+assert.ok(ringHtml.indexOf('data-slot="head"') < heroAt, '左列应在立绘之前');
+assert.ok(heroAt < ringHtml.indexOf('data-slot="weapon"'), '右列应在立绘之后');
+let prevAt = -1;
+for (const sid of ['head', 'neck', 'body', 'ring', 'shoe']) {
+  const at = ringHtml.indexOf('data-slot="' + sid + '"');
+  assert.ok(at > prevAt, '左列顺序应为 head→neck→body→ring→shoe，缺 ' + sid);
+  prevAt = at;
 }
-assert.equal(count(/eq-slot eq-relic/g), 3, '底部应有法宝/坐骑/宠物三异宝格');
-assert.equal(heroImg(), XY.portrait('tang', XY.Fashion.skinFor(s, 'tang')), '应显示唐僧立绘');
+prevAt = heroAt;
+for (const sid of ['weapon', 'relic', 'pet', 'mount']) {
+  const at = ringHtml.indexOf('data-slot="' + sid + '"');
+  assert.ok(at > prevAt, '右列顺序应为 weapon→relic→pet→mount，缺 ' + sid);
+  prevAt = at;
+}
+assert.equal(count(/eq-slot eq-relic/g), 3, '法宝/坐骑/宠物三异宝槽仍在九槽之中');
+assert.equal(heroImg(), XY.fullBody('tang', XY.Fashion.skinFor(s, 'tang')), '应显示唐僧全身立绘');
 assert.match(html(), /alt="唐僧"/);
 assert.match(html(), /class="eq-slot chosen q2" data-bag="slot:weapon"/, '选中槽应带 chosen 与品质色');
 assert.match(html(), /class="eq-cta" data-bag="auto"/);
@@ -110,8 +160,8 @@ click('hero:wukong');
 assert.equal(root.dataset.page, 'gear');
 assert.match(html(), /class="eq-hero-chip on"[^>]*data-bag="hero:wukong"[^>]*aria-pressed="true"/);
 assert.match(html(), /class="eq-hero-chip"[^>]*data-bag="hero:tang"/);
-assert.equal(heroImg(), XY.portrait('wukong', XY.Fashion.skinFor(s, 'wukong')), '应切换为悟空立绘');
-assert.notEqual(heroImg(), XY.portrait('tang', null));
+assert.equal(heroImg(), XY.fullBody('wukong', XY.Fashion.skinFor(s, 'wukong')), '应切换为悟空全身立绘');
+assert.notEqual(heroImg(), XY.fullBody('tang', null));
 click('hero:bajie');
 assert.match(html(), /class="eq-hero-chip on absent"[^>]*data-bag="hero:bajie"/, '未入队角色也可切换展示');
 
@@ -407,27 +457,56 @@ Math.random = origRandom;
 click('back');
 assert.equal(onBackCalls, 1, '装备主页返回应触发 onBack');
 
-// 12) 静态约束：bag.js 无随机数；3D/动效/降级样式齐全；文案与音效接入。
+// 12) 静态约束：方案 D 样式与图标/全身立绘接入；bag.js 无随机数；文案与音效接入。
 const bagSrc = fs.readFileSync(path.join(ROOT_DIR, 'demo/js/bag.js'), 'utf8');
 const bagCss = fs.readFileSync(path.join(ROOT_DIR, 'demo/css/bag.css'), 'utf8');
+const indexSrc = fs.readFileSync(path.join(ROOT_DIR, 'demo/index.html'), 'utf8');
 const audioSrc = fs.readFileSync(path.join(ROOT_DIR, 'demo/js/audio.js'), 'utf8');
 const uiSrc = fs.readFileSync(path.join(ROOT_DIR, 'demo/js/ui.js'), 'utf8');
 assert.doesNotMatch(bagSrc, /Math\.random/, 'bag.js 不应使用 Math.random');
-for (const re of [/perspective\(/, /rotateX\(/, /rotateY\(/, /translateZ\(/, /translateZ\(/]) {
-  assert.match(bagCss, re, 'bag.css 应有 3D 变换 ' + re);
+for (const re of [/perspective\(/, /rotateX\(/, /rotateY\(/, /translateZ\(/, /preserve-3d/, /\.eq-face/, /\.eq-part/, /\.eq-relics/, /--ry:/]) {
+  assert.doesNotMatch(bagCss, re, '方案 D 不应保留旧方案 A 样式 ' + re);
 }
-for (const key of ['.eq-stage', '.eq-ring', '.eq-hero', '.eq-part', '.eq-relics', '.eq-cta', '.eq-confirm', '.eq-detail', '.eq-float', '.eq-ring-burst', '.eq-face', '.fx-glow', '.fx-burst', '.fx-up', '.fx-bump', '.fx-fail', '@keyframes eqTurn', '@keyframes eqFloat', '@keyframes eqRing', '@keyframes eqPop', '@keyframes eqBump', '@keyframes eqGlow', 'prefers-reduced-motion']) {
+for (const key of ['.eq-stage', '.eq-ring', '.eq-hero', '.eq-hero>img', '.eq-slot', '.eq-glyph', '.eq-defs', '.eq-rune', '.eq-cta', '.eq-confirm', '.eq-detail', '.eq-float', '.eq-ring-burst', '.fx-glow', '.fx-burst', '.fx-up', '.fx-bump', '.fx-fail', '@keyframes eqTurn', '@keyframes eqFloat', '@keyframes eqRing', '@keyframes eqPop', '@keyframes eqBump', '@keyframes eqGlow', '@keyframes eqShake', '@keyframes eqFocusPop', 'prefers-reduced-motion', '@media(max-width:360px)', '@media(max-height:700px)']) {
   assert.ok(bagCss.includes(key), 'bag.css 缺少 ' + key);
 }
-assert.match(bagCss, /transform-style:\s*preserve-3d/);
-assert.match(bagCss, /\.eq-face::after/);
-assert.match(bagCss, /data-slot="head"[^}]*--ry:14deg/);
-assert.match(bagCss, /data-slot="body"[^}]*--ry:15deg/);
-assert.match(bagCss, /data-slot="shoe"[^}]*--ry:14deg/);
+// 390×844 方案 D 布局规格：人形居中、左5右4 两列 60×60 槽、42px 图标、法阵居中。
+assert.match(bagCss, /\.eq-ring\{[^}]*height:404px/);
+assert.match(bagCss, /\.eq-hero\{[^}]*top:84px;width:128px;height:236px;margin-left:-64px/);
+assert.match(bagCss, /\.eq-hero>img\{[^}]*height:236px/);
+assert.match(bagCss, /\.eq-slot\{[^}]*width:60px;height:60px;[^}]*border-radius:14px/);
+assert.match(bagCss, /\.eq-slot \.eq-glyph\{[^}]*width:42px;height:42px/);
+assert.match(bagCss, /\.eq-rune\{[^}]*top:212px;width:96%/);
+assert.match(bagCss, /\.eq-slot\[data-slot="head"\]\{left:20px;top:20px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="neck"\]\{left:20px;top:96px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="body"\]\{left:20px;top:172px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="ring"\]\{left:20px;top:248px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="shoe"\]\{left:20px;top:324px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="weapon"\]\{right:20px;top:58px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="relic"\]\{right:20px;top:134px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="pet"\]\{right:20px;top:210px\}/);
+assert.match(bagCss, /\.eq-slot\[data-slot="mount"\]\{right:20px;top:286px\}/);
+assert.match(bagCss, /\.eq-slot\.chosen\{[^}]*outline:2px solid #b9472b;outline-offset:2px/);
+assert.match(bagCss, /\.eq-slot\.empty\{[^}]*border-style:dashed/);
+assert.match(bagCss, /\.eq-slot\.empty \.eq-glyph\{[^}]*opacity:\.22/);
+// 360 小屏与矮屏规格：槽 54×54、人物 114×212、容器 328×306 / 336，矮屏压缩一屏不滚。
+assert.match(bagCss, /@media\(max-width:360px\)\{[\s\S]*?\.eq-ring\{height:306px\}[\s\S]*?\.eq-hero\{top:47px;width:114px;height:212px;margin-left:-57px\}[\s\S]*?\.eq-slot\{width:54px;height:54px;border-radius:12px\}[\s\S]*?\.eq-slot\[data-slot="head"\]\{left:16px;top:6px\}[\s\S]*?\.eq-slot\[data-slot="mount"\]\{right:16px;top:216px\}/);
+assert.match(bagCss, /@media\(max-height:700px\)\{[\s\S]*?\.xy-bag\{padding-top:10px;padding-bottom:10px;gap:6px\}[\s\S]*?\.eq-stage\{padding:4px 6px 6px;gap:4px\}[\s\S]*?\.eq-detail\{padding:5px 10px;min-height:0\}/);
+assert.match(bagCss, /@media\(max-height:700px\) and \(min-width:361px\)\{[\s\S]*?\.eq-ring\{height:336px\}[\s\S]*?\.eq-hero\{top:62px;width:114px;height:212px;margin-left:-57px\}[\s\S]*?\.eq-slot\{width:54px;height:54px;border-radius:12px\}[\s\S]*?\.eq-slot\[data-slot="head"\]\{left:20px;top:12px\}[\s\S]*?\.eq-slot\[data-slot="weapon"\]\{right:20px;top:42px\}/);
+// reduced-motion 仅关闭动画/过渡并隐藏浮字，不压平布局。
+const reduced = (bagCss.match(/@media \(prefers-reduced-motion: reduce\)\{[\s\S]*?\n\}/) || [''])[0];
+assert.match(reduced, /animation:none!important;transition:none!important/);
+assert.match(reduced, /\.eq-float\{display:none\}/);
+assert.doesNotMatch(bagCss, /prefers-reduced-motion[\s\S]*transform-style:flat/);
+assert.doesNotMatch(reduced, /transform:none/);
+// 图标模块接入与全身立绘调用。
+assert.ok(indexSrc.includes('<script src="js/equip-icons.js"></script>'), 'index.html 应引入 equip-icons.js');
+assert.ok(indexSrc.indexOf('js/equip-icons.js') < indexSrc.indexOf('js/bag.js'), 'equip-icons.js 应在 bag.js 之前加载');
+assert.match(bagSrc, /XY\.EquipIcon\.html/, 'bag.js 应使用 XY.EquipIcon.html');
+assert.match(bagSrc, /XY\.fullBody/, 'bag.js 应使用 XY.fullBody 全身立绘');
+assert.doesNotMatch(bagSrc, /eq-face|eq-part|eq-relics|eq-name/, 'bag.js 不应再渲染旧面层/部位/槽名');
 assert.doesNotMatch(bagSrc, /autoall/, '旧 autoall 分支应移除');
 assert.match(bagSrc, /九槽齐强/);
-assert.match(bagCss, /prefers-reduced-motion[\s\S]*transform-style:flat/);
-assert.match(bagCss, /prefers-reduced-motion[\s\S]*\.eq-glyph[^{]*\{[^}]*transform:none/);
 assert.match(audioSrc, /name === 'upgrade'/);
 assert.match(audioSrc, /name === 'upgradeBig'/);
 assert.ok(uiSrc.includes("['bag','装备','装','bag']"), '首页按钮应改为「装备」');
@@ -435,4 +514,4 @@ assert.ok(!uiSrc.includes('查看行囊'), '旧文案「查看行囊」应替换
 assert.ok(uiSrc.includes('查看装备'), '应保留「查看装备」入口');
 assert.match(fs.readFileSync(path.join(ROOT_DIR, 'demo/js/state.js'), 'utf8'), /autoEnhanceAll: autoEnhanceAll/);
 
-console.log('通过装备页回归（方案 A 立绘环绕 / 九槽 3D / 直接一键强化与逐槽特效 / 本槽确认条与降级 / 状态层对齐齐强）');
+console.log('通过装备页回归（方案 D 人形居中 + 九槽左右两列 + 水墨金箔浮雕图标 / 直接一键强化与逐槽特效 / 本槽确认条与降级 / 状态层对齐齐强）');

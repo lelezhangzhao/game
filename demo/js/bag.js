@@ -6,6 +6,8 @@ XY.Bag = (() => {
   const num = n => Math.round(n * 10) / 10;
   const fmt = (k, n) => (n > 0 ? '+' : '') + num(n) + (['crit','spd','heal'].includes(k) ? '%' : '');
   const safe = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const slotIcon = id => (XY.EquipIcon && XY.EquipIcon.html) ? XY.EquipIcon.html(id) : `<b>${GLYPH[id] || ''}</b>`;
+  const eqDefs = () => (XY.EquipIcon && XY.EquipIcon.defs) ? XY.EquipIcon.defs() : '';
   const row = (label, value, cls = '') => `<div class="bag-row"><span>${label}</span><b class="${cls}">${value}</b></div>`;
   const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, '', cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
   const btn = (action, label, cls = '', disabled = false, icon = '') => `<button type="button" data-bag="${action}" class="${[cls, icon ? 'has-ico' : ''].filter(Boolean).join(' ')}" ${disabled ? 'disabled' : ''}>${icon ? ico(icon) + `<span class="btn-tx">${label}</span>` : label}</button>`;
@@ -70,8 +72,7 @@ XY.Bag = (() => {
     function slotCard(sl) {
       const b = s.slots[sl.id], it = b.items[b.equipped];
       const cls = `eq-slot${sl.catalog ? ' eq-relic' : ''}${sl === slot ? ' chosen' : ''}${it ? ' q' + it.q : ' empty'}${fxOn(sl.id)}`;
-      const name = it ? safe(it.name) : (sl.catalog ? '未获得' : '空槽');
-      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" aria-pressed="${sl === slot}" aria-label="${sl.name}槽 ${b.lv ? '+' + b.lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><span class="eq-face" aria-hidden="true"></span><i class="eq-glyph" aria-hidden="true">${GLYPH[sl.id]}</i><b class="eq-lv">${b.lv ? '+' + b.lv : '—'}</b><small class="eq-name">${name}</small></button>`;
+      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" aria-pressed="${sl === slot}" aria-label="${sl.name}槽 ${b.lv ? '+' + b.lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><span class="eq-glyph" aria-hidden="true">${slotIcon(sl.id)}</span><b class="eq-lv">${b.lv ? '+' + b.lv : '—'}</b></button>`;
     }
     function fxLayer() {
       if (!fx) return '';
@@ -100,11 +101,10 @@ XY.Bag = (() => {
       return !!o && s.silver >= XY.ENHANCE.cost(o.lo);
     }
     function stage() {
-      const left = ['head','body','shoe'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
-      const right = ['weapon','neck','ring'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
-      const relics = ['relic','mount','pet'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
+      const left = ['head','neck','body','ring','shoe'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
+      const right = ['weapon','relic','pet','mount'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
       const skin = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, hero) : null;
-      const parts = ['head','body','shoe','weapon','neck','ring'].map(p => `<i class="eq-part" data-part="${p}" aria-hidden="true"></i>`).join('');
+      const body = XY.fullBody ? XY.fullBody(hero, skin) : XY.portrait(hero, skin);
       const o = openLevels();
       const sub = !o ? '九槽已满级' : (o.lo < o.hi
         ? `补齐 +${o.lo}→+${o.hi} 后齐强 · 最多 ${s.silver} 两 · 不含符`
@@ -113,12 +113,12 @@ XY.Bag = (() => {
       const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认强化"><span>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
       return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
         ${RUNE}
+        ${eqDefs()}
         <div class="eq-ring">
           ${left}
-          <div class="eq-hero"><img src="${XY.portrait(hero, skin)}" alt="${XY.HEROES[hero].name}">${parts}</div>
+          <div class="eq-hero"><img src="${body}" alt="${XY.HEROES[hero].name}"></div>
           ${right}
         </div>
-        <div class="eq-relics" role="group" aria-label="三件异宝">${relics}</div>
         <div class="eq-cta-wrap">
           <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽：先补齐再各强 1 次"><b>${ico('enhance','强')}<span class="btn-tx">一键强化 <em>九槽</em></span></b><small>${sub}</small></button>
           <button type="button" class="eq-all has-ico" data-bag="autoslot" ${canAuto() ? '' : 'disabled'} aria-label="本槽连强：${slot.name}槽">${ico('enhance','强')}<span class="btn-tx">本槽连强</span></button>

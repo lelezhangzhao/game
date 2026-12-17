@@ -22,12 +22,65 @@ def _slot_items_js():
     )
 
 
-@case("bag_gear_compare", "geared", "九槽切换、角色展示与换装比较装备")
+@case("bag_gear_compare", "geared", "九槽两列布局、角色全身立绘与换装比较装备")
 def bag_gear_compare(h):
     _open_bag(h)
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 50000", "装备页银两")
     h.expect_eq(h.attr(".eq-stage", "data-slot"), "head", "默认选中头槽")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 毗卢帽", "头槽在穿")
+
+    layout = h.js("""() => {
+      const stage = document.querySelector('.eq-stage');
+      const ring = document.querySelector('.eq-ring');
+      const hero = document.querySelector('.eq-ring .eq-hero');
+      const sr = stage.getBoundingClientRect();
+      const hr = hero ? hero.getBoundingClientRect() : null;
+      const slots = Array.from(document.querySelectorAll('.eq-ring .eq-slot')).map(el => {
+        const r = el.getBoundingClientRect();
+        return { id: el.dataset.slot, x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom };
+      });
+      const overlaps = [];
+      for (let i = 0; i < slots.length; i++) for (let j = i + 1; j < slots.length; j++) {
+        const a = slots[i], b = slots[j];
+        const ox = Math.min(a.right, b.right) - Math.max(a.x, b.x);
+        const oy = Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y);
+        if (ox > 0.5 && oy > 0.5) overlaps.push(a.id + '+' + b.id);
+      }
+      const img = document.querySelector('.eq-ring .eq-hero img');
+      const svgs = document.querySelectorAll('.eq-ring .eq-glyph svg');
+      return {
+        n: slots.length, slots, overlaps,
+        hero: hr ? { x: hr.left, y: hr.top, w: hr.width, h: hr.height } : null,
+        stage: { l: sr.left, t: sr.top, r: sr.right, b: sr.bottom },
+        glyphs: svgs.length,
+        iconViewBox: svgs.length ? svgs[0].getAttribute('viewBox') : '',
+        defs: !!document.querySelector('.eq-defs #eqInk') && !!document.querySelector('.eq-defs #eqSh'),
+        heroIsSvg: !!img && img.src.startsWith('data:image/svg+xml'),
+        overflowX: document.documentElement.scrollWidth <= window.innerWidth + 0.5,
+        stageOverflow: stage.scrollWidth <= stage.clientWidth + 0.5 && ring.scrollWidth <= ring.clientWidth + 0.5,
+      };
+    }""")
+    h.expect_eq(layout["n"], 9, "两列九槽数量")
+    h.expect_eq(layout["overlaps"], [], "九槽不应重叠")
+    h.expect_eq(layout["glyphs"], 9, "九槽图标 SVG 数量")
+    h.expect_eq(layout["iconViewBox"], "0 0 64 64", "水墨图标视框")
+    h.expect(layout["defs"], "共享水墨/金箔 defs 应就位")
+    h.expect(layout["heroIsSvg"], "全身立绘应为 SVG")
+    h.expect(bool(layout["hero"]), "两列之间应有全身立绘容器")
+    for slot in layout["slots"]:
+        h.expect(abs(slot["w"] - 60) <= 0.6 and abs(slot["h"] - 60) <= 0.6, "槽 %s 尺寸应为 60×60，实际 %.1f×%.1f" % (slot["id"], slot["w"], slot["h"]))
+        h.expect(
+            slot["x"] >= layout["stage"]["l"] - 1 and slot["right"] <= layout["stage"]["r"] + 1
+            and slot["y"] >= layout["stage"]["t"] - 1 and slot["bottom"] <= layout["stage"]["b"] + 1,
+            "槽 %s 应在舞台内" % slot["id"],
+        )
+    by_id = {slot["id"]: slot for slot in layout["slots"]}
+    hero = layout["hero"]
+    for sid in ["head", "neck", "body", "ring", "shoe"]:
+        h.expect(by_id[sid]["right"] <= hero["x"] + 1, "左列 %s 应在立绘左侧" % sid)
+    for sid in ["weapon", "relic", "pet", "mount"]:
+        h.expect(by_id[sid]["x"] >= hero["x"] + hero["w"] - 1, "右列 %s 应在立绘右侧" % sid)
+    h.expect(layout["overflowX"] and layout["stageOverflow"], "两列九槽布局不应横向溢出")
 
     hero_names = h.js("() => { const o = {}; XY.HERO_ORDER.forEach(id => o[id] = XY.HEROES[id].name); return o; }")
     for hid in ["tang", "wukong", "bajie", "sha"]:
