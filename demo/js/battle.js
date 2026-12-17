@@ -34,6 +34,9 @@ XY.Battle = (function () {
   const sound = name => XY.Sound?.play(name);
   // 技能栏图标：portraits.js 提供按技能类型映射的内联 SVG，缺省回退汉字。
   const icon = skill => skill ? (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`) : '';
+  // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
+  const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
+  const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
   function copyStats(saved) {
     const value = n => Number.isFinite(n) ? Math.max(0,n) : 0;
     const forms = {};
@@ -723,7 +726,7 @@ XY.Battle = (function () {
         <div class="bt-notice"></div>
         <div class="bt-ground"></div>
         <div class="bt-focus"></div>
-        <div class="bt-forms">${formNames.map(name=>`<button class="bt-form" data-do="form" data-id="${name}">${name}</button>`).join('')}</div>
+        <div class="bt-forms">${formNames.map(name=>`<button class="bt-form has-ico" data-do="form" data-id="${name}" aria-label="${name}阵">${uiIco(FORM_ICO[name])}<span class="btn-tx">${name}</span></button>`).join('')}</div>
       </div>
       <div class="bt-hud">
         <div class="bt-log"></div>
@@ -737,9 +740,9 @@ XY.Battle = (function () {
         }).join('')}</div>
         <div class="bt-legend">点头像手动施法 · 技能冷却完毕即可释放</div>
         <div class="bt-skills" hidden>${['本命','法宝','坐骑','灵宠','绝技'].map((slot,i) => `<button data-do="skill" data-id="${i}" aria-label="${slot}"></button>`).join('')}</div>
-        <div class="bt-controls"><button data-do="pause">暂停</button><button data-do="speed">× 1</button><button data-do="mode"></button></div>
+        <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">暂停</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">× 1</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
       </div>
-      <div class="bt-pause" hidden><div><strong>暂歇片刻</strong><p>撤退将按失败结算</p><button data-do="quit">撤退</button><button data-do="resume">继续西行</button></div></div>`;
+      <div class="bt-pause" hidden><div><strong>暂歇片刻</strong><p>撤退将按失败结算</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">撤退</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">继续西行</span></button></div></div>`;
 
     XY.HERO_ORDER.forEach(id => {
       const card = $(`[data-id="${id}"]`), h = s.team.find(u => u.id === id);
@@ -820,8 +823,8 @@ XY.Battle = (function () {
     $('.bt-skills').hidden = !selected;
     $('.bt-legend').hidden = !!selected;
     text('.bt-legend',s.statusUntil>s.t?s.status:focus?'集火 · '+focus.name:'点头像手动施法 · 技能冷却完毕即可释放');
-    text('[data-do="mode"]',auto ? '自动' : '手动');
-    text('[data-do="speed"]','× '+s.speed);
+    text('[data-do="mode"] .btn-tx',auto ? '自动' : '手动');
+    text('[data-do="speed"] .btn-tx','× '+s.speed);
   }
   function click(event) {
     const b = event.target.closest('button[data-do]');

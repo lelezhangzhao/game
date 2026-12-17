@@ -299,8 +299,13 @@ XY.Cloud = (function () {
     return p ? '第 ' + p.stage + ' 难 · 银两 ' + (Number(p.silver) || 0) + (p.run ? ' · 战斗断点' : '') : '暂无进度';
   }
 
+  const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
+  const BTN_ICO = { back:['back','返'], local:['bag','装'], import:['bag','装'], remote:['cloud','云'], sync:['cloud','云'], pull:['cloud','云'], account:['profile','我'], logout:['profile','我'], register:['profile','我'], login:['profile','我'], report:['rank','榜'] };
+
   function button(id, text, primary = false) {
-    return '<button id="cloud-' + id + '"' + (primary ? ' class="primary"' : '') + '>' + text + '</button>';
+    const ic = BTN_ICO[id];
+    const cls = [primary ? 'primary' : '', ic ? 'has-ico' : ''].filter(Boolean).join(' ');
+    return '<button id="cloud-' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + (ic ? ico(ic[0], ic[1]) + '<span class="btn-tx">' + text + '</span>' : text) + '</button>';
   }
 
   function bind(id, fn) {
@@ -381,8 +386,8 @@ XY.Cloud = (function () {
   function open(onBack) {
     back = onBack || XY.UI.home;
     tab = session.auth ? 'save' : 'account';
-    $('screen').innerHTML = '<style>#cloud-body input{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:12px;border:1px solid #c9b798;border-radius:8px;background:#fffaf0;color:#173934;font:inherit}#cloud-body{overflow-wrap:anywhere}#cloud-body p{line-height:1.6;font-size:14px}#cloud-body .card{margin-bottom:12px}#cloud-tabs{display:flex;gap:8px;margin-bottom:12px}#cloud-tabs button{flex:1}</style>' +
-      '<h2>存档 · 同步</h2><div id="cloud-tabs"><button data-tab="account">账号</button><button data-tab="save">存档</button><button data-tab="rank">排行</button></div><div class="panel" id="cloud-body"></div><div class="actions">' + button('back', '返回') + '</div>';
+    $('screen').innerHTML = '<style>#cloud-body input{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:12px;border:1px solid #c9b798;border-radius:8px;background:#fffaf0;color:#173934;font:inherit}#cloud-body{overflow-wrap:anywhere}#cloud-body p{line-height:1.6;font-size:14px}#cloud-body .card{margin-bottom:12px}#cloud-tabs{display:flex;gap:8px;margin-bottom:12px}#cloud-tabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:14px}#cloud-tabs .btn-ico{width:20px;height:20px}@media(max-width:360px){#cloud-tabs button{font-size:12.5px;gap:2px;padding-inline:4px}#cloud-tabs .btn-ico{width:17px;height:17px}}</style>' +
+      '<h2>存档 · 同步</h2><div id="cloud-tabs"><button class="has-ico" data-tab="account">' + ico('profile','我') + '<span class="btn-tx">账号</span></button><button class="has-ico" data-tab="save">' + ico('cloud','云') + '<span class="btn-tx">存档</span></button><button class="has-ico" data-tab="rank">' + ico('rank','榜') + '<span class="btn-tx">排行</span></button></div><div class="panel" id="cloud-body"></div><div class="actions">' + button('back', '返回') + '</div>';
     bind('back', () => back());
     document.querySelectorAll('#cloud-tabs button').forEach(b => {
       b.onclick = () => {

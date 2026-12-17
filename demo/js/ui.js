@@ -9,7 +9,26 @@ XY.UI = (() => {
   const number = st => `第${cn(st.id)}难`;
   const row = (k,v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
   const card = (title,body) => `<section class="card"><h3>${title}</h3><p>${body}</p></section>`;
-  const btn = (action,text,primary=false,disabled=false) => `<button data-do="${action}" ${primary?'class="primary"':''} ${disabled?'disabled':''}>${text}</button>`;
+  const btnIco = name => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, '', 'btn-ico') : '<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb"></b></i>';
+  const BTN_ICON = { prepare:'march', back:'back', go:'march', enter:'fight', bag:'bag', cloud:'cloud', feedback:'mail', copy:'diag', signNow:'sign', claim:'claim', claimAll:'claim', again:'retry', retry:'retry', leave:'back', discard:'cancel' };
+  const actionIcon = action => {
+    if (BTN_ICON[action]) return BTN_ICON[action];
+    if (/^fight-/.test(action)) return 'fight';
+    if (/^sweep-/.test(action)) return 'sweep';
+    if (/^pull/.test(action)) return 'gacha';
+    if (/^(redeem|buy)-/.test(action)) return 'exchange';
+    if (/^wear-/.test(action)) return 'wardrobe';
+    if (/^codex-/.test(action)) return 'claim';
+    const t = /^toggle:(auto|sound|vibrate)$/.exec(action);
+    if (t) return t[1];
+    return '';
+  };
+  const btn = (action,text,primary=false,disabled=false,icon) => {
+    const ic = icon === undefined ? actionIcon(action) : icon;
+    const cls = [primary ? 'primary' : '', ic ? 'has-ico' : ''].filter(Boolean).join(' ');
+    return `<button data-do="${action}"${cls ? ` class="${cls}"` : ''} ${disabled?'disabled':''}>${ic ? btnIco(ic) + `<span class="btn-tx">${text}</span>` : text}</button>`;
+  };
+  const FORM_ICON = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const img = (id, skin) => {
     const sk = skin !== undefined ? skin : (XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(state(), id) : null);
     return `<img class="portrait" src="${XY.portrait(id, sk)}" alt="">`;
@@ -116,7 +135,7 @@ XY.UI = (() => {
       card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
       (st.need ? card('破法异宝',st.need+' · 已携带') : '')+
       (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st, state().heroes.length).join(' → ')+' → 妖王'))+
-      `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button data-do="form:${name}" aria-pressed="${settings().formation===name}">${name}</button>`).join('')}</div>`+
+      `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button class="has-ico" data-do="form:${name}" aria-pressed="${settings().formation===name}">${btnIco(FORM_ICON[name])}<span class="btn-tx">${name}</span></button>`).join('')}</div>`+
       card(settings().formation+' · 战中可切换',{
         锋矢:'正面迎敌，攻击提高 20%，受到的伤害降低 20%。',
         雁行:'横向展开清理密集妖群，八戒法术范围扩大 40%，悟空横扫。',
@@ -227,7 +246,7 @@ XY.UI = (() => {
     const refundPct = Math.round(XY.BALANCE.econ.failBack * 100);
     const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?(free?'全队倒下，自动西行中断。新手护持可直接免费续行，或结算回营整备。':'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。'):'从本段开头继续，不重复发奖。')+
       (failed ? row('本场已获',run.earned+' 两')+row('回营返还 '+refundPct+'%',refund(run)+' 两')+row(free?'新手护持':'剩余香火',free?'本难首次失败 · 免香火':s.incense+' 份')+card(free?'新手护持 · 免香火':'消耗一份香火',free?'前五难首次失败可直接满血续行本段，不消耗香火，保留之前的收益。':'全队满血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
-    page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?(free?'免费续行':'香火复活'):'继续前行',true,failed&&!free&&!s.incense),{
+    page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?(free?'免费续行':'香火复活'):'继续前行',true,failed&&!free&&!s.incense,failed?'revive':'march'),{
       leave:()=>{
         if(failed) return settle(false);
         page('放弃本场？',card(st.name,'放弃后会清除本场检查点，已通关的进度不受影响。'),btn('back','保留进度')+btn('discard','放弃并回营',true),{discard:()=>{s.run=null;XY.State.save();home();}},recovery);
@@ -261,7 +280,7 @@ XY.UI = (() => {
     const leave = () => { s.run = null; XY.State.save(); if (XY.MetaUI) XY.MetaUI.tab('dungeon'); else home(); };
     const body = center(name + ' · ' + diffName + '难度', failed ? '副本挑战失败，不扣次数。' : '从上一段继续，不重复计次。') +
       card(failed ? '无惩罚重来' : '检查点已保存', failed ? '次数只在通关时扣除，可放心重新挑战。' : '继续可接着当前段打；放弃不扣次数。');
-    page(failed ? '副本中断' : '继续历练', body, btn('leave', failed ? '返回历练' : '放弃副本') + btn('play', failed ? '重新挑战' : '继续挑战', true), {
+    page(failed ? '副本中断' : '继续历练', body, btn('leave', failed ? '返回历练' : '放弃副本') + btn('play', failed ? '重新挑战' : '继续挑战', true, false, failed ? 'retry' : 'march'), {
       leave,
       play: () => {
         if (failed) {
@@ -316,7 +335,7 @@ XY.UI = (() => {
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
       tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
       (win&&!complete?row('下一难',stageAt(s.stage).name):'')+btn('back','回营地');
-    page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',win&&!complete?'前往下一难':'再次挑战',true),{
+    page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',win&&!complete?'前往下一难':'再次挑战',true,false,win&&!complete?'march':'retry'),{
       bag:()=>bag(home),next:()=>scout(win&&!complete?stageAt(s.stage):st,home)
     });
     if (leveled) toast('等级提升 · Lv.'+s.level);

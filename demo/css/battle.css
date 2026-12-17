@@ -14,7 +14,11 @@
 .bt-focus{background:#163431ec;color:#ffe4aa}
 .bt-ground{position:relative;flex:1;min-height:0;background:#fff5d429}
 .bt-forms{padding:6px 8%;background:#153b34d9}
-.battle .bt-form{width:clamp(42px,6.7vh,60px);aspect-ratio:1;border-radius:50%;border:2px solid #dec492;background:#153831;color:#fff7de;position:relative}
+.battle .bt-form{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:2px 0 3px;line-height:1;width:clamp(42px,6.7vh,60px);aspect-ratio:1;border-radius:50%;border:2px solid #dec492;background:#153831;color:#fff7de;position:relative}
+.bt-form .btn-ico{width:clamp(24px,3.9vh,34px);height:clamp(24px,3.9vh,34px);background:none;border:0;box-shadow:none}
+.bt-form .btn-ico img{left:-10%;top:-10%;width:120%;height:120%;filter:drop-shadow(0 1px 1px #2f1c0d55)}
+.bt-form .btn-tx{font-size:clamp(9px,1.5vh,11px);letter-spacing:0;line-height:1;color:inherit;max-width:100%;white-space:nowrap}
+.bt-form.active .ico3d-fb{color:#503118}
 .bt-form.active{background:#ffdfa0;color:#503118;font-weight:800;box-shadow:0 0 9px #efe1a77d}
 .bt-form.advised:after{content:'';position:absolute;top:0;right:0;border:1px solid white;background:#d84b25;width:8px;height:8px;border-radius:50%}
 .bt-hud{padding:0 4% 1vh}
@@ -48,3 +52,6 @@
 .bt-pause{position:absolute;inset:0;background:#0a241e99;display:grid;place-items:center;z-index:5}
 .bt-pause>div{width:82%;text-align:center;padding:30px 18px;border-radius:14px;background:var(--paper)}
 .bt-pause strong{font-size:22px}.bt-pause p{margin:12px auto 24px}.bt-pause button{width:44%;margin:0 2%}
+.battle .has-ico{gap:5px}
+.bt-controls .btn-ico,.bt-pause .btn-ico{width:23px;height:23px}
+@media(max-width:360px){.battle .has-ico{gap:3px}.bt-controls .btn-ico,.bt-pause .btn-ico{width:20px;height:20px}.battle .bt-controls button{font-size:12.5px}}

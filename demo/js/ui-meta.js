@@ -4,9 +4,10 @@ XY.MetaUI = (function () {
   const { btn, row, img, toast, page } = XY.UI;
   let lastPull = null;
 
-  function icoTag(icon, glyph) {
-    return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph) : `<i>${glyph}</i>`;
+  function icoTag(icon, glyph, cls) {
+    return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, cls) : `<i class="ico3d${cls ? ' ' + cls : ''} ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
   }
+  const btnIco = (icon, glyph) => icoTag(icon, glyph, 'btn-ico');
   function fmtTime(t) {
     const d = new Date(t), p = n => String(n).padStart(2, '0');
     return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
@@ -90,7 +91,7 @@ XY.MetaUI = (function () {
     }).join('');
     const body = head + `<div class="sign-grid">${cells}</div>` +
       `<div class="card"><h3>${info.can ? '今日签到' : '明日再来'}</h3><p>七日一轮，第 7 日可得香火与限定寻宝券。${info.can ? '今日可领：' + info.reward.label : '今日已签，明日 05:00 后可再签。'}</p></div>` +
-      `<button class="wide" data-do="activity">日常 · 周常活跃　›</button>`;
+      `<button class="wide has-ico" data-do="activity">${btnIco('activity', '勤')}<span class="btn-tx">日常 · 周常活跃　›</span></button>`;
     metaPage('签到', body, {
       activity: activityPage,
       signNow: () => {
@@ -112,14 +113,14 @@ XY.MetaUI = (function () {
     const week = XY.Meta.weekInfo(s);
     const pct = v => Math.max(0, Math.min(100, v)) + '%';
     const chests = info.chests.map(c => `<button class="chest${c.claimed ? ' done' : c.can ? ' can' : ''}" data-do="chest-${c.id}" ${c.can ? '' : 'disabled'}>
-      <b>${c.pts} 宝箱</b><small>${c.label}</small><span>${c.claimed ? '已领' : c.can ? '领取' : '未达'}</span></button>`).join('');
+      ${btnIco('claim', '领')}<b>${c.pts} 宝箱</b><small>${c.label}</small><span>${c.claimed ? '已领' : c.can ? '领取' : '未达'}</span></button>`).join('');
     const acts = Object.keys(XY.Meta.ACTIONS).map(k => {
       const a = XY.Meta.ACTIONS[k], done = Math.min(a.cap, info.counts[k] || 0);
       return `<div class="act-row${done >= a.cap ? ' done' : ''}"><span>${a.name}</span><small>${done}/${a.cap}　+${a.pts} 点</small></div>`;
     }).join('');
     const tasks = week.tasks.map(t => `<div class="shop-row">
       <span><b>${t.name}</b><small>${t.cur}/${t.goal} · 周活跃 +${t.pts} · ${rewardText(t.reward)}</small></span>
-      <button data-do="task-${t.id}" ${t.can ? '' : 'disabled'}>${t.claimed ? '已领' : t.can ? '领取' : '进行中'}</button>
+      <button class="has-ico" data-do="task-${t.id}" ${t.can ? '' : 'disabled'}>${btnIco('claim', '领')}<span class="btn-tx">${t.claimed ? '已领' : t.can ? '领取' : '进行中'}</span></button>
     </div>`).join('');
     const body = `<div class="meta-strip"><span>今日活跃 <b>${info.pts}/100</b></span><span>本周活跃 <b>${week.pts}/300</b></span></div>
       <div class="progress"><i style="width:${pct(info.pts)}%"></i></div>
@@ -128,7 +129,7 @@ XY.MetaUI = (function () {
       <div class="progress week-bar"><i style="width:${pct(week.pts)}%"></i></div>
       <section class="card week-card"><h3>周常任务</h3>${tasks}
         <div class="shop-row week-chest"><span><b>周活跃 ${week.chest.pts} 宝箱</b><small>${week.chest.label}</small></span>
-          <button data-do="weekChest" ${week.chest.can ? '' : 'disabled'}>${week.chest.claimed ? '已领' : week.chest.can ? '领取' : '未达'}</button></div>
+          <button class="has-ico" data-do="weekChest" ${week.chest.can ? '' : 'disabled'}>${btnIco('claim', '领')}<span class="btn-tx">${week.chest.claimed ? '已领' : week.chest.can ? '领取' : '未达'}</span></button></div>
       </section>`;
     const actions = {
       claimAll: () => {
@@ -220,8 +221,8 @@ XY.MetaUI = (function () {
         };
         return `<div class="diff-row">
           <div><b>${df.name}难度 · Lv.${df.lv}</b><small>${df.reward}${df.cleared ? ' · 已首通' : ''}</small></div>
-          <button data-do="fight-${key}" ${d.left > 0 ? '' : 'disabled'}>挑战</button>
-          <button data-do="sweep-${key}" ${df.cleared && d.left > 0 ? '' : 'disabled'}>扫荡</button>
+          <button class="has-ico" data-do="fight-${key}" ${d.left > 0 ? '' : 'disabled'}>${btnIco('fight', '战')}<span class="btn-tx">挑战</span></button>
+          <button class="has-ico" data-do="sweep-${key}" ${df.cleared && d.left > 0 ? '' : 'disabled'}>${btnIco('sweep', '扫')}<span class="btn-tx">扫荡</span></button>
         </div>`;
       }).join('');
       return `<section class="dw-card"><header><h3>${d.name}</h3><span class="badge">今日剩余 ${d.left} 次</span></header>
@@ -334,12 +335,12 @@ XY.MetaUI = (function () {
       const cost = it.essence || 300;
       const ok = !owned && (m.essence || 0) >= cost;
       return `<div class="shop-row"><span><b>${it.name}</b><small>${it.rarity}品 · ${XY.Fashion.HERO_NAMES[it.hero] || it.hero} · 风华 ${it.glamour}</small></span>
-        ${owned ? '<small class="owned-tag">已拥有</small>' : `<button data-do="redeem-${it.id}" ${ok ? '' : 'disabled'}>灵蕴 ${cost}</button>`}</div>`;
+        ${owned ? '<small class="owned-tag">已拥有</small>' : `<button class="has-ico" data-do="redeem-${it.id}" ${ok ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">灵蕴 ${cost}</span></button>`}</div>`;
     }).join('');
     const meritShop = G.MERIT_SHOP.map(e => {
       const ok = (m.merit || 0) >= e.merit;
       return `<div class="shop-row"><span><b>${e.name}</b><small>功德 ${e.merit}</small></span>
-        <button data-do="buy-${e.id}" ${ok ? '' : 'disabled'}>兑换</button></div>`;
+        <button class="has-ico" data-do="buy-${e.id}" ${ok ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">兑换</span></button></div>`;
     }).join('');
     const logs = G.history(s, 12).map(h => `<div class="log-row"><span class="tier-tag tier-${h.tier}">${h.tierName}</span><span>${h.name}</span><small>${fmtTime(h.t)}</small></div>`).join('') || '<p>尚无寻宝记录。</p>';
     const body = `<div class="meta-strip"><span>寻宝令 <b>${m.tickets || 0}</b></span><span>银两 <b>${s.silver}</b></span><span>保底 <b>${left} 抽</b></span></div>
@@ -421,7 +422,7 @@ XY.MetaUI = (function () {
           ${owned ? img(hero, it.skin || null) : '<span class="silhouette">？</span>'}
           <b>${it.name}</b>
           <small>${it.rarity === 'default' ? '初始' : it.rarity + '品 · 风华 ' + it.glamour}</small>
-          ${owned ? `<button data-do="wear-${it.id}" ${on ? 'disabled' : ''}>${on ? '已穿' : '穿戴'}</button>` : '<small>寻宝 / 灵蕴兑换</small>'}
+          ${owned ? `<button class="has-ico" data-do="wear-${it.id}" ${on ? 'disabled' : ''}>${btnIco('wardrobe', '衣')}<span class="btn-tx">${on ? '已穿' : '穿戴'}</span></button>` : '<small>寻宝 / 灵蕴兑换</small>'}
         </div>`;
       }).join('');
       return `<section class="fit-card">
@@ -456,7 +457,7 @@ XY.MetaUI = (function () {
     const seenAll = new Set(c.seen.concat(c.boss)).size;
     const milestones = info.milestones.map(m => `<div class="shop-row">
       <span><b>${m.n} 位妖王</b><small>${rewardText(m.reward)}${m.title ? ' + 称号「' + m.title + '」' : ''}</small></span>
-      <button data-do="codex-${m.n}" ${m.can ? '' : 'disabled'}>${m.claimed ? '已领' : m.can ? '领取' : (info.count + '/' + m.n)}</button>
+      <button class="has-ico" data-do="codex-${m.n}" ${m.can ? '' : 'disabled'}>${btnIco('claim', '领')}<span class="btn-tx">${m.claimed ? '已领' : m.can ? '领取' : (info.count + '/' + m.n)}</span></button>
     </div>`).join('');
     const vols = XY.VOLUMES.map((vname, vi) => {
       const start = vi * 9;

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""构建 3D 按钮图标（木雕青铜）：源图 -> 抠图透明 256 WebP。
+"""构建 3D 按钮图标（木雕青铜）：源图 -> 抠图透明 WebP。
 
 源图：app/assets/icons-src/wood/{name}.webp（1024 带白底母版）
-输出：demo/assets/icons/{name}.webp（256x256 RGBA，内容居中留白）
+输出：demo/assets/icons/{name}.webp（旧 14 枚 256x256；新 27 枚按钮图标 160x160 RGBA）
 用法：python3 tools/icons-build.py [--src DIR] [--out DIR]
 """
 import argparse
@@ -13,14 +13,22 @@ from PIL import Image, ImageFilter
 from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES = ['west', 'inn', 'trial', 'world', 'profile',
-         'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex',
-         'map', 'bag', 'team']
-SIZE = 256
-PAD = 10  # 画布四周留白（px）
+LEGACY = ['west', 'inn', 'trial', 'world', 'profile',
+          'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex',
+          'map', 'bag', 'team']
+NEW = ['back', 'march', 'fight', 'retry', 'revive', 'sweep', 'claim',
+       'enhance', 'preset', 'compare', 'activity', 'exchange', 'check',
+       'cancel', 'pause', 'speed', 'auto', 'arrow', 'wing', 'shell', 'cone',
+       'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank']
+NAMES = LEGACY + NEW
+SIZE = 256        # 旧图标尺寸
+SMALL_SIZE = 160  # 新增按钮图标尺寸
+PAD = 10          # 画布四周留白（px）
+LEGACY_Q = 86
+SMALL_Q = 80
 
 
-def cutout(img, name):
+def cutout(img, name, size=SIZE, pad=PAD, mark_x=0.82):
     img = img.convert('RGB')
     arr = np.asarray(img).astype(np.int16)
     mx = arr.max(axis=2)
@@ -30,7 +38,7 @@ def cutout(img, name):
     cand = ((mn > 195) & ((mx - mn) < 26)) | \
            ((mn > 160) & ((mx - mn) < 36) & (arr[:, :, 2] >= arr[:, :, 0]))
     # 右下角「AI生成」水印区域强制按背景处理
-    cand[int(h * 0.90):, int(w * 0.82):] = True
+    cand[int(h * 0.90):, int(w * mark_x):] = True
     # 仅去除与图像边界连通的候选背景，保留物体内部亮部
     lab, _ = ndimage.label(cand)
     border = set(np.unique(np.concatenate([lab[0, :], lab[-1, :], lab[:, 0], lab[:, -1]])))
@@ -63,11 +71,11 @@ def cutout(img, name):
     rgba = np.dstack([clean_rgb, alpha])
     cropped = Image.fromarray(rgba[bbox[1]:bbox[3], bbox[0]:bbox[2]], 'RGBA')
     cw, ch = cropped.size
-    scale = (SIZE - PAD * 2) / max(cw, ch)
+    scale = (size - pad * 2) / max(cw, ch)
     nw, nh = max(1, round(cw * scale)), max(1, round(ch * scale))
     resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
-    canvas = Image.new('RGBA', (SIZE, SIZE), (0, 0, 0, 0))
-    canvas.paste(resized, ((SIZE - nw) // 2, (SIZE - nh) // 2), resized)
+    canvas = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    canvas.paste(resized, ((size - nw) // 2, (size - nh) // 2), resized)
     return canvas
 
 
@@ -83,9 +91,12 @@ def main():
         f = src / f'{name}.webp'
         if not f.exists():
             raise SystemExit(f'缺少源图：{f}')
-        icon = cutout(Image.open(f), name)
+        legacy = name in LEGACY
+        size = SIZE if legacy else SMALL_SIZE
+        pad = PAD if legacy else max(6, round(size * PAD / SIZE))
+        icon = cutout(Image.open(f), name, size, pad, 0.82 if legacy else 0.70)
         dst = out / f'{name}.webp'
-        icon.save(dst, 'WEBP', quality=86, method=6)
+        icon.save(dst, 'WEBP', quality=LEGACY_Q if legacy else SMALL_Q, method=6)
         kb = dst.stat().st_size / 1024
         total += kb
         print(f'{name:9s} -> {dst.relative_to(ROOT)} ({kb:.1f} KB)')

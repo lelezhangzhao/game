@@ -7,7 +7,8 @@ XY.Bag = (() => {
   const fmt = (k, n) => (n > 0 ? '+' : '') + num(n) + (['crit','spd','heal'].includes(k) ? '%' : '');
   const safe = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const row = (label, value, cls = '') => `<div class="bag-row"><span>${label}</span><b class="${cls}">${value}</b></div>`;
-  const btn = (action, label, cls = '', disabled = false) => `<button type="button" data-bag="${action}" class="${cls}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, '', cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
+  const btn = (action, label, cls = '', disabled = false, icon = '') => `<button type="button" data-bag="${action}" class="${[cls, icon ? 'has-ico' : ''].filter(Boolean).join(' ')}" ${disabled ? 'disabled' : ''}>${icon ? ico(icon) + `<span class="btn-tx">${label}</span>` : label}</button>`;
   const reduceMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; } };
   const sfx = (name, vol) => { try { if (XY.Sound && XY.Sound.play) XY.Sound.play(name, vol); } catch {} };
   const vibrate = pattern => { try { if (XY.Settings && XY.Settings.get && XY.Settings.get().vibrate && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
@@ -115,7 +116,7 @@ XY.Bag = (() => {
           ? `九槽齐强：先补齐 +${c.lo}→+${c.hi}，再九槽各强 1 次 · 最多 ${s.silver} 两 · 不含强化符`
           : `九槽齐强：+${c ? c.hi : 0} 起各强 1 次 · 最多 ${s.silver} 两 · 不含强化符`;
       } else if (confirmMode === 'slot') confirmText = `本槽强化将花最多 ${s.silver} 两 · 不含强化符`;
-      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认一键强化"><span>${confirmText}</span><button type="button" data-bag="auto:ok">确认</button><button type="button" data-bag="auto:cancel">取消</button></div>` : '';
+      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认一键强化"><span>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
       return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
         ${RUNE}
         <div class="eq-ring">
@@ -125,8 +126,8 @@ XY.Bag = (() => {
         </div>
         <div class="eq-relics" role="group" aria-label="三件异宝">${relics}</div>
         <div class="eq-cta-wrap">
-          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽：先补齐再各强 1 次"><b>一键强化 <em>九槽</em></b><small>${sub}</small></button>
-          <button type="button" class="eq-all" data-bag="autoslot" ${canAuto() ? '' : 'disabled'} aria-label="本槽连强：${slot.name}槽">本槽连强</button>
+          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽：先补齐再各强 1 次"><b>${ico('enhance','强')}<span class="btn-tx">一键强化 <em>九槽</em></span></b><small>${sub}</small></button>
+          <button type="button" class="eq-all has-ico" data-bag="autoslot" ${canAuto() ? '' : 'disabled'} aria-label="本槽连强：${slot.name}槽">${ico('enhance','强')}<span class="btn-tx">本槽连强</span></button>
         </div>
         ${confirm}
         ${fxLayer()}
@@ -166,7 +167,7 @@ XY.Bag = (() => {
     function presets() {
       return s.presets.map((p,i) => `<div class="bag-card"><strong>预设 · ${'甲乙丙'[i]}</strong>
         <small>${p ? XY.SLOTS.map(sl => safe(s.slots[sl.id].items.find(it => it.uid === p[sl.id])?.name || '—')).join(' / ') : '尚未记录'}</small>
-        <div class="bag-actions">${btn('store:'+i,p?'覆盖为当前':'保存当前')}${btn('apply:'+i,'一键换套','primary',!p)}</div></div>`).join('') + '<div class="bag-dark">'+sets()+'</div>';
+        <div class="bag-actions">${btn('store:'+i,p?'覆盖为当前':'保存当前','',false,'preset')}${btn('apply:'+i,'一键换套','primary',!p,'preset')}</div></div>`).join('') + '<div class="bag-dark">'+sets()+'</div>';
     }
     function playFx() {
       if (!fx) return;
@@ -228,12 +229,12 @@ XY.Bag = (() => {
       const content = { gear: overview, compare, enhance, presets };
       const isGear = page === 'gear';
       let foot = '';
-      if (isGear) foot = btn('presets','套装预设') + btn('compare','换装 · 比较','',!current()) + btn('enhance','用符强化 ▸');
-      else if (page === 'compare') foot = btn('equip','确认换上','primary',choice===box().equipped);
-      else if (page === 'enhance') foot = btn('up','强化一次','primary',box().lv>=XY.ENHANCE.max || s.silver<XY.ENHANCE.cost(box().lv));
-      else if (page === 'presets') foot = btn('back','返回装备');
+      if (isGear) foot = btn('presets','套装预设','',false,'preset') + btn('compare','换装 · 比较','',!current(),'compare') + btn('enhance','用符强化 ▸','',false,'enhance');
+      else if (page === 'compare') foot = btn('equip','确认换上','primary',choice===box().equipped,'check');
+      else if (page === 'enhance') foot = btn('up','强化一次','primary',box().lv>=XY.ENHANCE.max || s.silver<XY.ENHANCE.cost(box().lv),'enhance');
+      else if (page === 'presets') foot = btn('back','返回装备','',false,'back');
       root.dataset.page = page;
-      root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back" data-bag="back">‹ ${isGear ? '返回' : '装备'}</button><strong>${title[page]}</strong><span>银两 ${s.silver}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
+      root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back has-ico" data-bag="back">${ico('back','返')}<span class="btn-tx">${isGear ? '返回' : '装备'}</span></button><strong>${title[page]}</strong><span>银两 ${s.silver}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
     }
     root.onclick = e => {
       const target = e.target.closest('[data-bag]');

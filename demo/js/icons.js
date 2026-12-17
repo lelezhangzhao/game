@@ -1,7 +1,17 @@
 /* 3D 按钮图标（木雕青铜）：注册表 + 带汉字兜底的图标渲染 */
 XY.Icon = (() => {
   const BASE = 'assets/icons/';
-  const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'map', 'bag', 'team'];
+  const LIST = ['west', 'inn', 'trial', 'world', 'profile', 'sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'map', 'bag', 'team',
+    'back', 'march', 'fight', 'retry', 'revive', 'sweep', 'claim', 'enhance', 'preset', 'compare', 'activity', 'exchange',
+    'check', 'cancel', 'pause', 'speed', 'auto', 'arrow', 'wing', 'shell', 'cone', 'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank'];
+  const GLYPHS = {
+    west: '行', inn: '栈', trial: '历', world: '象', profile: '我', sign: '签', offline: '土', dungeon: '眼',
+    gacha: '宝', wardrobe: '衣', codex: '鉴', map: '图', bag: '装', team: '队',
+    back: '返', march: '征', fight: '战', retry: '再', revive: '活', sweep: '扫', claim: '领', enhance: '强',
+    preset: '套', compare: '比', activity: '勤', exchange: '兑', check: '确', cancel: '消', pause: '停', speed: '速',
+    auto: '控', arrow: '锋', wing: '雁', shell: '龟', cone: '锥', cloud: '云', mail: '邮', sound: '音', vibrate: '振',
+    diag: '诊', rank: '榜'
+  };
   const has = name => LIST.includes(name);
   function img(name, cls) {
     if (!has(name)) return '';
@@ -9,7 +19,7 @@ XY.Icon = (() => {
   }
   function html(name, glyph, cls) {
     const c = 'ico3d' + (cls ? ' ' + cls : '') + (has(name) ? '' : ' ico3d-fb-on');
-    return `<i class="${c}">${img(name)}<b class="ico3d-fb">${glyph || ''}</b></i>`;
+    return `<i class="${c}">${img(name)}<b class="ico3d-fb">${glyph || GLYPHS[name] || ''}</b></i>`;
   }
-  return { BASE, LIST, has, img, html };
+  return { BASE, LIST, GLYPHS, has, img, html };
 })();

@@ -35,7 +35,7 @@ global.document = { getElementById: id => id === 'screen' ? screen : null };
 global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
 global.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
 
-for (const file of ['data', 'fashion', 'meta', 'state', 'portraits', 'bag']) {
+for (const file of ['data', 'fashion', 'meta', 'state', 'portraits', 'icons', 'bag']) {
   const name = path.join(ROOT_DIR, 'demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -75,7 +75,7 @@ const count = (re) => (html().match(re) || []).length;
 assert.equal(root.dataset.page, 'gear');
 assert.match(html(), /装备 · 九槽/);
 assert.match(html(), /class="eq-top"/);
-assert.match(html(), /class="eq-back" data-bag="back">‹ 返回</);
+assert.match(html(), /class="eq-back has-ico" data-bag="back">[\s\S]*?assets\/icons\/back\.webp[\s\S]*?btn-tx">返回</);
 assert.match(html(), /银两 2000/);
 assert.equal(count(/data-bag="hero:/g), 4, '应有 4 个角色切换 chip');
 assert.match(html(), /class="eq-hero-chip on"[^>]*data-bag="hero:tang"[^>]*aria-pressed="true"/);
@@ -95,13 +95,15 @@ assert.match(html(), /alt="唐僧"/);
 assert.match(html(), /class="eq-slot chosen q2" data-bag="slot:weapon"/, '选中槽应带 chosen 与品质色');
 assert.match(html(), /class="eq-cta" data-bag="auto"/);
 assert.match(html(), /一键强化 <em>九槽<\/em>/);
-assert.match(html(), /data-bag="autoslot"[^>]*>本槽连强</);
+assert.match(html(), /class="eq-cta"[\s\S]*?assets\/icons\/enhance\.webp/);
+assert.match(html(), /data-bag="autoslot"[^>]*>[\s\S]*?assets\/icons\/enhance\.webp[\s\S]*?btn-tx">本槽连强</);
 assert.doesNotMatch(html(), /data-bag="autoall"|>全部九槽</, '旧的全部九槽按钮应改为本槽连强');
 assert.match(html(), /九槽同为 \+0 · 各强 1 次 · 最多 2000 两 · 不含符/);
 assert.match(html(), /class="eq-detail" aria-live="polite">[\s\S]*灵 · 金箍棒[\s\S]*取经人套/, '详情应展示在穿装备');
 assert.match(html(), /data-bag="presets"/);
 assert.match(html(), /data-bag="compare"/);
 assert.match(html(), /data-bag="enhance"/);
+for (const ic of ['preset', 'compare', 'enhance']) assert.match(html(), new RegExp('assets/icons/' + ic + '\\.webp'), '装备页底栏应含 3D 图标 ' + ic);
 
 // 2) 切换角色：chip 选中态与立绘同步，槽位不变（全队共享）。
 click('hero:wukong');
@@ -128,9 +130,9 @@ click('slot:weapon');
 click('compare');
 assert.equal(root.dataset.page, 'compare');
 assert.match(html(), /比较 · 武器槽/);
-assert.match(html(), /class="eq-back" data-bag="back">‹ 装备</);
+assert.match(html(), /class="eq-back has-ico" data-bag="back">[\s\S]*?assets\/icons\/back\.webp[\s\S]*?btn-tx">装备</);
 assert.equal(count(/data-bag="item:/g), 2, '武器槽应列出 2 件藏品');
-assert.match(html(), /data-bag="equip"[^>]*>确认换上</);
+assert.match(html(), /data-bag="equip"[^>]*>[\s\S]*?assets\/icons\/check\.webp[\s\S]*?btn-tx">确认换上</);
 const writesBeforeEquip = writes;
 click('item:1');
 assert.match(html(), /data-bag="item:1" class="chosen"/);
@@ -216,8 +218,8 @@ const cast0 = sounds.filter(x => x === 'cast').length;
 click('auto');
 assert.match(html(), /class="eq-confirm"/, '银两充足时应展开确认条');
 assert.match(html(), /九槽齐强：\+5 起各强 1 次 · 最多 2000 两 · 不含强化符/);
-assert.match(html(), /data-bag="auto:ok">确认</);
-assert.match(html(), /data-bag="auto:cancel">取消</);
+assert.match(html(), /data-bag="auto:ok">[\s\S]*?assets\/icons\/check\.webp[\s\S]*?btn-tx">确认</);
+assert.match(html(), /data-bag="auto:cancel">[\s\S]*?assets\/icons\/cancel\.webp[\s\S]*?btn-tx">取消</);
 assert.equal(s.silver, silverBefore, '确认前不扣银两');
 assert.equal(writes, silWrites, '确认前不落盘');
 assert.equal(sounds.filter(x => x === 'cast').length, cast0 + 1, '展开确认条应有提示音');

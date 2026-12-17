@@ -167,3 +167,20 @@
   .xy-bag .eq-float{display:none}
 }
 
+/* 装备页按钮：3D 图标 + 文字 */
+.xy-bag .eq-back.has-ico{display:inline-flex;align-items:center;gap:4px;padding:4px 8px}
+.xy-bag .eq-back .btn-ico{width:18px;height:18px}
+.xy-bag .eq-cta b{align-items:center}
+.xy-bag .eq-cta .btn-ico{width:24px;height:24px}
+.xy-bag .eq-all.has-ico{display:flex;flex-direction:column;justify-content:center;gap:1px}
+.xy-bag .eq-all .btn-ico{width:22px;height:22px}
+.xy-bag .eq-all .btn-tx{line-height:1}
+.xy-bag .eq-confirm button.has-ico{display:inline-flex;align-items:center;gap:3px;padding:3px 7px}
+.xy-bag .eq-confirm button .btn-ico{width:17px;height:17px}
+.xy-bag .eq-confirm button .btn-tx{flex:none}
+.xy-bag .eq-actions button.has-ico{gap:3px;padding-inline:4px;font-size:13px}
+@media(max-width:360px){
+  .xy-bag .eq-all .btn-ico{width:19px;height:19px}
+  .xy-bag .eq-actions button.has-ico{font-size:12px;gap:2px;padding-inline:2px}
+}
+
