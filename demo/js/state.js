@@ -329,27 +329,71 @@ XY.State = (function () {
   }
 
   function autoEnhanceAll(budget) {
-    var tries = 0, ups = 0, spend = 0, perSlot = {};
-    XY.SLOTS.forEach(function (sl) { perSlot[sl.id] = { tries: 0, ups: 0, spend: 0 }; });
-    while (tries < 200) {
-      var pick = null;
-      XY.SLOTS.forEach(function (sl) {
-        var lv = S.slots[sl.id].lv;
-        if (lv >= XY.ENHANCE.max) return;
-        if (!pick || lv < S.slots[pick].lv) pick = sl.id;
-      });
-      if (!pick) break;
-      var cost = XY.ENHANCE.cost(S.slots[pick].lv);
-      if (S.silver < cost) break;
-      if (budget != null && spend + cost > budget) break;
-      var r = enhance(pick, 0, true);
-      if (!r.ok) break;
-      spend += cost; tries++;
-      perSlot[pick].tries++; perSlot[pick].spend += cost;
-      if (r.success) { ups++; perSlot[pick].ups++; }
+    var MAXV = XY.ENHANCE.max, CAP = 200;
+    var tries = 0, ups = 0, spend = 0, stopped = null, perSlot = {};
+    XY.SLOTS.forEach(function (sl) {
+      var lv = S.slots[sl.id].lv;
+      perSlot[sl.id] = { tries: 0, ups: 0, spend: 0, before: lv, after: lv };
+    });
+    var active = XY.SLOTS.filter(function (sl) { return S.slots[sl.id].lv < MAXV; });
+    function snap(ids) {
+      if (!ids.length) return null;
+      var list = ids.map(function (sl) { return S.slots[sl.id].lv; });
+      return { min: Math.min.apply(null, list), max: Math.max.apply(null, list), spread: Math.max.apply(null, list) - Math.min.apply(null, list) };
     }
-    save();  // 九槽连强后统一落盘一次
-    return { tries: tries, ups: ups, spend: spend, perSlot: perSlot };
+    var before = snap(active);
+    if (!active.length) {
+      save();
+      return { tries: 0, ups: 0, spend: 0, perSlot: perSlot, target: MAXV,
+        phases: { align: { tries: 0, ups: 0, spend: 0, from: MAXV, to: MAXV, complete: true }, round: { tries: 0, ups: 0, spend: 0, total: 0 } },
+        before: before, after: before, equal: true, stopped: 'full' };
+    }
+    var target = before.max;
+    var align = { tries: 0, ups: 0, spend: 0, from: before.min, to: target, complete: false };
+    var round = { tries: 0, ups: 0, spend: 0, total: active.length };
+
+    // 阶段一：低等级优先，逐个补齐到当前最高等级 target
+    while (true) {
+      if (tries >= CAP) { stopped = 'cap'; break; }
+      var pick = null, pickLv = Infinity;
+      for (var i = 0; i < active.length; i++) {
+        var id = active[i].id, lv = S.slots[id].lv;
+        if (lv >= target) continue;
+        if (lv < pickLv) { pick = id; pickLv = lv; }
+      }
+      if (!pick) { align.complete = true; break; }
+      var cost = XY.ENHANCE.cost(pickLv);
+      if (S.silver < cost || (budget != null && spend + cost > budget)) { stopped = 'silver'; break; }
+      var r = enhance(pick, 0, true);
+      if (!r.ok) { stopped = 'silver'; break; }
+      tries++; spend += cost;
+      align.tries++; align.spend += cost;
+      perSlot[pick].tries++; perSlot[pick].spend += cost;
+      if (r.success) { ups++; align.ups++; perSlot[pick].ups++; }
+    }
+
+    // 阶段二：对齐后九槽各尝试 1 次
+    if (align.complete) {
+      for (var j = 0; j < active.length; j++) {
+        if (tries >= CAP) { stopped = 'cap'; break; }
+        var sid = active[j].id;
+        if (S.slots[sid].lv >= MAXV) continue;
+        var c2 = XY.ENHANCE.cost(S.slots[sid].lv);
+        if (S.silver < c2 || (budget != null && spend + c2 > budget)) { stopped = 'silver'; break; }
+        var r2 = enhance(sid, 0, true);
+        if (!r2.ok) { stopped = 'silver'; break; }
+        tries++; spend += c2;
+        round.tries++; round.spend += c2;
+        perSlot[sid].tries++; perSlot[sid].spend += c2;
+        if (r2.success) { ups++; round.ups++; perSlot[sid].ups++; }
+      }
+    }
+    XY.SLOTS.forEach(function (sl) { perSlot[sl.id].after = S.slots[sl.id].lv; });
+    var after = snap(active);
+    save();  // 对齐+齐强后统一落盘一次
+    return { tries: tries, ups: ups, spend: spend, perSlot: perSlot, target: target,
+      phases: { align: align, round: round }, before: before, after: after,
+      equal: !!(after && after.spread === 0), stopped: stopped };
   }
 
   function equip(slotId, idx) {

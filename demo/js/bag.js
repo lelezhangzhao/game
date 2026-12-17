@@ -48,7 +48,16 @@ XY.Bag = (() => {
     }
 
     const fxKind = () => !fx ? '' : (fx.ups >= 2 ? 'burst' : fx.ups === 1 ? 'up' : 'fail');
-    const fxOn = id => (fx && fx.slotId === id) ? ' fx-' + fxKind() : '';
+    const fxOn = id => {
+      if (!fx) return '';
+      if (fx.mode === 'all') {
+        if (fx.ups > 0 && fx.focusId === id) return ' fx-' + fxKind();
+        if (fx.upBy && fx.upBy[id] > 0) return ' fx-bump';
+        if (fx.ups === 0 && fx.slotId === id) return ' fx-fail';
+        return '';
+      }
+      return fx.slotId === id ? ' fx-' + fxKind() : '';
+    };
     function heroBar() {
       const chips = XY.HERO_ORDER.map(id => {
         const h = XY.HEROES[id], has = s.heroes.includes(id);
@@ -61,7 +70,7 @@ XY.Bag = (() => {
       const b = s.slots[sl.id], it = b.items[b.equipped];
       const cls = `eq-slot${sl.catalog ? ' eq-relic' : ''}${sl === slot ? ' chosen' : ''}${it ? ' q' + it.q : ' empty'}${fxOn(sl.id)}`;
       const name = it ? safe(it.name) : (sl.catalog ? '未获得' : '空槽');
-      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" aria-pressed="${sl === slot}" aria-label="${sl.name}槽 ${b.lv ? '+' + b.lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><i class="eq-glyph" aria-hidden="true">${GLYPH[sl.id]}</i><b class="eq-lv">${b.lv ? '+' + b.lv : '—'}</b><small class="eq-name">${name}</small></button>`;
+      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" aria-pressed="${sl === slot}" aria-label="${sl.name}槽 ${b.lv ? '+' + b.lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><span class="eq-face" aria-hidden="true"></span><i class="eq-glyph" aria-hidden="true">${GLYPH[sl.id]}</i><b class="eq-lv">${b.lv ? '+' + b.lv : '—'}</b><small class="eq-name">${name}</small></button>`;
     }
     function fxLayer() {
       if (!fx) return '';
@@ -73,15 +82,21 @@ XY.Bag = (() => {
         for (let i = 0; i < n; i++) out += `<i class="eq-ring-burst" style="--i:${i}" aria-hidden="true"></i>`;
       }
       if (!quiet) {
-        const txt = ups ? (ups >= 2 ? '连升 +' + ups : '+' + fx.lv) : '未成';
+        const txt = ups
+          ? (fx.mode === 'all' ? (ups >= 2 ? '齐升 +' + ups : '+1') : (ups >= 2 ? '连升 +' + ups : '+' + fx.lv))
+          : '未成';
         out += `<span class="eq-float${ups ? '' : ' fail'}" aria-hidden="true">${txt}</span>`;
       }
       return out;
     }
     function canAuto() { return box().lv < XY.ENHANCE.max && s.silver >= XY.ENHANCE.cost(box().lv); }
-    function canAutoAll() {
+    function openLevels() {
       const open = XY.SLOTS.map(sl => s.slots[sl.id].lv).filter(lv => lv < XY.ENHANCE.max);
-      return open.length > 0 && s.silver >= XY.ENHANCE.cost(Math.min.apply(null, open));
+      return open.length ? { count: open.length, lo: Math.min.apply(null, open), hi: Math.max.apply(null, open) } : null;
+    }
+    function canAutoAll() {
+      const o = openLevels();
+      return !!o && s.silver >= XY.ENHANCE.cost(o.lo);
     }
     function stage() {
       const left = ['head','body','shoe'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
@@ -89,9 +104,18 @@ XY.Bag = (() => {
       const relics = ['relic','mount','pet'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
       const skin = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, hero) : null;
       const parts = ['head','body','shoe','weapon','neck','ring'].map(p => `<i class="eq-part" data-part="${p}" aria-hidden="true"></i>`).join('');
-      const full = box().lv >= XY.ENHANCE.max;
-      const sub = full ? '已满级' : `成功率 ${state.enhanceRate(box().lv)}% · 最多 ${s.silver} 两 · 不含符`;
-      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认一键强化"><span>${confirmMode === 'all' ? '九槽连强' : '本槽强化'}将花最多 ${s.silver} 两 · 不含强化符</span><button type="button" data-bag="auto:ok">确认</button><button type="button" data-bag="auto:cancel">取消</button></div>` : '';
+      const o = openLevels();
+      const sub = !o ? '九槽已满级' : (o.lo < o.hi
+        ? `补齐 +${o.lo}→+${o.hi} 后齐强 · 最多 ${s.silver} 两 · 不含符`
+        : `九槽同为 +${o.hi} · 各强 1 次 · 最多 ${s.silver} 两 · 不含符`);
+      let confirmText = '';
+      if (confirmMode === 'all') {
+        const c = openLevels();
+        confirmText = c && c.lo < c.hi
+          ? `九槽齐强：先补齐 +${c.lo}→+${c.hi}，再九槽各强 1 次 · 最多 ${s.silver} 两 · 不含强化符`
+          : `九槽齐强：+${c ? c.hi : 0} 起各强 1 次 · 最多 ${s.silver} 两 · 不含强化符`;
+      } else if (confirmMode === 'slot') confirmText = `本槽强化将花最多 ${s.silver} 两 · 不含强化符`;
+      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认一键强化"><span>${confirmText}</span><button type="button" data-bag="auto:ok">确认</button><button type="button" data-bag="auto:cancel">取消</button></div>` : '';
       return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
         ${RUNE}
         <div class="eq-ring">
@@ -101,8 +125,8 @@ XY.Bag = (() => {
         </div>
         <div class="eq-relics" role="group" aria-label="三件异宝">${relics}</div>
         <div class="eq-cta-wrap">
-          <button type="button" class="eq-cta" data-bag="auto" ${canAuto() ? '' : 'disabled'} aria-label="一键强化${slot.name}槽"><b>一键强化 <em>+${box().lv}</em></b><small>${sub}</small></button>
-          <button type="button" class="eq-all" data-bag="autoall" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽">全部九槽</button>
+          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽：先补齐再各强 1 次"><b>一键强化 <em>九槽</em></b><small>${sub}</small></button>
+          <button type="button" class="eq-all" data-bag="autoslot" ${canAuto() ? '' : 'disabled'} aria-label="本槽连强：${slot.name}槽">本槽连强</button>
         </div>
         ${confirm}
         ${fxLayer()}
@@ -154,7 +178,7 @@ XY.Bag = (() => {
       if (fxTimer) clearTimeout(fxTimer);
       fxTimer = setTimeout(() => {
         fx = null;
-        root.querySelectorAll('.fx-up,.fx-fail,.fx-burst,.fx-glow').forEach(el => el.classList.remove('fx-up','fx-fail','fx-burst','fx-glow'));
+        root.querySelectorAll('.fx-up,.fx-fail,.fx-burst,.fx-bump,.fx-glow').forEach(el => el.classList.remove('fx-up','fx-fail','fx-burst','fx-bump','fx-glow'));
         root.querySelectorAll('.eq-ring-burst,.eq-float').forEach(el => el.remove());
       }, 950);
     }
@@ -163,12 +187,29 @@ XY.Bag = (() => {
       confirmMode = null;
       if (mode === 'all') {
         const r = state.autoEnhanceAll(s.silver);
-        if (!r.tries) { message = '银两不足，无法强化'; fx = null; }
+        if (!r.tries) { message = r.stopped === 'full' ? '九槽已满级' : '银两不足，无法强化'; fx = null; }
         else {
-          message = r.ups
-            ? `九槽连强：尝试 ${r.tries} 次 · 连升 +${r.ups} · 花 ${r.spend} 两`
-            : `九槽连强未成：尝试 ${r.tries} 次 · 花 ${r.spend} 两`;
-          fx = { mode: 'all', slotId: slot.id, tries: r.tries, ups: r.ups, spend: r.spend, lv: 0 };
+          const al = r.phases.align, rd = r.phases.round;
+          const stopTail = r.stopped === 'cap' ? ' · 已达次数上限' : (r.stopped === 'silver' ? ' · 银两不足已停' : '');
+          if (!r.ups) {
+            const head = al.complete ? '九槽齐强未成' : '对齐未尽';
+            const prog = al.tries ? ` · 补齐 +${al.from}→+${r.after.min}/+${al.to}` : '';
+            message = `${head}：尝试 ${r.tries} 次 · 花 ${r.spend} 两${prog}${stopTail}`;
+          } else if (al.complete) {
+            message = al.tries
+              ? `九槽齐强：补齐 +${al.from}→+${al.to}（升 ${al.ups} · 尝试 ${al.tries}）· 一轮成功 ${rd.ups}/${rd.total} · 花 ${r.spend} 两${stopTail}`
+              : `九槽齐强：+${r.target} 起各强 1 次 · 成功 ${rd.ups}/${rd.total} · 花 ${r.spend} 两${stopTail}`;
+          } else {
+            message = `对齐中：+${al.from}→+${r.after.min}（目标 +${al.to}）· 尝试 ${al.tries} 次 · 升 ${al.ups} · 花 ${r.spend} 两${stopTail}`;
+          }
+          const upBy = {};
+          XY.SLOTS.forEach(sl => { upBy[sl.id] = r.perSlot[sl.id].ups; });
+          let maxUp = 0;
+          XY.SLOTS.forEach(sl => { if (upBy[sl.id] > maxUp) maxUp = upBy[sl.id]; });
+          let focusId = (maxUp > 0 && upBy[slot.id] === maxUp) ? slot.id : null;
+          if (!focusId) XY.SLOTS.forEach(sl => { if (!focusId && maxUp > 0 && upBy[sl.id] === maxUp) focusId = sl.id; });
+          if (!focusId) focusId = slot.id;
+          fx = { mode: 'all', slotId: slot.id, tries: r.tries, ups: r.ups, spend: r.spend, before, upBy, focusId, alignDone: al.complete, target: r.target, lv: 0 };
         }
       } else {
         const r = state.autoEnhance(slot.id, s.silver);
@@ -219,17 +260,17 @@ XY.Bag = (() => {
         case 'tier': tier = +arg; break;
         case 'auto': {
           if (arg === 'cancel') { confirmMode = null; break; }
-          if (arg === 'ok') { message = ''; runAuto(confirmMode || 'slot'); play = true; break; }
-          message = '';
-          if (!canAuto()) break;
-          if (s.silver >= 500) { confirmMode = 'slot'; sfx('cast', .6); break; }
-          runAuto('slot'); play = true; break;
-        }
-        case 'autoall': {
+          if (arg === 'ok') { message = ''; runAuto(confirmMode || 'all'); play = true; break; }
           message = '';
           if (!canAutoAll()) break;
           if (s.silver >= 500) { confirmMode = 'all'; sfx('cast', .6); break; }
           runAuto('all'); play = true; break;
+        }
+        case 'autoslot': {
+          message = '';
+          if (!canAuto()) break;
+          if (s.silver >= 500) { confirmMode = 'slot'; sfx('cast', .6); break; }
+          runAuto('slot'); play = true; break;
         }
         case 'up': {
           fx = null;

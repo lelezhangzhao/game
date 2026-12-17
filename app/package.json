@@ -1,6 +1,6 @@
 {
   "name": "xiyou-bashiyinan-app",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "private": true,
   "description": "一路向西 移动端壳（Capacitor 6），web 资源来自 demo/",
   "scripts": {
