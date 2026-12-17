@@ -93,6 +93,7 @@ for ic in demo/assets/icons/*.webp; do
 done
 [ "$ICON_COUNT" -ge 14 ] || fail "3D 图标数量不足（${ICON_COUNT}）"
 grep -q 'hub-plaque' "$DOM_FILE" || fail "首页营地按钮未渲染为图文牌匾"
+grep -q 'hub-tx">装备<' "$DOM_FILE" || fail "首页营地按钮未改为「装备」"
 
 echo "PASS: title 含「一路向西」，class=\"unit\" 元素 ${UNIT_COUNT} 个，"
 echo "PASS: 无 Uncaught/ReferenceError，demo/js/*.js 全部 ${JS_COUNT} 个返回 200，"

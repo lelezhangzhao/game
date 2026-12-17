@@ -32,7 +32,7 @@ s.meta.tickets = 10;
 XY.Meta.boot(s, BASE);
 const click = doStr => screen.onclick({ target: { closest: () => ({ dataset: { do: doStr } }) } });
 
-// 首页：5 页签 + 3 按钮（取经图/行囊/队伍）。
+// 首页：5 页签 + 3 按钮（取经图/装备/队伍）。
 XY.UI.home();
 assert.equal(screen.className, 'camp');
 assert.match(screen.innerHTML, /tabbar/);
@@ -46,7 +46,7 @@ for (const [ic, glyph] of [['west', '行'], ['inn', '栈'], ['trial', '历'], ['
 }
 // 首页三按钮改为图文牌匾：图标 + 汉字 + 兜底汉字 + 无障碍标签。
 assert.equal((screen.innerHTML.match(/class="hub-plaque"/g) || []).length, 3, '首页应有 3 枚牌匾');
-for (const [action, icon, text, glyph] of [['map', 'map', '取经图', '图'], ['bag', 'bag', '行囊', '囊'], ['team', 'team', '队伍', '队']]) {
+for (const [action, icon, text, glyph] of [['map', 'map', '取经图', '图'], ['bag', 'bag', '装备', '装'], ['team', 'team', '队伍', '队']]) {
   const re = new RegExp('<button class="hub-plaque" data-do="' + action + '" aria-label="' + text + '">[\\s\\S]*?assets/icons/' + icon + '\\.webp[\\s\\S]*?ico3d-fb">' + glyph + '<[\\s\\S]*?class="hub-tx">' + text + '<');
   assert.match(screen.innerHTML, re, '牌匾 ' + text + ' 应为图标+汉字形式');
 }

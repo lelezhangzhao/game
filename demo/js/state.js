@@ -328,6 +328,30 @@ XY.State = (function () {
     return { tries: tries, ups: ups, spend: spend, lv: S.slots[slotId].lv };
   }
 
+  function autoEnhanceAll(budget) {
+    var tries = 0, ups = 0, spend = 0, perSlot = {};
+    XY.SLOTS.forEach(function (sl) { perSlot[sl.id] = { tries: 0, ups: 0, spend: 0 }; });
+    while (tries < 200) {
+      var pick = null;
+      XY.SLOTS.forEach(function (sl) {
+        var lv = S.slots[sl.id].lv;
+        if (lv >= XY.ENHANCE.max) return;
+        if (!pick || lv < S.slots[pick].lv) pick = sl.id;
+      });
+      if (!pick) break;
+      var cost = XY.ENHANCE.cost(S.slots[pick].lv);
+      if (S.silver < cost) break;
+      if (budget != null && spend + cost > budget) break;
+      var r = enhance(pick, 0, true);
+      if (!r.ok) break;
+      spend += cost; tries++;
+      perSlot[pick].tries++; perSlot[pick].spend += cost;
+      if (r.success) { ups++; perSlot[pick].ups++; }
+    }
+    save();  // 九槽连强后统一落盘一次
+    return { tries: tries, ups: ups, spend: spend, perSlot: perSlot };
+  }
+
   function equip(slotId, idx) {
     var box = S.slots[slotId];
     if (!box.items[idx]) return;
@@ -435,7 +459,7 @@ XY.State = (function () {
     makeGear: makeGear, drop: drop, dropCharm: dropCharm, qualityFor: qualityFor,
     gearStats: gearStats, teamGearStats: teamGearStats, heroStats: heroStats, teamPower: teamPower,
     expNeed: expNeed, expInfo: expInfo, addExp: addExp,
-    enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance,
+    enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance, autoEnhanceAll: autoEnhanceAll,
     equip: equip, unlockFor: unlockFor, clearStage: clearStage,
     pickWeighted: pickWeighted, available: available, reward: reward, preset: preset,
     setCounts: setCounts, sets: sets, units: units

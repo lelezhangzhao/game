@@ -1,15 +1,23 @@
 XY.Bag = (() => {
   const labels = { hp:'生命', def:'防御', atk:'物攻', magic:'法攻', crit:'暴击', spd:'攻速', heal:'治疗' };
+  const GLYPH = { head:'头', body:'衣', shoe:'鞋', weapon:'武', neck:'链', ring:'戒', relic:'法', mount:'骑', pet:'宠' };
+  const RUNE = `<svg class="eq-rune" viewBox="0 0 200 200" aria-hidden="true"><g class="spin"><circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><circle cx="100" cy="100" r="82" fill="none" stroke="currentColor" stroke-width=".8" stroke-dasharray="3 4" opacity=".55"/><rect x="40" y="40" width="120" height="120" fill="none" stroke="currentColor" stroke-width="1" transform="rotate(45 100 100)" opacity=".32"/><path d="M100 6V22M100 178V194M6 100H22M178 100H194M34 34L45 45M155 155L166 166M166 34L155 45M45 155L34 166" stroke="currentColor" stroke-width="1.2" opacity=".45"/></g><circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" stroke-width=".8" opacity=".28"/></svg>`;
+  let lastHero = null;
   const num = n => Math.round(n * 10) / 10;
   const fmt = (k, n) => (n > 0 ? '+' : '') + num(n) + (['crit','spd','heal'].includes(k) ? '%' : '');
   const safe = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const row = (label, value, cls = '') => `<div class="bag-row"><span>${label}</span><b class="${cls}">${value}</b></div>`;
-  const btn = (action, label, cls = '', disabled = false) => `<button data-bag="${action}" class="${cls}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const btn = (action, label, cls = '', disabled = false) => `<button type="button" data-bag="${action}" class="${cls}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const reduceMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; } };
+  const sfx = (name, vol) => { try { if (XY.Sound && XY.Sound.play) XY.Sound.play(name, vol); } catch {} };
+  const vibrate = pattern => { try { if (XY.Settings && XY.Settings.get && XY.Settings.get().vibrate && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
 
   function open(onBack) {
     const state = XY.State, s = state.get();
     let slot = XY.SLOTS.find(sl => s.slots[sl.id].items.length > 1) || XY.SLOTS.find(sl => s.slots[sl.id].items.length) || XY.SLOTS[0];
-    let page = 'bag', choice = 0, tier = 0, message = '';
+    let page = 'gear', choice = 0, tier = 0, message = '';
+    let hero = (lastHero && XY.HERO_ORDER.includes(lastHero)) ? lastHero : (s.heroes[0] || XY.HERO_ORDER[0]);
+    let fx = null, confirmMode = null, fxTimer = null;
     const screen = document.getElementById('screen');
     screen.innerHTML = '<section class="xy-bag"></section>';
     const root = screen.firstElementChild;
@@ -18,6 +26,7 @@ XY.Bag = (() => {
     const setFor = item => state.sets.find(set => set.id === item.set);
     const tag = it => `${XY.QUALITY[it.q].name} · ${safe(it.name)}`;
     const affixes = it => Object.entries(it.affixes || {}).map(([k,v]) => labels[k] + fmt(k,v)).join('　');
+
     function gear(it) {
       if (!it) return '尚未获得';
       const stats = state.gearStats(it, box().lv);
@@ -37,18 +46,74 @@ XY.Bag = (() => {
         return `<strong>${set.name}套　${count} / 6</strong><small>${bonus}</small>`;
       }).join('');
     }
-    function overview() {
-      const slots = XY.SLOTS.map(sl => {
-        const b = s.slots[sl.id], it = b.items[b.equipped];
-        const caption = it ? `${XY.QUALITY[it.q].name} · ${safe(it.name)}` : '空槽';
-        return btn('slot:'+sl.id, `${sl.name} <em>+${b.lv}</em><small>${caption}</small>`, sl === slot ? 'chosen' : '');
+
+    const fxKind = () => !fx ? '' : (fx.ups >= 2 ? 'burst' : fx.ups === 1 ? 'up' : 'fail');
+    const fxOn = id => (fx && fx.slotId === id) ? ' fx-' + fxKind() : '';
+    function heroBar() {
+      const chips = XY.HERO_ORDER.map(id => {
+        const h = XY.HEROES[id], has = s.heroes.includes(id);
+        const sk = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, id) : null;
+        return `<button type="button" class="eq-hero-chip${id === hero ? ' on' : ''}${has ? '' : ' absent'}" data-bag="hero:${id}" aria-pressed="${id === hero}" aria-label="${h.name}${has ? '' : '（未入队）'}"><img src="${XY.portrait(id, sk)}" alt=""><span>${h.short}</span></button>`;
       }).join('');
-      const hint = slot.catalog ? `第 ${XY.STAGES.find(st => st[slot.id]).id} 难首通开启` : '挑战妖王，随机获得装备';
-      return `<div class="bag-dark">${sets(null,1)}</div>
-        <div class="bag-grid">${slots}</div>
-        <div class="bag-card">${current() ? gear(current()) : hint}</div>
-        ${row('同槽藏品 ' + box().items.length + ' 件', '换装保留强化等级')}`;
+      return `<div class="eq-heroes" role="group" aria-label="切换角色展示">${chips}<small class="eq-share">九槽全队共享</small></div>`;
     }
+    function slotCard(sl) {
+      const b = s.slots[sl.id], it = b.items[b.equipped];
+      const cls = `eq-slot${sl.catalog ? ' eq-relic' : ''}${sl === slot ? ' chosen' : ''}${it ? ' q' + it.q : ' empty'}${fxOn(sl.id)}`;
+      const name = it ? safe(it.name) : (sl.catalog ? '未获得' : '空槽');
+      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" aria-pressed="${sl === slot}" aria-label="${sl.name}槽 ${b.lv ? '+' + b.lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><i class="eq-glyph" aria-hidden="true">${GLYPH[sl.id]}</i><b class="eq-lv">${b.lv ? '+' + b.lv : '—'}</b><small class="eq-name">${name}</small></button>`;
+    }
+    function fxLayer() {
+      if (!fx) return '';
+      const quiet = reduceMotion();
+      const ups = fx.ups || 0;
+      let out = '';
+      if (!quiet && ups > 0) {
+        const n = Math.min(ups, 3);
+        for (let i = 0; i < n; i++) out += `<i class="eq-ring-burst" style="--i:${i}" aria-hidden="true"></i>`;
+      }
+      if (!quiet) {
+        const txt = ups ? (ups >= 2 ? '连升 +' + ups : '+' + fx.lv) : '未成';
+        out += `<span class="eq-float${ups ? '' : ' fail'}" aria-hidden="true">${txt}</span>`;
+      }
+      return out;
+    }
+    function canAuto() { return box().lv < XY.ENHANCE.max && s.silver >= XY.ENHANCE.cost(box().lv); }
+    function canAutoAll() {
+      const open = XY.SLOTS.map(sl => s.slots[sl.id].lv).filter(lv => lv < XY.ENHANCE.max);
+      return open.length > 0 && s.silver >= XY.ENHANCE.cost(Math.min.apply(null, open));
+    }
+    function stage() {
+      const left = ['head','body','shoe'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
+      const right = ['weapon','neck','ring'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
+      const relics = ['relic','mount','pet'].map(id => slotCard(XY.SLOT_MAP[id])).join('');
+      const skin = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, hero) : null;
+      const parts = ['head','body','shoe','weapon','neck','ring'].map(p => `<i class="eq-part" data-part="${p}" aria-hidden="true"></i>`).join('');
+      const full = box().lv >= XY.ENHANCE.max;
+      const sub = full ? '已满级' : `成功率 ${state.enhanceRate(box().lv)}% · 最多 ${s.silver} 两 · 不含符`;
+      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认一键强化"><span>${confirmMode === 'all' ? '九槽连强' : '本槽强化'}将花最多 ${s.silver} 两 · 不含强化符</span><button type="button" data-bag="auto:ok">确认</button><button type="button" data-bag="auto:cancel">取消</button></div>` : '';
+      return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
+        ${RUNE}
+        <div class="eq-ring">
+          ${left}
+          <div class="eq-hero"><img src="${XY.portrait(hero, skin)}" alt="${XY.HEROES[hero].name}">${parts}</div>
+          ${right}
+        </div>
+        <div class="eq-relics" role="group" aria-label="三件异宝">${relics}</div>
+        <div class="eq-cta-wrap">
+          <button type="button" class="eq-cta" data-bag="auto" ${canAuto() ? '' : 'disabled'} aria-label="一键强化${slot.name}槽"><b>一键强化 <em>+${box().lv}</em></b><small>${sub}</small></button>
+          <button type="button" class="eq-all" data-bag="autoall" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部九槽">全部九槽</button>
+        </div>
+        ${confirm}
+        ${fxLayer()}
+      </div>`;
+    }
+    function detail() {
+      const it = current();
+      const hint = slot.catalog ? `第 ${XY.STAGES.find(st => st[slot.id]).id} 难首通开启` : '挑战妖王，随机获得装备';
+      return `<div class="eq-detail" aria-live="polite">${it ? gear(it) : `<strong>${slot.name}槽为空</strong><small>${hint}</small>`}${message ? `<div class="eq-msg">${safe(message)}</div>` : ''}</div>`;
+    }
+    function overview() { return `${heroBar()}${stage()}${detail()}`; }
     function compare() {
       const item = box().items[choice], before = state.teamGearStats(), after = state.teamGearStats(item);
       const diff = Object.keys(labels).map(k => {
@@ -63,7 +128,10 @@ XY.Bag = (() => {
     }
     function enhance() {
       const lv = box().lv, full = lv >= XY.ENHANCE.max, cost = XY.ENHANCE.cost(lv);
-      return `<div class="bag-dark focus">${slot.name}槽<strong>+ ${lv}　${full ? '已满级' : '→　+ '+(lv+1)}</strong></div>
+      const fxc = fxOn(slot.id);
+      const quiet = reduceMotion();
+      const floatTxt = fx && !quiet ? `<span class="eq-float${fx.ups ? '' : ' fail'}" aria-hidden="true">${fx.ups ? '+' + fx.lv : '未成'}</span>` : '';
+      return `<div class="bag-dark focus${fxc}">${slot.name}槽<strong>+ ${lv}　${full ? '已满级' : '→　+ '+(lv+1)}</strong>${floatTxt || (fx && quiet ? `<small>${fx.ups ? '强化成功 · +' + fx.lv : '强化失败，等级保留'}</small>` : '')}</div>
         ${row('基础成功率',full ? '—' : state.enhanceRate(lv)+'%')}
         <div class="bag-options">${[0,...XY.ENHANCE.charmTiers].map(t => btn('tier:'+t, t ? `${t}% ×${s.charms[t]}` : '不用符', tier===t?'chosen':'', t && !s.charms[t])).join('')}</div>
         ${row('本次成功率',full ? '—' : state.enhanceRate(lv,tier)+'%')}
@@ -76,43 +144,112 @@ XY.Bag = (() => {
         <small>${p ? XY.SLOTS.map(sl => safe(s.slots[sl.id].items.find(it => it.uid === p[sl.id])?.name || '—')).join(' / ') : '尚未记录'}</small>
         <div class="bag-actions">${btn('store:'+i,p?'覆盖为当前':'保存当前')}${btn('apply:'+i,'一键换套','primary',!p)}</div></div>`).join('') + '<div class="bag-dark">'+sets()+'</div>';
     }
+    function playFx() {
+      if (!fx) return;
+      const kind = fxKind();
+      if (kind === 'burst') { sfx('upgradeBig', .8); vibrate([15, 40, 25]); }
+      else if (kind === 'up') { sfx('upgrade', .8); vibrate(18); }
+      else { sfx('hurt', .8); vibrate(12); }
+      if (reduceMotion()) { fx = null; return; }
+      if (fxTimer) clearTimeout(fxTimer);
+      fxTimer = setTimeout(() => {
+        fx = null;
+        root.querySelectorAll('.fx-up,.fx-fail,.fx-burst,.fx-glow').forEach(el => el.classList.remove('fx-up','fx-fail','fx-burst','fx-glow'));
+        root.querySelectorAll('.eq-ring-burst,.eq-float').forEach(el => el.remove());
+      }, 950);
+    }
+    function runAuto(mode) {
+      const before = box().lv;
+      confirmMode = null;
+      if (mode === 'all') {
+        const r = state.autoEnhanceAll(s.silver);
+        if (!r.tries) { message = '银两不足，无法强化'; fx = null; }
+        else {
+          message = r.ups
+            ? `九槽连强：尝试 ${r.tries} 次 · 连升 +${r.ups} · 花 ${r.spend} 两`
+            : `九槽连强未成：尝试 ${r.tries} 次 · 花 ${r.spend} 两`;
+          fx = { mode: 'all', slotId: slot.id, tries: r.tries, ups: r.ups, spend: r.spend, lv: 0 };
+        }
+      } else {
+        const r = state.autoEnhance(slot.id, s.silver);
+        if (!r.tries) { message = '银两不足，无法强化'; fx = null; }
+        else {
+          message = r.ups
+            ? `强化成功 +${before} → +${r.lv}（成功 ${r.ups} 次 / 尝试 ${r.tries} 次 · 花 ${r.spend} 两）`
+            : `强化未成：尝试 ${r.tries} 次 · 等级保留 +${before} · 花 ${r.spend} 两`;
+          fx = { mode: 'slot', slotId: slot.id, tries: r.tries, ups: r.ups, spend: r.spend, before, lv: r.lv };
+        }
+      }
+      XY.UI.toast(message);
+    }
     function render() {
-      const title = { bag:'行囊 · 九槽', compare:'比较 · '+slot.name+'槽', enhance:'强化 · '+slot.name+'槽', presets:'套装 · 预设' };
-      const content = { bag:overview, compare, enhance, presets };
-      let actions = btn('back',page==='bag'?'返回':'只看看');
-      if (page==='bag') actions += btn('presets','套装预设') + btn('compare','比较换装','',!current()) + btn('enhance','快速强化','primary');
-      if (page==='compare') actions += btn('equip','确认换上','primary',choice===box().equipped);
-      if (page==='enhance') actions = btn('back','返回行囊') + btn('up','强化一次','primary',box().lv>=XY.ENHANCE.max || s.silver<XY.ENHANCE.cost(box().lv));
-      root.innerHTML = `<header><strong>${title[page]}</strong><span>银两 ${s.silver}</span></header><div class="bag-scroll">${content[page]()}</div><footer class="bag-actions">${actions}</footer>`;
+      const title = { gear:'装备 · 九槽', compare:'比较 · '+slot.name+'槽', enhance:'强化 · '+slot.name+'槽', presets:'套装 · 预设' };
+      const content = { gear: overview, compare, enhance, presets };
+      const isGear = page === 'gear';
+      let foot = '';
+      if (isGear) foot = btn('presets','套装预设') + btn('compare','换装 · 比较','',!current()) + btn('enhance','用符强化 ▸');
+      else if (page === 'compare') foot = btn('equip','确认换上','primary',choice===box().equipped);
+      else if (page === 'enhance') foot = btn('up','强化一次','primary',box().lv>=XY.ENHANCE.max || s.silver<XY.ENHANCE.cost(box().lv));
+      else if (page === 'presets') foot = btn('back','返回装备');
+      root.dataset.page = page;
+      root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back" data-bag="back">‹ ${isGear ? '返回' : '装备'}</button><strong>${title[page]}</strong><span>银两 ${s.silver}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
     }
     root.onclick = e => {
       const target = e.target.closest('[data-bag]');
       if (!target || target.disabled) return;
       const [action,arg] = target.dataset.bag.split(':');
-      const scroll = root.querySelector('.bag-scroll').scrollTop, oldPage = page;
-      const stockScroll = root.querySelector('.bag-stock')?.scrollTop;
-      message = '';
+      const scroller = root.querySelector('.bag-scroll');
+      const scroll = scroller ? scroller.scrollTop : 0;
+      const oldPage = page;
+      const stockEl = root.querySelector('.bag-stock');
+      const stockScroll = stockEl ? stockEl.scrollTop : 0;
+      let play = false;
+      if (action !== 'auto') confirmMode = null;
+      if (action !== 'auto' && action !== 'up') fx = null;
       switch (action) {
         case 'slot': slot = XY.SLOT_MAP[arg]; break;
-        case 'back': if (page==='bag') return onBack(); page='bag'; break;
-        case 'compare': page=action; choice=(box().equipped+1)%box().items.length; break;
-        case 'item': choice=+arg; break;
-        case 'equip': state.equip(slot.id,choice); page='bag'; break;
-        case 'presets': case 'enhance': page=action; tier=0; break;
-        case 'store': state.preset(+arg,true); XY.UI.toast('已记录当前穿戴'); break;
-        case 'apply': state.preset(+arg,false); page='bag'; XY.UI.toast('已换套，空位保留原穿戴'); break;
-        case 'tier': tier=+arg; break;
+        case 'hero': if (XY.HERO_ORDER.includes(arg)) { hero = arg; lastHero = arg; } break;
+        case 'back': fx = null; confirmMode = null; if (page === 'gear') return onBack(); page = 'gear'; break;
+        case 'compare': page = action; choice = (box().equipped + 1) % Math.max(1, box().items.length); break;
+        case 'item': choice = +arg; break;
+        case 'equip': state.equip(slot.id, choice); page = 'gear'; break;
+        case 'presets': case 'enhance': page = action; tier = 0; break;
+        case 'store': state.preset(+arg, true); XY.UI.toast('已记录当前穿戴'); break;
+        case 'apply': state.preset(+arg, false); page = 'gear'; XY.UI.toast('已换套，空位保留原穿戴'); break;
+        case 'tier': tier = +arg; break;
+        case 'auto': {
+          if (arg === 'cancel') { confirmMode = null; break; }
+          if (arg === 'ok') { message = ''; runAuto(confirmMode || 'slot'); play = true; break; }
+          message = '';
+          if (!canAuto()) break;
+          if (s.silver >= 500) { confirmMode = 'slot'; sfx('cast', .6); break; }
+          runAuto('slot'); play = true; break;
+        }
+        case 'autoall': {
+          message = '';
+          if (!canAutoAll()) break;
+          if (s.silver >= 500) { confirmMode = 'all'; sfx('cast', .6); break; }
+          runAuto('all'); play = true; break;
+        }
         case 'up': {
-          const r = state.enhance(slot.id,tier);
-          message = !r.ok ? r.msg : (r.success ? '强化成功' : '强化失败，等级保留')+' · +'+r.lv;
-          if (!s.charms[tier]) tier=0;
+          fx = null;
+          const before = box().lv, r = state.enhance(slot.id, tier);
+          if (!r.ok) message = r.msg;
+          else {
+            message = (r.success ? '强化成功' : '强化失败，等级保留') + ' · +' + r.lv;
+            fx = { mode: 'slot', slotId: slot.id, tries: 1, ups: r.success ? 1 : 0, spend: r.cost, before, lv: r.lv };
+          }
+          if (!s.charms[tier]) tier = 0;
           XY.UI.toast(message);
+          play = true;
           break;
         }
       }
       render();
-      if (page===oldPage) root.querySelector('.bag-scroll').scrollTop=scroll;
-      if (action==='item') root.querySelector('.bag-stock').scrollTop=stockScroll;
+      const nextScroller = root.querySelector('.bag-scroll');
+      if (page === oldPage && nextScroller) nextScroller.scrollTop = scroll;
+      if (action === 'item') { const st2 = root.querySelector('.bag-stock'); if (st2) st2.scrollTop = stockScroll; }
+      if (play) playFx();
     };
     render();
   }

@@ -128,8 +128,8 @@ XY.Dungeon = (function () {
     return { ok: true };
   }
 
-  function consume(s, id) {
-    XY.Meta.tick(s);
+  function consume(s, id, now) {
+    XY.Meta.tick(s, now);
     s.meta.dungeon.left[id] = Math.max(0, (s.meta.dungeon.left[id] || 0) - 1);
   }
 
@@ -141,7 +141,7 @@ XY.Dungeon = (function () {
     XY.Meta.tick(s, now);
     if (leftOf(s, id, now) <= 0) return { ok: false, msg: '次数不足' };
     const first = !isCleared(s, id, diff);
-    consume(s, id);
+    consume(s, id, now);
     s.meta.dungeon.cleared[clearedKey(id, diff)] = true;
     const rewards = grantReward(s, id, diff, Math.random);
     XY.Meta.record(s, 'dungeon', 1, now);
@@ -153,7 +153,7 @@ XY.Dungeon = (function () {
     now = now == null ? Date.now() : now;
     const check = canSweep(s, id, diff, now);
     if (!check.ok) return check;
-    consume(s, id);
+    consume(s, id, now);
     const rewards = grantReward(s, id, diff, Math.random);
     XY.Meta.record(s, 'dungeon', 1, now);
     XY.State.save();

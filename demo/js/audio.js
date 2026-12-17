@@ -1,5 +1,5 @@
 /* 程序化音效：WebAudio 实时合成，无音频资源文件
- * 用法：XY.Sound.play('hit'|'crit'|'hurt'|'cast'|'ult'|'kill'|'roar'|'death')
+ * 用法：XY.Sound.play('hit'|'crit'|'hurt'|'cast'|'ult'|'kill'|'roar'|'death'|'upgrade'|'upgradeBig')
  * 静音：?sound=0 或 XY.Sound.setOn(false)；移动端需在首次手势后 unlock()
  */
 XY.Sound = (function () {
@@ -84,6 +84,16 @@ XY.Sound = (function () {
     } else if (name === 'hurt') {
       if (!throttle('hurt', 60)) return;
       tone(210, 90, 0.10, 'sine', 0.10 * vol);
+    } else if (name === 'upgrade') {
+      if (!throttle('upgrade', 80)) return;
+      hiss(2000, 1.6, 0.08, 0.06 * vol);
+      tone(660, 990, 0.16, 'triangle', 0.12 * vol);
+      tone(990, 1320, 0.12, 'sine', 0.07 * vol, 0.05);
+    } else if (name === 'upgradeBig') {
+      hiss(1800, 1.5, 0.22, 0.09 * vol);
+      tone(440, 880, 0.2, 'triangle', 0.13 * vol);
+      tone(660, 1320, 0.18, 'triangle', 0.11 * vol, 0.09);
+      tone(880, 1760, 0.16, 'sine', 0.09 * vol, 0.18);
     } else if (name === 'cast') {
       if (!throttle('cast', 70)) return;
       hiss(1600, 1.6, 0.12, 0.07 * vol);

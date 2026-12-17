@@ -18,7 +18,7 @@ XY.UI = (() => {
   const scene = (st,badge) => `<div class="vista" style="background-image:url(${bg(st)})">${badge}</div>`;
   const center = (name,desc) => `<div class="center"><h2>${name}</h2><p>${desc}</p></div>`;
   const TAB_ITEMS = [['home','西行','行','west'],['inn','客栈','栈','inn'],['dungeon','历练','历','trial'],['world','万象','象','world'],['profile','我的','我','profile']];
-  const HUB_ITEMS = [['map','取经图','图','map'],['bag','行囊','囊','bag'],['team','队伍','队','team']];
+  const HUB_ITEMS = [['map','取经图','图','map'],['bag','装备','装','bag'],['team','队伍','队','team']];
   const hubIco = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, 'hub-ico') : `<i class="ico3d hub-ico ico3d-fb-on"><b class="ico3d-fb">${glyph}</b></i>`;
   const plaque = ([action, text, glyph, icon]) => `<button class="hub-plaque" data-do="${action}" aria-label="${text}">${hubIco(icon, glyph)}<span class="hub-tx">${text}</span></button>`;
   function tabs(active) {
@@ -145,7 +145,7 @@ XY.UI = (() => {
     const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时普攻溅射周围最多两只小妖（50% 伤害）' : '');
     const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：全体 250% 法伤并回复生命' : '');
     page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+kit+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
-      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看行囊',true),{hero:team,bag:()=>bag(()=>team(id))});
+      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id))});
   }
   function bag(back) { enter('gear',back); XY.Bag.open(back); }
   function profile() {
@@ -316,7 +316,7 @@ XY.UI = (() => {
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
       tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
       (win&&!complete?row('下一难',stageAt(s.stage).name):'')+btn('back','回营地');
-    page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看行囊')+btn('next',win&&!complete?'前往下一难':'再次挑战',true),{
+    page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',win&&!complete?'前往下一难':'再次挑战',true),{
       bag:()=>bag(home),next:()=>scout(win&&!complete?stageAt(s.stage):st,home)
     });
     if (leveled) toast('等级提升 · Lv.'+s.level);
