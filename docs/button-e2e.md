@@ -107,7 +107,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 
 ## 七、构建与 CI 接入
 
-- **CI**：`.github/workflows/deploy.yml` 的 `test` job 在 `smoke.sh` 后安装 Playwright Chromium、运行 `python3 tools/button-e2e.py`，并总是上传 `.artifacts/button-e2e`（报告与失败截图）；失败则整个 `publish` 不会执行。
+- **CI**：`.github/workflows/deploy.yml` 的 `test` job 在 `smoke.sh` 后运行 `python3 tools/button-e2e.py`（复用 GitHub runner 预装 Chrome，无需额外下载浏览器），并总是上传 `.artifacts/button-e2e`（报告与失败截图）；失败则整个 `publish` 不会执行。
 - **APK 构建**：`app/package.json` 的 `build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:buttons`，即用 `--root www` 对刚同步进 APK 的 Web 资源做全量按钮点击门禁；未通过则构建命令失败。`npm run verify:buttons` 可单独复跑。
 - **依赖**：`server/requirements-dev.txt` 固定 `playwright==1.55.0`（CI 安装）；本地已装 Playwright 时直接复用系统 Chrome，无需额外下载浏览器。
 - **产物忽略**：`.artifacts/` 已加入 `.gitignore`。

@@ -60,9 +60,6 @@ jobs:
       - name: Smoke test demo
         run: bash tools/smoke.sh
 
-      - name: Install Playwright Chromium
-        run: python -m playwright install --with-deps chromium
-
       - name: Button click e2e
         run: python3 tools/button-e2e.py
 
