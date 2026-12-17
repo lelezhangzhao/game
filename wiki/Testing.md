@@ -23,7 +23,7 @@
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，38 用例 / 207 按钮覆盖门禁 / 1408 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，38 用例 / 207 按钮覆盖门禁 / 1407 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
 
 ## 全按钮真实点击 e2e
 

@@ -109,14 +109,8 @@ XY.Bag = (() => {
       const sub = !o ? '九槽已满级' : (o.lo < o.hi
         ? `补齐 +${o.lo}→+${o.hi} 后齐强 · 最多 ${s.silver} 两 · 不含符`
         : `九槽同为 +${o.hi} · 各强 1 次 · 最多 ${s.silver} 两 · 不含符`);
-      let confirmText = '';
-      if (confirmMode === 'all') {
-        const c = openLevels();
-        confirmText = c && c.lo < c.hi
-          ? `九槽齐强：先补齐 +${c.lo}→+${c.hi}，再九槽各强 1 次 · 最多 ${s.silver} 两 · 不含强化符`
-          : `九槽齐强：+${c ? c.hi : 0} 起各强 1 次 · 最多 ${s.silver} 两 · 不含强化符`;
-      } else if (confirmMode === 'slot') confirmText = `本槽强化将花最多 ${s.silver} 两 · 不含强化符`;
-      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认一键强化"><span>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
+      const confirmText = confirmMode === 'slot' ? `本槽强化将花最多 ${s.silver} 两 · 不含强化符` : '';
+      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认强化"><span>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
       return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
         ${RUNE}
         <div class="eq-ring">
@@ -261,10 +255,10 @@ XY.Bag = (() => {
         case 'tier': tier = +arg; break;
         case 'auto': {
           if (arg === 'cancel') { confirmMode = null; break; }
-          if (arg === 'ok') { message = ''; runAuto(confirmMode || 'all'); play = true; break; }
+          if (arg === 'ok') { message = ''; runAuto(confirmMode || 'slot'); play = true; break; }
           message = '';
+          confirmMode = null;
           if (!canAutoAll()) break;
-          if (s.silver >= 500) { confirmMode = 'all'; sfx('cast', .6); break; }
           runAuto('all'); play = true; break;
         }
         case 'autoslot': {

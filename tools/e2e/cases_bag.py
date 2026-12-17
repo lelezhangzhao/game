@@ -133,8 +133,8 @@ def bag_enhance(h):
     h.wait_title("一路向西")
 
 
-@case("bag_auto_confirm", "geared", "一键强化九槽与本槽连强：确认框、取消与执行结果")
-def bag_auto_confirm(h):
+@case("bag_auto_run", "geared", "一键强化九槽直接执行（无确认框）与本槽连强确认执行")
+def bag_auto_run(h):
     _open_bag(h)
     h.expect_eq(
         h.attr(".eq-cta", "aria-label"),
@@ -144,30 +144,9 @@ def bag_auto_confirm(h):
     h.expect_eq(inner_text(h, ".eq-cta small"), "补齐 +0→+2 后齐强 · 最多 50000 两 · 不含符", "一键强化副标")
     h.expect_eq(h.attr(".eq-all", "aria-label"), "本槽连强：头槽", "本槽连强说明")
 
-    h.click("bag:auto", settle=0.05)
-    h.expect_eq(
-        inner_text(h, ".eq-confirm span"),
-        "九槽齐强：先补齐 +0→+2，再九槽各强 1 次 · 最多 50000 两 · 不含强化符",
-        "九槽确认文案",
-    )
-    h.click("bag:auto:cancel", settle=0.05)
-    h.expect(not has_key(h, "bag:auto:ok"), "取消后确认框消失")
-    before_state = h.state()
-    h.expect_eq(before_state["slots"]["head"]["lv"], 2, "取消不改头槽等级")
-    h.expect_eq(before_state["silver"], 50000, "取消不扣银两")
-
-    h.click("bag:autoslot", settle=0.05)
-    h.expect_eq(
-        inner_text(h, ".eq-confirm span"),
-        "本槽强化将花最多 50000 两 · 不含强化符",
-        "本槽确认文案",
-    )
-    h.click("bag:auto:cancel", settle=0.05)
-    h.expect(not has_key(h, "bag:auto:ok"), "取消本槽确认")
-
     h.set_random(0)
-    h.click("bag:auto", settle=0.05)
-    h.click("bag:auto:ok", settle=0.1)
+    h.click("bag:auto", settle=0.1)
+    h.expect(not has_key(h, "bag:auto:ok"), "一键强化直接执行不出现确认框")
     expect_all = "九槽齐强：补齐 +0→+2（升 15 · 尝试 15）· 一轮成功 9/9 · 花 623 两"
     h.expect_toast(expect_all)
     h.expect_eq(inner_text(h, ".eq-msg"), expect_all, "九槽结果文案")
@@ -176,6 +155,18 @@ def bag_auto_confirm(h):
         h.expect_eq(box["lv"], 3, "九槽强化后 " + sid)
     h.expect_eq(s["silver"], 49377, "九槽强化后银两")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 49377", "银两显示同步")
+
+    h.click("bag:autoslot", settle=0.05)
+    h.expect_eq(
+        inner_text(h, ".eq-confirm span"),
+        "本槽强化将花最多 49377 两 · 不含强化符",
+        "本槽确认文案",
+    )
+    h.click("bag:auto:cancel", settle=0.05)
+    h.expect(not has_key(h, "bag:auto:ok"), "取消本槽确认")
+    before_state = h.state()
+    h.expect_eq(before_state["slots"]["head"]["lv"], 3, "取消不改头槽等级")
+    h.expect_eq(before_state["silver"], 49377, "取消不扣银两")
 
     h.click("bag:autoslot", settle=0.05)
     h.expect_eq(

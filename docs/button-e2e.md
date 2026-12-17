@@ -103,7 +103,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
 | `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全卷图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像施法、四角色技能栏、倍速、托管、暂停撤退与结算 |
 
-当前基线：**38 用例全过、207/207 按钮已点击、未覆盖 0、步骤 466、断言 1408**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 6、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线：**38 用例全过、207/207 按钮已点击、未覆盖 0、步骤 463、断言 1407**。按钮流覆盖：activity 10、atlas 39、bag 38、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 6、recovery 6、scout 4、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 

@@ -206,7 +206,7 @@ assert.equal(sounds[sounds.length - 1], 'hurt', '失败应播放 hurt 音效');
 click('back');
 assert.equal(root.dataset.page, 'gear');
 
-// 7) 装备主页一键强化（默认九槽齐强）：同级起点 → 确认条 → 九槽各强 1 次、一次落盘、逐槽特效。
+// 7) 装备主页一键强化（默认九槽齐强）：点击立即执行（无确认条）→ 九槽各强 1 次、一次落盘、逐槽特效。
 for (const sl of XY.SLOTS) s.slots[sl.id].lv = 5;
 s.silver = 2000;
 click('slot:weapon');
@@ -215,24 +215,14 @@ assert.match(html(), /九槽同为 \+5 · 各强 1 次 · 最多 2000 两 · 不
 const silverBefore = s.silver;
 const silWrites = writes;
 const cast0 = sounds.filter(x => x === 'cast').length;
-click('auto');
-assert.match(html(), /class="eq-confirm"/, '银两充足时应展开确认条');
-assert.match(html(), /九槽齐强：\+5 起各强 1 次 · 最多 2000 两 · 不含强化符/);
-assert.match(html(), /data-bag="auto:ok">[\s\S]*?assets\/icons\/check\.webp[\s\S]*?btn-tx">确认</);
-assert.match(html(), /data-bag="auto:cancel">[\s\S]*?assets\/icons\/cancel\.webp[\s\S]*?btn-tx">取消</);
-assert.equal(s.silver, silverBefore, '确认前不扣银两');
-assert.equal(writes, silWrites, '确认前不落盘');
-assert.equal(sounds.filter(x => x === 'cast').length, cast0 + 1, '展开确认条应有提示音');
-click('auto:cancel');
-assert.doesNotMatch(html(), /class="eq-confirm"/);
-assert.equal(s.silver, silverBefore);
-// 确认执行：Math.random=0 全成。
+// 直接执行：Math.random=0 全成，不出现确认条、不播放确认提示音。
 Math.random = () => 0;
 const cost5 = XY.ENHANCE.cost(5);
 click('auto');
-const writesBeforeAuto = writes;
-click('auto:ok');
-assert.equal(writes, writesBeforeAuto + 1, '齐强应只落盘一次');
+assert.doesNotMatch(html(), /class="eq-confirm"/, '一键强化不应展开确认条');
+assert.doesNotMatch(html(), /data-bag="auto:ok"/, '一键强化不应渲染确认按钮');
+assert.equal(writes, silWrites + 1, '齐强应只落盘一次');
+assert.equal(sounds.filter(x => x === 'cast').length, cast0, '直接强化不应播放确认提示音');
 for (const sl of XY.SLOTS) assert.equal(s.slots[sl.id].lv, 6, '齐强后九槽各 +1：' + sl.id);
 assert.equal(s.silver, silverBefore - cost5 * 9, '应花费九槽各一次的费用');
 assert.match(html(), /class="eq-slot[^"]*fx-burst[^"]*" data-bag="slot:weapon"/, '焦点槽应加 fx-burst');
@@ -247,17 +237,22 @@ timers[timers.length - 1].fn();
 click('slot:weapon');
 assert.doesNotMatch(html(), /fx-burst|fx-bump|eq-ring-burst|eq-float/);
 
-// 8) 等级不一致：CTA 与确认条显示补齐目标；本槽连强保留单槽确认与执行。
+// 8) 等级不一致：CTA 显示补齐目标，点击一键强化直接补齐并齐强；本槽连强保留单槽确认与执行。
 s.silver = 1200;
 for (const sl of XY.SLOTS) s.slots[sl.id].lv = 7;
 s.slots.head.lv = 3;
 click('slot:head');
 assert.match(html(), /补齐 \+3→\+7 后齐强 · 最多 1200 两 · 不含符/);
+const alignWrites = writes;
 click('auto');
-assert.match(html(), /九槽齐强：先补齐 \+3→\+7，再九槽各强 1 次 · 最多 1200 两 · 不含强化符/);
-click('auto:cancel');
-assert.equal(s.silver, 1200);
-// 本槽连强：只影响当前选中槽。
+assert.doesNotMatch(html(), /class="eq-confirm"/, '一键强化补齐也不弹确认条');
+assert.equal(writes, alignWrites + 1, '补齐+齐强应只落盘一次');
+for (const sl of XY.SLOTS) assert.equal(s.slots[sl.id].lv, 8, '补齐后九槽同级 +8：' + sl.id);
+assert.equal(s.silver, 1200 - (XY.ENHANCE.cost(3) + XY.ENHANCE.cost(4) + XY.ENHANCE.cost(5) + XY.ENHANCE.cost(6) + XY.ENHANCE.cost(7) * 9), '补齐齐强应扣对应银两');
+assert.match(html(), /class="eq-msg">九槽齐强：补齐 \+3→\+7/);
+timers[timers.length - 1].fn();
+// 本槽连强：只影响当前选中槽（银两 ≥500 时保留单槽确认条）。
+s.silver = 1200;
 click('slot:weapon');
 const headLv = s.slots.head.lv;
 const weaponLv = s.slots.weapon.lv;
@@ -277,13 +272,13 @@ assert.match(html(), /class="eq-msg">强化成功 \+/);
 assert.match(html(), /class="eq-slot[^"]*fx-burst[^"]*" data-bag="slot:weapon"/);
 timers[timers.length - 1].fn();
 
-// 9) 银两 < 500：跳过确认直接执行；银两不足时按钮禁用且点击无效。
+// 9) 银两充足也直接执行（无 500 两确认门槛）；银两不足时按钮禁用且点击无效。
 for (const sl of XY.SLOTS) s.slots[sl.id].lv = 0;
 s.silver = 100;
 click('slot:head');
 const lowWrites = writes;
 click('auto');
-assert.doesNotMatch(html(), /class="eq-confirm"/, '银两不足 500 不弹确认条');
+assert.doesNotMatch(html(), /class="eq-confirm"/, '银两充足/不足均不弹确认条');
 assert.equal(writes, lowWrites + 1);
 assert.ok(s.slots.head.lv > 0, '低银两直接齐强应生效');
 let lowOpen = 0;
@@ -440,4 +435,4 @@ assert.ok(!uiSrc.includes('查看行囊'), '旧文案「查看行囊」应替换
 assert.ok(uiSrc.includes('查看装备'), '应保留「查看装备」入口');
 assert.match(fs.readFileSync(path.join(ROOT_DIR, 'demo/js/state.js'), 'utf8'), /autoEnhanceAll: autoEnhanceAll/);
 
-console.log('通过装备页回归（方案 A 立绘环绕 / 九槽 3D / 对齐齐强一键强化与逐槽特效 / 确认条与降级 / 状态层对齐齐强）');
+console.log('通过装备页回归（方案 A 立绘环绕 / 九槽 3D / 直接一键强化与逐槽特效 / 本槽确认条与降级 / 状态层对齐齐强）');
