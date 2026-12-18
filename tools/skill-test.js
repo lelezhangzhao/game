@@ -191,7 +191,11 @@ for (const [name, color] of Object.entries(fx)) {
 }
 assert.match(battleSrc, /const CAST_FX = \{ jinzhong: 'foAegis', jinggu: 'foChant', jingang: 'jinBao', liushax: 'shaPillar' \}/, 'CAST_FX 映射');
 assert.match(battleSrc, /case 'aegis':/, 'battle.js 应有 aegis 分支');
+assert.match(battleSrc, /u\.barrier = Math\.max\(u\.barrier \|\| 0, shield\)/, 'aegis 应给全队护盾');
+assert.match(battleSrc, /buff\('guard', dur\)/, 'aegis 应给全队减伤');
 assert.match(battleSrc, /case 'suppress':/, 'battle.js 应有 suppress 分支');
+assert.match(battleSrc, /mark\.slow = Math\.max\(mark\.slow \|\| 0/, 'suppress 应复用既有减速');
+assert.match(battleSrc, /buff\('pierce', \(skill\.p && skill\.p\.pierce\) \|\| 6\)/, 'suppress 应读 p.pierce 并给全队破甲');
 assert.match(battleSrc, /XY\.State\.heroSkills/, 'battle.js 应走 heroSkills 解析');
 assert.match(battleSrc, /XY\.SkillIcon && XY\.SkillIcon\.html/, 'battle.js icon 应优先 3D 技能图标');
 assert.match(battleSrc, /if \(castFx\) effect\(castFx,/, 'cast() 应注入 CAST_FX 施法特效');
