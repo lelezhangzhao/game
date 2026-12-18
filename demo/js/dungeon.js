@@ -5,7 +5,7 @@ XY.Dungeon = (function () {
       id: 'garden', name: '五庄观 · 人参果园', short: '人参果园', boss: '人参果树精', elem: '木',
       unlock: 9, bg: 2, counts: [14, 14, 10],
       desc: '果园木灵成精，树精护着满地人参果。孙悟空偷果的旧账，今天该结一结了。',
-      waveNames: ['守园木灵', '偷果小妖'],
+      waveNames: ['守园木灵', '偷果小妖', '护果藤妖'],
       diffs: [
         { name: '凡', lv: 8, scale: 0.81, silver: 4000, exp: 200, charmChance: 0.3, rec: '初入卷 1' },
         { name: '灵', lv: 16, scale: 0.67, silver: 8000, exp: 400, charmChance: 0.5, rec: '卷 2 水准' },
@@ -16,7 +16,7 @@ XY.Dungeon = (function () {
       id: 'forge', name: '火焰山 · 炼器坊', short: '炼器坊', boss: '铁扇炉灵', elem: '火',
       unlock: 27, bg: 5, counts: [12, 12, 8],
       desc: '铁扇仙的炉火千年不熄，炉灵守着满炉强化符。火气大，爆率也大。',
-      waveNames: ['炉前火妖', '煽风火妖'],
+      waveNames: ['炉前火妖', '煽风火妖', '炉心火妖'],
       diffs: [
         { name: '凡', lv: 24, scale: 0.54, charms: 2, merit: 40, exp: 300, rec: '卷 3 初' },
         { name: '灵', lv: 34, scale: 0.50, charms: 3, merit: 80, exp: 600, rec: '卷 4 水准' },

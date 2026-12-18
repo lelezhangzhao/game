@@ -36,6 +36,7 @@ assert.equal(opts.dps, Math.round(XY.Dungeon.baseDps(16) * XY.Dungeon.DUNGEONS.g
 assert.equal(XY.Dungeon.baseDamage(27), 60 + (27 - 6) * 6, '副本伤害应保持分段公式');
 assert.ok(opts.damage > 0);
 assert.deepEqual(opts.waveNames, XY.Dungeon.DUNGEONS.garden.waveNames);
+for (const id of XY.Dungeon.ORDER) assert.equal(XY.Dungeon.DUNGEONS[id].waveNames.length, 3, '三段战斗每段都要有波次名，避免第 3 段拼出 undefined');
 assert.equal(XY.Dungeon.battleOpts('forge', 0).bg, 5);
 assert.equal(XY.Dungeon.battleOpts('nope', 0).dungeon, undefined);
 
