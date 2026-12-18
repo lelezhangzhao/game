@@ -23,7 +23,7 @@ from e2e.harness import run_case  # noqa: E402
 from e2e.mock_api import MockAPI  # noqa: E402
 from e2e.server import E2EServer  # noqa: E402
 
-CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+CHROME_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--enable-unsafe-swiftshader"]
 
 
 def parse_args(argv=None):
