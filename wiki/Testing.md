@@ -9,7 +9,7 @@
 | 脚本 | 覆盖 |
 |---|---|
 | `auto-chain-test.js` | 自动连推/续行 |
-| `battle-test.js` | 战斗规则、冷却、阵型、击杀小怪即时经验与失败回滚 |
+| `battle-test.js` | 战斗规则、冷却、阵型（含第 51 难妖王自动选雁行避雾）、击杀小怪即时经验与失败回滚；battle-test/support-test 固定帧时钟避免浮点步长抖动 |
 | `support-test.js` | 辅助技能/唐僧、五槽全自动（含异宝）与阵形自动切换 |
 | `level-test.js` | 120 级经验与成长、击杀小怪经验规则 |
 | `meta-test.js` | 签到/活跃/离线/时间键 |

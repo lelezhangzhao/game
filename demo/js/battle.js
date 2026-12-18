@@ -681,7 +681,7 @@ XY.Battle = (function () {
     return s.foes.reduce((sum,e) => sum+(e.fake || e.clone ? 0 : e.hp),0)/s.initial;
   }
   function recommend(){
-    if (s.main) return s.heavy<=6?'龟甲':s.fog?'雁行':s.env?'锋矢':'锥形';
+    if (s.main) return s.heavy<=6?'龟甲':(s.fog || s.id===51)?'雁行':s.env?'锋矢':'锥形';
     if (s.foes.some(e=>e.kind==='assassin' && e.x<33 && e.y>32 && e.y<70)) return '龟甲';
     if (allies().some(h => rate(h)<.35)) return '龟甲';
     const dense = Math.max(8, s.team.length*6) - (s.form==='雁行'?2:0);

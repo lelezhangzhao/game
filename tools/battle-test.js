@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+// 固定帧时钟，避免真实 performance.now() 的大数值浮点误差导致步长抖动、随机序列漂移。
+global.performance = { now: () => 0 };
 let frame, click, battle, result, checkpoint;
 const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(5).fill(node)};
 const root = {classList:{add(){}},
@@ -77,7 +79,7 @@ for (const stage of XY.STAGES) {
     assert.ok(tang.expBar && tang.expTrack, 'HUD 应挂载经验条');
     assert.equal(typeof node.style.width, 'string', '经验条应随渲染更新宽度');
   }
-  let clock = performance.now(), resumed = false, steps = 0, fxBuddha = 0, light = false;
+  let clock = performance.now(), resumed = false, steps = 0, fxBuddha = 0, light = false, fogWing = false;
   const waves = new Set();
   for (let i=0; !result && i<6000; i++) {
     frame(clock+=300);
@@ -85,6 +87,7 @@ for (const stage of XY.STAGES) {
     waves.add(checkpoint.wave);
     if (battle.status && battle.status.includes('佛光普照')) light = true;
     if (battle.effects && battle.effects.some(f=>f.type==='buddha')) fxBuddha++;
+    if (stage.id===51 && battle.main && battle.form==='雁行') fogWing = true;
     if (battle.delay > 0 && battle.delay < .9) assert.ok(!battle.effects.some(f=>f.type==='buddha'),'转段不应遗留佛光特效');
     if (battle.delay > 0 && battle.delay < .5) assert.equal(battle.effects.length,0,'转段等待后特效应全部淡出');
     assert.ok(battle.foes.filter(e=>e.hp>0).length<=100);
@@ -119,6 +122,7 @@ for (const stage of XY.STAGES) {
     assert.equal(totalExp() - expStart, battle.expGained, '击杀经验应即时计入等级经验');
   }
   assert.deepEqual([...waves],[1,2,3]);
+  if (stage.id===51) assert.ok(fogWing, '第 51 难妖王段自动阵形应选雁行避雾');
   const elapsed = steps*0.3;
   if (stage.id<=3) {
     assert.ok(elapsed<=220, `第 ${stage.id} 难单人耗时 ${elapsed.toFixed(1)}s 过长`);
