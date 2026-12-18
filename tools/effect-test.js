@@ -15,7 +15,8 @@ const SPECIAL = [
   'foHeal', 'foGuard', 'foBoost', 'foRevive', 'foPudu', 'foHit',
   'wukong_hit', 'wukong_combo', 'jindou',
   'watersplash', 'tianhe', 'jiuchi',
-  'staffHit', 'sandBlock', 'sandBurst', 'mingBurst', 'reflectHit'
+  'staffHit', 'sandBlock', 'sandBurst', 'mingBurst', 'reflectHit',
+  'foAegis', 'foChant', 'jinBao', 'shaPillar'
 ];
 const LEGACY = ['heal', 'fire', 'water', 'guard', 'strike', 'dash', 'buddha'];
 const NEW_STAMPS = [

@@ -25,7 +25,7 @@
 | `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图 |
 | `tools/e2e/audio_stub.js` | 确定性 WebAudio 桩（与 `tools/music-test.js` 共用）：Mock `AudioContext` / 参数 / 振荡器 / 噪声源 / 增益 / 滤波器，记录 `window.__audio`（contexts / oscs / sources / gains / starts / stops / resumes / suspends），不产生真实声音 |
 | `tools/e2e/cases.py` | `@case` 注册表、公共断言与 DOM 读取工具（`inner_text`、`row_text`、`label_of`、`wait_title`、`btn_disabled` 等） |
-| `tools/e2e/cases_*.py` | 51 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 |
+| `tools/e2e/cases_*.py` | 53 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 / 技能十式 |
 | `tools/e2e/report.py` | 汇总报告：按钮流分组、未覆盖清单、JSON 落盘、退出码判定 |
 
 ## 三、运行方式
@@ -87,6 +87,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | 装备页按钮 | `bag:<data-bag>`，返回按位置细分 | `bag:compare`、`bag:pool`、`bag:wear:906`、`bag:back:top`、`bag:back:foot` |
 | 带 `data-id` 的 `data-do` | `do:<act>@<id>` | `do:select@64`、`do:form@锋矢`、`do:skill@0` |
 | 普通 `data-do` | `do:<act>` | `do:start`、`do:fight-garden-0`、`do:tab:inn` |
+| 技能十式装配格 | `do:kitpick:<hero>.<idx>`（点号单段） | `do:kitpick:tang.2`、`do:kitpick:wukong.1` |
 | 无 `data-do` 的 NPC / 万象卡片 / 其它按钮 | `raw:npc#N` / `raw:world#N` / `raw:btn#N` | 按 DOM 顺序编号 |
 
 - 每一个被发现的 key 都会被登记到全局 `discovered`，只有真实执行过点击（含禁用态点击 `click_disabled`）才计入 `clicked`；全量运行结束时 `discovered - clicked` 必须为空，否则退出码 3。
@@ -105,8 +106,9 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
 | `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全部八十一难图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像手动接管不关自动与持久化、四角色技能栏、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 五槽技能自动进入冷却 / 提示文案 / 手动托管不自动切阵；`battle_3d_smoke`(battle_full) 自动化环境默认回退 2D、强制启用 3D 三画布叠层 / Three.js r187 与模型缓存 / 3D 层尺寸 / 倍速与托管按钮可用 / 战场点按集火选中敌人 / 关闭开关回退 2D |
 | `cases_audio.py` | `music_flow`(fresh) 首屏未手势不建 AudioContext / 客栈·营地·战斗场景切换 / 我的页音乐开关与持久化 / 暂停压低 / 撤退结算乐句回落 / 生命周期挂起恢复 / `?music=0&sound=0` 静音种子；`music_legacy_muted`(legacy_muted) 旧档 `sound=false` 无 `music` 字段迁移为音乐关闭并可手动开启 |
+| `cases_skills.py` | `skill_book_locked`(fresh) 技能·十式页：唐僧 2 固定 + 8 装配格、3 格默认已装高亮 / 5 格未解锁、十式 3D 图标均来自 `assets/skills/`、锁定格点击 toast 不写档、切悟空 8 格全锁、返回保持角色；`skill_book_pick`(skill_book) 满解锁无锁格、唐僧装配金钟罩落盘并刷新 `heroSkills` 与组标题、重复点幂等、四英雄 32 格逐一点击、最终装配与 `heroSkills` 生效、localStorage 落盘、本命/绝技指针复用 |
 
-当前基线：**51 用例全过、267/267 按钮已点击、未覆盖 0、步骤 661、断言 1971**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线：**53 用例全过、300/300 按钮已点击、未覆盖 0、步骤 707、断言 2029**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、skills 33、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 

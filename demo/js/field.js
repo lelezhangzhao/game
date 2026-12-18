@@ -428,7 +428,8 @@ XY.Field = (function () {
     foHeal:0xffe08a,foGuard:0xffd76a,foBoost:0xffe9a0,foRevive:0xffefc0,foPudu:0xffd45e,foHit:0xffe08a,
     wukong_hit:0xffc94d,wukong_combo:0xffb63c,jindou:0xffd98a,
     watersplash:0x43deff,tianhe:0x43deff,jiuchi:0x43deff,
-    staffHit:0xe8b45a,sandBlock:0xffd98a,sandBurst:0xe8b45a,mingBurst:0xffd166,reflectHit:0xff8a3d
+    staffHit:0xe8b45a,sandBlock:0xffd98a,sandBurst:0xe8b45a,mingBurst:0xffd166,reflectHit:0xff8a3d,
+    foAegis:0xd4a017,foChant:0xc0392b,jinBao:0xf2c14e,shaPillar:0xb08d57
   };
   // 专属特效：进度 q 从 0 到 1，全部使用常驻图集帧与常量色。
   const special={
@@ -696,6 +697,42 @@ XY.Field = (function () {
       for(let i=0;i<6;i++) {
         const ang=i*TAU/6+t*.8, d=r*(.4+q*.8);
         blit('spark',x+Math.cos(ang)*d,y+Math.sin(ang)*d*.7,r*.26,r*.34,a,ang,i%2?0xffffff:0xff8a3d);
+      }
+    },
+    foAegis(e,t,size,x,y,r,left,q,a,color) {
+      blit('bell',x,y-r*.1,r*(1.1+q*.5),r*(1.1+q*.5),a*.85,0,color);
+      blit('foHead',x,y-r*(.2+q*.55),r*1.2,r*1.2,a,0,color);
+      blit('seal',x,y+r*.24,r*(1.2+q*.5),r*(.5+q*.2),.5*a,-t*2,color);
+      for(let i=0;i<6;i++) {
+        const ang=i*TAU/6-t*.7, d=r*(.55+q*.4);
+        blit('spark',x+Math.cos(ang)*d,y+Math.sin(ang)*d*.5-r*q*.2,r*.2,r*.26,a,ang,i%2?0xffffff:color);
+      }
+    },
+    foChant(e,t,size,x,y,r,left,q,a,color) {
+      const tight=r*(1.15-q*.6), oy=y-r*(.25+q*.2);
+      blit('falun',x,oy,tight*1.15,tight*.55,a*.75,-t*3.2,color);
+      blit('falun',x,oy,tight*.8,tight*.38,a*.9,t*4.4,0xffe08a);
+      for(let i=0;i<6;i++) {
+        const ang=i*TAU/6+t*2.6, d=tight*.55;
+        blit('spark',x+Math.cos(ang)*d,oy+Math.sin(ang)*d*.45,r*.2,r*.24,a,ang,color);
+      }
+      blit('glyphSha',x,y-r*(.8+q*.3),r*.85,r*.85,a*.8,(q-.5)*.2,color);
+    },
+    jinBao(e,t,size,x,y,r,left,q,a,color) {
+      blit('seal',x,y+r*.28,r*(1.5+q*.6),r*(.6+q*.24),.45*a,t*1.6,color);
+      blit('jingu',x,y-r*(1.15-q*1.05),r*1.7,r*.95,a,-t*2,color);
+      blit('jingu',x,y-r*(1.05-q*.92),r*1.35,r*.78,a*.85,-t*2-.6,0xfff3c4);
+      for(let i=0;i<8;i++) {
+        const ang=i*TAU/8+((e.x||0)+i)*.7, d=r*(.4+q*.85);
+        blit('spark',x+Math.cos(ang)*d,y+Math.sin(ang)*d*.6,r*.22,r*.28,a,ang,i%2?0xffffff:color);
+      }
+    },
+    shaPillar(e,t,size,x,y,r,left,q,a,color) {
+      blit('seal',x,y+r*.3,r*(1.45+q*.5),r*(.56+q*.2),.42*a,-t*2,color);
+      for(let i=0;i<4;i++) {
+        const ox=(i-1.5)*r*.52, k=Math.min(1,q*1.6+i*.12), hg=r*(.6+k*.7);
+        blit('sandDune',x+ox,y+hg*.35,r*.62,hg*.9,a*.9,0,i%2?color:0xffe0a8);
+        blit('sandSwirl',x+ox,y-r*.12,r*.46,r*.26*(.6+k*.5),a*.75,t*3+i,0xfff0c0);
       }
     }
   };

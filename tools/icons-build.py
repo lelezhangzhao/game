@@ -29,6 +29,17 @@ PAD = 10          # 画布四周留白（px）
 LEGACY_Q = 86
 SMALL_Q = 80
 
+# 技能十式 40 枚（每人 2 固定 + 8 装配），独立目录与独立体积预算（≤200KB）
+SKILL = [
+    'ganlu', 'hushen', 'jinzhong', 'jinggu', 'longma', 'yunyu', 'wufang', 'huanhun', 'yinglong', 'pudu',
+    'jindou', 'jingang', 'zijin', 'yinyang', 'chongxiao', 'fanyun', 'zhantian', 'keshui', 'huoyan', 'dasheng',
+    'tianpeng', 'renshen', 'bishui', 'bingcan', 'zhuangtian', 'bailong', 'posha', 'xingyu', 'tunxiang', 'jiuchi',
+    'liusha', 'niuzhu', 'liushax', 'heyue', 'hengsao', 'haozhu', 'jinxiu', 'changming', 'duantuo', 'juanlian'
+]
+SKILL_SIZE = 128
+SKILL_Q = 78
+SKILL_PAD = 6
+
 
 def cutout(img, name, size=SIZE, pad=PAD, mark_x=0.82):
     img = img.convert('RGB')
@@ -81,28 +92,51 @@ def cutout(img, name, size=SIZE, pad=PAD, mark_x=0.82):
     return canvas
 
 
+def tile(img, size=SKILL_SIZE, crop=0.84):
+    """技能图标：母版带环境光（非白底），居中裁 84% 去右下角 AI 水印，压成方形脏磁贴。"""
+    img = img.convert('RGB')
+    w, h = img.size
+    cw, ch = round(w * crop), round(h * crop)
+    x0, y0 = (w - cw) // 2, (h - ch) // 2
+    return img.crop((x0, y0, x0 + cw, y0 + ch)).resize((size, size), Image.Resampling.LANCZOS)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', default=str(ROOT / 'app/assets/icons-src/wood'))
     ap.add_argument('--out', default=str(ROOT / 'demo/assets/icons'))
+    ap.add_argument('--skills', action='store_true', help='构建技能十式 40 枚图标（独立目录与预算）')
     args = ap.parse_args()
-    src, out = Path(args.src), Path(args.out)
+    if args.skills:
+        src_default = ROOT / 'app/assets/skills-src'
+        out_default = ROOT / 'demo/assets/skills'
+        src = Path(args.src) if args.src != str(ROOT / 'app/assets/icons-src/wood') else src_default
+        out = Path(args.out) if args.out != str(ROOT / 'demo/assets/icons') else out_default
+        names = SKILL
+    else:
+        src, out, names = Path(args.src), Path(args.out), NAMES
     out.mkdir(parents=True, exist_ok=True)
     total = 0
-    for name in NAMES:
+    for name in names:
         f = src / f'{name}.webp'
         if not f.exists():
             raise SystemExit(f'缺少源图：{f}')
-        legacy = name in LEGACY
-        size = SIZE if legacy else SMALL_SIZE
-        pad = PAD if legacy else max(6, round(size * PAD / SIZE))
-        icon = cutout(Image.open(f), name, size, pad, 0.82 if legacy else 0.70)
-        dst = out / f'{name}.webp'
-        icon.save(dst, 'WEBP', quality=LEGACY_Q if legacy else SMALL_Q, method=6)
+        if args.skills:
+            icon = tile(Image.open(f), SKILL_SIZE)
+            dst = out / f'{name}.webp'
+            icon.save(dst, 'WEBP', quality=SKILL_Q, method=6)
+        else:
+            if name in LEGACY:
+                size, pad, mark, q = SIZE, PAD, 0.82, LEGACY_Q
+            else:
+                size, pad, mark, q = SMALL_SIZE, max(6, round(SMALL_SIZE * PAD / SIZE)), 0.70, SMALL_Q
+            icon = cutout(Image.open(f), name, size, pad, mark)
+            dst = out / f'{name}.webp'
+            icon.save(dst, 'WEBP', quality=q, method=6)
         kb = dst.stat().st_size / 1024
         total += kb
         print(f'{name:9s} -> {dst.relative_to(ROOT)} ({kb:.1f} KB)')
-    print(f'done: {len(NAMES)} icons, {total:.1f} KB')
+    print(f'done: {len(names)} icons, {total:.1f} KB')
 
 
 if __name__ == '__main__':

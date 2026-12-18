@@ -154,6 +154,8 @@ def flow_of(key):
         return "misc"
     if key.startswith("do:"):
         head = key[3:].split(":")[0].split("@")[0]
+        if head == "kit" or head.startswith("kitpick"):
+            return "skills"
         if head in ("prepare", "map", "team", "bag", "hero", "enter"):
             return "home"
         if head.startswith("toggle") or head in ("cloud", "copy", "feedback"):

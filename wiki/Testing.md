@@ -4,7 +4,7 @@
 
 1. `pip install -r server/requirements.txt -r server/requirements-dev.txt`
 2. `bash tools/check-js.sh`（`demo/js/*.js` 语法检查）
-3. 13 套 node 回归：
+3. 14 套 node 回归：
 
 | 脚本 | 覆盖 |
 |---|---|
@@ -21,10 +21,11 @@
 | `effect-test.js` | 战斗特效与 3D 角色层静态约束（three 离线包与加载顺序、field3d 无随机数 / SkinnedMesh+toon+描边、无 THREE 时安全降级） |
 | `bag-ui-test.js` | 装备页 UI 与状态层（十槽左 5 右 5 布局 / 专属七槽与公共三槽归属、公共首饰库佩戴/卸下/调配/一键最优、旧档迁移与入队继承、强化随首饰走、预设调配、掉落判重折银与奖励文案 / 槽位套装 30 套、品阶三阶、双戒共鸣、旧档回填、图录与热更） |
 | `music-test.js` | 音乐系统：共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算 cue、URL 静音与降级 |
+| `skill-test.js` | 技能十式书：40 式结构/当量/指针、`heroSkills` 装配解析与 gear 等价、脏档收敛、40 枚 3D 图标资产与 42 kind 归类、`CAST_FX` 与样式接线 |
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，51 用例 / 267 按钮覆盖门禁 / 1971 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，53 用例 / 300 按钮覆盖门禁 / 2029 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
 
 ## 全按钮真实点击 e2e
 

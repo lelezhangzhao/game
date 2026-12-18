@@ -78,6 +78,10 @@ XY.Balance = (function () {
         if (num(cfg.elemRate.strong)) XY.ELEM_RATE.strong = cfg.elemRate.strong;
         if (num(cfg.elemRate.weak)) XY.ELEM_RATE.weak = cfg.elemRate.weak;
       }
+      if (cfg.skills && (cfg.skills.mode === 'gear' || cfg.skills.mode === 'hero')) {
+        XY.BALANCE.skills = XY.BALANCE.skills || { mode: 'gear' };
+        XY.BALANCE.skills.mode = cfg.skills.mode;
+      }
       return true;
     } catch (e) { return false; }
   }

@@ -26,6 +26,8 @@ XY.BALANCE = {
   },
   level: { perLevel: 0.004, breakStep: 0.08, breakEvery: 25 },
   econ: { clearBase: 200, clearLv: 100, failBack: 0.5 },
+  /* 技能十式：mode='gear' 未显式装配时与既有行为逐字节等价；'hero' 走书内解锁候选 */
+  skills: { mode: 'gear' },
   slotSetScale: 0.25, slotSetPair: 1
 };
 

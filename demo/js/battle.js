@@ -32,8 +32,10 @@ XY.Battle = (function () {
   const rate = u => u.hp / u.max;
   const boss = () => s.main?.kind === 'boss';
   const sound = name => XY.Sound?.play(name);
-  // 技能栏图标：portraits.js 提供按技能类型映射的内联 SVG，缺省回退汉字。
-  const icon = skill => skill ? (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`) : '';
+  // 技能栏图标：优先 3D 图标（skills.js 提供），否则回退 portraits.js 的内联 SVG，再不会用汉字。
+  const icon = skill => skill ? ((XY.SkillIcon && XY.SkillIcon.html(skill)) || (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`)) : '';
+  // 十式施法特效：只登记需额外注入的 4 式，其余复用各 kind 分支自带特效。
+  const CAST_FX = { jinzhong: 'foAegis', jinggu: 'foChant', jingang: 'jinBao', liushax: 'shaPillar' };
   // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
   const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const skillSlotNames = ['本命','法宝','坐骑','灵宠','绝技'];
@@ -112,7 +114,8 @@ XY.Battle = (function () {
       const cfg = XY.HEROES[id], stats = XY.State.heroStats(id);
       const saved = cp.team?.[id];
       const gear = XY.State.heroGearSkills ? XY.State.heroGearSkills(id) : [undefined, undefined, undefined];
-      const skills = [cfg.skill, ...(cfg.support || gear), cfg.ult];
+      const middle = XY.State.heroSkills ? XY.State.heroSkills(id) : (cfg.support || gear);
+      const skills = [cfg.skill, ...middle, cfg.ult];
       const hp = cp.revived ? Math.round(stats.hp*.5) : Math.min(stats.hp, saved?.hp ?? stats.hp);
       return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), uses:normalizeUses(saved?.uses, skills), next:.3+i*.19, lock:0 };
     });
@@ -369,6 +372,8 @@ XY.Battle = (function () {
     if (skill.uses) { if (!h.uses) h.uses = {}; h.uses[skill.id] = used + 1; }
     const buff = (key,seconds) => { s[key] = Math.max(s[key],seconds); };
     const free = () => allies().forEach(u => u.lock=0);
+    const castFx = CAST_FX[skill.id];
+    if (castFx) effect(castFx, target() || h, 12, .55, { kind: skill.kind });
     switch (skill.kind) {
       case 'heal': {
         heal(.18*(1+h.stats.heal/XY.BALANCE.combat.healScale)*healPenalty());
@@ -420,6 +425,24 @@ XY.Battle = (function () {
         h.tauntUntil = s.t+4;
         if (h.id==='sha') effect('sandBurst',h,24,.65); else effect('guard',h,24,1);
         break;
+      case 'aegis': {
+        const dur = (skill.p && skill.p.duration) || 6;
+        const share = (skill.p && skill.p.shield) || .16;
+        allies().forEach(u => {
+          const shield = Math.round(u.max*share);
+          u.barrier = Math.max(u.barrier || 0, shield);
+          u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+dur);
+          effect('guard', u, 9);
+        });
+        buff('guard', dur);
+        break;
+      }
+      case 'suppress': {
+        const mark = target();
+        if (mark) mark.slow = Math.max(mark.slow || 0, (skill.p && skill.p.stun) || 2.5);
+        buff('pierce', (skill.p && skill.p.pierce) || 6);
+        break;
+      }
       case 'aoe': enemies().forEach(e => { strike(h,e,skill.coef); e.bleed = 4; }); break;
       case 'dispel':
         s.shield = s.fog = 0;

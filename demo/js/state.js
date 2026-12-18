@@ -594,6 +594,7 @@ XY.State = (function () {
       speed: 2,
       uid: 1,
       cleared: {},
+      skillKit: normalizeKit(null),
       meta: defaultMeta()
     };
   }
@@ -611,6 +612,7 @@ XY.State = (function () {
     if (S.level >= XY.LEVEL.max) { S.level = XY.LEVEL.max; S.exp = 0; }
     else S.exp = Math.min(S.exp, XY.LEVEL.need(S.level) - 1);
     S.cleared = S.cleared || {};
+    S.skillKit = normalizeKit(raw.skillKit);
     if (!Array.isArray(S.heroes)) S.heroes = ['tang'];
     if (!Number.isFinite(S.uid) || S.uid < 1) S.uid = 1;
     var legacyGear = { relic: S.relic, mount: S.mount, pet: S.pet };
@@ -952,6 +954,67 @@ XY.State = (function () {
       var table = tables[kind];
       return it && it.skill && table ? table[it.skill] : undefined;
     });
+  }
+
+  /* 技能十式装配：{ v:1, pick:{ hero:[法宝 id|null, 坐骑 id|null, 灵宠 id|null] } }，旧档/脏档一律收敛为全 null */
+  function normalizeKit(raw) {
+    var out = { v: 1, pick: {} };
+    var pick = raw && typeof raw === 'object' && raw.pick && typeof raw.pick === 'object' && !Array.isArray(raw.pick) ? raw.pick : {};
+    XY.HERO_ORDER.forEach(function (hid) {
+      var arr = Array.isArray(pick[hid]) ? pick[hid] : [];
+      var book = XY.SKILL_BOOK && XY.SKILL_BOOK[hid] || [];
+      out.pick[hid] = [0, 1, 2].map(function (i) {
+        var id = arr[i];
+        if (typeof id !== 'string' || !id) return null;
+        var ok = book.some(function (sk) { return sk && sk.id === id; });
+        return ok ? id : null;
+      });
+    });
+    return out;
+  }
+
+  /* 战斗技能槽第 2/3/4 格：显式装配（需解锁）> 十式主线模式首候选 > 唐僧 support / 异宝装备技 */
+  function heroSkills(heroId) {
+    var cfg = XY.HEROES[heroId] || {};
+    var base = cfg.support || heroGearSkills(heroId);
+    var out = [base[0], base[1], base[2]];
+    var book = XY.SKILL_BOOK && XY.SKILL_BOOK[heroId];
+    if (!book || !XY.SkillBook) return out;
+    var mode = XY.BALANCE && XY.BALANCE.skills && XY.BALANCE.skills.mode || 'gear';
+    var kit = S && S.skillKit && S.skillKit.pick && S.skillKit.pick[heroId] || [];
+    for (var i = 0; i < 3; i++) {
+      var id = kit[i];
+      if (typeof id === 'string' && id) {
+        for (var j = 0; j < book.length; j++) {
+          var hit = book[j];
+          if (hit && hit.id === id && XY.SkillBook.unlocked(hit, S)) { out[i] = hit; break; }
+        }
+        if (out[i] && out[i].id === id) continue;
+      }
+      if (mode === 'hero') {
+        var cands = XY.SkillBook.candidates(heroId, ['法宝', '坐骑', '灵宠'][i]);
+        for (var k = 0; k < cands.length; k++) {
+          if (XY.SkillBook.unlocked(cands[k].skill, S)) { out[i] = cands[k].skill; break; }
+        }
+      }
+    }
+    return out;
+  }
+
+  function setSkillPick(heroId, idx, skillId) {
+    if (idx < 0 || idx > 2) return false;
+    if (!S.skillKit) S.skillKit = { v: 1, pick: {} };
+    var arr = S.skillKit.pick[heroId] || [null, null, null];
+    arr = [arr[0] || null, arr[1] || null, arr[2] || null];
+    if (skillId) {
+      var book = XY.SKILL_BOOK && XY.SKILL_BOOK[heroId] || [];
+      var hit = null;
+      for (var j = 0; j < book.length; j++) if (book[j] && book[j].id === skillId) hit = book[j];
+      if (!hit || !XY.SkillBook || !XY.SkillBook.unlocked(hit, S)) return false;
+      arr[idx] = skillId;
+    } else arr[idx] = null;
+    S.skillKit.pick[heroId] = arr;
+    return true;
   }
 
   /* ---------- 等级（全队共享，最高 120 级） ---------- */
@@ -1309,6 +1372,7 @@ XY.State = (function () {
     load: load, save: save, reset: reset, get: get, isEmpty: isEmpty,
     makeGear: makeGear, drop: drop, dropCharm: dropCharm, qualityFor: qualityFor,
     gearStats: gearStats, heroGearStats: heroGearStats, heroGear: gearOf, heroGearSkills: heroGearSkills,
+    heroSkills: heroSkills, setSkillPick: setSkillPick, normalizeKit: normalizeKit,
     heroStats: heroStats, teamPower: teamPower,
     expNeed: expNeed, expInfo: expInfo, addExp: addExp,
     enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance, autoEnhanceAll: autoEnhanceAll,
