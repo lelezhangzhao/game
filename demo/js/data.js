@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.23';
+XY.VERSION = '0.4.24';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -10,24 +10,43 @@ XY.ELEM_RATE = { strong: 1.3, weak: 0.8 };
 XY.BALANCE = {
   enhance: { max: 120, rateMax: 99, rateMin: 1, costBase: 18, costLv: 7, costQuad: 0.18 },
   enemyScale: { hp: 1, atk: 1, def: 1 },
-  econ: { clearBase: 90, clearLv: 45, failBack: 0.5 },
+  /* 敌方统一 D 锚点：首卷逐难独立，卷 2-9 卷锚点 × 卷内 5% 线性 × 卷末试炼加成 */
+  enemy: {
+    D1: [17, 20, 25, 131, 193, 239, 271, 323, 306],
+    Dv: [516, 723, 1000, 1350, 2100, 3200, 3900, 6600],
+    Dmg1: [15, 17, 20, 36, 42, 48, 54, 60, 66],
+    Dmgv: [135, 200, 265, 400, 480, 540, 580, 790],
+    trialHp: 1.08, trialDmg: 1.06, bossNorm: 92, bossPeak: 120
+  },
+  /* 战斗换算：护甲 K=400+30lv，敌防 30+11lv；暴击溢出转暴伤；攻速封顶 100；治疗 /200 */
+  combat: {
+    armorBase: 400, armorLv: 30, defBase: 30, defLv: 11,
+    critDmgOver: 0.4, critDmgCap: 110, spdCap: 100,
+    magicMix: 0.32, healShare: 0.35, healScale: 200
+  },
+  level: { perLevel: 0.004, breakStep: 0.08, breakEvery: 25 },
+  econ: { clearBase: 200, clearLv: 100, failBack: 0.5 },
   slotSetScale: 0.25, slotSetPair: 1
 };
 
-/* 等级：全队共享，最高 120 级；升级所需经验随等级二次增长，属性按等级线性加成 */
+/* 等级：全队共享，最高 120 级；升级所需经验随等级二次增长，属性线性成长 + 每 25 级突破 +8% */
 XY.LEVEL = {
   max: 120,
-  perLevel: 0.003,
+  perLevel: XY.BALANCE.level.perLevel,
+  breakStep: XY.BALANCE.level.breakStep,
+  breakEvery: XY.BALANCE.level.breakEvery,
+  breaks: [26, 51, 76, 101],
   need: function (level) {
     var k = Math.max(0, Math.min(XY.LEVEL.max - 1, (Math.floor(level) || 1) - 1));
     return Math.round(50 + 15 * k + 0.35 * k * k);
   },
   mult: function (level) {
     var lv = Math.max(1, Math.min(XY.LEVEL.max, Math.floor(level) || 1));
-    return 1 + (lv - 1) * XY.LEVEL.perLevel;
+    var k = lv - 1;
+    return 1 + k * XY.LEVEL.perLevel + XY.LEVEL.breakStep * Math.floor(k / XY.LEVEL.breakEvery);
   },
-  clearExp: function (stage) { return 80 + 14 * (stage.lv || stage.id || 1); },
-  repeatExp: function (stage) { return 40 + 7 * (stage.lv || stage.id || 1); },
+  clearExp: function (stage) { return 140 + 28 * ((stage && (stage.lv || stage.id)) || 1); },
+  repeatExp: function (stage) { return Math.round(0.6 * XY.LEVEL.clearExp(stage)); },
   killExp: function (stage, foe) {
     if (!foe || foe.fake || foe.clone || foe.kind === 'scroll') return 0;
     if (foe.kind === 'elite') return 3;
@@ -41,6 +60,22 @@ XY.elemRate = function (atkElem, defElem) {
   if (XY.FIVE[atkElem] === defElem) return XY.ELEM_RATE.strong;
   if (XY.FIVE[defElem] === atkElem) return XY.ELEM_RATE.weak;
   return 1;
+};
+
+/* 关卡 id → 怪物血量锚点 D / 伤害锚点（1..81；卷末试炼与词缀关 ×1.08 / ×1.06） */
+XY.enemyAnchor = function (id) {
+  var e = XY.BALANCE.enemy;
+  var n = Math.max(1, Math.min(81, Math.floor(id) || 1));
+  var v = Math.floor((n - 1) / 9), p = (n - 1) % 9;
+  if (v === 0) return e.D1[p] * (p === 8 ? e.trialHp : 1);
+  return e.Dv[v - 1] * (1 + 0.05 * p) * (p === 8 ? e.trialHp : 1);
+};
+XY.enemyDamage = function (id) {
+  var e = XY.BALANCE.enemy;
+  var n = Math.max(1, Math.min(81, Math.floor(id) || 1));
+  var v = Math.floor((n - 1) / 9), p = (n - 1) % 9;
+  if (v === 0) return e.Dmg1[p] * (p === 8 ? e.trialDmg : 1);
+  return e.Dmgv[v - 1] * (1 + 0.05 * p) * (p === 8 ? e.trialDmg : 1);
 };
 
 /* 角色：普攻自动，技能圈 5 格（本命 / 法宝 / 坐骑 / 灵宠 / 绝技），冷却完毕即可释放 */
@@ -391,9 +426,11 @@ XY.buildRoute = function (stage) {
   ];
 };
 
-/* 战力：只做参考尺 */
+/* 战力：只做参考尺（按各属性战斗贡献重标权重） */
 XY.power = function (stats) {
-  return Math.round(stats.hp / 10 + stats.atk * 2 + stats.magic * 1.6 + stats.def * 2 + (stats.mdef || 0) * 1.2 + (stats.crit || 0) * 30 + (stats.heal || 0) * 8);
+  return Math.round((stats.hp || 0) / 10 + (stats.atk || 0) * 2 + (stats.magic || 0) * 1.2 +
+    (stats.def || 0) * 1.8 + (stats.mdef || 0) * 1.2 + (stats.crit || 0) * 22 +
+    (stats.critDmg || 0) * 6 + (stats.heal || 0) * 6 + (stats.spd || 0) * 10);
 };
 
 /* 后端 api 前缀：本地开发 / 线上 / App 壳统一从这里取，避免各处配置漂移 */

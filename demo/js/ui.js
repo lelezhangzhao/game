@@ -161,9 +161,10 @@ XY.UI = (() => {
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false, mult:1 };
     const bonus = Math.round((lv.mult - 1) * 100);
     const summary = `<div class="team-view">${img(id)}<div><h2>${h.name} · ${h.elem}</h2><p>${h.role}</p></div></div>`;
-    const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic) : row('入队条件','通过第'+cn(h.unlockAt)+'难');
+    const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic)+row('暴击 / 暴伤',Math.round(stats.crit)+'% / '+Math.round(stats.critDmg)+'%')+row('攻速 / 治疗',Math.round(stats.spd)+'% / '+Math.round(stats.heal)+'%') : row('入队条件','通过第'+cn(h.unlockAt)+'难');
     const lvBlock = `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need}</small></div>`;
-    const lvInfo = row('等级 / 经验','Lv.'+lv.level+(lv.maxed?' · 已满级':' · '+lv.exp+'/'+lv.need))+lvBlock+row('等级加成','生命 / 攻击 / 防御 +'+bonus+'%');
+    const nextBreak = (XY.LEVEL.breaks || []).find(b => b > lv.level);
+    const lvInfo = row('等级 / 经验','Lv.'+lv.level+(lv.maxed?' · 已满级':' · '+lv.exp+'/'+lv.need))+lvBlock+row('等级加成','生命 / 攻击 / 防御 +'+bonus+'%'+(nextBreak ? '（Lv.'+nextBreak+' 突破再 +'+Math.round((XY.LEVEL.breakStep||0)*100)+'%）' : ''));
     const kit = (h.support || []).map(sk => card(sk.name+' · '+sk.slot+'位 · '+sk.cd+' 秒',sk.desc)).join('');
     const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时普攻溅射周围最多两只小妖（50% 伤害）' : '');
     const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：全体 250% 法伤并回复生命' : '');

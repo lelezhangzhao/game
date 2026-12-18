@@ -1,8 +1,8 @@
 {
-  "version": 2,
-  "updated_at": "2026-12-11",
+  "version": 3,
+  "updated_at": "2026-12-18",
   "notes": "数值配置热更清单；改数值编辑 static/config/balance.json 并升 version。前端 balance.js 启动比对 version，拉取后缓存，下次进入生效。",
   "files": [
-    { "name": "balance", "version": 1, "url": "/config/file/balance.json" }
+    { "name": "balance", "version": 2, "url": "/config/file/balance.json" }
   ]
 }

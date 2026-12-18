@@ -50,6 +50,9 @@ assert.deepEqual(XY.battleCounts(XY.STAGES[3], 2), [50,50,50]);
 assert.deepEqual(XY.battleCounts(XY.STAGES[4], 3), [100,150,150]);
 assert.deepEqual(XY.battleCounts({id:1, counts:[14,14,10]}, 1), [14,14,10]);
 assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [26,26,30]);
+const volTimes = {};
+const volMinHp = {};
+let totalDeaths = 0;
 for (const stage of XY.STAGES) {
   const teamSize = state.heroes.length;
   const counts = XY.Battle.counts(stage, teamSize);
@@ -58,7 +61,16 @@ for (const stage of XY.STAGES) {
   if (stage.id<=3) assert.ok(teamSize===1 && total>=70 && total<=110, `第 ${stage.id} 难单人怪数应缩减`);
   else if (stage.id===4) assert.ok(teamSize===2 && total>=120 && total<=180, '第 4 难双人怪数应适度缩减');
   else if (!stage.environment) assert.ok(total>=300 && total<=500);
-  for (const hid of XY.HERO_ORDER) for (const slot of Object.values(state.heroGear[hid].slots)) slot.lv = Math.floor(stage.id/5);
+  // 成长曲线：贴合方案 B 正常养成（主线首通至 Lv88、强化约 30 级），专属槽与公共首饰统一设置强化等级。
+  const lv = Math.max(0, Math.round(0.365 * (stage.id - 1) + 5 * Math.sin(Math.PI * (stage.id - 1) / 80)));
+  for (const hid of XY.HERO_ORDER) {
+    for (const slot of Object.values(state.heroGear[hid].slots)) slot.lv = lv;
+    for (const sl of XY.SLOTS) {
+      if (sl.lib !== 'shared') continue;
+      const item = XY.State.wornItem(hid, sl.id);
+      if (item) item.lv = lv;
+    }
+  }
   for (const hid of state.heroes) for (const kind of ['relic','mount','pet']) {
     const items = state.heroGear[hid].slots[kind].items;
     if (items.length) XY.State.equip(kind,items.length-1, hid);
@@ -67,6 +79,18 @@ for (const stage of XY.STAGES) {
   const expStart = stage.id===1 ? totalExp() : 0;
   let killedExp = false;
   XY.Battle.start(stage,null,'锋矢',true);
+  let minRatio = 1, deaths = 0;
+  const prevHp = {};
+  const trackTeam = () => {
+    if (!battle || !battle.team) return;
+    for (const h of battle.team) {
+      if (prevHp[h.id] > 0 && h.hp <= 0) deaths++;
+      prevHp[h.id] = h.hp;
+      const ratio = h.hp / h.max;
+      if (ratio < minRatio) minRatio = ratio;
+    }
+  };
+  trackTeam();
   if (stage.id===1) {
     assert.equal(battle.rage, undefined, '战斗不应再有怒气状态');
     const tang = battle.team[0];
@@ -84,6 +108,7 @@ for (const stage of XY.STAGES) {
   for (let i=0; !result && i<6000; i++) {
     frame(clock+=300);
     steps = i+1;
+    trackTeam();
     waves.add(checkpoint.wave);
     if (battle.status && battle.status.includes('佛光普照')) light = true;
     if (battle.effects && battle.effects.some(f=>f.type==='buddha')) fxBuddha++;
@@ -111,6 +136,7 @@ for (const stage of XY.STAGES) {
       XY.Battle.start(stage,checkpoint,'锋矢',true);
       assert.equal(battle.stats.switches,switches, '断点恢复保留切换次数');
       assert.equal(battle.form,checkpoint.formation, '断点恢复保留阵形');
+      battle.team.forEach(h => { prevHp[h.id] = h.hp; });
       resumed=true;
     }
     if (battle.copies) click({target:{closest:sel=>sel.includes('ground')?root:null}});
@@ -124,13 +150,21 @@ for (const stage of XY.STAGES) {
   assert.deepEqual([...waves],[1,2,3]);
   if (stage.id===51) assert.ok(fogWing, '第 51 难妖王段自动阵形应选雁行避雾');
   const elapsed = steps*0.3;
+  assert.ok(minRatio >= 0.10, `第 ${stage.id} 难最低血量 ${(minRatio*100).toFixed(0)}% 过低`);
+  assert.ok(deaths <= 1, `第 ${stage.id} 难阵亡 ${deaths} 人次过多`);
+  totalDeaths += deaths;
+  (volTimes[stage.volume] = volTimes[stage.volume] || []).push(elapsed);
+  (volMinHp[stage.volume] = volMinHp[stage.volume] || []).push(minRatio);
   if (stage.id<=3) {
-    assert.ok(elapsed<=220, `第 ${stage.id} 难单人耗时 ${elapsed.toFixed(1)}s 过长`);
+    assert.ok(elapsed<=160, `第 ${stage.id} 难单人耗时 ${elapsed.toFixed(1)}s 过长`);
     assert.ok(fxBuddha>0, `第 ${stage.id} 难单人应出现佛光特效`);
     assert.ok(light, `第 ${stage.id} 难单人应触发佛光普照`);
   } else if (stage.id===4) {
     assert.equal(fxBuddha,0, '多人出战不应触发单人佛光');
+  } else {
+    assert.ok(elapsed>=60 && elapsed<=180, `第 ${stage.id} 难耗时 ${elapsed.toFixed(1)}s 越界`);
   }
+  if (stage.id===81) assert.ok(elapsed>=100 && elapsed<=160, `第 81 难耗时 ${elapsed.toFixed(1)}s 越界`);
   assert.ok(result.earned>0);
   const rows = Object.values(result.stats.forms);
   assert.ok(rows.every(row=>Object.values(row).every(Number.isFinite)));
@@ -138,6 +172,14 @@ for (const stage of XY.STAGES) {
   XY.Battle.stop();
   XY.State.reward(stage);
 }
+for (let v = 1; v <= 9; v++) {
+  const times = volTimes[v] || [];
+  const avg = times.reduce((a,b)=>a+b,0) / times.length;
+  const avgMin = volMinHp[v].reduce((a,b)=>a+b,0) / volMinHp[v].length;
+  assert.ok(avg >= 75 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
+  assert.ok(avgMin >= (v===1 ? 0.7 : 0.4), `第 ${v} 卷平均最低血量 ${(avgMin*100).toFixed(0)}% 过低`);
+}
+assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多`);
 assert.ok(state.level > 1, '通关发奖应累计经验升级');
 assert.ok(state.level <= XY.LEVEL.max, '等级不应超过上限');
 // 倍速跨战斗持久化：新战斗沿用已保存速度，切换后写回设置。
@@ -224,4 +266,4 @@ press({do:'mode'});
 assert.equal(battle.auto, false, '托管按钮仍可切为手动');
 assert.equal(modeCalls, 1, '托管按钮应回调 XY.UI.mode');
 XY.Battle.stop();
-console.log(`通过 ${XY.STAGES.length} 难三段战斗、击杀小怪即时经验与失败回滚、冷却制 5 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`);
+console.log(`通过 ${XY.STAGES.length} 难三段战斗（节奏/最低血量/阵亡）、击杀小怪即时经验与失败回滚、冷却制 5 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`);

@@ -1,10 +1,10 @@
 XY.Bag = (() => {
-  const labels = { hp:'生命', def:'防御', atk:'物攻', magic:'法攻', crit:'暴击', spd:'攻速', heal:'治疗' };
+  const labels = { hp:'生命', def:'防御', atk:'物攻', magic:'法攻', crit:'暴击', critDmg:'暴伤', spd:'攻速', heal:'治疗' };
   const GLYPH = { head:'头', body:'衣', shoe:'鞋', weapon:'武', neck:'链', ring:'戒', ring2:'戒', relic:'法', mount:'骑', pet:'宠' };
   const RUNE = `<svg class="eq-rune" viewBox="0 0 200 200" aria-hidden="true"><g class="spin"><circle cx="100" cy="100" r="94" fill="none" stroke="currentColor" stroke-width="1.2" opacity=".5"/><circle cx="100" cy="100" r="82" fill="none" stroke="currentColor" stroke-width=".8" stroke-dasharray="3 4" opacity=".55"/><rect x="40" y="40" width="120" height="120" fill="none" stroke="currentColor" stroke-width="1" transform="rotate(45 100 100)" opacity=".32"/><path d="M100 6V22M100 178V194M6 100H22M178 100H194M34 34L45 45M155 155L166 166M166 34L155 45M45 155L34 166" stroke="currentColor" stroke-width="1.2" opacity=".45"/></g><circle cx="100" cy="100" r="60" fill="none" stroke="currentColor" stroke-width=".8" opacity=".28"/></svg>`;
   let lastHero = null;
   const num = n => Math.round(n * 10) / 10;
-  const fmt = (k, n) => (n > 0 ? '+' : '') + num(n) + (['crit','spd','heal'].includes(k) ? '%' : '');
+  const fmt = (k, n) => (n > 0 ? '+' : '') + num(n) + (['crit','critDmg','spd','heal'].includes(k) ? '%' : '');
   const safe = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const slotIcon = id => (XY.EquipIcon && XY.EquipIcon.html) ? XY.EquipIcon.html(id) : `<b>${GLYPH[id] || ''}</b>`;
   const eqDefs = () => (XY.EquipIcon && XY.EquipIcon.defs) ? XY.EquipIcon.defs() : '';

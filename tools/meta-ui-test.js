@@ -182,14 +182,16 @@ assert.match(screen.innerHTML, /万象/);
 // 时装：获得 → 穿戴 → 试穿零战力。
 click('goWardrobe');
 assert.match(screen.innerHTML, /零战力承诺/);
-XY.Fashion.grant(s, 'tang_changan');
+const ownedChangan = s.meta.wardrobe.owned.includes('tang_changan');
+const glamourBefore = XY.Fashion.glamour(s);
+if (!ownedChangan) XY.Fashion.grant(s, 'tang_changan');
 XY.MetaUI.wardrobe();
 assert.ok(screen.innerHTML.includes('data-do="wear-tang_changan"'));
 assert.match(screen.innerHTML, /data-do="wear-tang_changan"[^>]*>[\s\S]*?assets\/icons\/wardrobe\.webp[\s\S]*?btn-tx">穿戴</, '穿戴按钮应带图标 wardrobe');
 click('wear-tang_changan');
 assert.match(toast.textContent, /已换上/);
 assert.equal(s.meta.wardrobe.equipped.tang, 'tang_changan');
-assert.equal(XY.Fashion.glamour(s), 30);
+assert.equal(XY.Fashion.glamour(s), ownedChangan ? glamourBefore : glamourBefore + 30);
 click('back');
 
 // 图鉴：里程碑领取 + 已降服条目展示。

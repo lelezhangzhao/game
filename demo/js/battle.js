@@ -153,15 +153,15 @@ XY.Battle = (function () {
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
-    // 固定关卡强度，让装备成长在回刷时仍有收益。
-    const scale = XY.BALANCE.enemyScale;
+    // 固定关卡强度（统一 D 锚点），让装备成长在回刷时仍有收益。
+    const scale = XY.BALANCE.enemyScale, enemy = XY.BALANCE.enemy;
     const o = s.opts || {};
-    const dps = o.dps != null ? o.dps : ([0,39,50,66,335,480,615,685,730,850][id] || 825 + (id-6)*30);
-    s.mobHp = Math.max(1,dps*[0,46,58,50][wave]*scale.hp/counts(stage, 4)[wave-1]);
-    s.bossHp = dps*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? 105 : 68))*scale.hp;
-    s.damage = (o.damage != null ? o.damage : (id <= 3 ? 14 + id*2 : id===4 ? 38 : id===5 ? 49 : id===6 ? 60 : 60 + (id-6)*6))*scale.atk;
+    const anchor = o.dps != null ? o.dps : XY.enemyAnchor(id);
+    s.mobHp = Math.max(1,anchor*[0,46,58,50][wave]*scale.hp/counts(stage, 4)[wave-1]);
+    s.bossHp = anchor*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? enemy.bossPeak : enemy.bossNorm))*scale.hp;
+    s.damage = (o.damage != null ? o.damage : XY.enemyDamage(id))*scale.atk;
     if (s.env) {
-      s.main = makeFoe('scroll',68,51,s.mobHp*15,{name:tasks[wave-1]});
+      s.main = makeFoe('scroll',68,51,s.mobHp*190,{name:tasks[wave-1]});
       s.foes.push(s.main);
     }
     s.initial = s.env ? s.main.max : s.count;
@@ -249,7 +249,8 @@ XY.Battle = (function () {
   }
   function hurt(h, damage, heavy=false, pure=false, source=null, shared=false) {
     if (!alive(h)) return;
-    const armor = 400+6*s.stage.lv, form = formations[s.form];
+    const combat = XY.BALANCE.combat;
+    const armor = combat.armorBase + combat.armorLv*s.stage.lv, form = formations[s.form];
     const defense = source?.kind === 'flying' || source?.kind === 'resist' ? h.stats.mdef : h.stats.def;
     const raw = pure ? damage : damage*armor/(armor+defense)*XY.elemRate(s.stage.elem,h.cfg.elem);
     let factor = s.form === '锋矢' && source && source.x<h.x && !heavy ? 1 : form.taken;
@@ -316,13 +317,14 @@ XY.Battle = (function () {
     const { id, stage } = s;
     if (boss() && !s.counter && ((id === 52 || (id === 51 && s.form !== '雁行')) && Math.random()<.6)) return 0;
     if (s.fog>0 && s.form !== '雁行' && Math.random()<.45) return 0;
-    const armor = 400+6*stage.lv;
-    const def = (35+stage.lv*6)*XY.BALANCE.enemyScale.def*(magic ? .8 : 1)*(s.pierce>0 ? .7 : 1);
-    const atk = h.stats.atk + (magic ? (h.stats.magic-60)*.8 : 0);
+    const combat = XY.BALANCE.combat;
+    const armor = combat.armorBase + combat.armorLv*stage.lv;
+    const def = (combat.defBase + stage.lv*combat.defLv)*XY.BALANCE.enemyScale.def*(magic ? .8 : 1)*(s.pierce>0 ? .7 : 1);
+    const atk = h.stats.atk + (h.stats.magic-60)*(magic ? .8 : combat.magicMix);
     const crit = Math.random()*100<h.stats.crit;
     const form = formations[s.form];
     const defense = XY.BATTLE_FOES[e.kind];
-    let damage = atk*coef*armor/(armor+def)*XY.elemRate(h.cfg.elem,stage.elem)*(crit ? 1.65 : 1);
+    let damage = atk*coef*armor/(armor+def)*XY.elemRate(h.cfg.elem,stage.elem)*(crit ? 1.65+(h.stats.critDmg||0)/100 : 1);
     if (s.form !== '锋矢' || e.x>=h.x) damage *= form.atk;
     if (s.form === '锥形' && h.id === 'wukong' && e === s.focus) damage *= 1.5;
     damage *= (magic ? defense.magicTaken : defense.physical) || 1;
@@ -369,7 +371,7 @@ XY.Battle = (function () {
     const free = () => allies().forEach(u => u.lock=0);
     switch (skill.kind) {
       case 'heal': {
-        heal(.18*(1+h.stats.heal/100)*healPenalty());
+        heal(.18*(1+h.stats.heal/XY.BALANCE.combat.healScale)*healPenalty());
         if (h.id==='tang') effect('foHeal', h, 14, .85);
         break;
       }

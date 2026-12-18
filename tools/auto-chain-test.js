@@ -45,8 +45,9 @@ assert.equal(starts.length, 1, '应直接开打第 2 难');
 assert.equal(starts[0][0].id, 2);
 assert.equal(screen.className, 'battle');
 assert.match(toast.textContent, /自动前往/);
-assert.match(toast.textContent, /升至 Lv\.2/, '首通发经验升级应在提示中体现');
-assert.equal(state.level, 2, '通关奖励应升至 2 级');
+assert.match(toast.textContent, /升至 Lv\.3/, '首通发经验升级应在提示中体现');
+assert.equal(state.level, 3, '通关奖励应连升至 3 级');
+assert.equal(state.exp, 53, '首通 168 经验：余 53');
 assert.equal(stops, 1, '结束旧战斗后应停帧');
 
 // 2) 第 2 难失败 → 停止自动续行，展示介入提示，不自动开下一场。

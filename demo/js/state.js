@@ -913,16 +913,32 @@ XY.State = (function () {
     var h = XY.HEROES[heroId];
     var g = heroGearStats(heroId);
     var lv = XY.LEVEL ? XY.LEVEL.mult(S.level) : 1;
+    var c = (XY.BALANCE && XY.BALANCE.combat) || {};
+    var rawCrit = 8 + (g.crit || 0);
+    var crit = Math.min(60, rawCrit);
+    var critDmg = Math.min(c.critDmgCap != null ? c.critDmgCap : 110,
+      Math.max(0, rawCrit - 60) * (c.critDmgOver != null ? c.critDmgOver : 0.4));
+    var spd = Math.min(c.spdCap != null ? c.spdCap : 100, Math.round(g.spd || 0));
+    var heal = g.heal || 0;
+    if (heroId === 'tang') {
+      var share = c.healShare != null ? c.healShare : 0.35;
+      XY.HERO_ORDER.forEach(function (id) {
+        if (id !== 'tang' && S.heroes && S.heroes.indexOf(id) >= 0) {
+          heal += (heroGearStats(id).heal || 0) * share;
+        }
+      });
+    }
     return {
       hp: Math.round((h.hp + g.hp) * lv),
       atk: Math.round((h.atk + g.atk * 0.5) * lv),
       def: Math.round((h.def + g.def) * lv),
       mdef: Math.round((h.mdef + g.def * 0.5) * lv),
       magic: Math.round(60 + g.magic),
-      crit: Math.min(60, 8 + g.crit),
-      spd: Math.round(g.spd),
-      heal: g.heal,
-      interval: h.interval / (1 + (g.spd || 0) / 100)
+      crit: crit,
+      critDmg: critDmg,
+      spd: spd,
+      heal: heal,
+      interval: h.interval / (1 + spd / 100)
     };
   }
 

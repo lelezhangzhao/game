@@ -15,19 +15,27 @@ function loadRaw(raw) {
 }
 const fresh = () => loadRaw(null);
 
-// 1) 等级曲线：最高 120 级，升级经验递增，属性倍率线性成长。
+// 1) 等级曲线：最高 120 级，升级经验递增，属性每级 +0.4% 且每 25 级突破 +8%。
 assert.equal(XY.LEVEL.max, 120);
 assert.equal(XY.LEVEL.need(1), 50);
 assert.equal(XY.LEVEL.need(2), 65);
 assert.equal(XY.LEVEL.need(120), Math.round(50 + 15 * 119 + 0.35 * 119 * 119));
 assert.equal(XY.LEVEL.need(999), XY.LEVEL.need(120), '超过上限应钳制');
 assert.equal(XY.LEVEL.mult(1), 1);
-assert.equal(XY.LEVEL.mult(120), 1 + 119 * 0.003);
+assert.equal(XY.LEVEL.mult(20), 1 + 19 * 0.004);
+assert.equal(XY.LEVEL.mult(25), 1 + 24 * 0.004);
+assert.equal(XY.LEVEL.mult(26), 1 + 25 * 0.004 + 0.08);
+assert.equal(XY.LEVEL.mult(51), 1 + 50 * 0.004 + 0.08 * 2);
+assert.equal(XY.LEVEL.mult(76), 1 + 75 * 0.004 + 0.08 * 3);
+assert.equal(XY.LEVEL.mult(101), 1 + 100 * 0.004 + 0.08 * 4);
+assert.equal(XY.LEVEL.mult(120), 1 + 119 * 0.004 + 0.08 * 4);
 assert.equal(XY.LEVEL.mult(999), XY.LEVEL.mult(120), '倍率应钳制到满级');
+assert.deepEqual(XY.LEVEL.breaks, [26, 51, 76, 101]);
 for (let i = 2; i <= 120; i++) assert.ok(XY.LEVEL.need(i) >= XY.LEVEL.need(i - 1), '升级所需经验应单调不减');
-assert.equal(XY.LEVEL.clearExp({ lv: 1 }), 94);
-assert.equal(XY.LEVEL.repeatExp({ lv: 1 }), 47);
-assert.equal(XY.LEVEL.clearExp({ id: 5 }), 150);
+assert.equal(XY.LEVEL.clearExp({ lv: 1 }), 168);
+assert.equal(XY.LEVEL.repeatExp({ lv: 1 }), 101);
+assert.equal(XY.LEVEL.clearExp({ id: 5 }), 280);
+assert.equal(XY.LEVEL.clearExp({ lv: 9 }), 392);
 // 击杀小怪经验：普通/特殊小怪 1，精英 3，妖王 5；幻影/镜像幻身/经卷不计。
 for (const kind of ['normal','armor','resist','assassin','ranged','flying','healer','summoner','hexer','breaker']) {
   assert.equal(XY.LEVEL.killExp({ lv: 1 }, { kind }), 1, kind + ' 击杀经验');
@@ -105,17 +113,19 @@ assert.ok(Math.abs(lv60.def / lv1.def - m60) < 0.01, '防御应随等级成长')
 assert.ok(Math.abs(lv60.mdef / lv1.mdef - m60) < 0.01, '法防应随等级成长');
 s.level = 120;
 const lv120 = XY.State.heroStats('tang');
-assert.ok(Math.abs(lv120.hp / lv1.hp - 1.357) < 0.01, '满级生命加成约 +35.7%');
-assert.equal(XY.power({ hp: 1500, atk: 80, magic: 80, def: 70, mdef: 80, crit: 0, heal: 0 }),
-  Math.round(1500 / 10 + 80 * 2 + 80 * 1.6 + 70 * 2 + 80 * 1.2));
+assert.ok(Math.abs(lv120.hp / lv1.hp - 1.796) < 0.01, '满级生命加成约 +79.6%');
+assert.equal(XY.power({ hp: 1500, atk: 80, magic: 80, def: 70, mdef: 80, crit: 8, heal: 0 }),
+  Math.round(1500 / 10 + 80 * 2 + 80 * 1.2 + 70 * 1.8 + 80 * 1.2 + 8 * 22));
+assert.equal(XY.power({ hp: 0, atk: 0, magic: 0, def: 0, mdef: 0, crit: 0, critDmg: 50, heal: 10, spd: 20 }),
+  Math.round(50 * 6 + 10 * 6 + 20 * 10));
 
 // 5) 主线首通发经验并升级；重复经验低于首通。
 s = fresh();
 const gains = XY.State.reward(XY.STAGES[0]);
 assert.equal(s.cleared[1], true);
-assert.equal(s.level, 2, '首通第 1 难应升到 Lv.2');
-assert.equal(s.exp, 44, '首通 94 经验：50 升级，余 44');
-assert.ok(gains.some(g => /经验 \+94/.test(g) && /升至 Lv\.2/.test(g)), '通关奖励应含经验与升级提示');
+assert.equal(s.level, 3, '首通第 1 难应连升到 Lv.3');
+assert.equal(s.exp, 53, '首通 168 经验：50 升 Lv.2、65 升 Lv.3，余 53');
+assert.ok(gains.some(g => /经验 \+168/.test(g) && /升至 Lv\.3/.test(g)), '通关奖励应含经验与升级提示');
 assert.ok(XY.LEVEL.repeatExp(XY.STAGES[0]) < XY.LEVEL.clearExp(XY.STAGES[0]), '重复通关经验低于首通');
 
 // 6) meta 宝箱发经验并升级。

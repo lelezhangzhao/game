@@ -48,6 +48,31 @@ assert.equal(wukong.skills[4].kind, 'combo');
 assert.ok(battle.team.every(h => h.cd.length === 5), '冷却数组应为 5 槽');
 assert.ok(battle.team.every(h => h.uses && typeof h.uses === 'object'), '每场次数应按技能 id 记录');
 
+// 成长属性：唐僧共享其余已入队 3 人 35% 治疗；暴击 60% 封顶、溢出转暴伤（110% 封顶）；攻速 100% 封顶。
+const mkItem = (uid, slot, affixes) => ({ uid, slot, q: 0, school: 'guard', affixes, name: '测', set: 'none' });
+const putItem = (hid, slot, item) => {
+  const box = state.heroGear[hid].slots[slot];
+  box.items.push(item);
+  box.equipped = box.items.length - 1;
+  return item;
+};
+const healItem = putItem('wukong', 'body', mkItem(9901, 'body', { heal: 50 }));
+putItem('bajie', 'body', mkItem(9902, 'body', { heal: 10 }));
+putItem('tang', 'body', mkItem(9903, 'body', { crit: 400 }));
+putItem('tang', 'shoe', mkItem(9904, 'shoe', { spd: 120 }));
+const tangGear = XY.State.heroGearStats('tang');
+const tangStats = XY.State.heroStats('tang');
+const rawCrit = 8 + tangGear.crit;
+const othersHeal = ['wukong', 'bajie', 'sha'].reduce((sum, id) => sum + XY.State.heroGearStats(id).heal, 0);
+assert.ok(healItem && othersHeal > 0, '测试装备应提供治疗属性');
+assert.equal(tangStats.heal, tangGear.heal + othersHeal * 0.35, '唐僧应共享其余已入队 3 人 35% 治疗');
+assert.equal(tangStats.crit, 60, '暴击应封顶 60%');
+assert.equal(tangStats.critDmg, Math.min(110, Math.max(0, rawCrit - 60) * 0.4), '溢出暴击应转暴伤并封顶 110%');
+assert.equal(tangStats.spd, 100, '攻速应封顶 100%');
+assert.ok(Math.abs(tangStats.interval - XY.HEROES.tang.interval / 2) < 1e-9, '攻速封顶后攻击间隔应为基准一半');
+['wukong', 'bajie', 'tang'].forEach(hid => { const box = state.heroGear[hid].slots.body; if (box.items[box.items.length - 1]?.uid >= 9901) box.items.pop(); });
+state.heroGear.tang.slots.shoe.items.pop();
+
 // 技能栏图标：辅助五技能均可绘制，未知类型回退汉字。
 for (const skill of [...tang.skills, ...wukong.skills.filter(Boolean)]) {
   assert.match(XY.skillIcon(skill), /^<svg /, skill.name);

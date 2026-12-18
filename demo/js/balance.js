@@ -1,12 +1,15 @@
 /* 数值热更：启动读本地缓存立即生效；异步比对 manifest，有新版则拉取并缓存，下次进入生效 */
 XY.Balance = (function () {
-  var LS_KEY = 'xy_balance_cache_v1';
+  var LS_KEY = 'xy_balance_cache_v2';
 
   function apiBase() {
     return XY.apiBase();
   }
 
   function num(v) { return typeof v === 'number' && isFinite(v); }
+  function numList(v, len) {
+    return Array.isArray(v) && v.length === len && v.every(num);
+  }
 
   /* 仅取白名单字段覆盖，避免脏数据打穿 */
   function apply(cfg) {
@@ -34,6 +37,29 @@ XY.Balance = (function () {
           if (num(cfg.enhance[k])) en[k] = cfg.enhance[k];
         });
         XY.ENHANCE.max = en.max;
+      }
+      if (cfg.enemy) {
+        var eg = XY.BALANCE.enemy;
+        [['D1', 9], ['Dmg1', 9], ['Dv', 8], ['Dmgv', 8]].forEach(function (pair) {
+          var k = pair[0];
+          if (numList(cfg.enemy[k], pair[1])) eg[k] = cfg.enemy[k].slice();
+        });
+        ['trialHp', 'trialDmg', 'bossNorm', 'bossPeak'].forEach(function (k) {
+          if (num(cfg.enemy[k]) && cfg.enemy[k] > 0) eg[k] = cfg.enemy[k];
+        });
+      }
+      if (cfg.combat) {
+        var cb = XY.BALANCE.combat;
+        ['armorBase', 'armorLv', 'defBase', 'defLv', 'critDmgOver', 'critDmgCap', 'spdCap', 'magicMix', 'healShare', 'healScale'].forEach(function (k) {
+          var ok = k === 'healScale' ? cfg.combat[k] > 0 : cfg.combat[k] >= 0;
+          if (num(cfg.combat[k]) && ok) cb[k] = cfg.combat[k];
+        });
+      }
+      if (cfg.level) {
+        var lv = XY.BALANCE.level;
+        if (num(cfg.level.perLevel) && cfg.level.perLevel >= 0) { lv.perLevel = XY.LEVEL.perLevel = cfg.level.perLevel; }
+        if (num(cfg.level.breakStep) && cfg.level.breakStep >= 0) { lv.breakStep = XY.LEVEL.breakStep = cfg.level.breakStep; }
+        if (num(cfg.level.breakEvery) && cfg.level.breakEvery >= 1) { lv.breakEvery = XY.LEVEL.breakEvery = Math.floor(cfg.level.breakEvery); }
       }
       if (cfg.econ) {
         var ec = XY.BALANCE.econ;

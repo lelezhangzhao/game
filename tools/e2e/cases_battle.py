@@ -320,7 +320,13 @@ def battle_controls(h):
     h.click("do:quit", settle=0.1)
 
     h.wait_title("全队倒下")
-    h.expect_eq(inner_text(h, ".center h2"), "西梁女国 · 第一段", "失败续行标题")
+    run = h.state()["run"]
+    wave = (run.get("point") or {}).get("wave") or 1
+    h.expect_eq(
+        inner_text(h, ".center h2"),
+        "西梁女国 · 第%s段" % "一二三四五六七八九"[wave - 1],
+        "失败续行标题",
+    )
     h.expect_eq(
         inner_text(h, ".center p"),
         "全队倒下，自动西行中断。请香火复活续行，或结算回营整备。",
@@ -422,7 +428,11 @@ def battle_auto_form(h):
         True,
         "自动托管第一段五槽技能自动进入冷却",
     )
-    h.expect_in("自动托管 · 技能与阵形自动切换", inner_text(h, ".bt-legend"), "自动托管提示文案")
+    h.wait_js(
+        "() => { const el = document.querySelector('.bt-legend'); return !!el && el.textContent.includes('自动托管 · 技能与阵形自动切换'); }",
+        timeout=6000,
+        label="自动托管提示文案",
+    )
     h.expect_eq(
         h.js("() => Array.from(document.querySelectorAll('.bt-forms button')).every(b => b.disabled)"),
         True,
