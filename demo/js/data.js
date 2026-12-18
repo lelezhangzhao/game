@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.19';
+XY.VERSION = '0.4.20';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -84,6 +84,8 @@ XY.HEROES = {
   }
 };
 XY.HERO_ORDER = ['tang', 'wukong', 'bajie', 'sha'];
+/* 本命武器：专属武器掉落与入队初始装备按角色固定命名 */
+XY.HERO_WEAPON = { tang: '九环锡杖', wukong: '金箍棒', bajie: '九齿钉耙', sha: '降妖宝杖' };
 
 /* 首卷 9 难：收徒 / 异宝按关卡解锁 */
 XY.STAGES = [
@@ -182,27 +184,31 @@ XY.SETS = [
       if (s.counter !== s.key) s.need = s.counter;
     }
     var special = s.unlock ? XY.HEROES[s.unlock].name + '入队' : s.key || (pos >= 6 ? s.prize : '');
-    s.reward = '随机装备 ×1' + (special ? ' · 首通 ' + special : '');
+    s.reward = '随机装备 ×1 · 含公共首饰' + (special ? ' · 首通 ' + special : '');
     s.note = s.trait || s.note || (s.trial ? '卷末试炼' : special || '取经路上');
   });
   XY.STAGES[80].environment = true;
 })();
 
-/* 装备：七件常装（含左右双戒）+ 三件异宝 */
+/* 装备：专属七槽（头/衣/鞋/武器/法宝/坐骑/宠物，仅归属角色可穿）+ 公共三槽（项链/左右双戒，全队共享调配） */
 XY.SLOTS = [
-  { id: 'head', name: '头', base: { hp: 120 }, main: 'hp' },
-  { id: 'body', name: '衣', base: { hp: 180, def: 8 }, main: 'hp' },
-  { id: 'shoe', name: '鞋', base: { def: 14, spd: 3 }, main: 'def' },
-  { id: 'weapon', name: '武器', base: { atk: 42 }, main: 'atk' },
-  { id: 'neck', name: '项链', base: { magic: 26 }, main: 'magic' },
-  { id: 'ring', name: '左戒', base: { crit: 4 }, main: 'crit' },
-  { id: 'ring2', name: '右戒', base: { crit: 4 }, main: 'crit' },
-  { id: 'relic', name: '法宝', base: { magic: 14 }, main: 'magic', catalog: XY.RELICS },
-  { id: 'mount', name: '坐骑', base: { spd: 3, hp: 80 }, main: 'spd', catalog: XY.MOUNTS },
-  { id: 'pet', name: '宠物', base: { atk: 18 }, main: 'atk', catalog: XY.PETS }
+  { id: 'head', name: '头', base: { hp: 120 }, main: 'hp', lib: 'hero' },
+  { id: 'body', name: '衣', base: { hp: 180, def: 8 }, main: 'hp', lib: 'hero' },
+  { id: 'shoe', name: '鞋', base: { def: 14, spd: 3 }, main: 'def', lib: 'hero' },
+  { id: 'weapon', name: '武器', base: { atk: 42 }, main: 'atk', lib: 'hero' },
+  { id: 'neck', name: '项链', base: { magic: 26 }, main: 'magic', lib: 'shared' },
+  { id: 'ring', name: '左戒', base: { crit: 4 }, main: 'crit', lib: 'shared' },
+  { id: 'ring2', name: '右戒', base: { crit: 4 }, main: 'crit', lib: 'shared' },
+  { id: 'relic', name: '法宝', base: { magic: 14 }, main: 'magic', catalog: XY.RELICS, lib: 'hero' },
+  { id: 'mount', name: '坐骑', base: { spd: 3, hp: 80 }, main: 'spd', catalog: XY.MOUNTS, lib: 'hero' },
+  { id: 'pet', name: '宠物', base: { atk: 18 }, main: 'atk', catalog: XY.PETS, lib: 'hero' }
 ];
 XY.SLOT_MAP = {};
 XY.SLOTS.forEach(function (s) { XY.SLOT_MAP[s.id] = s; });
+
+/* 掉落池：每名入队英雄各掉一件；首饰掉落权重约 27%（项链 0.7 / 戒指 0.8） */
+XY.DROP_SLOTS = ['head', 'body', 'shoe', 'weapon', 'neck', 'ring'];
+XY.DROP_WEIGHTS = { head: 1, body: 1, shoe: 1, weapon: 1, neck: 0.7, ring: 0.8 };
 
 XY.QUALITY = [
   { id: 0, name: '凡', mult: 1, silver: 60, lines: 1 },
@@ -275,8 +281,7 @@ XY.ITEM_NAMES = {
   shoe: ['藕丝步云履', '麻鞋', '踏云靴', '行者履'],
   weapon: ['九环锡杖', '金箍棒', '九齿钉耙', '降妖宝杖'],
   neck: ['骷髅念珠', '定风珠', '观音璎珞', '虎睛链'],
-  ring: ['定风环', '金刚镯', '避火罩环', '照妖戒'],
-  ring2: ['凤鸣环', '护心戒', '如意环', '镇妖戒']
+  ring: ['定风环', '金刚镯', '避火罩环', '照妖戒', '凤鸣环', '护心戒', '如意环', '镇妖戒']
 };
 
 /* 强化：99% → 1% 线性，银两消耗递增；强化符 5~50% 乘法（参数见 XY.BALANCE.enhance） */

@@ -89,7 +89,7 @@ assert.ok(battle.includes("text('[data-do=\"mode\"] .btn-tx'"), '战斗模式文
 assert.ok(battle.includes("text('[data-do=\"speed\"] .btn-tx'"), '战斗倍速文案应写入 .btn-tx 子节点');
 assert.ok(battle.includes("const label = !skill ? '未得'"), '战斗技能文案应保留动态状态');
 assert.ok(battle.includes("b.querySelector('.btn-tx')"), '战斗技能文案应写入 .btn-tx，避免覆盖图标');
-assert.ok(bag.includes("btn('item:'+i,tag(it)+' · '+XY.SCHOOL_MAP[it.school].name,choice===i?'chosen':'',false,'equip')"), '换装候选列表应使用 equip 图标');
+assert.ok(bag.includes("btn('item:'+i, tag(it) + ' · ' + XY.SCHOOL_MAP[it.school].name + suffix, choice === i ? 'chosen' : '', optionDisabled(it), 'equip')"), '换装候选列表应使用 equip 图标');
 assert.ok(bag.includes("t ? 'charm' : 'nocharm'"), '用符强化档位应使用 charm/nocharm 图标');
 assert.ok(ui.includes("btn('prev','',false,vol===1,'back','上一卷')"), '取经图上一卷应使用 back 图标');
 assert.ok(ui.includes("btn('next','',false,vol===9,'next','下一卷')"), '取经图下一卷应使用 next 图标');

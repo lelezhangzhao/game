@@ -55,7 +55,7 @@ def fresh_nav(h):
     h.click("do:bag", settle=0.08)
     h.expect_eq(eq_title(h), "装备 · 十槽", "装备页标题")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "头槽为空", "空槽标题")
-    h.expect_in("挑战妖王，随机获得装备", inner_text(h, ".eq-detail"), "空槽提示")
+    h.expect_in("专属 · 仅沙悟净可穿 · 挑战妖王掉落", inner_text(h, ".eq-detail"), "空槽提示")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 320", "装备页银两")
     h.expect(btn_disabled(h, "bag:compare"), "空槽时比较应禁用")
     h.click_disabled("bag:compare", check_state=True)

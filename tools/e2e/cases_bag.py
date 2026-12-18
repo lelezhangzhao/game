@@ -16,9 +16,14 @@ def _open_bag(h):
 def _slot_items_js():
     return (
         "() => { const s = XY.State.get(); const out = {};"
-        " XY.SLOTS.forEach(sl => { const b = s.heroGear.tang.slots[sl.id]; const it = b.items[0];"
-        " out[sl.id] = { lv: b.lv, equipped: b.equipped, n: b.items.length,"
-        " name: it ? XY.QUALITY[it.q].name + ' · ' + it.name : '' }; }); return out; }"
+        " XY.SLOTS.forEach(sl => {"
+        "  if (XY.State.isShared(sl.id)) { const it = XY.State.wornItem('tang', sl.id);"
+        "   out[sl.id] = { lv: it ? it.lv : null, worn: XY.State.wornUid('tang', sl.id),"
+        "    name: it ? XY.QUALITY[it.q].name + ' · ' + it.name : '' }; }"
+        "  else { const b = s.heroGear.tang.slots[sl.id]; const it = b.items[b.equipped];"
+        "   out[sl.id] = { lv: b.lv, equipped: b.equipped, n: b.items.length,"
+        "    name: it ? XY.QUALITY[it.q].name + ' · ' + it.name : '' }; }"
+        " }); return out; }"
     )
 
 
@@ -26,7 +31,24 @@ def _slot_items_js():
 def bag_gear_compare(h):
     _open_bag(h)
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 50000", "装备页银两")
-    h.expect_eq(inner_text(h, ".eq-share"), "每人独立十槽", "角色栏独立十槽提示")
+    h.expect_eq(inner_text(h, ".eq-share"), "公共首饰 12 件 ›", "角色栏公共首饰入口")
+    h.expect_eq(
+        h.js("() => document.querySelectorAll('.eq-ring .eq-slot[data-lib=\"hero\"]').length"),
+        7, "专属七槽",
+    )
+    h.expect_eq(
+        h.js("() => document.querySelectorAll('.eq-ring .eq-slot[data-lib=\"shared\"]').length"),
+        3, "公共三槽",
+    )
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.eq-ring .eq-slot .eq-own')).map(e => e.textContent).join(',')"),
+        "唐,共,唐,共,唐,唐,唐,唐,共,唐",
+        "十槽归属徽标",
+    )
+    for sid in ("head", "body", "shoe", "weapon", "relic", "mount", "pet"):
+        h.expect_eq(h.attr('.eq-ring .eq-slot[data-slot="%s"]' % sid, "data-lib"), "hero", sid + " 为专属槽")
+    for sid in ("neck", "ring", "ring2"):
+        h.expect_eq(h.attr('.eq-ring .eq-slot[data-slot="%s"]' % sid, "data-lib"), "shared", sid + " 为公共槽")
     h.expect_eq(h.attr(".eq-stage", "data-slot"), "head", "默认选中头槽")
     h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 毗卢帽", "头槽在穿")
 
@@ -102,6 +124,8 @@ def bag_gear_compare(h):
 
     serial = h.js(
         "() => { const s = XY.State.get(); return XY.SLOTS.map(sl => {"
+        " if (XY.State.isShared(sl.id)) { const it = XY.State.wornItem('tang', sl.id);"
+        "  return { id: sl.id, name: it ? XY.QUALITY[it.q].name + ' · ' + it.name : sl.name + '槽为空' }; }"
         " const b = s.heroGear.tang.slots[sl.id], it = b.items[b.equipped];"
         " return { id: sl.id, name: it ? XY.QUALITY[it.q].name + ' · ' + it.name : sl.name + '槽为空' }; }); }"
     )
@@ -213,7 +237,12 @@ def bag_auto_run(h):
     h.expect_eq(inner_text(h, ".eq-msg"), expect_all, "十槽结果文案")
     s = h.state()
     for sid, box in s["heroGear"]["tang"]["slots"].items():
-        h.expect_eq(box["lv"], 3, "十槽强化后 " + sid)
+        h.expect_eq(box["lv"], 3, "专属槽强化后 " + sid)
+    for sid in ("neck", "ring", "ring2"):
+        uid = s["heroGear"]["tang"]["worn"][sid]
+        group = "neck" if sid == "neck" else "ring"
+        it = next(x for x in s["sharedGear"][group]["items"] if x["uid"] == uid)
+        h.expect_eq(it["lv"], 3, "已戴公共首饰强化后 " + sid)
     h.expect_eq(s["silver"], 49301, "十槽强化后银两")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 49301", "银两显示同步")
 
@@ -248,8 +277,13 @@ def bag_auto_run(h):
     h.expect_eq(s["heroGear"]["tang"]["slots"]["head"]["lv"], lv, "头槽实际等级")
     h.expect_eq(s["silver"], 49301 - spend, "本槽花费扣减")
     h.expect_eq(inner_text(h, ".eq-top > span"), "银两 %d" % s["silver"], "本槽银两显示")
-    for sid in ["body", "shoe", "weapon", "neck", "ring", "ring2", "relic", "mount", "pet"]:
-        h.expect_eq(s["heroGear"]["tang"]["slots"][sid]["lv"], 3, "其他槽不受本槽连强影响 " + sid)
+    for sid in ["body", "shoe", "weapon", "relic", "mount", "pet"]:
+        h.expect_eq(s["heroGear"]["tang"]["slots"][sid]["lv"], 3, "其他专属槽不受本槽连强影响 " + sid)
+    for sid in ("neck", "ring", "ring2"):
+        uid = s["heroGear"]["tang"]["worn"][sid]
+        group = "neck" if sid == "neck" else "ring"
+        it = next(x for x in s["sharedGear"][group]["items"] if x["uid"] == uid)
+        h.expect_eq(it["lv"], 3, "公共首饰不受本槽连强影响 " + sid)
 
     h.click("bag:back:top", settle=0.08)
     h.wait_title("一路向西")
@@ -292,7 +326,7 @@ def bag_low_silver(h):
 @case("bag_hero_gear", "geared", "每个角色独立十槽：切角色强化、换装与预设互不影响")
 def bag_hero_gear(h):
     _open_bag(h)
-    h.expect_eq(inner_text(h, ".eq-share"), "每人独立十槽", "角色栏独立十槽提示")
+    h.expect_eq(inner_text(h, ".eq-share"), "公共首饰 12 件 ›", "角色栏公共首饰入口")
     h.expect_eq(h.state()["heroGear"]["tang"]["slots"]["head"]["lv"], 2, "唐僧初始头槽 +2")
     h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "+2", "唐僧头槽槽位等级")
 
@@ -382,8 +416,10 @@ def bag_presets(h):
 
     expected = h.js(
         "() => { const s = XY.State.get(), o = {};"
-        " XY.SLOTS.forEach(sl => { const b = s.heroGear.tang.slots[sl.id]; const it = b.items[b.equipped];"
-        " if (it) o[sl.id] = it.uid; }); return o; }"
+        " XY.SLOTS.forEach(sl => { let it;"
+        "  if (XY.State.isShared(sl.id)) it = XY.State.wornItem('tang', sl.id);"
+        "  else { const b = s.heroGear.tang.slots[sl.id]; it = b.items[b.equipped]; }"
+        "  if (it) o[sl.id] = it.uid; }); return o; }"
     )
     h.expect_eq(set(expected.keys()), {"head", "body", "shoe", "weapon", "neck", "ring", "ring2", "relic", "mount", "pet"}, "预设记录槽位")
     h.expect_eq(expected["head"], 902, "头槽当前在穿锦襕帽")
@@ -488,5 +524,339 @@ def bag_maxed_disabled(h):
     h.click_disabled("bag:up", check_state=True)
     h.click("bag:back:top", settle=0.06)
     h.expect_eq(eq_title(h), "装备 · 十槽", "返回装备页")
+    h.click("bag:back:top", settle=0.08)
+    h.wait_title("一路向西")
+
+
+@case("bag_pool_ownership", "pool_ready", "专属/公共归属区分：归属徽标、公共首饰库佩戴/卸下/调配与未入队禁用")
+def bag_pool_ownership(h):
+    _open_bag(h)
+    h.expect_eq(inner_text(h, ".eq-share"), "公共首饰 7 件 ›", "角色栏公共首饰入口")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.eq-ring .eq-slot .eq-own')).map(e => e.textContent).join(',')"),
+        "唐,共,唐,共,唐,唐,唐,唐,共,唐",
+        "十槽归属徽标",
+    )
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 毗卢帽", "默认头槽在穿")
+    h.expect_eq(inner_text(h, ".eq-detail .eq-owner"), "专属 · 唐本命", "专属归属说明")
+    h.click("bag:slot:neck", settle=0.03)
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 骷髅念珠", "公共项链在穿")
+    h.expect_eq(inner_text(h, ".eq-detail .eq-owner"), "公共首饰 · 强化 +2 随首饰走", "公共首饰归属说明")
+    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "+2", "公共项链槽位等级")
+    h.expect_eq(
+        h.js("() => { const el = document.querySelector('.eq-slot.chosen'); return el.classList.contains('eq-shared') && el.dataset.lib === 'shared'; }"),
+        True,
+        "公共槽样式与标记",
+    )
+
+    h.click("bag:hero:wukong", settle=0.05)
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.eq-ring .eq-slot .eq-own')).map(e => e.textContent).join(',')"),
+        "悟,共,悟,共,悟,悟,悟,悟,共,悟",
+        "切悟空后专属徽标跟随角色",
+    )
+    h.expect_eq(
+        h.js("() => { const s = XY.State.get(); return { tangW: s.heroGear.tang.slots.weapon.items[0].uid, wukongW: s.heroGear.wukong.slots.weapon.items[0].uid, owner: s.heroGear.wukong.slots.weapon.items[0].owner, sameUid: s.heroGear.tang.slots.weapon.items[0].uid === s.heroGear.wukong.slots.weapon.items[0].uid }; }"),
+        {"tangW": 905, "wukongW": 915, "owner": "wukong", "sameUid": False},
+        "专属武器按角色独立",
+    )
+    h.expect_eq(
+        h.js("() => [XY.State.wornUid('wukong','neck'), XY.State.wornUid('wukong','ring'), XY.State.wornUid('wukong','ring2'), XY.State.wornUid('tang','neck'), XY.State.wornUid('tang','ring'), XY.State.wornUid('tang','ring2')]"),
+        [926, None, None, 906, 907, 908],
+        "各角色公共首饰佩戴独立",
+    )
+    h.click("bag:slot:ring", settle=0.03)
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "左戒槽为空", "悟空空戒指槽")
+    h.expect_in("公共首饰 · 全队共享 · 点上方「公共首饰」佩戴", inner_text(h, ".eq-detail"), "空公共槽提示")
+    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "—", "空公共槽等级占位")
+    h.expect_eq(
+        h.js("() => { const el = document.querySelector('.eq-slot.chosen'); return el.classList.contains('empty') && el.classList.contains('eq-shared'); }"),
+        True,
+        "空公共槽样式",
+    )
+    h.click("bag:slot:head", settle=0.03)
+    h.expect_eq(inner_text(h, ".eq-detail .eq-owner"), "专属 · 悟本命", "悟空专属归属说明")
+
+    h.click("bag:hero:tang", settle=0.05)
+    h.click("bag:pool", settle=0.06)
+    h.expect_eq(eq_title(h), "首饰 · 公共库", "公共首饰库标题")
+    h.expect_in("公共首饰库", inner_text(h, ".bag-card"), "首饰库说明卡")
+    h.expect_in("全队共享", inner_text(h, ".bag-card"), "首饰库共享说明")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.eq-pool-group > strong')).map(e => e.textContent.trim())"),
+        ["项链 · 3 件", "戒指 · 4 件"],
+        "公共首饰分组",
+    )
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.eq-pool-row')).map(e => +e.dataset.uid)"),
+        [906, 916, 926, 907, 908, 917, 927],
+        "公共首饰行列表",
+    )
+    h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="906"] .eq-pool-info strong'), "良 · 骷髅念珠", "骷髅念珠行")
+    h.expect_in("强化 +2", inner_text(h, '.eq-pool-row[data-uid="906"] .eq-pool-info small'), "公共项链强化说明")
+    h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="906"] .eq-pool-who'), "唐佩戴中", "骷髅念珠归属唐僧")
+    h.expect_eq(label_of(h, "bag:wear:906"), "卸下", "唐僧佩戴首饰可卸下")
+    h.expect_in("cur", h.attr('.eq-pool-row[data-uid="906"] .eq-pool-who', "class"), "本角色佩戴标记")
+    h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="926"] .eq-pool-who'), "悟佩戴中", "观音璎珞归属悟空")
+    h.expect_eq(label_of(h, "bag:wear:926"), "给唐戴上", "他人首饰可调配给唐僧")
+    h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="916"] .eq-pool-who'), "未佩戴", "定风珠未佩戴")
+    h.expect_eq(label_of(h, "bag:wear:916"), "给唐戴上", "定风珠可给唐僧戴上")
+    h.expect(not btn_disabled(h, "bag:poolbest"), "入队角色一键最优可点")
+
+    h.click("bag:back:foot", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "首饰库页脚返回装备页")
+    h.click("bag:hero:bajie", settle=0.05)
+    h.click("bag:pool", settle=0.06)
+    h.expect_in("当前角色未入队，暂不可佩戴。", inner_text(h, ".bag-card"), "未入队佩戴提示")
+    for uid in (906, 916, 926, 907, 908, 917, 927):
+        h.expect_eq(label_of(h, "bag:wear:%d" % uid), "未入队", "未入队佩戴按钮 %d" % uid)
+        h.click_disabled("bag:wear:%d" % uid, check_state=True)
+    h.expect(btn_disabled(h, "bag:poolbest"), "未入队一键最优禁用")
+    clear_toast(h)
+    h.click_disabled("bag:poolbest", check_state=True)
+    h.click("bag:back:foot", settle=0.06)
+    h.click("bag:hero:tang", settle=0.05)
+    h.click("bag:pool", settle=0.06)
+
+    def who(uid):
+        return inner_text(h, '.eq-pool-row[data-uid="%d"] .eq-pool-who' % uid)
+
+    h.click("bag:wear:916", settle=0.05)
+    h.expect_toast("已戴上")
+    h.expect_eq(inner_text(h, ".eq-msg"), "已戴上", "佩戴提示落页")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["neck"], 916, "唐僧戴上定风珠")
+    h.expect_eq(who(916), "唐佩戴中", "定风珠佩戴行")
+    h.expect_eq(who(906), "未佩戴", "骷髅念珠卸下")
+
+    h.click("bag:wear:906", settle=0.05)
+    h.expect_toast("已戴上")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["neck"], 906, "唐僧换回骷髅念珠")
+
+    h.click("bag:wear:906", settle=0.05)
+    h.expect_toast("已卸下")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["neck"], None, "唐僧卸下项链")
+    h.expect_eq(who(906), "未佩戴", "卸下后行状态")
+    h.expect_eq(label_of(h, "bag:wear:906"), "给唐戴上", "卸下后按钮")
+
+    h.click("bag:wear:926", settle=0.05)
+    h.expect_toast("已调配")
+    h.expect_eq(inner_text(h, ".eq-msg"), "已调配", "调配提示落页")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["neck"], 926, "唐僧调配悟空项链")
+    h.expect_eq(s["heroGear"]["wukong"]["worn"]["neck"], None, "悟空项链被调配清空")
+    h.expect_eq(who(926), "唐佩戴中", "调配后行状态")
+    h.expect_eq(who(906), "未佩戴", "骷髅念珠仍未佩戴")
+
+    h.click("bag:wear:917", settle=0.05)
+    h.expect_toast("已戴上")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring"], 907, "戒指满槽保留高强左戒")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 917, "新戒戴入低强右戒")
+
+    h.click("bag:wear:927", settle=0.05)
+    h.expect_toast("已戴上")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 927, "更高品质戒指替换低强右戒")
+    h.expect_eq(who(917), "未佩戴", "被替换戒指回到未佩戴")
+
+    h.click("bag:wear:927", settle=0.05)
+    h.expect_toast("已卸下")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["ring2"], None, "卸下右戒")
+    h.click("bag:wear:908", settle=0.05)
+    h.expect_toast("已戴上")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["ring2"], 908, "凤鸣戒戴入空右戒")
+    h.click("bag:wear:907", settle=0.05)
+    h.expect_toast("已卸下")
+    h.click("bag:wear:908", settle=0.05)
+    h.expect_toast("已卸下")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"], {"neck": 926, "ring": None, "ring2": None}, "双戒清空")
+    h.click("bag:wear:917", settle=0.05)
+    h.expect_toast("已戴上")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["ring"], 917, "空左戒优先")
+    h.click("bag:wear:908", settle=0.05)
+    h.expect_toast("已戴上")
+    h.expect_eq(h.state()["heroGear"]["tang"]["worn"]["ring2"], 908, "左戒已满戴入右戒")
+    h.click("bag:wear:927", settle=0.05)
+    h.expect_toast("已戴上")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring"], 927, "双戒满时替换低强左戒")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 908, "右戒保留")
+    h.expect_eq(who(917), "未佩戴", "金刚镯被替换")
+    h.expect_eq(who(927), "唐佩戴中", "避火罩环佩戴中")
+
+    h.click("bag:back:foot", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "首饰库返回装备页")
+    h.click("bag:hero:wukong", settle=0.05)
+    h.click("bag:slot:neck", settle=0.03)
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "项链槽为空", "悟空空项链槽")
+    h.expect_in("公共首饰 · 全队共享 · 点上方「公共首饰」佩戴", inner_text(h, ".eq-detail"), "空项链槽提示")
+    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "—", "空项链槽等级占位")
+    h.expect(btn_disabled(h, "bag:compare"), "空公共槽比较按钮禁用")
+    h.click("bag:back:top", settle=0.08)
+    h.wait_title("一路向西")
+
+
+@case("bag_pool_compare_enhance", "pool_ready", "公共首饰比较换装、另一手已戴禁用、强化随首饰走与预设调配")
+def bag_pool_compare_enhance(h):
+    _open_bag(h)
+    h.click("bag:slot:neck", settle=0.03)
+    h.click("bag:compare", settle=0.06)
+    h.expect_eq(eq_title(h), "比较 · 项链槽", "公共项链比较标题")
+    h.expect_eq(label_of(h, "bag:item:0"), "良 · 骷髅念珠 · 法攻", "在穿项链候选")
+    h.expect_eq(label_of(h, "bag:item:1"), "灵 · 定风珠 · 法攻", "未佩戴候选")
+    h.expect_eq(label_of(h, "bag:item:2"), "良 · 观音璎珞 · 法攻 · 悟佩戴中", "他人佩戴候选")
+    h.expect_in("灵 · 定风珠", inner_text(h, ".bag-card.alt"), "默认候选为下一件")
+    h.expect_eq(inner_text(h, ".bag-card.alt .eq-owner"), "公共首饰 · 强化 +0 随首饰走", "候选强化随首饰走")
+    h.expect_eq(bag_row(h, "首饰强化"), "+2 → +0", "公共首饰强化对比行")
+    h.expect_eq(bag_row(h, "角色强化"), None, "公共首饰不显示角色强化行")
+    h.expect_eq(bag_row(h, "槽位套装"), "项链「舍利」一阶 → 项链「宝相」一阶", "项链槽套对比")
+
+    h.click("bag:item:2", settle=0.04)
+    h.expect_in("观音璎珞", inner_text(h, ".bag-card.alt"), "选中他人项链候选")
+    h.click("bag:equip", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "调配后回装备页")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["neck"], 926, "唐僧调配悟空项链")
+    h.expect_eq(s["heroGear"]["wukong"]["worn"]["neck"], None, "悟空项链被调配清空")
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "良 · 观音璎珞", "调配后详情")
+
+    h.click("bag:slot:ring", settle=0.03)
+    h.click("bag:compare", settle=0.06)
+    h.expect_eq(eq_title(h), "比较 · 左戒槽", "公共戒指比较标题")
+    h.expect_eq(label_of(h, "bag:item:0"), "良 · 定风环 · 爆装", "在穿左戒候选")
+    h.expect_eq(label_of(h, "bag:item:1"), "良 · 凤鸣戒 · 爆装 · 另一手已戴", "另一手已戴候选")
+    h.expect_eq(label_of(h, "bag:item:2"), "灵 · 金刚镯 · 爆装", "未佩戴戒指候选")
+    h.expect_eq(label_of(h, "bag:item:3"), "仙 · 避火罩环 · 爆装", "高品质戒指候选")
+    h.expect(btn_disabled(h, "bag:equip"), "默认候选另一手已戴时确认禁用")
+    h.expect(btn_disabled(h, "bag:item:1"), "另一手已戴候选禁用")
+    clear_toast(h)
+    h.click_disabled("bag:item:1", check_state=True)
+    h.click("bag:item:3", settle=0.04)
+    h.expect_in("避火罩环", inner_text(h, ".bag-card.alt"), "选中避火罩环")
+    h.click("bag:item:2", settle=0.04)
+    h.expect_in("金刚镯", inner_text(h, ".bag-card.alt"), "选中金刚镯")
+    h.expect_eq(bag_row(h, "首饰强化"), "+3 → +0", "戒指强化对比行")
+    h.click("bag:equip", settle=0.06)
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring"], 917, "唐僧左戒换金刚镯")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 908, "右戒保留凤鸣戒")
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "灵 · 金刚镯", "换戒后详情")
+
+    h.click("bag:slot:ring2", settle=0.03)
+    h.click("bag:enhance", settle=0.06)
+    h.expect_eq(eq_title(h), "强化 · 右戒槽", "公共右戒强化标题")
+    focus = inner_text(h, ".bag-dark.focus")
+    h.expect_in("+ 1", focus, "右戒当前强化等级")
+    h.expect_in("→　+ 2", focus, "右戒下一强化等级")
+    h.expect_in("强化等级跟着首饰走，换人佩戴也保留", inner_text(h, ".bag-card.alt"), "公共首饰强化说明")
+    h.expect_eq(bag_row(h, "持有 / 消耗"), "50000 / 25 两", "右戒强化消耗")
+    h.set_random(0)
+    h.click("bag:up", settle=0.08)
+    h.expect_toast("强化成功 · +2")
+    h.expect_in("强化成功 · +2", inner_text(h, ".bag-dark.focus"), "公共首饰成功浮层")
+    h.expect_eq(h.text("#screen [aria-live=\"polite\"]"), "强化成功 · +2", "公共首饰强化 aria-live")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 908, "强化的是在戴右戒")
+    r908 = next(x for x in s["sharedGear"]["ring"]["items"] if x["uid"] == 908)
+    h.expect_eq(r908["lv"], 2, "强化等级写入公共首饰")
+    h.expect_eq(s["silver"], 49975, "公共首饰强化扣银")
+    h.expect("ring" not in s["heroGear"]["tang"]["slots"], "专属槽不含戒指")
+    h.click("bag:back:top", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "强化页返回装备页")
+
+    h.click("bag:presets", settle=0.06)
+    h.expect_eq(eq_title(h), "套装 · 预设", "预设页标题")
+    h.click("bag:store:0", settle=0.06)
+    h.expect_toast("已记录当前穿戴")
+    rec = h.state()["heroGear"]["tang"]["presets"][0]
+    h.expect_eq(rec.get("neck"), 926, "预设记录调配来的项链")
+    h.expect_eq(rec.get("ring"), 917, "预设记录左戒")
+    h.expect_eq(rec.get("ring2"), 908, "预设记录右戒")
+    h.click("bag:back:foot", settle=0.06)
+    h.click("bag:hero:wukong", settle=0.05)
+    h.click("bag:pool", settle=0.06)
+    h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="908"] .eq-pool-who'), "唐佩戴中", "公共库显示凤鸣戒归属唐僧")
+    h.expect_eq(label_of(h, "bag:wear:908"), "给悟戴上", "悟空可调配凤鸣戒")
+    h.click("bag:wear:908", settle=0.05)
+    h.expect_toast("已调配")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["wukong"]["worn"]["ring"], 908, "凤鸣戒调配到悟空左戒")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], None, "唐僧右戒被取走")
+    h.click("bag:back:foot", settle=0.06)
+    h.click("bag:hero:tang", settle=0.05)
+    h.click("bag:presets", settle=0.06)
+    h.click("bag:apply:0", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "换套回装备页")
+    h.expect_toast("已换套，空位保留原穿戴 · 首饰已调配")
+    h.expect_eq(inner_text(h, ".eq-msg"), "首饰已调配", "首饰调配提示")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 908, "预设取回凤鸣戒")
+    h.expect_eq(s["heroGear"]["wukong"]["worn"]["ring"], None, "悟空左戒被调配清空")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["neck"], 926, "预设保留项链")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring"], 917, "预设保留左戒")
+
+    h.click("bag:hero:wukong", settle=0.05)
+    h.click("bag:slot:neck", settle=0.03)
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "项链槽为空", "悟空空项链槽")
+    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "—", "空项链槽等级占位")
+    h.click("bag:enhance", settle=0.06)
+    h.expect_eq(eq_title(h), "强化 · 项链槽", "空项链强化标题")
+    h.expect_in("未佩戴首饰", inner_text(h, ".bag-dark.focus"), "空项链强化焦点")
+    h.expect_eq(bag_row(h, "基础成功率"), "—", "空项链基础成功率")
+    h.expect_eq(bag_row(h, "本次成功率"), "—", "空项链本次成功率")
+    h.expect_eq(bag_row(h, "持有 / 消耗"), "49975 / 0 两", "空项链消耗")
+    h.expect_in("未佩戴首饰，请先到公共首饰库佩戴", inner_text(h, ".bag-card.alt"), "空项链强化提示")
+    h.expect(btn_disabled(h, "bag:up"), "空项链强化禁用")
+    clear_toast(h)
+    h.click_disabled("bag:up", check_state=True)
+    h.click("bag:back:top", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "返回装备页")
+    h.expect_eq(inner_text(h, ".eq-cta small"), "补齐 +0→+2 后齐强 · 最多 49975 两 · 不含符", "空公共槽不计入一键强化")
+    h.expect(btn_disabled(h, "bag:autoslot"), "空项链槽本槽连强禁用")
+    h.click("bag:back:top", settle=0.08)
+    h.wait_title("一路向西")
+
+
+@case("bag_pool_best", "pool_ready", "公共首饰库一键最优：组合佩戴、不抢他人首饰与重复点击幂等")
+def bag_pool_best(h):
+    _open_bag(h)
+    h.expect_eq(inner_text(h, ".eq-share"), "公共首饰 7 件 ›", "角色栏公共首饰入口")
+    before = h.js("() => XY.power(XY.State.heroGearStats('tang'))")
+    h.click("bag:pool", settle=0.06)
+    h.expect_eq(eq_title(h), "首饰 · 公共库", "公共首饰库标题")
+    h.expect(not btn_disabled(h, "bag:poolbest"), "入队角色可一键最优可点")
+    h.click("bag:poolbest", settle=0.08)
+    toast = h.toast_now()
+    m = re.match(r"^一键最优：战力 (\d+) → (\d+)$", toast or "")
+    h.expect(bool(m), "一键最优文案格式: %r" % toast)
+    p0, p1 = int(m.group(1)), int(m.group(2))
+    h.expect_eq(p0, before, "战力起点与当前一致")
+    h.expect(p1 > p0, "一键最优提升战力")
+    h.expect_eq(inner_text(h, ".eq-msg"), toast, "一键最优提示落页")
+    s = h.state()
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["neck"], 916, "最优项链为定风珠")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring"], 917, "最优左戒为金刚镯")
+    h.expect_eq(s["heroGear"]["tang"]["worn"]["ring2"], 927, "最优右戒为避火罩环")
+    h.expect_eq(s["heroGear"]["wukong"]["worn"]["neck"], 926, "不抢夺悟空项链")
+    h.expect_eq(s["heroGear"]["wukong"]["worn"]["ring"], None, "悟空戒指保持为空")
+    h.expect_eq(h.js("() => XY.power(XY.State.heroGearStats('tang'))"), p1, "最优后战力与提示一致")
+    for uid in (916, 917, 927):
+        h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="%d"] .eq-pool-who' % uid), "唐佩戴中", "最优首饰 %d 归属唐僧" % uid)
+        h.expect_eq(label_of(h, "bag:wear:%d" % uid), "卸下", "最优首饰 %d 可卸下" % uid)
+    for uid in (906, 907, 908):
+        h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="%d"] .eq-pool-who' % uid), "未佩戴", "旧首饰 %d 未佩戴" % uid)
+    h.expect_eq(inner_text(h, '.eq-pool-row[data-uid="926"] .eq-pool-who'), "悟佩戴中", "悟空项链显示佩戴中")
+    h.expect_eq(label_of(h, "bag:wear:926"), "给唐戴上", "悟空项链可调配按钮")
+    worn_before = h.js("() => JSON.stringify(XY.State.get().heroGear)")
+    h.click("bag:poolbest", settle=0.08)
+    h.expect_toast("当前佩戴已是最优")
+    h.expect_eq(inner_text(h, ".eq-msg"), "当前佩戴已是最优", "幂等提示落页")
+    h.expect_eq(h.js("() => JSON.stringify(XY.State.get().heroGear)"), worn_before, "重复一键最优不改穿戴")
+    h.click("bag:back:foot", settle=0.06)
+    h.expect_eq(eq_title(h), "装备 · 十槽", "首饰库返回装备页")
+    h.click("bag:slot:neck", settle=0.03)
+    h.expect_eq(inner_text(h, ".eq-detail strong"), "灵 · 定风珠", "最优后项链详情")
+    h.expect_eq(inner_text(h, ".eq-detail .eq-owner"), "公共首饰 · 强化 +0 随首饰走", "最优后归属说明")
+    h.expect_eq(inner_text(h, ".eq-slot.chosen .eq-lv"), "—", "未强化首饰等级占位")
     h.click("bag:back:top", settle=0.08)
     h.wait_title("一路向西")

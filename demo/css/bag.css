@@ -216,3 +216,36 @@
 .xy-bag .eq-actions button .btn-ico{width:17px;height:17px}
 .xy-bag .bag-actions.eq-actions button:first-child:not(:only-child):nth-last-child(4){flex:.9}
 
+/* 专属 / 公共首饰（方案 C：分库混合 + 公共首饰库） */
+.xy-bag .eq-slot .eq-own{position:absolute;z-index:2;left:-5px;top:-6px;height:16px;min-width:16px;padding:0 4px;border-radius:8px;background:#153b34;color:#ffe08a;font-size:10px;line-height:14px;font-weight:700;font-style:normal;text-align:center;border:1px solid #e4c07a;box-shadow:0 1px 2px #0f0d0b55;pointer-events:none;box-sizing:border-box}
+.xy-bag .eq-slot .eq-own.shared{background:#7a2a18;color:#fff6df;border-color:#e4b35f}
+.xy-bag .eq-slot.eq-shared{background:linear-gradient(180deg,#fffbf0,#f0e4c8)}
+.xy-bag .eq-share-btn{flex:none;margin-left:auto;padding:4px 8px;min-height:28px;border-radius:99px;border:1px solid #b8934e;background:#fff6dc;color:#8f2f1c;font-size:10.5px;line-height:1.2;font-weight:700;letter-spacing:0;white-space:nowrap;cursor:pointer}
+.xy-bag .eq-owner{color:#8f2f1c!important;font-weight:600}
+.xy-bag .eq-pool-group{background:#fffdf3;border:1px solid #e2d3b4;border-radius:11px;padding:10px 12px}
+.xy-bag .eq-pool-group > strong{display:block;font-size:15px;color:#23463d;margin-bottom:4px}
+.xy-bag .eq-pool-row{display:flex;align-items:center;gap:6px;padding:7px 0;border-top:1px dashed #d8c8a64d}
+.xy-bag .eq-pool-info{flex:1;min-width:0}
+.xy-bag .eq-pool-info strong{display:block;font-size:13.5px;color:#23463d;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xy-bag .eq-pool-info small{margin:1px 0 0;font-size:11px;line-height:1.3;color:#536a60}
+.xy-bag .eq-pool-row.q4 .eq-pool-info strong{color:#a8761f}
+.xy-bag .eq-pool-row.q5 .eq-pool-info strong{color:#8f2f1c}
+.xy-bag .eq-pool-who{flex:none;font-size:11px;color:#7b8578;white-space:nowrap}
+.xy-bag .eq-pool-who.on{color:#267663;font-weight:700}
+.xy-bag .eq-pool-who.cur{color:#8f2f1c;font-weight:700}
+.xy-bag .eq-pool-act{flex:none}
+.xy-bag .eq-pool-act button{min-height:32px;padding:4px 9px;font-size:12px;border-radius:8px;letter-spacing:0;white-space:nowrap}
+.xy-bag .eq-pool-empty{display:block;margin:4px 0 0;color:#7b8578}
+@media(max-width:360px){
+  .xy-bag .eq-share-btn{font-size:9.5px;padding:3px 6px}
+  .xy-bag .eq-slot .eq-own{font-size:9px;height:15px;line-height:13px;padding:0 3px;left:-4px;top:-5px}
+  .xy-bag .eq-pool-row{flex-wrap:wrap;gap:4px 6px}
+  .xy-bag .eq-pool-info{flex:1 1 100%}
+  .xy-bag .eq-pool-act button{font-size:11px;padding:3px 7px}
+}
+@media(max-height:700px){
+  .xy-bag .eq-pool-group{padding:7px 10px}
+  .xy-bag .eq-pool-row{padding:5px 0}
+  .xy-bag .eq-pool-row small{margin-top:0}
+}
+

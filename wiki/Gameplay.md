@@ -1,6 +1,6 @@
 # 玩法与数值
 
-> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.19）。
+> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.20）。
 
 ## 战斗
 
@@ -25,13 +25,18 @@
 
 ## 装备与强化
 
-- **每人独立十槽**：每位英雄各自拥有独立的一套十槽（7 常装头/身/鞋/武器/项链/左戒/右戒 + 3 异宝法宝/坐骑/宠物）、3 个预设、强化等级与穿戴，互不共享；存档为 `heroGear[hero] = {slots, presets}`（旧共享 `slots/presets` 载入时自动迁移为四份，唐僧保留原 uid 与预设，其余重编号并重映射预设；新收徒入队且队长有装备进度、新人无进度时复制队长整套装备并重编号，旧档已迁移的四人模型不覆盖；旧 `relic/mount/pet` 指针兼容解锁）。
-- **装备字段**：`uid/slot/q(0-5 品阶)/school(六流派)/affixes/set/name/from/slotSet`；`qualityFor(lv)` 决定品阶上限。
-- **套装与属性**：`XY.SETS` 2/4/6 件加成，`setCounts(heroId)` / `heroGearStats(heroId)` / `heroStats(heroId)` 按角色汇总，`teamPower()` 累加每位出战英雄各自属性。
+- **归属分库（v0.4.20）**：十槽分「专属七槽」与「公共三槽」。专属七槽：头 / 衣 / 鞋 / 武器 / 法宝 / 坐骑 / 宠物，固定归属对应英雄（`item.owner=hid`，武器使用各英雄本命武器 `XY.HERO_WEAPON`），存 `heroGear[hid].slots.<id>={lv,items[],equipped}`，只能本人穿戴；公共三槽：项链（`neck`）与左右双戒（`ring`/`ring2` 归一到 `ring` 组），进入全队共享首饰库 `S.sharedGear={neck:{items:[]},ring:{items:[]}}`，无 `owner`，强化等级 `item.lv` 随首饰走（初始 0，clamp 0..120），换人佩戴保留；每英雄 `heroGear[hid].worn={neck,ring,ring2}` 存所戴 uid，全局 uid 唯一且同一件公共首饰全队仅一人佩戴；预设为十槽 `{slot:uid}`。
+- **公共首饰调配**：`setWear(heroId, slotId, uid)` 校验入队 / 归属组 / 同人双戒不可戴同件，自动清除他人对该 uid 的引用（调配转移），`null` 卸下；`autoWearShared(preferHero, item)` 在掉落时按 优先者→入队顺序 找空槽，满槽仅当新品阶更高时替换最弱一件；`autoBestAccessories(heroId)` 枚举未佩戴 + 本人佩戴的项链/双戒组合（>20000 取品阶前 20 + 当前，双戒 uid 不同），按 `XY.power` 严格提升选最优，支持一键最优。
+- **旧档迁移**：`migrateGear` 按 `hasHeroGear/hasShared/hasWorn` 分支：新格式清洗（冲突 uid 重编号、预设重映射、worn 过滤非法与跨组、clamp 强化等级、回填 `slotSet`）；旧每人独立档将各人共享首饰并入公共池（`item.lv` 沿用原槽位强化等级，空共享槽的 `lv>0` 按 `enhanceCostSum(lv)` 折银退回，原佩戴项回填 `worn`，预设按新 uid 重映射）；更早的共享旧档先转每人再入池，且二次加载幂等。
+- **每人独立十槽**：每位英雄的专属七槽、3 个预设与专属强化等级彼此独立；存档为 `heroGear[hero] = {slots, worn, presets}` + `sharedGear`；新收徒入队且队长有装备进度、新人无进度时 `inheritGear` 克隆队长专属七槽（生成四件本命专属装备、复制强化等级）并从公共池未佩戴首饰按品阶取 1 项链 + 2 戒指自动佩戴，不复制预设；旧档已迁移的四人模型不覆盖；旧 `relic/mount/pet` 指针兼容解锁。
+- **装备字段**：`uid/slot/q(0-5 品阶)/school(六流派)/affixes/set/name/from/slotSet`（公共首饰 `slot` 为 `neck`/`ring` 组）；`qualityFor(lv)` 决定品阶上限。
+- **套装与属性**：`XY.SETS` 2/4/6 件加成，`setCounts(heroId)` / `heroGearStats(heroId)` / `heroStats(heroId)` 按角色汇总（专属槽取本人装备，公共槽取 `worn` 指向的首饰），`teamPower()` 累加每位出战英雄各自属性。
 - **槽位套装**（v0.4.19，与旧 15 套并行）：`XY.SLOT_SETS` 衣装（body）/ 项链（neck）/ 戒指（ring）各 10 套，左右双戒共用戒指池；掉落 `makeGear` 末尾独立抽样 `slotSet`，不扰动原掉落随机序列，判重含 `slotSet`。品质定阶 `slotSetTier(q)`：凡/良/灵（q0-2）一阶、仙（q3-4）二阶、神（q5）三阶；对 body/neck/ring/ring2 穿戴装，按 `def.stats[i]` 满足 `min(3, tier + pair) >= i+1` 时叠加 `units[stat]·(i+1)·slotSetScale`（热更参数 `slotSetScale=0.25` 可关；`slotSetPair=1` 双戒同套共鸣 +1 阶，仅作用于双戒且封顶三阶）。旧档缺 / 非法 `slotSet` 由不含 uid 的 FNV-1a hash 幂等回填，四英雄属性一致。装备页新增「套装 · 图录」页展示 30 套分组与已得统计，与 `setCounts` 2/4/6 件加成并行结算。
-- **强化跟角色槽位**：`enhance(slotId, charmTier, defer, heroId)` / `autoEnhance` / `autoEnhanceAll` / `equip` / `preset` 均带可选 `heroId`（默认队长）；成功率 `enhanceRate(lv, charmTier)` 99% → 约 1%，强化符 5/10/20/30/50% **乘法叠乘**成功率，失败不掉级；银两消耗 `costBase + costLv·lv + costQuad·lv²`。
+- **强化**：`enhance(slotId, charmTier, defer, heroId)` 专属槽强化跟角色槽位、公共槽强化的是佩戴中的首饰（强化等级随首饰走）；未佩戴公共首饰返回「未佩戴首饰，无法强化」且不扣费不写盘；`autoEnhance` / `autoEnhanceAll` 按当前角色十槽计算（空公共槽不参与消耗与预算，`perSlot` 返回 `before/after:null`）；成功率 `enhanceRate(lv, charmTier)` 99% → 约 1%，强化符 5/10/20/30/50% **乘法叠乘**成功率，失败不掉级；银两消耗 `costBase + costLv·lv + costQuad·lv²`。
 - **一键强化**：按当前角色十槽计算；单槽最多 200 次预算；十槽两阶段（先对齐低槽到最高，再各强一次）。
-- **异宝与掉落**：`heroGearSkills(heroId)` 读取该英雄自己穿戴的法宝/坐骑/宠物 `skill` 映射 `XY.RELICS/MOUNTS/PETS` 作为战斗第 2/3/4 格技能；异宝首通 `unlockFor` 为四位英雄各自添加并自动穿戴；`drop(stageLv)` 为每位已入队英雄各掉一件（重复/低档折银，空槽或更高品阶自动穿戴），多人结算按英雄逐行显示「角色 · 品阶 · 装备」。
+- **掉落与奖励**：`makeGear` 按 `DROP_SLOTS` 权重（头/衣/鞋/武器各 1、项链 0.7、戒指 0.8）抽样；专属件 `owner=hid`、武器名取本命武器、30% 概率带关卡主题，公共件名为 `XY.ITEM_NAMES` 组名；`drop(stageLv)` 为每位已入队英雄各掉一件：专属同槽按 school/set/品阶/`slotSet` 判重折银，公共按同组判重折银（`QUALITY[q].silver`），否则入池并由 `autoWearShared` 自动佩戴更适者；`grants` 标 `shared:true` 与 `wearHero/wearSlot`，`reward()` 行前缀专属用英雄名、公共用「公共项链 / 公共戒指」，折银追加「折银 +N」、已自动佩戴追加「· X已戴」。
+- **异宝与战斗**：`heroGearSkills(heroId)` 读取该英雄自己穿戴的专属法宝/坐骑/宠物 `skill` 映射 `XY.RELICS/MOUNTS/PETS` 作为战斗第 2/3/4 格技能；异宝首通 `unlockFor` 为四位英雄各自添加并自动穿戴。
+- **装备页交互**：十槽徽标区分专属（英雄姓）与公共（「共」），`data-lib=hero/shared`；角色栏「公共首饰 N 件 ›」进入「首饰 · 公共库」页，可按行佩戴/卸下/调配（未入队禁用并提示）及一键最优；比较页公共槽标注「另一手已戴」禁用并展示「首饰强化」对比行，不显示角色强化行。
 
 ## 寻宝（抽卡）
 

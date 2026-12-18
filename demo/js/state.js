@@ -5,12 +5,14 @@ XY.State = (function () {
 
   function freshSlots() {
     var o = {};
-    XY.SLOTS.forEach(function (s) { o[s.id] = { lv: 0, items: [], equipped: 0 }; });
+    XY.SLOTS.forEach(function (s) { if (s.lib !== 'shared') o[s.id] = { lv: 0, items: [], equipped: 0 }; });
     return o;
   }
 
+  function freshWorn() { return { neck: null, ring: null, ring2: null }; }
+
   function freshGear() {
-    return { slots: freshSlots(), presets: [null, null, null] };
+    return { slots: freshSlots(), worn: freshWorn(), presets: [null, null, null] };
   }
 
   function freshHeroGear() {
@@ -18,6 +20,21 @@ XY.State = (function () {
     XY.HERO_ORDER.forEach(function (id) { o[id] = freshGear(); });
     return o;
   }
+
+  function freshSharedGear() { return { neck: { items: [] }, ring: { items: [] } }; }
+
+  function clampLv(v) {
+    var n = Math.floor(Number(v));
+    if (!Number.isFinite(n) || n < 0) n = 0;
+    return Math.min(XY.ENHANCE.max, n);
+  }
+  function sharedGroup(slotId) { return slotId === 'neck' ? 'neck' : (slotId === 'ring' || slotId === 'ring2') ? 'ring' : null; }
+  function isShared(slotId) {
+    var sl = XY.SLOT_MAP && XY.SLOT_MAP[slotId];
+    return !!(sl && sl.lib === 'shared');
+  }
+  function heroSlots() { return XY.SLOTS.filter(function (sl) { return sl.lib !== 'shared'; }); }
+  function sharedSlots() { return XY.SLOTS.filter(function (sl) { return sl.lib === 'shared'; }); }
 
   function slotSetGroup(slotId) { return slotId === 'ring2' ? 'ring' : slotId; }
   function slotSetPool(slotId) {
@@ -41,46 +58,223 @@ XY.State = (function () {
     return h >>> 0;
   }
 
-  function cleanBox(src, sl) {
+  function claimUid(old, used) {
+    var uid = Math.floor(Number(old)) || 0;
+    if (uid > 0 && !used[uid]) {
+      used[uid] = true;
+      S.uid = Math.max(S.uid, uid + 1);
+      return uid;
+    }
+    var n = S.uid++;
+    while (used[n]) n = S.uid++;
+    used[n] = true;
+    return n;
+  }
+
+  /* 专属槽：物品归属强制等于容器英雄；uid 冲突重编号并记入 renameMap 供预设重映射 */
+  function cleanExclusiveBox(src, sl, hid, used, renameMap) {
     var box = src && typeof src === 'object' ? src : { lv: 0, items: [], equipped: 0 };
-    box.lv = Math.min(XY.ENHANCE.max, Math.max(0, Math.floor(box.lv) || 0));
+    box.lv = clampLv(box.lv);
     if (!Array.isArray(box.items)) box.items = [];
+    var items = [];
     box.items.forEach(function (it) {
       if (!it || typeof it !== 'object') return;
-      if (!it.slot) it.slot = sl.id;
-      if (!it.uid) it.uid = S.uid++;
-      S.uid = Math.max(S.uid, it.uid + 1);
+      var rawUid = Math.floor(Number(it.uid)) || 0;
+      var uid = claimUid(rawUid, used);
+      if (rawUid && renameMap && renameMap[rawUid] == null) renameMap[rawUid] = uid;
+      it.uid = uid;
+      it.slot = sl.id;
+      it.owner = hid;
       if (!sl.catalog) {
         if (!it.affixes) it.affixes = rollAffixes(it.q, true);
         var ssPool = slotSetPool(sl.id);
         if (ssPool && !slotSetValid(sl, it.slotSet)) it.slotSet = ssPool[slotSetHash(it, sl) % ssPool.length];
       }
+      items.push(it);
     });
-    if (!box.items[box.equipped]) box.equipped = 0;
+    box.items = items;
+    var eq = Math.floor(Number(box.equipped)) || 0;
+    box.equipped = box.items[eq] ? eq : 0;
     return box;
   }
 
-  function cloneGear(src, keepUid) {
+  /* 公共首饰：无 owner、带随物品走的 lv，ring2 归一为 ring 池 */
+  function cleanSharedItem(it, group, lv, used, renameMap) {
+    var rawUid = Math.floor(Number(it.uid)) || 0;
+    var uid = claimUid(rawUid, used);
+    if (rawUid && renameMap && renameMap[rawUid] == null) renameMap[rawUid] = uid;
+    it.uid = uid;
+    it.slot = group;
+    delete it.owner;
+    it.lv = clampLv(lv);
+    if (it.q == null) it.q = 0;
+    if (!it.affixes) it.affixes = rollAffixes(it.q, true);
+    var gsl = { id: group };
+    var ssPool = slotSetPool(group);
+    if (ssPool && !slotSetValid(gsl, it.slotSet)) it.slotSet = ssPool[slotSetHash(it, gsl) % ssPool.length];
+    return it;
+  }
+
+  function normPresets(src) {
+    var out = [null, null, null];
+    for (var i = 0; i < 3; i++) {
+      var p = Array.isArray(src) ? src[i] : null;
+      if (!p || typeof p !== 'object' || Array.isArray(p)) continue;
+      var rec = {};
+      XY.SLOTS.forEach(function (sl) {
+        var v = Number(p[sl.id]);
+        if (p[sl.id] != null && Number.isFinite(v) && v > 0) rec[sl.id] = Math.floor(v);
+      });
+      out[i] = rec;
+    }
+    return out;
+  }
+
+  function remapPresets(src, maps) {
+    return normPresets(src).map(function (rec) {
+      if (!rec) return null;
+      var o = {};
+      XY.SLOTS.forEach(function (sl) {
+        if (rec[sl.id] == null) return;
+        var uid = rec[sl.id];
+        var map = isShared(sl.id) ? maps[sharedGroup(sl.id)] : (maps[sl.id] || null);
+        if (map && map[uid] != null) uid = map[uid];
+        o[sl.id] = uid;
+      });
+      return o;
+    });
+  }
+
+  function enhanceCostSum(lv) {
+    var total = 0;
+    for (var i = 0; i < lv; i++) total += XY.ENHANCE.cost(i);
+    return total;
+  }
+
+  /* 新格式：heroGear 仅含专属槽 + worn；sharedGear 为全队公共首饰池 */
+  function migrateNew(raw, used) {
+    var shared = freshSharedGear();
+    var maps = { neck: {}, ring: {} };
+    ['neck', 'ring'].forEach(function (group) {
+      var src = raw.sharedGear && raw.sharedGear[group];
+      var items = src && Array.isArray(src.items) ? src.items : [];
+      var out = [];
+      items.forEach(function (it) {
+        if (!it || typeof it !== 'object') return;
+        out.push(cleanSharedItem(it, group, it.lv != null ? it.lv : 0, used, maps[group]));
+      });
+      shared[group].items = out;
+    });
+    var out = {};
+    var wornUsed = {};
+    XY.HERO_ORDER.forEach(function (hid) {
+      var src = raw.heroGear && raw.heroGear[hid] && typeof raw.heroGear[hid] === 'object' ? raw.heroGear[hid] : null;
+      var slots = {}, mapsH = {};
+      heroSlots().forEach(function (sl) {
+        var slotMap = {};
+        slots[sl.id] = cleanExclusiveBox(src && src.slots && src.slots[sl.id], sl, hid, used, slotMap);
+        mapsH[sl.id] = slotMap;
+      });
+      var allMaps = Object.assign({ neck: maps.neck, ring: maps.ring }, mapsH);
+      var presets = remapPresets(src && src.presets, allMaps);
+      var worn = freshWorn();
+      var rawWorn = src && src.worn && typeof src.worn === 'object' ? src.worn : {};
+      ['neck', 'ring', 'ring2'].forEach(function (sid) {
+        if (rawWorn[sid] == null) return;
+        var v = Math.floor(Number(rawWorn[sid]));
+        if (!Number.isFinite(v) || v <= 0) return;
+        var group = sharedGroup(sid);
+        var map = maps[group];
+        var uid = map[v] != null ? map[v] : v;
+        if (!shared[group].items.some(function (it) { return it.uid === uid; })) return;
+        if (wornUsed[uid]) return;
+        worn[sid] = uid;
+        wornUsed[uid] = true;
+      });
+      out[hid] = { slots: slots, worn: worn, presets: presets };
+    });
+    return { heroGear: out, sharedGear: shared };
+  }
+
+  /* v0.4.17-19 每人独立十槽 → 专属归位 + 首饰合并入公共池，强化等级随首饰带走 */
+  function migratePerHero(rawHeroGear, used) {
+    var out = {}, shared = freshSharedGear(), maps = { neck: {}, ring: {} };
+    var refund = 0;
+    XY.HERO_ORDER.forEach(function (hid) {
+      var src = rawHeroGear && rawHeroGear[hid] && typeof rawHeroGear[hid] === 'object' ? rawHeroGear[hid] : null;
+      var srcSlots = src && src.slots && typeof src.slots === 'object' ? src.slots : {};
+      var slots = {}, mapsH = {};
+      heroSlots().forEach(function (sl) {
+        var slotMap = {};
+        slots[sl.id] = cleanExclusiveBox(srcSlots[sl.id], sl, hid, used, slotMap);
+        mapsH[sl.id] = slotMap;
+      });
+      var worn = freshWorn();
+      ['neck', 'ring', 'ring2'].forEach(function (sid) {
+        var sb = srcSlots[sid];
+        if (!sb || typeof sb !== 'object') return;
+        var lv = clampLv(sb.lv);
+        var rawItems = Array.isArray(sb.items) ? sb.items.filter(function (it) { return it && typeof it === 'object'; }) : [];
+        if (lv > 0 && !rawItems.length) refund += enhanceCostSum(lv);
+        if (!rawItems.length) return;
+        var group = sharedGroup(sid);
+        var eq = Math.floor(Number(sb.equipped)) || 0;
+        if (eq < 0 || eq >= rawItems.length) eq = 0;
+        var uids = [];
+        rawItems.forEach(function (it) {
+          var uid = cleanSharedItem(it, group, lv, used, maps[group]).uid;
+          shared[group].items.push(it);
+          uids.push(uid);
+        });
+        worn[sid] = uids[eq];
+      });
+      var allMaps = Object.assign({ neck: maps.neck, ring: maps.ring }, mapsH);
+      out[hid] = { slots: slots, worn: worn, presets: remapPresets(src && src.presets, allMaps) };
+    });
+    if (refund) S.silver = (Number(S.silver) || 0) + refund;
+    return { heroGear: out, sharedGear: shared };
+  }
+
+  /* 更早的共享十槽档：先清洗并复制为四份独立装备（tang 保留原 uid，其余重编号），再按每人独立迁移 */
+  function cleanLegacyBox(src, sl, used) {
+    var box = src && typeof src === 'object' ? src : { lv: 0, items: [], equipped: 0 };
+    box.lv = clampLv(box.lv);
+    if (!Array.isArray(box.items)) box.items = [];
+    var items = [];
+    box.items.forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      it.uid = claimUid(Math.floor(Number(it.uid)) || 0, used);
+      if (!it.slot) it.slot = sl.id;
+      if (!sl.catalog) {
+        if (!it.affixes) it.affixes = rollAffixes(it.q, true);
+        var ssPool = slotSetPool(sl.id);
+        if (ssPool && !slotSetValid(sl, it.slotSet)) it.slotSet = ssPool[slotSetHash(it, sl) % ssPool.length];
+      }
+      items.push(it);
+    });
+    box.items = items;
+    var eq = Math.floor(Number(box.equipped)) || 0;
+    box.equipped = box.items[eq] ? eq : 0;
+    return box;
+  }
+
+  function cloneLegacyGear(src, used) {
     var map = {}, slots = {};
     XY.SLOTS.forEach(function (sl) {
       var sb = src && src.slots && src.slots[sl.id] ? src.slots[sl.id] : { lv: 0, items: [], equipped: 0 };
       var items = (sb.items || []).map(function (it) {
         var copy = JSON.parse(JSON.stringify(it));
-        if (!keepUid) {
-          var old = it.uid;
-          copy.uid = S.uid++;
-          map[old] = copy.uid;
-        }
+        var old = it.uid;
+        copy.uid = claimUid(0, used);
+        map[old] = copy.uid;
         return copy;
       });
-      var eq = Math.floor(sb.equipped) || 0;
-      if (!items[eq]) eq = 0;
-      slots[sl.id] = { lv: sb.lv || 0, items: items, equipped: eq };
+      var eq = Math.floor(Number(sb.equipped)) || 0;
+      slots[sl.id] = { lv: clampLv(sb.lv), items: items, equipped: items[eq] ? eq : 0 };
     });
     var presets = [null, null, null].map(function (_, i) {
       var p = src && Array.isArray(src.presets) ? src.presets[i] : null;
-      if (!p) return null;
-      if (keepUid) return JSON.parse(JSON.stringify(p));
+      if (!p || typeof p !== 'object') return null;
       var out = {};
       XY.SLOTS.forEach(function (sl) {
         if (p[sl.id] != null && map[p[sl.id]] != null) out[sl.id] = map[p[sl.id]];
@@ -90,35 +284,29 @@ XY.State = (function () {
     return { slots: slots, presets: presets };
   }
 
-  /* 旧档全队共享装备 → 复制为每人独立一份（tang 保留原 uid，其余重新编号） */
-  function migrateGear(raw) {
-    var out = {};
-    var hasHeroGear = raw.heroGear && typeof raw.heroGear === 'object' && !Array.isArray(raw.heroGear);
-    if (hasHeroGear) {
-      XY.HERO_ORDER.forEach(function (hid) {
-        var src = raw.heroGear[hid] && typeof raw.heroGear[hid] === 'object' ? raw.heroGear[hid] : null;
-        var slots = {};
-        XY.SLOTS.forEach(function (sl) {
-          slots[sl.id] = cleanBox(src && src.slots && src.slots[sl.id], sl);
-        });
-        var presets = src && Array.isArray(src.presets) ? src.presets.slice(0, 3) : [null, null, null];
-        while (presets.length < 3) presets.push(null);
-        out[hid] = { slots: slots, presets: presets };
-      });
-      return out;
-    }
-    var shared = { slots: {}, presets: [null, null, null] };
-    XY.SLOTS.forEach(function (sl) {
-      shared.slots[sl.id] = cleanBox(raw.slots && raw.slots[sl.id], sl);
-    });
-    if (Array.isArray(raw.presets)) {
-      shared.presets = raw.presets.slice(0, 3);
-      while (shared.presets.length < 3) shared.presets.push(null);
-    }
+  function migrateLegacy(raw, used) {
+    var slots = {};
+    XY.SLOTS.forEach(function (sl) { slots[sl.id] = cleanLegacyBox(raw.slots && raw.slots[sl.id], sl, used); });
+    var base = { slots: slots, presets: normPresets(raw.presets) };
+    var per = {};
     XY.HERO_ORDER.forEach(function (hid, i) {
-      out[hid] = i === 0 ? shared : cloneGear(shared, false);
+      per[hid] = i === 0 ? base : cloneLegacyGear(base, used);
     });
-    return out;
+    /* 旧档 uid 已在 cleanLegacyBox/cloneLegacyGear 分配完毕，此处用新表校验归属，避免二次重编号 */
+    return migratePerHero(per, {});
+  }
+
+  function migrateGear(raw) {
+    var used = {};
+    var hasHeroGear = raw.heroGear && typeof raw.heroGear === 'object' && !Array.isArray(raw.heroGear);
+    var hasShared = raw.sharedGear && typeof raw.sharedGear === 'object' && !Array.isArray(raw.sharedGear);
+    var hasWorn = hasHeroGear && XY.HERO_ORDER.some(function (hid) {
+      var g = raw.heroGear[hid];
+      return !!(g && g.worn && typeof g.worn === 'object');
+    });
+    if (hasHeroGear && hasShared && hasWorn) return migrateNew(raw, used);
+    if (hasHeroGear) return migratePerHero(raw.heroGear, used);
+    return migrateLegacy(raw, used);
   }
 
   function heroKey(id) {
@@ -130,23 +318,253 @@ XY.State = (function () {
       if (!S.heroGear) S.heroGear = {};
       S.heroGear[key] = freshGear();
     }
-    return S.heroGear[key];
+    var g = S.heroGear[key];
+    if (!g.slots) g.slots = freshSlots();
+    if (!g.worn) g.worn = freshWorn();
+    if (!Array.isArray(g.presets)) g.presets = [null, null, null];
+    return g;
   }
   function slotsOf(id) { return gearOf(id).slots; }
   function boxOf(slotId, id) { return slotsOf(id)[slotId]; }
+  function sharedGear() {
+    if (!S.sharedGear || typeof S.sharedGear !== 'object') S.sharedGear = freshSharedGear();
+    ['neck', 'ring'].forEach(function (g) {
+      if (!S.sharedGear[g]) S.sharedGear[g] = { items: [] };
+      if (!Array.isArray(S.sharedGear[g].items)) S.sharedGear[g].items = [];
+    });
+    return S.sharedGear;
+  }
+  function poolOf(slotId) {
+    var group = sharedGroup(slotId);
+    if (!group) return null;
+    return sharedGear()[group].items;
+  }
+  function wornUid(heroId, slotId) {
+    if (isShared(slotId)) {
+      var g = gearOf(heroId);
+      var v = g.worn && g.worn[slotId];
+      return v == null ? null : v;
+    }
+    var it = wornItem(heroId, slotId);
+    return it ? it.uid : null;
+  }
+  function wornItem(heroId, slotId) {
+    if (isShared(slotId)) {
+      var uid = wornUid(heroId, slotId);
+      if (uid == null) return null;
+      var pool = poolOf(slotId) || [];
+      for (var i = 0; i < pool.length; i++) if (pool[i].uid === uid) return pool[i];
+      return null;
+    }
+    var box = boxOf(slotId, heroId);
+    return box && box.items[box.equipped] ? box.items[box.equipped] : null;
+  }
+  function wornBy(uid) {
+    if (uid == null) return null;
+    for (var i = 0; i < XY.HERO_ORDER.length; i++) {
+      var hid = XY.HERO_ORDER[i];
+      var g = S.heroGear && S.heroGear[hid];
+      if (!g || !g.worn) continue;
+      var slots = ['neck', 'ring', 'ring2'];
+      for (var j = 0; j < slots.length; j++) {
+        if (g.worn[slots[j]] === uid) return { hero: hid, slot: slots[j] };
+      }
+    }
+    return null;
+  }
+  function setWear(heroId, slotId, uid, defer) {
+    var group = sharedGroup(slotId);
+    if (!group || !XY.HEROES[heroId]) return false;
+    if (!S.heroes || S.heroes.indexOf(heroId) < 0) return false;
+    var g = S.heroGear && S.heroGear[heroId];
+    if (!g) return false;
+    if (!g.worn) g.worn = freshWorn();
+    if (uid == null) {
+      if (g.worn[slotId] == null) return true;
+      g.worn[slotId] = null;
+      if (!defer) save();
+      return true;
+    }
+    var target = Math.floor(Number(uid));
+    if (!Number.isFinite(target) || target <= 0) return false;
+    var pool = poolOf(slotId) || [];
+    var exists = false;
+    for (var i = 0; i < pool.length; i++) if (pool[i].uid === target) { exists = true; break; }
+    if (!exists) return false;
+    if (group === 'ring') {
+      var other = slotId === 'ring' ? 'ring2' : 'ring';
+      if (g.worn[other] === target) return false;
+    }
+    XY.HERO_ORDER.forEach(function (hid) {
+      var og = S.heroGear[hid];
+      if (!og || !og.worn || og === g) return;
+      ['neck', 'ring', 'ring2'].forEach(function (sid) {
+        if (og.worn[sid] === target) og.worn[sid] = null;
+      });
+    });
+    if (g.worn[slotId] === target) return true;
+    g.worn[slotId] = target;
+    if (!defer) save();
+    return true;
+  }
+  function slotLv(heroId, slotId) {
+    if (isShared(slotId)) {
+      var it = wornItem(heroId, slotId);
+      return it ? clampLv(it.lv) : null;
+    }
+    var box = boxOf(slotId, heroId);
+    return box ? clampLv(box.lv) : null;
+  }
+  function autoWearShared(preferHero, item) {
+    if (!item || !item.uid) return null;
+    var group = sharedGroup(item.slot);
+    if (!group) return null;
+    var pool = poolOf(group) || [];
+    var exists = false;
+    for (var i = 0; i < pool.length; i++) if (pool[i].uid === item.uid) { exists = true; break; }
+    if (!exists) return null;
+    if (wornBy(item.uid)) return null;
+    var ids = XY.HERO_ORDER.filter(function (id) { return S.heroes.indexOf(id) >= 0; });
+    if (!ids.length) ids = [XY.HERO_ORDER[0]];
+    var order = [];
+    var pref = (preferHero && XY.HEROES[preferHero]) ? preferHero : ids[0];
+    if (ids.indexOf(pref) >= 0) order.push(pref);
+    ids.forEach(function (id) { if (order.indexOf(id) < 0) order.push(id); });
+    var targetSlots = group === 'ring' ? ['ring', 'ring2'] : ['neck'];
+    for (var a = 0; a < order.length; a++) {
+      var hid = order[a];
+      var g = gearOf(hid);
+      for (var b = 0; b < targetSlots.length; b++) {
+        var sid = targetSlots[b];
+        if (g.worn[sid] == null && setWear(hid, sid, item.uid, true)) return { hero: hid, slot: sid };
+      }
+    }
+    var weakest = null;
+    for (var c = 0; c < order.length; c++) {
+      var h2 = order[c];
+      var g2 = gearOf(h2);
+      for (var d = 0; d < targetSlots.length; d++) {
+        var s2 = targetSlots[d];
+        var wid = g2.worn[s2];
+        if (wid == null) continue;
+        var worn = null;
+        for (var e = 0; e < pool.length; e++) if (pool[e].uid === wid) { worn = pool[e]; break; }
+        if (!worn) continue;
+        if (!weakest || (worn.q || 0) < (weakest.item.q || 0)) weakest = { hero: h2, slot: s2, item: worn };
+      }
+    }
+    if (weakest && (item.q || 0) > (weakest.item.q || 0)) {
+      if (setWear(weakest.hero, weakest.slot, item.uid, true)) return { hero: weakest.hero, slot: weakest.slot };
+    }
+    return null;
+  }
+  function autoBestAccessories(heroId, defer) {
+    var hid = heroId;
+    if (!XY.HEROES[hid] || !S.heroes || S.heroes.indexOf(hid) < 0 || !S.heroGear || !S.heroGear[hid]) {
+      return { changed: false, powerBefore: 0, powerAfter: 0 };
+    }
+    var g = gearOf(hid);
+    var sg = sharedGear();
+    function usable(pool) {
+      var out = [];
+      pool.forEach(function (it) {
+        var w = wornBy(it.uid);
+        if (!w || w.hero === hid) out.push(it);
+      });
+      return out;
+    }
+    var neckAll = usable(sg.neck.items).slice().sort(function (a, b) { return a.uid - b.uid; });
+    var ringAll = usable(sg.ring.items).slice().sort(function (a, b) { return a.uid - b.uid; });
+    var combo = (neckAll.length + 1) * (1 + ringAll.length + ringAll.length * (ringAll.length - 1));
+    if (combo > 20000) {
+      function top(list) {
+        var sorted = list.slice().sort(function (a, b) {
+          return ((b.q || 0) - (a.q || 0)) || (a.uid - b.uid);
+        });
+        var pick = sorted.slice(0, 20);
+        ['neck', 'ring', 'ring2'].forEach(function (sid) {
+          var uid = g.worn[sid];
+          if (uid == null) return;
+          var cur = null;
+          list.forEach(function (it) { if (it.uid === uid) cur = it; });
+          if (cur && pick.indexOf(cur) < 0) pick.push(cur);
+        });
+        return pick;
+      }
+      neckAll = top(neckAll);
+      ringAll = top(ringAll);
+      neckAll.sort(function (a, b) { return a.uid - b.uid; });
+      ringAll.sort(function (a, b) { return a.uid - b.uid; });
+    }
+    var old = { neck: g.worn.neck == null ? null : g.worn.neck, ring: g.worn.ring == null ? null : g.worn.ring, ring2: g.worn.ring2 == null ? null : g.worn.ring2 };
+    g.worn.neck = old.neck; g.worn.ring = old.ring; g.worn.ring2 = old.ring2;
+    var powerBefore = XY.power(heroGearStats(hid));
+    var best = { neck: old.neck, ring: old.ring, ring2: old.ring2, power: powerBefore };
+    var neckOpts = [null].concat(neckAll);
+    var ringOpts = [null].concat(ringAll);
+    for (var i = 0; i < neckOpts.length; i++) {
+      var ni = neckOpts[i];
+      for (var a = 0; a < ringOpts.length; a++) {
+        var ra = ringOpts[a];
+        for (var b = 0; b < ringOpts.length; b++) {
+          var rb = ringOpts[b];
+          if (ra && rb && ra.uid === rb.uid) continue;
+          g.worn.neck = ni ? ni.uid : null;
+          g.worn.ring = ra ? ra.uid : null;
+          g.worn.ring2 = rb ? rb.uid : null;
+          var p = XY.power(heroGearStats(hid));
+          if (p > best.power) best = { neck: g.worn.neck, ring: g.worn.ring, ring2: g.worn.ring2, power: p };
+        }
+      }
+    }
+    var changed = best.neck !== old.neck || best.ring !== old.ring || best.ring2 !== old.ring2;
+    g.worn.neck = best.neck; g.worn.ring = best.ring; g.worn.ring2 = best.ring2;
+    if (changed && !defer) save();
+    return { changed: changed, powerBefore: powerBefore, powerAfter: best.power };
+  }
   function gearProgress(g) {
     if (!g) return false;
+    if (g.worn && ['neck', 'ring', 'ring2'].some(function (sid) { return g.worn[sid] != null; })) return true;
     return XY.SLOTS.some(function (sl) {
+      if (isShared(sl.id)) return false;
       var b = g.slots && g.slots[sl.id];
       return !!b && (b.lv > 0 || (b.items && b.items.length > 0));
     });
   }
-  function inheritGear(targetId, sourceId) {
+  function inheritGear(targetId, sourceId, lv) {
     if (!XY.HEROES[targetId] || targetId === sourceId) return false;
+    if (!S.heroes || S.heroes.indexOf(targetId) < 0) return false;
     var src = S.heroGear && S.heroGear[sourceId];
     if (!src || !gearProgress(src)) return false;
     if (S.heroGear[targetId] && gearProgress(S.heroGear[targetId])) return false;
-    S.heroGear[targetId] = cloneGear(src, false);
+    var lvN = Math.max(1, Math.floor(Number(lv) || 1));
+    var g = freshGear();
+    ['head', 'body', 'shoe', 'weapon'].forEach(function (sid) {
+      var q = qualityFor(lvN), school = pickWeighted(XY.schoolWeights(lvN));
+      var pool = XY.ITEM_NAMES[sid] || [];
+      var name = sid === 'weapon' ? XY.HERO_WEAPON[targetId] : pool[Math.floor(Math.random() * pool.length)];
+      var item = { uid: S.uid++, slot: sid, q: q, school: school, affixes: rollAffixes(q), name: name || sid, set: school, from: lvN, owner: targetId };
+      var ssPool = slotSetPool(sid);
+      if (ssPool) item.slotSet = ssPool[Math.floor(Math.random() * ssPool.length)];
+      g.slots[sid].items.push(item);
+      g.slots[sid].equipped = 0;
+    });
+    heroSlots().forEach(function (sl) {
+      var sb = src.slots && src.slots[sl.id];
+      if (sb) g.slots[sl.id].lv = clampLv(sb.lv);
+    });
+    S.heroGear[targetId] = g;
+    var sg = sharedGear();
+    ['neck', 'ring'].forEach(function (group) {
+      var need = group === 'neck' ? 1 : 2;
+      var picks = sg[group].items.filter(function (it) { return !wornBy(it.uid); }).sort(function (a, b) {
+        return ((b.q || 0) - (a.q || 0)) || (a.uid - b.uid);
+      }).slice(0, need);
+      var slotsWanted = group === 'neck' ? ['neck'] : ['ring', 'ring2'];
+      picks.forEach(function (it, i) {
+        if (slotsWanted[i]) setWear(targetId, slotsWanted[i], it.uid, true);
+      });
+    });
     return true;
   }
 
@@ -172,6 +590,7 @@ XY.State = (function () {
       silver: 320,
       charms: { 5: 2, 10: 0, 20: 0, 30: 0, 50: 0 },
       heroGear: freshHeroGear(),
+      sharedGear: freshSharedGear(),
       speed: 2,
       uid: 1,
       cleared: {},
@@ -195,7 +614,22 @@ XY.State = (function () {
     if (!Array.isArray(S.heroes)) S.heroes = ['tang'];
     if (!Number.isFinite(S.uid) || S.uid < 1) S.uid = 1;
     var legacyGear = { relic: S.relic, mount: S.mount, pet: S.pet };
-    S.heroGear = migrateGear(raw);
+    var mig = migrateGear(raw);
+    S.heroGear = mig.heroGear;
+    S.sharedGear = mig.sharedGear;
+    var maxUid = 0;
+    XY.HERO_ORDER.forEach(function (hid) {
+      var g = S.heroGear[hid];
+      if (!g) return;
+      heroSlots().forEach(function (sl) {
+        var itms = g.slots && g.slots[sl.id] && g.slots[sl.id].items || [];
+        itms.forEach(function (it) { if (it && it.uid > maxUid) maxUid = it.uid; });
+      });
+    });
+    ['neck', 'ring'].forEach(function (group) {
+      ((S.sharedGear[group] && S.sharedGear[group].items) || []).forEach(function (it) { if (it && it.uid > maxUid) maxUid = it.uid; });
+    });
+    S.uid = Math.max(S.uid, maxUid + 1);
     delete S.slots; delete S.presets; delete S.relic; delete S.mount; delete S.pet;
     XY.STAGES.forEach(function (stage) {
       if (legacy && stage.id < Math.min(S.maxStage, 10)) S.cleared[stage.id] = true;
@@ -233,6 +667,7 @@ XY.State = (function () {
     if (S.uid > 1 || S.silver !== 320) return false;
     if (S.heroes.length > 1) return false;
     if (XY.HERO_ORDER.some(function (id) { return gearProgress(S.heroGear && S.heroGear[id]); })) return false;
+    if (S.sharedGear && ['neck', 'ring'].some(function (g) { return S.sharedGear[g] && S.sharedGear[g].items && S.sharedGear[g].items.length; })) return false;
     if (Object.keys(S.cleared || {}).length) return false;
     if (XY.Meta && XY.Meta.hasProgress && XY.Meta.hasProgress(S.meta)) return false;
     var c0 = { 5: 2, 10: 0, 20: 0, 30: 0, 50: 0 };
@@ -267,44 +702,70 @@ XY.State = (function () {
     return out;
   }
 
-  function makeGear(lv) {
-    var gearSlots = XY.SLOTS.filter(function (sl) { return !sl.catalog; });
-    var idx = Math.floor(Math.random() * gearSlots.length), slot = gearSlots[idx];
+  function makeGear(lv, heroId) {
+    var choices = XY.DROP_SLOTS.map(function (id) { return { id: id, w: XY.DROP_WEIGHTS[id] || 1 }; });
+    var sid = pickWeighted(choices);
+    var idx = XY.DROP_SLOTS.indexOf(sid);
+    var hid = (heroId && XY.HEROES[heroId]) ? heroId : ((S.heroes && S.heroes[0]) || XY.HERO_ORDER[0]);
+    var shared = isShared(sid), group = shared ? sharedGroup(sid) : null;
     var q = qualityFor(lv), school = pickWeighted(XY.schoolWeights(lv));
-    var pool = XY.ITEM_NAMES[slot.id], volume = Math.floor((lv - 1) / 9);
-    var theme = idx < 6 && Math.random() < 0.3;
+    var volume = Math.floor((lv - 1) / 9);
+    var pool = shared ? XY.ITEM_NAMES[group] : XY.ITEM_NAMES[sid];
+    var theme = sid !== 'weapon' && Math.random() < 0.3;
+    var name;
+    if (sid === 'weapon') name = XY.HERO_WEAPON[hid];
+    else if (theme) name = XY.STAGES[volume * 9 + idx].prize;
+    else name = pool[Math.floor(Math.random() * pool.length)];
     var item = {
-      uid: S.uid++, slot: slot.id, q: q, school: school, affixes: rollAffixes(q),
-      name: theme ? XY.STAGES[volume * 9 + idx].prize : pool[Math.floor(Math.random() * pool.length)],
-      set: theme ? XY.SETS[volume].id : school, from: lv
+      uid: S.uid++, slot: shared ? group : sid, q: q, school: school, affixes: rollAffixes(q),
+      name: name, set: theme ? XY.SETS[volume].id : school, from: lv
     };
-    var ssPool = slotSetPool(slot.id);
+    if (shared) item.lv = 0;
+    else item.owner = hid;
+    var ssPool = slotSetPool(shared ? group : sid);
     if (ssPool) item.slotSet = ssPool[Math.floor(Math.random() * ssPool.length)];
     return item;
   }
 
-  /* 掉落：每位已入队英雄各自一件；重复或低档 → 折银 */
+  /* 掉落：每位已入队英雄各一件；专属入个人槽，公共首饰入全队池并自动择人佩戴；重复或低档 → 折银 */
   function drop(stageLv, defer) {
     var ids = XY.HERO_ORDER.filter(function (id) { return S.heroes.indexOf(id) >= 0; });
     if (!ids.length) ids = [XY.HERO_ORDER[0]];
     var grants = [], main = null;
     ids.forEach(function (hid) {
-      var item = makeGear(stageLv);
-      var slot = slotsOf(hid)[item.slot];
-      var better = slot.items.some(function (it) {
-        return it.school === item.school && it.set === item.set && it.q >= item.q && (it.slotSet || '') === (item.slotSet || '');
-      });
+      var item = makeGear(stageLv, hid);
       var res;
-      if (better) {
-        var silver = XY.QUALITY[item.q].silver;
-        S.silver += silver;
-        res = { type: 'silver', silver: silver, item: item, hero: hid };
+      if (isShared(item.slot)) {
+        var group = sharedGroup(item.slot);
+        var pool = poolOf(group);
+        item.slot = group;
+        var better = pool.some(function (it) {
+          return it.school === item.school && it.set === item.set && it.q >= item.q && (it.slotSet || '') === (item.slotSet || '');
+        });
+        if (better) {
+          var silver = XY.QUALITY[item.q].silver;
+          S.silver += silver;
+          res = { type: 'silver', silver: silver, item: item, hero: null, shared: true };
+        } else {
+          pool.push(item);
+          var wear = autoWearShared(hid, item);
+          res = { type: 'gear', item: item, hero: null, shared: true, wearHero: wear ? wear.hero : null, wearSlot: wear ? wear.slot : null };
+        }
       } else {
-        var cur = slot.items[slot.equipped];
-        slot.items.push(item);
-        // 空槽或品阶更高 → 自动穿上，避免忘穿装备卡关
-        if (!cur || item.q > cur.q) slot.equipped = slot.items.length - 1;
-        res = { type: 'gear', item: item, hero: hid };
+        var slot = slotsOf(hid)[item.slot];
+        var dup = slot.items.some(function (it) {
+          return it.school === item.school && it.set === item.set && it.q >= item.q && (it.slotSet || '') === (item.slotSet || '');
+        });
+        if (dup) {
+          var silver2 = XY.QUALITY[item.q].silver;
+          S.silver += silver2;
+          res = { type: 'silver', silver: silver2, item: item, hero: hid };
+        } else {
+          var cur = slot.items[slot.equipped];
+          slot.items.push(item);
+          if (!cur || item.q > cur.q) slot.equipped = slot.items.length - 1;
+          res = { type: 'gear', item: item, hero: hid };
+        }
       }
       grants.push(res);
       if (!main) main = res;
@@ -336,12 +797,18 @@ XY.State = (function () {
     return out;
   }
 
-  function setCounts(heroId, candidate) {
+  function setCounts(heroId, candidate, candidateSlot) {
     var slots = slotsOf(heroId);
+    var candSlot = candidateSlot || (candidate && candidate.slot) || null;
     var counts = {};
     XY.SLOTS.filter(function (sl) { return !sl.catalog; }).forEach(function (sl) {
-      var box = slots[sl.id];
-      var it = candidate && candidate.slot === sl.id ? candidate : box.items[box.equipped];
+      var it;
+      if (isShared(sl.id)) {
+        it = candidate && candSlot === sl.id ? candidate : wornItem(heroId, sl.id);
+      } else {
+        var box = slots[sl.id];
+        it = candidate && candSlot === sl.id ? candidate : (box ? box.items[box.equipped] : null);
+      }
       if (it) counts[it.set] = (counts[it.set] || 0) + 1;
     });
     return counts;
@@ -374,31 +841,47 @@ XY.State = (function () {
   }
   function slotSetCounts() {
     var counts = {};
+    function add(items) {
+      (items || []).forEach(function (it) {
+        if (slotSetDefFor(it)) counts[it.slotSet] = (counts[it.slotSet] || 0) + 1;
+      });
+    }
     XY.HERO_ORDER.forEach(function (hid) {
       var g = S && S.heroGear && S.heroGear[hid];
       if (!g || !g.slots) return;
-      ['body', 'neck', 'ring', 'ring2'].forEach(function (id) {
-        var box = g.slots[id];
-        if (!box || !Array.isArray(box.items)) return;
-        box.items.forEach(function (it) {
-          if (slotSetDefFor(it)) counts[it.slotSet] = (counts[it.slotSet] || 0) + 1;
-        });
-      });
+      var body = g.slots.body;
+      if (body && Array.isArray(body.items)) add(body.items);
     });
+    var sg = S && S.sharedGear;
+    if (sg) {
+      if (sg.neck && Array.isArray(sg.neck.items)) add(sg.neck.items);
+      if (sg.ring && Array.isArray(sg.ring.items)) add(sg.ring.items);
+    }
     return counts;
   }
 
-  function heroGearStats(heroId, candidate) {
+  function heroGearStats(heroId, candidate, candidateSlot) {
     var slots = slotsOf(heroId);
+    var candSlot = candidateSlot || (candidate && candidate.slot) || null;
     var sum = { hp: 0, atk: 0, def: 0, magic: 0, crit: 0, spd: 0, heal: 0 };
     XY.SLOTS.forEach(function (sl) {
-      var box = slots[sl.id];
-      var item = candidate && candidate.slot === sl.id ? candidate : box.items[box.equipped];
-      if (!item) return;
-      var st = gearStats(item, box.lv);
+      var item, lv;
+      if (isShared(sl.id)) {
+        var isCand = candidate && candSlot === sl.id;
+        item = isCand ? candidate : wornItem(heroId, sl.id);
+        if (!item) return;
+        lv = isCand ? clampLv(candidate.lv) : clampLv(item.lv);
+      } else {
+        var box = slots[sl.id];
+        if (!box) return;
+        item = candidate && candSlot === sl.id ? candidate : box.items[box.equipped];
+        if (!item) return;
+        lv = box.lv;
+      }
+      var st = gearStats(item, lv);
       Object.keys(st).forEach(function (k) { sum[k] = (sum[k] || 0) + st[k]; });
     });
-    var counts = setCounts(heroId, candidate);
+    var counts = setCounts(heroId, candidate, candSlot || undefined);
     sets.forEach(function (set) {
       set.stats.forEach(function (stat, i) {
         if (counts[set.id] >= (i + 1) * 2) sum[stat] += units[stat] * (i + 1) * 2;
@@ -406,11 +889,15 @@ XY.State = (function () {
     });
     var eq = {};
     ['body', 'neck', 'ring', 'ring2'].forEach(function (id) {
-      var box = slots[id];
-      eq[id] = candidate && candidate.slot === id ? candidate : (box ? box.items[box.equipped] : null);
+      if (isShared(id)) {
+        eq[id] = candidate && candSlot === id ? candidate : wornItem(heroId, id);
+      } else {
+        var b = slots[id];
+        eq[id] = candidate && candSlot === id ? candidate : (b ? b.items[b.equipped] : null);
+      }
     });
     var ringDef = slotSetDefFor(eq.ring), ring2Def = slotSetDefFor(eq.ring2);
-    var pairOn = !!(ringDef && ring2Def && ringDef.slot === 'ring' && eq.ring.slotSet === eq.ring2.slotSet);
+    var pairOn = !!(ringDef && ring2Def && ringDef.slot === 'ring' && eq.ring.slotSet === eq.ring2.slotSet && eq.ring.uid !== eq.ring2.uid);
     var pairStep = slotSetPairStep();
     ['body', 'neck', 'ring', 'ring2'].forEach(function (id) {
       var it = eq[id];
@@ -503,54 +990,97 @@ XY.State = (function () {
   }
 
   function enhance(slotId, charmTier, defer, heroId) {
-    var box = boxOf(slotId, heroId);
-    if (!box) return { ok: false, msg: '槽位不存在' };
-    if (box.lv >= XY.ENHANCE.max) return { ok: false, msg: '已到 +' + XY.ENHANCE.max };
+    var shared = isShared(slotId), hid = heroKey(heroId), item = null, box = null, lv;
+    if (shared) {
+      item = wornItem(hid, slotId);
+      if (!item) return { ok: false, msg: '未佩戴首饰，无法强化' };
+      lv = clampLv(item.lv);
+    } else {
+      box = boxOf(slotId, hid);
+      if (!box) return { ok: false, msg: '槽位不存在' };
+      lv = box.lv;
+    }
+    if (lv >= XY.ENHANCE.max) return { ok: false, msg: '已到 +' + XY.ENHANCE.max };
     if (charmTier && (!XY.ENHANCE.charmTiers.includes(charmTier) || !S.charms[charmTier])) {
       return { ok: false, msg: '强化符不足' };
     }
-    var cost = XY.ENHANCE.cost(box.lv);
+    var cost = XY.ENHANCE.cost(lv);
     if (S.silver < cost) return { ok: false, msg: '银两不足（需 ' + cost + '）' };
     var tier = charmTier || 0;
     if (tier) S.charms[tier]--;
     S.silver -= cost;
-    var rate = enhanceRate(box.lv, tier);
+    var rate = enhanceRate(lv, tier);
     var success = Math.random() * 100 < rate;
-    if (success) box.lv++;
+    if (success) {
+      if (shared) item.lv = lv + 1;
+      else box.lv = lv + 1;
+    }
     if (XY.Meta && XY.Meta.record) XY.Meta.record(S, 'enhance', 1);
     if (!defer) save();
-    return { ok: true, success: success, rate: rate, cost: cost, lv: box.lv, charm: tier };
+    return { ok: true, success: success, rate: rate, cost: cost, lv: success ? lv + 1 : lv, charm: tier };
   }
 
   function autoEnhance(slotId, budget, heroId) {
+    var shared = isShared(slotId), hid = heroKey(heroId);
     var tries = 0, ups = 0, spend = 0;
+    if (shared && !wornItem(hid, slotId)) return { tries: 0, ups: 0, spend: 0, lv: 0 };
     while (tries < 200) {
-      var box = boxOf(slotId, heroId);
-      if (box.lv >= XY.ENHANCE.max) break;
-      var cost = XY.ENHANCE.cost(box.lv);
+      var cur;
+      if (shared) {
+        var it = wornItem(hid, slotId);
+        if (!it) break;
+        cur = clampLv(it.lv);
+      } else {
+        var box = boxOf(slotId, hid);
+        if (!box) break;
+        cur = box.lv;
+      }
+      if (cur >= XY.ENHANCE.max) break;
+      var cost = XY.ENHANCE.cost(cur);
       if (S.silver < cost) break;
       if (budget != null && spend + cost > budget) break;
-      var r = enhance(slotId, 0, true, heroId);
+      var r = enhance(slotId, 0, true, hid);
       if (!r.ok) break;
       spend += cost; tries++;
       if (r.success) ups++;
     }
+    var lv = 0;
+    if (shared) {
+      var endIt = wornItem(hid, slotId);
+      lv = endIt ? clampLv(endIt.lv) : 0;
+    } else {
+      var endBox = boxOf(slotId, hid);
+      lv = endBox ? endBox.lv : 0;
+    }
     save();  // 批量强化后统一落盘一次
-    return { tries: tries, ups: ups, spend: spend, lv: boxOf(slotId, heroId).lv };
+    return { tries: tries, ups: ups, spend: spend, lv: lv };
   }
 
   function autoEnhanceAll(budget, heroId) {
     var MAXV = XY.ENHANCE.max, CAP = 200;
-    var slots = slotsOf(heroId);
+    var hid = heroKey(heroId), slots = slotsOf(hid);
     var tries = 0, ups = 0, spend = 0, stopped = null, perSlot = {};
+    function curLv(sl) {
+      if (isShared(sl.id)) {
+        var it = wornItem(hid, sl.id);
+        return it ? clampLv(it.lv) : null;
+      }
+      var b = slots[sl.id];
+      return b ? clampLv(b.lv) : null;
+    }
+    var active = [];
     XY.SLOTS.forEach(function (sl) {
-      var lv = slots[sl.id].lv;
+      var lv = curLv(sl);
+      if (lv == null) {
+        perSlot[sl.id] = { tries: 0, ups: 0, spend: 0, before: null, after: null };
+        return;
+      }
       perSlot[sl.id] = { tries: 0, ups: 0, spend: 0, before: lv, after: lv };
+      if (lv < MAXV) active.push(sl);
     });
-    var active = XY.SLOTS.filter(function (sl) { return slots[sl.id].lv < MAXV; });
     function snap(ids) {
       if (!ids.length) return null;
-      var list = ids.map(function (sl) { return slots[sl.id].lv; });
+      var list = ids.map(function (sl) { return curLv(sl); });
       return { min: Math.min.apply(null, list), max: Math.max.apply(null, list), spread: Math.max.apply(null, list) - Math.min.apply(null, list) };
     }
     var before = snap(active);
@@ -569,14 +1099,14 @@ XY.State = (function () {
       if (tries >= CAP) { stopped = 'cap'; break; }
       var pick = null, pickLv = Infinity;
       for (var i = 0; i < active.length; i++) {
-        var id = active[i].id, lv = slots[id].lv;
-        if (lv >= target) continue;
+        var id = active[i].id, lv = curLv(active[i]);
+        if (lv == null || lv >= target) continue;
         if (lv < pickLv) { pick = id; pickLv = lv; }
       }
       if (!pick) { align.complete = true; break; }
       var cost = XY.ENHANCE.cost(pickLv);
       if (S.silver < cost || (budget != null && spend + cost > budget)) { stopped = 'silver'; break; }
-      var r = enhance(pick, 0, true, heroId);
+      var r = enhance(pick, 0, true, hid);
       if (!r.ok) { stopped = 'silver'; break; }
       tries++; spend += cost;
       align.tries++; align.spend += cost;
@@ -584,15 +1114,16 @@ XY.State = (function () {
       if (r.success) { ups++; align.ups++; perSlot[pick].ups++; }
     }
 
-    // 阶段二：对齐后十槽各尝试 1 次
+    // 阶段二：对齐后各目标尝试 1 次
     if (align.complete) {
       for (var j = 0; j < active.length; j++) {
         if (tries >= CAP) { stopped = 'cap'; break; }
         var sid = active[j].id;
-        if (slots[sid].lv >= MAXV) continue;
-        var c2 = XY.ENHANCE.cost(slots[sid].lv);
+        var lv2 = curLv(active[j]);
+        if (lv2 == null || lv2 >= MAXV) continue;
+        var c2 = XY.ENHANCE.cost(lv2);
         if (S.silver < c2 || (budget != null && spend + c2 > budget)) { stopped = 'silver'; break; }
-        var r2 = enhance(sid, 0, true, heroId);
+        var r2 = enhance(sid, 0, true, hid);
         if (!r2.ok) { stopped = 'silver'; break; }
         tries++; spend += c2;
         round.tries++; round.spend += c2;
@@ -600,7 +1131,11 @@ XY.State = (function () {
         if (r2.success) { ups++; round.ups++; perSlot[sid].ups++; }
       }
     }
-    XY.SLOTS.forEach(function (sl) { perSlot[sl.id].after = slots[sl.id].lv; });
+    XY.SLOTS.forEach(function (sl) {
+      if (perSlot[sl.id].before == null) return;
+      var lv3 = curLv(sl);
+      perSlot[sl.id].after = lv3 == null ? perSlot[sl.id].before : lv3;
+    });
     var after = snap(active);
     save();  // 对齐+齐强后统一落盘一次
     return { tries: tries, ups: ups, spend: spend, perSlot: perSlot, target: target,
@@ -609,19 +1144,44 @@ XY.State = (function () {
   }
 
   function equip(slotId, idx, heroId) {
+    if (isShared(slotId)) return false;
     var box = boxOf(slotId, heroId);
-    if (!box || !box.items[idx]) return;
+    if (!box || !box.items[idx]) return false;
     box.equipped = idx;
     save();
+    return true;
   }
 
   function preset(index, store, heroId) {
-    var g = gearOf(heroId), slots = g.slots;
+    var hid = heroKey(heroId);
+    var g = gearOf(hid), slots = g.slots;
     if (store) g.presets[index] = {};
     var record = g.presets[index];
-    if (!record) return;
+    if (!record) return 0;
+    var moved = 0;
     XY.SLOTS.forEach(function (sl) {
+      if (isShared(sl.id)) {
+        if (store) {
+          var suid = g.worn[sl.id];
+          if (suid != null) record[sl.id] = suid;
+        } else {
+          var uid = record[sl.id];
+          if (uid == null) return;
+          var group = sharedGroup(sl.id);
+          var pool = poolOf(group) || [];
+          var exists = pool.some(function (it) { return it.uid === uid; });
+          if (!exists) return;
+          var by = wornBy(uid);
+          if (by && by.hero === hid && by.slot === sl.id) return;
+          if (group === 'ring' && g.worn[sl.id === 'ring' ? 'ring2' : 'ring'] === uid) return;
+          if (setWear(hid, sl.id, uid, true)) {
+            if (by && by.hero !== hid) moved++;
+          }
+        }
+        return;
+      }
       var box = slots[sl.id];
+      if (!box) return;
       if (store) {
         var it = box.items[box.equipped];
         if (it) record[sl.id] = it.uid;
@@ -632,6 +1192,7 @@ XY.State = (function () {
       }
     });
     save();
+    return store ? 0 : moved;
   }
 
   /* ---------- 进度 ---------- */
@@ -640,7 +1201,7 @@ XY.State = (function () {
     if (stage.unlock && !S.heroes.includes(stage.unlock)) {
       var leader = (S.heroes && S.heroes[0]) || XY.HERO_ORDER[0];
       S.heroes.push(stage.unlock);
-      inheritGear(stage.unlock, leader);
+      inheritGear(stage.unlock, leader, stage.lv);
       got.push('hero:' + stage.unlock);
     }
     if (stage.key && !S.keys.includes(stage.key)) S.keys.push(stage.key);
@@ -651,7 +1212,7 @@ XY.State = (function () {
       XY.HERO_ORDER.forEach(function (hid) {
         var box = slotsOf(hid)[kind];
         if (box.items.some(function (it) { return it.skill === skill; })) return;
-        box.items.push({ uid: S.uid++, slot: kind, skill: skill, from: stage.id,
+        box.items.push({ uid: S.uid++, slot: kind, skill: skill, from: stage.id, owner: hid,
           q: [0, 1, 2, 3, 3, 4, 4, 5, 5][stage.volume - 1], name: stage.prize,
           school: XY.SCHOOLS[(stage.volume + i) % 6].id, set: XY.SETS[stage.volume - 1].id });
         var cur = box.items[box.equipped];
@@ -703,14 +1264,16 @@ XY.State = (function () {
       if (stage.trial) { S.incense++; result.push('香火 +1'); }
     }
     var loot = drop(stage.lv, true), item = loot.item;
-    if (loot.grants && loot.grants.length > 1) {
-      loot.grants.forEach(function (g) {
-        result.push(XY.HEROES[g.hero].name + ' · ' + XY.QUALITY[g.item.q].name + ' · ' + g.item.name +
-          (g.silver ? ' 折银 +' + g.silver : ''));
-      });
-    } else {
-      result.push(XY.QUALITY[item.q].name + ' · ' + item.name + (loot.silver ? ' 折银 +' + loot.silver : ''));
-    }
+    var grantRows = (loot.grants && loot.grants.length) ? loot.grants : [loot];
+    grantRows.forEach(function (g) {
+      var prefix = g.shared
+        ? (sharedGroup(g.item.slot) === 'neck' ? '公共项链' : '公共戒指')
+        : XY.HEROES[g.hero].name;
+      var line = prefix + ' · ' + XY.QUALITY[g.item.q].name + ' · ' + g.item.name;
+      if (g.silver) line += ' 折银 +' + g.silver;
+      else if (g.shared && g.wearHero) line += ' · ' + XY.HEROES[g.wearHero].short + '已戴';
+      result.push(line);
+    });
     if (Math.random() < 0.35) result.push('强化符 ' + dropCharm(true) + '% ×1');
     clearStage(stage.id, true);
     if (XY.Meta && XY.Meta.onStageClear && XY.Meta.onStageClear(S, stage)) result.push('西游图鉴 · ' + stage.boss + ' 入册');
@@ -732,6 +1295,10 @@ XY.State = (function () {
     equip: equip, unlockFor: unlockFor, clearStage: clearStage,
     pickWeighted: pickWeighted, available: available, reward: reward, preset: preset,
     setCounts: setCounts, sets: sets, units: units,
+    isShared: isShared, sharedGroup: sharedGroup, sharedGear: sharedGear, poolOf: poolOf,
+    wornUid: wornUid, wornItem: wornItem, wornBy: wornBy, setWear: setWear, slotLv: slotLv,
+    autoWearShared: autoWearShared, autoBestAccessories: autoBestAccessories,
+    heroSlots: heroSlots, sharedSlots: sharedSlots,
     slotSetScale: slotSetScale, slotSetPairStep: slotSetPairStep,
     slotSetItemStats: slotSetItemStats, slotSetCounts: slotSetCounts
   };

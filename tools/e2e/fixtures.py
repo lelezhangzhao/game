@@ -11,6 +11,8 @@ DAY = str(_DAY_KEY)
 WEEK = "W" + str((_DAY_KEY + 3) // 7)  # W2924
 
 SLOT_IDS = ["head", "body", "shoe", "weapon", "neck", "ring", "ring2", "relic", "mount", "pet"]
+EXCLUSIVE_SLOTS = ["head", "body", "shoe", "weapon", "relic", "mount", "pet"]
+SHARED_SLOTS = ["neck", "ring", "ring2"]
 HERO_IDS = ["tang", "wukong", "bajie", "sha"]
 
 DEFAULT_SETTINGS = {
@@ -60,11 +62,19 @@ def fresh_meta():
 
 
 def empty_slots():
-    return {sid: {"lv": 0, "items": [], "equipped": 0} for sid in SLOT_IDS}
+    return {sid: {"lv": 0, "items": [], "equipped": 0} for sid in EXCLUSIVE_SLOTS}
+
+
+def fresh_worn():
+    return {"neck": None, "ring": None, "ring2": None}
 
 
 def fresh_hero_gear():
-    return {hid: {"slots": empty_slots(), "presets": [None, None, None]} for hid in HERO_IDS}
+    return {hid: {"slots": empty_slots(), "worn": fresh_worn(), "presets": [None, None, None]} for hid in HERO_IDS}
+
+
+def fresh_shared_gear():
+    return {"neck": {"items": []}, "ring": {"items": []}}
 
 
 def fresh_state():
@@ -75,6 +85,7 @@ def fresh_state():
         "silver": 320,
         "charms": {"5": 2, "10": 0, "20": 0, "30": 0, "50": 0},
         "heroGear": fresh_hero_gear(),
+        "sharedGear": fresh_shared_gear(),
         "speed": 2,
         "uid": 1,
         "cleared": {},
@@ -126,21 +137,26 @@ GEAR_ITEMS = {
     "body": [{"uid": 903, "q": 1, "school": "guard", "affixes": {"def": 5}, "name": "锦襕袈裟", "set": "qujing", "from": 1}],
     "shoe": [{"uid": 904, "q": 1, "school": "guard", "affixes": {"spd": 1}, "name": "藕丝步云履", "set": "qujing", "from": 1}],
     "weapon": [{"uid": 905, "q": 1, "school": "phys", "affixes": {"atk": 10}, "name": "九环锡杖", "set": "qujing", "from": 1}],
+}
+
+SHARED_ITEMS = {
     "neck": [{"uid": 906, "q": 1, "school": "magic", "affixes": {"magic": 6}, "name": "骷髅念珠", "set": "qujing", "from": 1}],
     "ring": [{"uid": 907, "q": 1, "school": "burst", "affixes": {"crit": 2}, "name": "定风环", "set": "qujing", "from": 1}],
     "ring2": [{"uid": 908, "q": 1, "school": "burst", "affixes": {"crit": 2}, "name": "凤鸣戒", "set": "qujing", "from": 1}],
 }
 
 
-def gear_slots(levels=None, equipped=None, offset=0):
+def gear_slots(levels=None, equipped=None, offset=0, owner=None):
     levels = levels or {}
     equipped = equipped or {}
     out = {}
-    for sid in SLOT_IDS:
+    for sid in EXCLUSIVE_SLOTS:
         items = copy.deepcopy(GEAR_ITEMS.get(sid, []))
         for it in items:
             it["slot"] = sid
             it["uid"] = it["uid"] + offset
+            if owner:
+                it["owner"] = owner
         out[sid] = {
             "lv": int(levels.get(sid, 0)),
             "items": items,
@@ -149,14 +165,33 @@ def gear_slots(levels=None, equipped=None, offset=0):
     return out
 
 
+def shared_pool(offsets=(0,), lv=0):
+    out = {"neck": {"items": []}, "ring": {"items": []}}
+    for offset in offsets:
+        for sid in SHARED_SLOTS:
+            group = "neck" if sid == "neck" else "ring"
+            for base in SHARED_ITEMS[sid]:
+                it = copy.deepcopy(base)
+                it["slot"] = group
+                it["uid"] = base["uid"] + offset
+                it["lv"] = lv
+                out[group]["items"].append(it)
+    return out
+
+
 def geared_state():
     s = rich_state()
     s["silver"] = 50000
     s["charms"] = {"5": 1, "10": 1, "20": 1, "30": 1, "50": 1}
-    s["heroGear"] = {
-        hid: {"slots": gear_slots({"head": 2, "shoe": 1}, offset=i * 10), "presets": [None, None, None]}
-        for i, hid in enumerate(HERO_IDS)
-    }
+    s["heroGear"] = {}
+    for i, hid in enumerate(HERO_IDS):
+        off = i * 10
+        s["heroGear"][hid] = {
+            "slots": gear_slots({"head": 2, "shoe": 1}, offset=off, owner=hid),
+            "worn": {"neck": 906 + off, "ring": 907 + off, "ring2": 908 + off},
+            "presets": [None, None, None],
+        }
+    s["sharedGear"] = shared_pool([i * 10 for i in range(len(HERO_IDS))])
     s["uid"] = 1000
     return s
 
@@ -164,8 +199,11 @@ def geared_state():
 def _slots_all_zero(base=None, silver=None):
     s = copy.deepcopy(base or geared_state())
     for hid in HERO_IDS:
-        for sid in SLOT_IDS:
+        for sid in EXCLUSIVE_SLOTS:
             s["heroGear"][hid]["slots"][sid]["lv"] = 0
+    for group in ("neck", "ring"):
+        for it in s["sharedGear"][group]["items"]:
+            it["lv"] = 0
     if silver is not None:
         s["silver"] = silver
     return s
@@ -372,8 +410,11 @@ def _broke():
 def _maxed():
     s = geared_state()
     for hid in HERO_IDS:
-        for sid in SLOT_IDS:
+        for sid in EXCLUSIVE_SLOTS:
             s["heroGear"][hid]["slots"][sid]["lv"] = 120
+    for group in ("neck", "ring"):
+        for it in s["sharedGear"][group]["items"]:
+            it["lv"] = 120
     return {"storage": _state_storage(s), "mock": None}
 
 
@@ -397,17 +438,49 @@ def _preset_saved():
 def _slot_sets():
     s = geared_state()
     for hid in ["wukong", "bajie", "sha"]:
-        for sid in ["body", "neck", "ring", "ring2"]:
-            s["heroGear"][hid]["slots"][sid]["items"] = []
+        s["heroGear"][hid]["slots"]["body"]["items"] = []
+        s["heroGear"][hid]["worn"] = fresh_worn()
     g = s["heroGear"]["tang"]["slots"]
     g["body"]["items"][0].update({"q": 3, "slotSet": "sb01"})
     g["body"]["items"].append({
-        "uid": 950, "slot": "body", "q": 0, "school": "guard",
+        "uid": 950, "slot": "body", "q": 0, "school": "guard", "owner": "tang",
         "affixes": {"hp": 8}, "name": "玄甲袍", "set": "qujing", "from": 2, "slotSet": "sb02",
     })
-    g["neck"]["items"][0].update({"q": 1, "slotSet": "sn01"})
-    g["ring"]["items"][0].update({"q": 3, "slotSet": "sr01"})
-    g["ring2"]["items"][0].update({"q": 3, "slotSet": "sr01"})
+    tang_pool = shared_pool([0])
+    neck = tang_pool["neck"]["items"][0]
+    neck.update({"q": 1, "slotSet": "sn01"})
+    ring1, ring2 = tang_pool["ring"]["items"]
+    ring1.update({"q": 3, "slotSet": "sr01"})
+    ring2.update({"q": 3, "slotSet": "sr01"})
+    s["sharedGear"] = tang_pool
+    s["heroGear"]["tang"]["worn"] = {"neck": 906, "ring": 907, "ring2": 908}
+    s["uid"] = 1000
+    return {"storage": _state_storage(s), "mock": None}
+
+
+@fixture("pool_ready")
+def _pool_ready():
+    s = geared_state()
+    for key in ("4", "5"):
+        s["cleared"].pop(key, None)
+    s["heroes"] = ["tang", "wukong"]
+    s["sharedGear"] = {
+        "neck": {"items": [
+            {"uid": 906, "q": 1, "school": "magic", "affixes": {"magic": 30}, "name": "骷髅念珠", "set": "qujing", "from": 1, "slot": "neck", "lv": 2, "slotSet": "sn01"},
+            {"uid": 916, "q": 2, "school": "magic", "affixes": {"magic": 60}, "name": "定风珠", "set": "huoyun", "from": 10, "slot": "neck", "lv": 0, "slotSet": "sn03"},
+            {"uid": 926, "q": 1, "school": "magic", "affixes": {"magic": 30}, "name": "观音璎珞", "set": "qujing", "from": 4, "slot": "neck", "lv": 0, "slotSet": "sn01"},
+        ]},
+        "ring": {"items": [
+            {"uid": 907, "q": 1, "school": "burst", "affixes": {"crit": 4}, "name": "定风环", "set": "qujing", "from": 1, "slot": "ring", "lv": 3, "slotSet": "sr01"},
+            {"uid": 908, "q": 1, "school": "burst", "affixes": {"crit": 4}, "name": "凤鸣戒", "set": "qujing", "from": 1, "slot": "ring", "lv": 1, "slotSet": "sr01"},
+            {"uid": 917, "q": 2, "school": "burst", "affixes": {"crit": 6, "atk": 8}, "name": "金刚镯", "set": "huoyun", "from": 10, "slot": "ring", "lv": 0, "slotSet": "sr01"},
+            {"uid": 927, "q": 3, "school": "burst", "affixes": {"crit": 8, "atk": 12, "spd": 2}, "name": "避火罩环", "set": "huoyun", "from": 20, "slot": "ring", "lv": 0, "slotSet": "sr01"},
+        ]},
+    }
+    s["heroGear"]["tang"]["worn"] = {"neck": 906, "ring": 907, "ring2": 908}
+    s["heroGear"]["wukong"]["worn"] = {"neck": 926, "ring": None, "ring2": None}
+    s["heroGear"]["bajie"]["worn"] = fresh_worn()
+    s["heroGear"]["sha"]["worn"] = fresh_worn()
     return {"storage": _state_storage(s), "mock": None}
 
 
