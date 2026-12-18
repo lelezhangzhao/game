@@ -1,0 +1,40 @@
+# AGENTS.md — 西游·八十一难（game）仓库协作硬约束
+
+本文件对在本仓库工作的所有 agent（主代理、子代理、自动化脚本、并行会话）生效，优先级高于个人习惯与历史记忆。
+
+## 必读
+
+1. 动手前先读 [`strategy.md`](strategy.md) 第二章「已定口径」与与任务相关的 `wiki/*.md`；界面/交互改动另读 [`docs/button-e2e.md`](docs/button-e2e.md)。
+2. 架构与目录职责见 [`wiki/Architecture.md`](wiki/Architecture.md)，测试与门禁见 [`wiki/Testing.md`](wiki/Testing.md)，发布与服务器见 [`xiyou-journey/deploy-plan.md`](xiyou-journey/deploy-plan.md)。
+
+## 硬约束（违反 = 任务未完成，不得提交）
+
+1. **文档同步**：同一提交内更新受影响的 `wiki/*.md`；涉及发版/上线时同步 `strategy.md`「当前状态」段与 `xiyou-journey/deploy-plan.md` 对应小节。文档口径冲突以 `strategy.md` 第二章为准。
+2. **每次构建后逐按钮真实点击**：Web 发版或 APK 打包完成后必须全量跑 `python3 tools/button-e2e.py`（按钮发现=点击覆盖门禁，退出码 3 即失败；用例与按钮基线见 `docs/button-e2e.md`）；任何可见按钮/页面/状态改动必须同步 `tools/e2e/` 的 `fixtures.py` 与 `cases_*.py`，不允许只做静态检查或只测部分按钮。APK 构建内置 `npm run verify:buttons`（`--root www`），未通过不得发布。
+3. **提交前跑对应门禁**：`bash tools/check-js.sh`；按改动范围跑对应 `node tools/*-test.js`（14 套，清单见 `wiki/Testing.md` 与 `.github/workflows/deploy.yml`）；后端改动跑 `cd server && python -m pytest -q`（当前基线见 `wiki/Testing.md`）；跑 `bash tools/smoke.sh`；UI/构建改动跑 `python3 tools/button-e2e.py`。
+4. **提交即推送**：每个逻辑改动完成立即 commit + push `origin master`（Conventional Commits；`git add` 只列显式路径，禁止 `git add -A`；禁止 force push、禁止 `--no-verify`）。推送后核验该提交的 GitHub Actions `ci-cd` run：全绿才发布 Release 并触发服务器定时拉取自动部署；失败/取消先修复重推。改动不在 workflow `paths` 过滤内时如实标注「不触发 CI / 不涉及部署」。
+5. **存档兼容**：`demo/js/state.js` 存档结构变更必须向后兼容旧档并提供幂等迁移，补对应回归断言（如 `tools/bag-ui-test.js`、`tools/meta-test.js`、`tools/skill-test.js`）。
+6. **版本同步**：发版时版本号需跨 `demo/js/data.js`（`XY.VERSION`）、`app/package.json`、`app/android/app/build.gradle`（versionCode/versionName）、`deploy/apk/index.html`、`docs/privacy.html` 一致；APK 构建 `CI=true npm run build:android`，产物与下载页/服务器上传按 `deploy-plan.md` 执行并回填证据。
+7. **服务器只运行**：不在生产跑测试、不留临时脚本；发布只走 Release 拉取、`release.sh` 与健康检查回滚。
+8. **密钥红线**：`server/.env`、token、私钥、服务器凭据、真实账号密码永不入库，也不写进 wiki/日志/对话（`server/.env.example` 仅示例）。
+9. **并行会话隔离**：工作区可能混有未提交/未跟踪内容（`.qoder/repowiki`、`.tmp-check/`、`.artifacts/`、`dist/` 等运行产物不入库），只按显式路径提交自己的部分，不触碰或回退他人改动。
+
+## 收尾 Definition of Done（强制）
+
+每个逻辑改动完成后、回复用户之前：
+
+1. 更新受影响的 `wiki/*.md` / `strategy.md`「当前状态」/ `xiyou-journey/deploy-plan.md`（如涉及）。
+2. 跑对应门禁并留存证据（命令 + 退出码 + 用例/断言计数）。
+3. 显式路径提交并 push，核验 `origin/master` 与本地 HEAD 一致；涉及线上时核验 CI run、Release/部署与公网产物；涉及 APK 时核验 versionCode/versionName 与真机安装（设备不可用如实标注「未验证」）。
+4. 回复用户必须附证据：分支、短提交号、push 结果、门禁退出码、CI run 结论、线上/APK 状态与未验证项。
+
+门禁或推送失败时必须修复或明确上报阻塞，不得以「改动仍在工作区未提交」结束任务。
+
+## 快速导航
+
+- 主文档与已定口径：`strategy.md`
+- 架构与运行时：`wiki/Architecture.md` · 前端：`wiki/Frontend.md` · 玩法：`wiki/Gameplay.md` · 后端：`wiki/Backend.md`
+- 测试与门禁：`wiki/Testing.md` · 全按钮 e2e：`docs/button-e2e.md`
+- 部署与发版：`wiki/Deployment.md` · `xiyou-journey/deploy-plan.md`
+- 源码：`demo/`（H5 前端真源）· `server/`（FastAPI）· `app/`（Capacitor Android 壳）· `tools/`（回归测试）· `deploy/`
+- 串行多智能体流水线：`skills/ad-pipeline/SKILL.md` · 角色卡：`.qoder/agents/` · 推送约定：`.trae/skills/push-after-changes/SKILL.md`

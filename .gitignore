@@ -4,6 +4,7 @@
 .tmp-check/
 .artifacts/
 dist/
+results/
 server/.env
 server/.venv/
 __pycache__/
