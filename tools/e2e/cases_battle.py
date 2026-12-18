@@ -48,6 +48,12 @@ def _wait_skill_ready(h, idx):
     h.wait_js(expr, label="技能 %d 就绪" % idx)
 
 
+def _endless_wave(h):
+    """控件用例只验证按钮交互：把本段妖潮加厚、敌方伤害归零，
+    避免真实时间下测试中途清段（`s.delay` 期间施法/切阵/集火均被忽略）导致偶发失败。"""
+    h.js("() => { const es = XY.BALANCE.enemyScale; es.hp = 60; es.atk = 0; XY.battleCounts = () => [4, 4, 4]; }")
+
+
 @case("atlas_nav", "fresh", "取经图章节前后切换、关卡选择、解锁状态与战前入口")
 def atlas_nav(h):
     h.wait_title("一路向西")
@@ -135,6 +141,7 @@ def battle_controls(h):
     h.click("do:prepare", settle=0.1)
     h.wait_title("西梁女国 · 战前")
     h.expect_eq(h.attr('[data-do="form:锋矢"]', "aria-pressed"), "true", "战前默认阵形")
+    _endless_wave(h)
     h.click("do:enter", settle=0.1)
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "主线战斗已开始")
@@ -358,7 +365,9 @@ def battle_kill_exp(h):
     h.js("() => { const s = XY.State.get(); s.level = 15; s.exp = XY.LEVEL.need(15) - 1; }")
     h.click("do:prepare", settle=0.1)
     h.wait_title("西梁女国 · 战前")
-    h.click("do:enter", settle=0.1)
+    h.click("do:enter", settle=0)
+    # 新数值节奏下首杀可能早于初始 HUD 断言：进入后立即停帧，断言完再由 UI「继续西行」恢复。
+    h.js("() => XY.Battle.pause()")
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.expect_eq(label_of(h, "do:select@tang"), "唐僧 Lv.15", "战斗初始等级")
     h.expect_eq(
@@ -366,6 +375,7 @@ def battle_kill_exp(h):
         True,
         "HUD 初始等级",
     )
+    h.click("do:resume", settle=0.1)
     # 等击杀小怪：日志出现击杀与经验，全队 HUD 实时升到 Lv.16。
     h.wait_js(
         "() => { const el = document.querySelector('.bt-log');"
