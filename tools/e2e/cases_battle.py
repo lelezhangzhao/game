@@ -436,3 +436,46 @@ def battle_auto_form(h):
     h.expect_eq(_form_active(h), away, "手动再次改为非推荐阵形")
     _wait_form_ready(h, rec)
     h.expect_eq(_form_active(h), away, "手动托管冷却结束后不自动切阵")
+
+
+@case("battle_3d_smoke", "battle_full", "WebGL2 低模 3D 战场挂载、骨骼角色渲染、点选集火与 2D 回退开关", timeout=25000)
+def battle_3d_smoke(h):
+    h.wait_title("一路向西")
+    # 自动化/SwiftShader 环境默认关闭 3D，保持全部既有 2D 断言与 50 用例基线。
+    h.expect_eq(h.js("() => XY.Field3D.enabled()"), False, "自动化环境默认回退 2D")
+    h.js("() => { window.__xyForce3d = true; }")
+    h.click("do:prepare", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    h.wait_js(
+        "() => XY.Field.mode() === '3d' && !!XY.Field3D.info() && XY.Field3D.info().revision === '187'",
+        label="3D 战场已启用",
+    )
+    h.expect_eq(h.js("() => document.querySelectorAll('.bt-ground canvas').length"), 3, "3D 三画布叠层")
+    h.expect_eq(h.js("() => XY.Field3D.info().units > 0"), True, "3D 角色骨骼实例已生成")
+    h.expect_eq(h.js("() => XY.Field3D.info().models >= 4"), True, "低模角色模型已按种类缓存")
+    h.expect_eq(h.js("() => XY.Field3D.info().width > 0 && XY.Field3D.info().height > 0"), True, "3D 层随战场尺寸初始化")
+    # 托管与倍速仍由 2D 上层 HUD 正常驱动
+    h.click("do:speed", settle=0.05)
+    h.expect_eq(label_of(h, "do:speed"), "× 2", "3D 下倍速按钮可用")
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "自动", "3D 下自动托管按钮可用")
+    # 3D 层不拦截指针：在战场右侧网格点按，直到经 2D 拾取选中敌人并出现集火文案
+    picked = h.js("""async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const g = document.querySelector('.bt-ground'), r = g.getBoundingClientRect();
+      for (let round = 0; round < 10; round++) {
+        if (round) await wait(200);
+        for (let yy = Math.floor(r.height * 0.2); yy < r.height * 0.8; yy += 12) {
+          for (let xx = Math.floor(r.width * 0.45); xx < r.width * 0.95; xx += 12) {
+            g.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.left + xx, clientY: r.top + yy}));
+            const t = document.querySelector('.bt-legend').textContent.trim();
+            if (t.startsWith('集火 · ')) return t;
+          }
+        }
+      }
+      return '';
+    }""")
+    h.expect_in("集火 · ", picked, "3D 下点敌人可集火选中")
+    h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")

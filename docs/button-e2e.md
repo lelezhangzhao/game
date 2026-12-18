@@ -25,7 +25,7 @@
 | `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图 |
 | `tools/e2e/audio_stub.js` | 确定性 WebAudio 桩（与 `tools/music-test.js` 共用）：Mock `AudioContext` / 参数 / 振荡器 / 噪声源 / 增益 / 滤波器，记录 `window.__audio`（contexts / oscs / sources / gains / starts / stops / resumes / suspends），不产生真实声音 |
 | `tools/e2e/cases.py` | `@case` 注册表、公共断言与 DOM 读取工具（`inner_text`、`row_text`、`label_of`、`wait_title`、`btn_disabled` 等） |
-| `tools/e2e/cases_*.py` | 50 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 |
+| `tools/e2e/cases_*.py` | 51 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 |
 | `tools/e2e/report.py` | 汇总报告：按钮流分组、未覆盖清单、JSON 落盘、退出码判定 |
 
 ## 三、运行方式
@@ -73,6 +73,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - **固定时间与随机**：`Date` 固定到 `2026-01-15T12:00:00+08:00`（日键 / 周键确定）；`Math.random` 为固定种子 LCG，用例可用 `__setRandom(value)` / `__setRandomSeq([...])` 覆盖（如强化成功 0.01 / 失败 0.99、抽卡保底）。
 - **隔离**：每用例新建浏览器 context，先打开 `/xiyou/__blank` 清空再写入 fixture 的 `localStorage` 后进入游戏；`MockAPI.reset()` 清空内存数据。
 - **无副作用桩**：`navigator.vibrate` 记录调用，`clipboard.writeText` 记录文本，`wakeLock` 记录申请 / 释放；`AudioContext` 由 `audio_stub.js` Mock 并记录节点 / 调度，声音在无头环境不阻塞、不产生真实音频。
+- **3D 与回退**：headless Chrome 参数含 `--disable-gpu`，仍可创建 WebGL2（SwiftShader），且 `navigator.webdriver=true`；`XY.Field3D.enabled()` 在软件渲染器或 webdriver 下默认回退 2D，保持全部既有 2D 用例行为不变；`battle_3d_smoke` 用 `window.__xyForce3d=true` 强制启用 3D 做真实挂载与拾取验证。
 - **零噪声门禁**：除用例显式 `allow_console(pattern)` 的预期错误（如错误密码 401 资源报错）外，任何 `console.error`、未捕获异常、非预期对话框都会使该用例失败。
 
 ## 五、按钮发现、归一化与覆盖门禁
@@ -93,7 +94,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - 禁用按钮不允许只做 `disabled` 检查：用例必须真实点击（`click_disabled` 会先确认 `disabled` / 状态未变化，再尝试点击并断言 `state` 未被改变）。
 - 覆盖按「按钮 key」而非「点击次数」计：同一 key 在多个状态下的点击合并计数，状态分支通过多个 fixture / 用例覆盖。
 
-## 六、用例清单（50 个）
+## 六、用例清单（51 个）
 
 | 文件 | 用例（fixture） |
 |---|---|
@@ -102,10 +103,10 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | `cases_bag.py` | `bag_gear_compare`(geared) 两列十槽布局（左 5 右 5 夹全身立绘、双戒）、专属/公共归属徽标与 data-lib、几何与换装比较、每人独立十槽提示；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_run`(geared) 一键十槽直接执行（无确认框）/ 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_hero_gear`(geared) 切角色独立强化 / 换装 / 预设互不影响且落到各自 `heroGear`；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套（含 ring2）；`bag_slot_sets`(slot_sets) 槽位套装详情 / 比较 / 双戒共鸣 / 图录页 30 套分组已得与三阶加成 / 预设摘要；`bag_maxed_disabled`(maxed) 满级禁用；`bag_pool_ownership`(pool_ready) 专属/公共归属徽标、切角色独立专属与公共佩戴、公共首饰库分组/行/佩戴/卸下/调配与未入队禁用；`bag_pool_compare_enhance`(pool_ready) 公共项链/戒指比较与另一手已戴禁用、强化随首饰走、预设调配与空池边界；`bag_pool_best`(pool_ready) 一键最优组合佩戴提升战力、不抢他人首饰、重复点击幂等 |
 | `cases_flow.py` | `recovery_failed_free`(run_failed_free) 首败免费护持与香火复活；`recovery_failed_incense`(run_failed_rich)；`recovery_failed_nocus`(run_failed_nocus)；`recovery_continue`(run_continue) 继续取经与放弃确认；`recovery_continue_play`(run_continue) 续行战斗 / 暂停 / 撤退 / 结算；`settle_win`(almost_cleared) 第八十一难通关；`settle_choose_next`(run_stage28_choose) 默认停在结算、下一难预告与前往下一难；`settle_choose_map`(run_stage28_choose) 结算自选关卡、已渡关卡重温此难并进入战前；`settle_auto_continue`(run_stage28) 自动续行第二十九难 |
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
-| `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全部八十一难图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像手动接管不关自动与持久化、四角色技能栏、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 五槽技能自动进入冷却 / 提示文案 / 手动托管不自动切阵 |
+| `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全部八十一难图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像手动接管不关自动与持久化、四角色技能栏、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 五槽技能自动进入冷却 / 提示文案 / 手动托管不自动切阵；`battle_3d_smoke`(battle_full) 自动化环境默认回退 2D、强制启用 3D 三画布叠层 / Three.js r187 与模型缓存 / 3D 层尺寸 / 倍速与托管按钮可用 / 战场点按集火选中敌人 / 关闭开关回退 2D |
 | `cases_audio.py` | `music_flow`(fresh) 首屏未手势不建 AudioContext / 客栈·营地·战斗场景切换 / 我的页音乐开关与持久化 / 暂停压低 / 撤退结算乐句回落 / 生命周期挂起恢复 / `?music=0&sound=0` 静音种子；`music_legacy_muted`(legacy_muted) 旧档 `sound=false` 无 `music` 字段迁移为音乐关闭并可手动开启 |
 
-当前基线：**50 用例全过、267/267 按钮已点击、未覆盖 0、步骤 656、断言 1956**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线：**51 用例全过、267/267 按钮已点击、未覆盖 0、步骤 660、断言 1970**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 

@@ -30,9 +30,9 @@
   <div class="card">
     <div class="seal"><img src="icon.png" alt="一路向西"></div>
     <h1>一路向西</h1>
-    <div class="sub">Android 内测版 · v0.4.22（技能与阵形全自动）</div>
-    <a class="btn" href="xiyou-0.4.22.apk">下 载 安 装</a>
-    <div class="meta">约 7.1 MB · Android 7.0+ · 无需 Google Play</div>
+    <div class="sub">Android 内测版 · v0.4.23（实时 WebGL 低模 3D）</div>
+    <a class="btn" href="xiyou-0.4.23.apk">下 载 安 装</a>
+    <div class="meta">约 7.4 MB · Android 7.0+ · 无需 Google Play</div>
     <ol>
       <li>点上方按钮下载 APK（浏览器提示「可能有害」时选<b>仍要下载</b>）。</li>
       <li>打开安装，若被拦截，到设置里允许<b>本浏览器安装未知应用</b>。</li>
@@ -40,10 +40,10 @@
     </ol>
     <div class="meta">本版更新</div>
     <ol>
-      <li>技能全自动：自动托管下四位英雄五槽技能（本命 / 法宝 / 坐骑 / 灵宠 / 绝技）冷却完毕且可释放即自动施放，唐僧还魂仅在队友倒下时使用，不再等待第三段。</li>
-      <li>阵形全自动：自动托管下阵形按战场持续自动切换（冷却 3 秒）——妖王段按机关选龟甲 / 雁行 / 锥形（第 51 难雁行避雾），小怪段队友低血或影袭绕后转龟甲、妖群密集转雁行、精英与功能妖转锥形，默认锋矢。</li>
-      <li>「我的」页开关更名为「技能与阵形」：一键切换自动 / 手动；点头像仍可单独手动接管某位英雄，手动施放后恢复自动。</li>
-      <li>五槽自动施放与阵形自动切换已纳入全按钮回归测试（50 用例 / 267 按钮 / 1956 断言）。</li>
+      <li>实时 WebGL 低模 3D 战场（方案 B）：战斗人物升级为 Three.js r187 离线包 + 15 骨程序化低模骨骼模型（18 种角色），顶点色 toon 光照 + 反壳描边，带待机 / 攻击 / 受击 / 飞行振翅 / 悟空连击 / 经卷摆动动画。</li>
+      <li>三画布叠层：2D 地面阵形与光环、3D 低模角色、2D 特效与血条；点敌集火、血条、技能特效与原有操作完全保留。</li>
+      <li>自动回退与开关：支持 WebGL2 的真机默认启用（软件渲染 / 无 WebGL2 自动回退 2D 图集），可用 ?field3d=1 强制、?field3d=0 关闭；存档与数值不变。</li>
+      <li>新增 3D 战场冒烟用例 battle_3d_smoke（全量 51 用例 / 267 按钮 / 1970 断言）。</li>
     </ol>
     <div class="foot">MAKEFUTURABLE.XYZ</div>
   </div>

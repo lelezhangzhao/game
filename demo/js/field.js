@@ -15,6 +15,7 @@ XY.Field = (function () {
     bone:['#ede2ff','#663485','#fff4db'], scroll:['#ffbb53','#9e3624','#fff1bc']
   };
   let host, view, atlas, ctx, renderer, stage, observer, state, width, height, ratio;
+  let mode3d, under, uctx, layer;
   let frames, pool, used, targets;
   const clamp = x => Math.min(1,Math.max(0,x));
 
@@ -323,11 +324,20 @@ XY.Field = (function () {
   let base;
   function mount(container,s) {
     stop();
-    host=container; pool=[]; targets=[];
+    host=container; pool=[]; targets=[]; layer=null;
     paint();
     ratio=Math.min(window.devicePixelRatio||1,2);
     const P=window.PIXI;
-    if (P) {
+    let use3d=false;
+    // 方案 B：地面层(2D under) → Three 低模 3D → 特效/血条层(2D over)；不可用时整体回退旧路径。
+    if (window.XY && XY.Field3D && XY.Field3D.enabled()) {
+      under=document.createElement('canvas'); uctx=under.getContext('2d');
+      under.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
+      host.appendChild(under);
+      if (XY.Field3D.mount(host)) { use3d=true; mode3d=true; }
+      else { under.remove(); under=uctx=null; }
+    }
+    if (!use3d && P) {
       try {
         renderer=new P.Renderer({width:1,height:1,resolution:ratio,backgroundAlpha:0});
         stage=new P.Container(); view=renderer.view;
@@ -356,7 +366,10 @@ XY.Field = (function () {
   }
   function stop() {
     observer?.disconnect(); view?.remove(); releaseGL();
+    if(mode3d && window.XY && XY.Field3D) XY.Field3D.stop();
+    under?.remove();
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
+    under=uctx=null; mode3d=false; layer=null;
     width=height=0;
   }
 
@@ -364,6 +377,7 @@ XY.Field = (function () {
   function blit(key,x,y,w,h=w,alpha=1,angle=0,tint=0xffffff) {
     if (alpha<=0 || !w || !h) return;
     const f=frames.get(key);
+    const g=mode3d && layer==='under'?uctx:ctx;
     if (renderer) {
       let sp=pool[used];
       if (!sp) {
@@ -373,23 +387,24 @@ XY.Field = (function () {
       sp.scale.set(w/tile,h/tile); sp.alpha=alpha; sp.rotation=angle; sp.tint=tint;
       return;
     }
-    ctx.save(); ctx.translate(x,y); ctx.rotate(angle); ctx.scale(w/tile,h/tile); ctx.globalAlpha=alpha;
+    if (!g) return;
+    g.save(); g.translate(x,y); g.rotate(angle); g.scale(w/tile,h/tile); g.globalAlpha=alpha;
     if (key==='bar') {
-      ctx.fillStyle='#'+tint.toString(16).padStart(6,'0'); ctx.fillRect(-64*1.45,-64*1.45,128*1.45,128*1.45);
+      g.fillStyle='#'+tint.toString(16).padStart(6,'0'); g.fillRect(-64*1.45,-64*1.45,128*1.45,128*1.45);
     } else if (tint===0xffffff) {
-      ctx.drawImage(atlas,f.x,f.y,tile,tile,-tile/2,-tile/2,tile,tile);
+      g.drawImage(atlas,f.x,f.y,tile,tile,-tile/2,-tile/2,tile,tile);
     } else {
       f.colors ||= new Map();
       if (!f.colors.has(tint)) {
         const img=document.createElement('canvas'); img.width=img.height=tile;
-        const g=img.getContext('2d'); g.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
-        g.globalCompositeOperation='multiply'; g.fillStyle='#'+tint.toString(16).padStart(6,'0'); g.fillRect(0,0,tile,tile);
-        g.globalCompositeOperation='destination-in'; g.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+        const c2=img.getContext('2d'); c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+        c2.globalCompositeOperation='multiply'; c2.fillStyle='#'+tint.toString(16).padStart(6,'0'); c2.fillRect(0,0,tile,tile);
+        c2.globalCompositeOperation='destination-in'; c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
         f.colors.set(tint,img);
       }
-      ctx.drawImage(f.colors.get(tint),-tile/2,-tile/2);
+      g.drawImage(f.colors.get(tint),-tile/2,-tile/2);
     }
-    ctx.restore();
+    g.restore();
   }
 
   function formation(points,s,size,flash) {
@@ -708,10 +723,16 @@ XY.Field = (function () {
     if (width!==host.clientWidth || height!==host.clientHeight) {
       width=host.clientWidth; height=host.clientHeight;
       if (renderer) renderer.resize(width,height);
-      else { view.width=width*ratio; view.height=height*ratio; ctx.setTransform(ratio,0,0,ratio,0,0); }
+      else {
+        view.width=width*ratio; view.height=height*ratio; ctx.setTransform(ratio,0,0,ratio,0,0);
+        if(mode3d && under) { under.width=width*ratio; under.height=height*ratio; uctx.setTransform(ratio,0,0,ratio,0,0); }
+      }
+      if(mode3d && window.XY && XY.Field3D) XY.Field3D.resize(width,height,ratio);
     }
     if (!width || !height) return;
     if(ctx) ctx.clearRect(0,0,width,height);
+    if(mode3d && uctx) uctx.clearRect(0,0,width,height);
+    layer = mode3d ? 'under' : null;
     const t=s.t, cd=s.formCd||0, size=Math.min(width*.207,height*.154,127);
     const flash=clamp((cd-2.4)/.6), units=[];
     function place(u,i,ally) {
@@ -771,15 +792,18 @@ XY.Field = (function () {
     for(const p of units) {
       if(!p.u.fake) blit('shadow',p.x,p.foot,p.d*.87,p.d*.29,.56);
     }
+    layer='over';
     for(const p of units) {
       const {u,kind,ally,dir,d,wave,hit,attack,cx,cy}=p;
       const pose=attack?2:wave>0?1:0;
       if(ally && kind==='wukong' && u.combo>0) {
         blit('huoyan',p.x,p.foot,d*1.05,d*.5,.75+.1*Math.sin(t*8),0,0xffd166);
-        blit('wukong2',cx-dir*d*.3,cy,d*.82,d*.82,.42,-dir*.12,0xffd27a);
-        for(const side of [-1,1]) blit('wukong2',cx+d*.26,cy+side*d*(.4+.13*wave),d*.85,d*.85,.58,side*.18,0xffd27a);
+        if(!mode3d) {
+          blit('wukong2',cx-dir*d*.3,cy,d*.82,d*.82,.42,-dir*.12,0xffd27a);
+          for(const side of [-1,1]) blit('wukong2',cx+d*.26,cy+side*d*(.4+.13*wave),d*.85,d*.85,.58,side*.18,0xffd27a);
+        }
       }
-      blit(kind+pose,cx,cy,d*dir,d*(1+.022*wave),1,dir*(attack*.14-hit*.24),hit>.35?0xff8976:0xffffff);
+      if(!mode3d) blit(kind+pose,cx,cy,d*dir,d*(1+.022*wave),1,dir*(attack*.14-hit*.24),hit>.35?0xff8976:0xffffff);
       if(attack) {
         const aa=Math.min(1,attack*3);
         if(ally && kind==='wukong') blit('jingu',cx+dir*d*.42,cy,d*dir*1.05,d*.85,aa,dir*(attack-.5)*1.8,0xffe28a);
@@ -817,6 +841,7 @@ XY.Field = (function () {
       for(let i=used;i<pool.length;i++) pool[i].visible=false;
       renderer.render(stage);
     }
+    if(mode3d && window.XY && XY.Field3D) XY.Field3D.draw(s,units,size);
   }
 
   function pick(event,s) {
@@ -830,5 +855,5 @@ XY.Field = (function () {
     }
     return result;
   }
-  return {mount,draw,pick,stop,info:()=>frames?{count:frames.size,cols:10,rows:Math.ceil(frames.size/10),width:atlas.width,height:atlas.height,keys:[...frames.keys()]}:null};
+  return {mount,draw,pick,stop,mode:()=>mode3d?'3d':'2d',info:()=>frames?{count:frames.size,cols:10,rows:Math.ceil(frames.size/10),width:atlas.width,height:atlas.height,keys:[...frames.keys()]}:null};
 })();

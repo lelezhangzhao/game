@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const fieldSrc = fs.readFileSync(path.join(ROOT, 'demo/js/field.js'), 'utf8');
 const battleSrc = fs.readFileSync(path.join(ROOT, 'demo/js/battle.js'), 'utf8');
+const field3dSrc = fs.readFileSync(path.join(ROOT, 'demo/js/field3d.js'), 'utf8');
+const indexSrc = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
 
 // 专属特效：唐僧佛系 6 种 + 悟空 3 种 + 八戒 3 种 + 沙僧 5 种
 const SPECIAL = [
@@ -27,6 +29,18 @@ assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不应使用 Math.random');
 assert.equal((battleSrc.match(/Math\.random/g) || []).length, 6, 'battle.js 不应新增 Math.random');
 assert.ok(!/rage/i.test(battleSrc), 'battle.js 不应出现 rage 字样');
 assert.equal((fieldSrc.match(/new Path2D/g) || []).length, 2, 'Path2D 只允许在 paint 中创建');
+// 方案 B：Three.js r187 离线低模 3D 层与 2D 回退
+assert.ok(fs.existsSync(path.join(ROOT, 'demo/vendor/three/three.min.js')), '缺少离线 Three.js 包');
+assert.ok(fs.existsSync(path.join(ROOT, 'demo/vendor/three/LICENSE')), '缺少 Three.js LICENSE');
+assert.ok(!/Math\.random/.test(field3dSrc), 'field3d.js 不应使用 Math.random');
+for (const key of ['SkinnedMesh', 'MeshToonMaterial', 'BackSide', 'vertexColors']) {
+  assert.ok(field3dSrc.includes(key), 'field3d.js 应使用 ' + key);
+}
+assert.ok(indexSrc.indexOf('vendor/three/three.min.js') < indexSrc.indexOf('js/field3d.js'), 'index 先加载 three 再加载 field3d');
+assert.ok(indexSrc.indexOf('js/field3d.js') < indexSrc.indexOf('js/field.js'), 'index 先加载 field3d 再加载 field');
+for (const call of ['XY.Field3D.enabled()', 'XY.Field3D.mount(host)', 'XY.Field3D.draw(s,units,size)', 'XY.Field3D.stop()']) {
+  assert.ok(fieldSrc.includes(call), 'field.js 应接入 ' + call);
+}
 
 // 2) 专属特效注册表与命中颜色齐全
 const specialBlock = fieldSrc.slice(fieldSrc.indexOf('const special={'), fieldSrc.indexOf('function effect('));
@@ -75,6 +89,12 @@ global.window = global;
 global.document = { createElement: () => makeCanvas() };
 global.Path2D = FakePath2D;
 global.XY = {};
+// 无 THREE 时加载 field3d.js 应安全降级为空实现，让 field.js 继续走 2D 图集
+vm.runInThisContext(field3dSrc, { filename: 'demo/js/field3d.js' });
+assert.equal(XY.Field3D.enabled(), false, '无 THREE 时 3D 应自动关闭');
+assert.equal(XY.Field3D.mount({ appendChild() {} }), false, '无 THREE 时 mount 应返回 false');
+XY.Field3D.draw({}, [], 10); XY.Field3D.resize(100, 100, 1); XY.Field3D.stop();
+assert.equal(XY.Field3D.info(), null, '无 THREE 时 info 应为空');
 vm.runInThisContext(fieldSrc, { filename: 'demo/js/field.js' });
 
 const host = { clientWidth: 375, clientHeight: 667, appendChild() {} };
