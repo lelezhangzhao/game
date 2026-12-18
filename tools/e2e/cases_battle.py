@@ -417,6 +417,11 @@ def battle_auto_form(h):
         label="自动托管切到推荐阵形",
     )
     h.expect_in("自动跟随", h.text(".bt-focus"), "自动跟随提示")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('.bt-party [data-id=\"wukong\"] .bt-dots i')).every(i => i.classList.contains('bt-wait'))"),
+        True,
+        "自动托管第一段五槽技能自动进入冷却",
+    )
     h.expect_in("自动托管 · 技能与阵形自动切换", inner_text(h, ".bt-legend"), "自动托管提示文案")
     h.expect_eq(
         h.js("() => Array.from(document.querySelectorAll('.bt-forms button')).every(b => b.disabled)"),

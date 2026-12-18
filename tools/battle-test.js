@@ -104,7 +104,7 @@ for (const stage of XY.STAGES) {
       assert.notEqual(battle.form,'锋矢', '自动托管应切离初始阵形');
     }
     if (checkpoint.wave===2 && !resumed) {
-      const switches = battle.stats.switches;
+      const switches = checkpoint.stats.switches;
       XY.Battle.start(stage,checkpoint,'锋矢',true);
       assert.equal(battle.stats.switches,switches, '断点恢复保留切换次数');
       assert.equal(battle.form,checkpoint.formation, '断点恢复保留阵形');
@@ -184,7 +184,7 @@ for (let i=0; i<40 && !battle.over; i++) {
 assert.ok(autoSwitched, '自动托管应按推荐自动切阵');
 assert.notEqual(battle.form, '锋矢', '自动切阵离开初始阵形');
 XY.Battle.stop();
-// 点选英雄不关闭自动托管：选中期间仅该英雄暂停自动施法，手施或取消选中后恢复。
+// 托管：点头像不关闭自动托管，选中期间仅该英雄暂停自动施法，手施或取消选中后恢复；自动模式下所有技能槽可自动施放。
 let modeCalls = 0;
 XY.UI.mode = () => { modeCalls++; };
 clock2 = performance.now();

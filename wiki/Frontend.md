@@ -30,9 +30,9 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 | `equip-icons.js` | 表现 | 十槽装备水墨金箔 3D 浮雕 SVG 图标 + 共享 defs 与缓存 | `XY.EquipIcon.*` |
 | `icons.js` | 表现 | 41 枚 3D 图标注册表 + 汉字兜底 | `XY.Icon.*` |
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集、PIXI Sprite 池 + 2D 回退、阵型/特效/命中拾取 | `XY.Field.*` |
-| `battle.js` | 业务 | 战斗状态机：rAF 固定步长、5 槽冷却、四阵型、集火、AI、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
+| `battle.js` | 业务 | 战斗状态机：rAF 固定步长、5 槽冷却、四阵型、自动托管（五槽技能自动施放与阵形自动跟随）、集火、AI、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、一键强化、特效 | `XY.Bag.open` |
-| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍、我的（自动施法与自动续关开关）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级 | `XY.UI.*` |
+| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍、我的（技能与阵形、自动续关开关）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级 | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含自动续关与旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
 

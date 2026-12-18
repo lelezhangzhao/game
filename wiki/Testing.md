@@ -10,7 +10,7 @@
 |---|---|
 | `auto-chain-test.js` | 自动连推/续行 |
 | `battle-test.js` | 战斗规则、冷却、阵型、击杀小怪即时经验与失败回滚 |
-| `support-test.js` | 辅助技能/唐僧 |
+| `support-test.js` | 辅助技能/唐僧、五槽全自动（含异宝）与阵形自动切换 |
 | `level-test.js` | 120 级经验与成长、击杀小怪经验规则 |
 | `meta-test.js` | 签到/活跃/离线/时间键 |
 | `gacha-test.js` | 概率、保底、灵蕴与商店 |
@@ -24,7 +24,7 @@
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，50 用例 / 267 按钮覆盖门禁 / 1955 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，50 用例 / 267 按钮覆盖门禁 / 1956 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
 
 ## 全按钮真实点击 e2e
 

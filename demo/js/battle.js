@@ -495,23 +495,11 @@ XY.Battle = (function () {
   function turn(h,dt) {
     h.cd = h.cd.map(t => Math.max(0,t-dt));
     if (h.lock>0) { h.lock -= dt; return; }
-    const weakest = Math.min(...allies().map(rate));
     const solo = h.id === 'tang' && s.team.length === 1;
     if (s.auto && s.t>=1.2 && !(s.selected && s.selected.id === h.id)) {
-      if (h.id === 'tang') {
-        if (s.team.some(u => !alive(u))) cast(h,3);
-        if (weakest<.55 && !(s.healCutUntil>s.t)) cast(h,0);
-        if (((boss()||s.env)&&s.heavy<=5&&(s.heavyN||0)%2===0) || weakest<.5) cast(h,1);
-        if (!s.boost && (boss() || s.env || s.wave===3 || s.foes.length>=12)) cast(h,2);
-      } else {
-        cast(h,0);
-        if (s.wave === 3) {
-          if (!s.pierce || s.shield || s.copies) cast(h,1);
-          if (s.haste<=0) cast(h,2);
-          cast(h,3);
-        }
-      }
-      cast(h,4);
+      // 自动托管：五槽技能冷却完毕且可释放即自动施放（还魂仍由 cast 守卫「有队友倒下」）。
+      const order = h.id === 'tang' ? [3,0,1,2,4] : [0,1,2,3,4];
+      for (const i of order) cast(h,i);
     }
     h.next -= dt*(1+(s.haste>0 ? .4 : 0)+(s.pierce>0 && h.id === 'wukong' ? .5 : 0));
     const e=target(h);
@@ -628,7 +616,7 @@ XY.Battle = (function () {
     for (const key of ['guard','haste','pierce','shield','turned','fog','boost']) s[key] = Math.max(0,s[key]-dt);
     s.effects=s.effects.filter(f=>f.until>s.t);
     if (!s.main) spawn(); else if (boss()) mechanism();
-    if (s.auto && !s.formCd && s.t>=1.2 && s.foes.length) {
+    if (s.auto && !s.formCd && s.foes.length) {
       const want = recommend();
       if (want !== s.form) switchForm(want);
     }
@@ -695,8 +683,10 @@ XY.Battle = (function () {
   function recommend(){
     if (s.main) return s.heavy<=6?'龟甲':s.fog?'雁行':s.env?'锋矢':'锥形';
     if (s.foes.some(e=>e.kind==='assassin' && e.x<33 && e.y>32 && e.y<70)) return '龟甲';
-    if (s.foes.length>=24) return '雁行';
-    return s.foes.some(e=>e.kind==='healer'||e.kind==='summoner'||e.kind==='hexer'||e.kind==='breaker')?'锥形':'锋矢';
+    if (allies().some(h => rate(h)<.35)) return '龟甲';
+    const dense = Math.max(8, s.team.length*6) - (s.form==='雁行'?2:0);
+    if (s.foes.length >= dense) return '雁行';
+    return s.foes.some(e=>e.kind==='healer'||e.kind==='summoner'||e.kind==='hexer'||e.kind==='breaker'||e.kind==='elite')?'锥形':'锋矢';
   }
   function switchForm(name) {
     if (!formNames.includes(name) || name === s.form) return false;

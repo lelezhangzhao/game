@@ -57,6 +57,9 @@ assert.equal(XY.skillIcon(null), '');
 let clock = performance.now();
 const step = (n=1, ms=300) => { for (let i=0; i<n; i++) frame(clock += ms); };
 for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) step();
+assert.ok(tang.cd[0] > 0 && tang.cd[1] > 0 && tang.cd[2] > 0 && tang.cd[4] > 0, '第一段自动托管即自动施放全部可用辅助技能与绝技');
+assert.equal(tang.cd[3], 0, '无人倒下时不自动消耗还魂');
+assert.ok(wukong.cd[0] > 0 && wukong.cd[4] > 0, '其他英雄本命与绝技应自动施放');
 
 // 点头像只选中并接管该英雄，不关闭自动托管；手动释放复活（无人倒下时不消耗冷却）。
 const press = dataset => click({target:{closest:()=>({dataset})}});
@@ -81,7 +84,7 @@ assert.equal(tang.uses.huanhun, 1, '还魂每场限 1 次');
 assert.ok(wukong.healCutUntil > battle.t, '复起后 10 秒受疗减半');
 
 // 加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒。
-tang.hp = Math.floor(tang.max*.25); tang.cd[1] = 0;
+tang.hp = Math.floor(tang.max*.25); tang.uses = {}; tang.cd[1] = 0;
 battle.team.forEach(h => { h.barrier = 0; h.barrierUntil = 0; });
 step(1, 50);
 assert.ok(tang.cd[1] > 19);
@@ -91,13 +94,14 @@ for (const h of battle.team.filter(u=>u.hp>0)) {
   assert.ok(h.barrierUntil >= battle.t + 3.9, h.cfg.name + ' 护盾应持续 4 秒');
 }
 
-// 加攻：妖群密集时给全队挂增伤 30%（s.boost）。
-battle.boost = 0; tang.cd[2] = 0;
+// 加攻：自动托管冷却完毕即给全队挂增伤 30%（s.boost）。
+battle.boost = 0; tang.uses = {}; tang.cd[2] = 0;
 const seedFoe = battle.foes.find(e => e.hp>0 && !e.fake);
 for (let i=0; i<12; i++) battle.foes.push({...seedFoe, x:85, y:10+i*6, hp:seedFoe.max, base:false});
 step(1, 50);
 assert.ok(battle.boost > 7, '应获得增伤增益');
 assert.ok(tang.cd[2] > 17);
+assert.equal(tang.uses.longma, 1, '龙马每场限 2 次（首次自动施放）');
 
 // 绝技：冷却完毕自动释放，无需怒气。
 tang.cd[4] = 0;
@@ -105,4 +109,20 @@ step(1, 50);
 assert.ok(tang.cd[4] > 21, '普度冷却完毕应自动释放');
 assert.equal(XY.HEROES.tang.ult.cd, 22);
 XY.Battle.stop();
-console.log('通过辅助五技能（加血/加盾/加攻/复活/绝技冷却）、每场限次与技能栏图标检查');
+// 异宝技（法宝/坐骑/灵宠）同样在第一段自动施放，不再等到第三段。
+for (const stage of [XY.STAGES[6], XY.STAGES[7], XY.STAGES[8]]) XY.State.unlockFor(stage, true);
+XY.Battle.start(XY.STAGES[0], null, '锋矢', true);
+const geared = battle.team.find(h => h.id === 'wukong');
+assert.equal(geared.skills[1]?.kind, 'dispel');
+assert.equal(geared.skills[2]?.kind, 'charge');
+assert.equal(geared.skills[3]?.kind, 'fire');
+let clock2 = performance.now();
+for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) frame(clock2 += 300);
+assert.ok(geared.cd.slice(0,5).every(cd => cd > 0), '自动托管第一段即施放本命/法宝/坐骑/灵宠/绝技五槽');
+// 阵形自动：妖群密集时自动切到雁行（无需等待开局 1.2 秒）。
+const foe = battle.foes.find(e => e.hp>0 && !e.fake);
+while (battle.foes.length < 30) battle.foes.push({...foe, x:20, y:20, hp:foe.max, base:false});
+frame(clock2 += 100);
+assert.equal(battle.form, '雁行', '自动托管应按妖群密度自动切到雁行阵');
+XY.Battle.stop();
+console.log('通过辅助五技能（加血/加盾/加攻/复活/绝技冷却）、五槽全自动（含异宝）、阵形自动切换、每场限次与技能栏图标检查');

@@ -180,7 +180,7 @@ XY.UI = (() => {
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
     const lvText = lv ? `　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}` : '';
     page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}${lvText}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
-      row('技能释放',toggle('auto','自动','手动'))+row('自动续关',toggle('autoNext','开','关'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
+      row('技能与阵形',toggle('auto','自动','手动'))+row('自动续关',toggle('autoNext','开','关'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
       row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
