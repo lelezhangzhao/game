@@ -162,6 +162,16 @@ def profile_prefs(h):
     for needle in ["已渡 0 难", "战力", "Lv.1", "经验 0/50", "银两 320", "香火 3", "功德 0", "灵蕴 0", "寻宝令 0", "限定券 0", "风华值 0", "本机存档"]:
         h.expect_in(needle, card, "手记")
 
+    # 自动续关默认关闭：点击开启/关闭并持久化。
+    h.expect_eq(h.settings()["autoNext"], False, "自动续关默认关闭")
+    h.expect_eq(label_of(h, "do:toggle:autoNext"), "关", "自动续关默认标签")
+    h.click("do:toggle:autoNext", settle=0.05)
+    h.expect_eq(label_of(h, "do:toggle:autoNext"), "开", "自动续关开启")
+    _settings_persisted(h, "autoNext", True, "自动续关")
+    h.click("do:toggle:autoNext", settle=0.05)
+    h.expect_eq(label_of(h, "do:toggle:autoNext"), "关", "自动续关关闭")
+    _settings_persisted(h, "autoNext", False, "自动续关")
+
     for key, on, off, field in [
         ("do:toggle:auto", "自动", "手动", "auto"),
         ("do:toggle:music", "开", "关", "music"),
@@ -208,3 +218,32 @@ def profile_prefs(h):
     h.wait_title("我的 · 行者")
     h.click("do:back", settle=0.1)
     h.wait_title("一路向西")
+
+
+@case("legacy_settings_migrate", "legacy_auto_off", "旧版点选头像误关自动托管一次性迁移：恢复自动施法、写入 v2、自动续关默认关且手动关闭后不再重置")
+def legacy_settings_migrate(h):
+    h.wait_title("一路向西")
+    h.expect_toast("已恢复自动施法 · 可在「我的」切换")
+    st = h.settings()
+    h.expect_eq(st["auto"], True, "旧档恢复自动托管")
+    h.expect_eq(st["autoNext"], False, "旧档自动续关默认关")
+    h.expect_eq(st["v"], 2, "设置迁移版本")
+    stored = h.stored_settings()
+    h.expect_eq(stored["auto"], True, "迁移恢复自动托管持久化")
+    h.expect_eq(stored["v"], 2, "迁移版本持久化")
+    h.expect_eq(stored["autoNext"], False, "迁移后自动续关默认关持久化")
+
+    h.click("do:tab:profile", settle=0.08)
+    h.wait_title("我的 · 行者")
+    h.expect_eq(label_of(h, "do:toggle:auto"), "自动", "我的页显示自动")
+    h.expect_eq(label_of(h, "do:toggle:autoNext"), "关", "我的页显示自动续关关")
+    h.click("do:toggle:auto", settle=0.05)
+    h.expect_eq(label_of(h, "do:toggle:auto"), "手动", "手动切换生效")
+    h.expect_eq(h.stored_settings()["auto"], False, "手动关闭持久化")
+    h.expect_eq(h.stored_settings()["v"], 2, "手动关闭仍为 v2")
+
+    h.page.reload()
+    h.wait_title("一路向西")
+    h.expect_eq(h.settings()["auto"], False, "v2 设置不再重复迁移")
+    h.expect_eq(h.stored_settings()["auto"], False, "v2 手动关闭持久化保持")
+    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "v2 设置启动不再提示恢复")

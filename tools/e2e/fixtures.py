@@ -16,7 +16,8 @@ SHARED_SLOTS = ["neck", "ring", "ring2"]
 HERO_IDS = ["tang", "wukong", "bajie", "sha"]
 
 DEFAULT_SETTINGS = {
-    "sound": True, "music": True, "vibrate": True, "auto": True, "formation": "锋矢", "speed": 1,
+    "v": 2, "sound": True, "music": True, "vibrate": True, "auto": True, "autoNext": False,
+    "formation": "锋矢", "speed": 1,
 }
 
 
@@ -559,7 +560,20 @@ def _run_failed_nocus():
 
 @fixture("run_stage28")
 def _run_stage28():
-    return {"storage": _state_storage(run_stage28_state()), "mock": None}
+    # 开启自动续关：第二十八难通关后直接进入第二十九难。
+    return {"storage": _state_storage(run_stage28_state(), _settings({"autoNext": True})), "mock": None}
+
+
+@fixture("run_stage28_choose")
+def _run_stage28_choose():
+    return {"storage": _state_storage(run_stage28_state(), _settings({})), "mock": None}
+
+
+@fixture("legacy_auto_off")
+def _legacy_auto_off():
+    # 旧版本点选头像误把自动托管持久化关闭（无 v 字段）：启动时一次性恢复自动施法。
+    legacy = compact({"sound": False, "music": False, "vibrate": False, "auto": False, "formation": "锋矢", "speed": 1})
+    return {"storage": {"xy_settings_v1": legacy}, "mock": None}
 
 
 @fixture("almost_cleared")

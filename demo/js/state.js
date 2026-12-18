@@ -644,7 +644,7 @@ XY.State = (function () {
       if (!d || !Number.isInteger(run.diff) || !d.diffs[run.diff] ||
           !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean' ||
           (run.point && ![1,2,3].includes(run.point.wave))) S.run = null;
-    } else if (run && (!Number.isInteger(run.id) || !available(run.id) || ![1,2,3].includes(run.point?.wave) ||
+    } else if (run && (!Number.isInteger(run.id) || !canChallenge(run.id) || ![1,2,3].includes(run.point?.wave) ||
         !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean')) S.run = null;
     if (S.run && S.run.point) S.run.point.formation = S.run.formation;
     return S;
@@ -1237,6 +1237,10 @@ XY.State = (function () {
     return stage.free || id === 1 || !!S.cleared[id - 1];
   }
 
+  function canChallenge(id) {
+    return available(id) || !!S.cleared[id];
+  }
+
   function refreshProgress() {
     S.maxStage = 1;
     XY.STAGES.forEach(function (stage) { if (available(stage.id)) S.maxStage = stage.id; });
@@ -1255,7 +1259,7 @@ XY.State = (function () {
 
   function reward(stage) {
     var result = [];
-    if (!available(stage.id)) return result;
+    if (!canChallenge(stage.id)) return result;
     var first = !S.cleared[stage.id];
     if (first) {
       unlockFor(stage, true);
@@ -1293,7 +1297,7 @@ XY.State = (function () {
     expNeed: expNeed, expInfo: expInfo, addExp: addExp,
     enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance, autoEnhanceAll: autoEnhanceAll,
     equip: equip, unlockFor: unlockFor, clearStage: clearStage,
-    pickWeighted: pickWeighted, available: available, reward: reward, preset: preset,
+    pickWeighted: pickWeighted, available: available, canChallenge: canChallenge, reward: reward, preset: preset,
     setCounts: setCounts, sets: sets, units: units,
     isShared: isShared, sharedGroup: sharedGroup, sharedGear: sharedGear, poolOf: poolOf,
     wornUid: wornUid, wornItem: wornItem, wornBy: wornBy, setWear: setWear, slotLv: slotLv,

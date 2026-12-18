@@ -1,15 +1,22 @@
 (() => {
-  const settings = {sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1};
+  const settings = {v:2, sound:true, music:true, vibrate:true, auto:true, autoNext:false, formation:'锋矢', speed:1};
   const key = 'xy_settings_v1';
+  let restoredAuto = false;
   const urlSoundOff = /[?&]sound=0(?:&|$)/.test(location.search);
   const urlMusicOff = /[?&]music=0(?:&|$)/.test(location.search);
   try {
     const old = JSON.parse(localStorage.getItem(key));
-    for (const k of ['sound','vibrate','auto']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
+    const legacy = !!old && Number(old.v) !== 2;
+    for (const k of ['sound','vibrate','auto','autoNext']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
     if (typeof old?.music === 'boolean') settings.music = old.music;
     else if (old && old.sound === false) settings.music = false;
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
     if ([1,2,3].includes(old?.speed)) settings.speed = old.speed;
+    // v1 版本点选头像会误把「自动托管」持久化关闭：首次迁移一次性恢复自动施法。
+    if (legacy && old.auto === false) { settings.auto = true; restoredAuto = true; }
+    if (legacy) {
+      try { localStorage.setItem(key, JSON.stringify(settings)); } catch {}
+    }
   } catch {}
   // URL 静音是启动种子：优先级高于本地旧档，避免启动 setOn 把它覆盖回去。
   if (urlSoundOff) settings.sound = false;
@@ -72,6 +79,7 @@
     XY.State.save();
   }
   XY.UI.home();
+  if (restoredAuto) XY.UI.toast('已恢复自动施法 · 可在「我的」切换');
   XY.Cloud.init();
   XY.Balance.check();
 })();

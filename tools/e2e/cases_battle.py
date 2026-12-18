@@ -100,6 +100,12 @@ def atlas_nav(h):
     h.expect_eq(btn_disabled(h, "do:prev"), True, "回到首卷上一卷禁用")
     h.expect_eq(btn_disabled(h, "do:next"), False, "回到首卷下一卷可点")
 
+    for start in (19, 28, 37, 46, 55):
+        pick_select(h, str(start))
+        for sid in range(start, start + 9):
+            h.click("do:select:%d" % sid, settle=0.05)
+            wait_text(h, ".place h2", h.js("() => XY.STAGES[%d].name" % (sid - 1)))
+
     pick_select(h, "73")
     wait_text(h, ".place h2", "通天河畔")
     h.expect_eq(btn_disabled(h, "do:next"), True, "末卷下一卷禁用")
@@ -276,25 +282,29 @@ def battle_controls(h):
     h.expect_eq(h.settings()["speed"], 1, "一倍速设置")
     h.expect_eq(h.stored_settings()["speed"], 1, "一倍速持久化")
 
-    # 自动/手动托管切换；自动状态下点选头像会切回手动
+    # 自动/手动托管切换；自动状态下点选头像只接管该英雄，不切回手动
     h.expect_eq(label_of(h, "do:mode"), "手动", "当前手动托管")
     h.click("do:mode", settle=0.05)
     h.expect_eq(label_of(h, "do:mode"), "自动", "切到自动托管")
     h.expect_eq(h.settings()["auto"], True, "自动托管设置")
     h.expect_eq(h.stored_settings()["auto"], True, "自动托管持久化")
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    h.expect_eq(label_of(h, "do:mode"), "自动", "自动时点选头像保持自动")
+    h.expect_eq(h.settings()["auto"], True, "点选头像不改自动设置")
+    h.expect_eq(h.stored_settings()["auto"], True, "点选头像不改持久化设置")
+    h.expect_in("自动跟随", h.text(".bt-focus"), "自动跟随提示保留")
+    h.expect_in("手动接管唐僧", h.text(".bt-focus"), "点选英雄提示手动接管")
+    h.click("do:select@tang", settle=0.08)
+    _skills_hidden(h)
+    h.expect_in("自动跟随", h.text(".bt-focus"), "取消选中后仍自动跟随")
+    h.expect("手动接管" not in h.text(".bt-focus"), "取消选中后移除手动接管提示")
     h.click("do:mode", settle=0.05)
     h.expect_eq(label_of(h, "do:mode"), "手动", "切回手动托管")
     h.expect_eq(h.settings()["auto"], False, "手动托管设置")
     h.expect_eq(h.stored_settings()["auto"], False, "手动托管持久化")
     h.click("do:mode", settle=0.05)
     h.expect_eq(label_of(h, "do:mode"), "自动", "再次自动托管")
-    h.click("do:select@tang", settle=0.08)
-    _skills_visible(h)
-    h.expect_eq(label_of(h, "do:mode"), "手动", "自动时点选头像切回手动")
-    h.expect_eq(h.settings()["auto"], False, "点选头像保存手动")
-    h.expect_eq(h.stored_settings()["auto"], False, "点选头像持久化手动")
-    h.click("do:select@tang", settle=0.08)
-    _skills_hidden(h)
 
     # 暂停、继续、再暂停并撤退
     h.click("do:pause", settle=0.08)

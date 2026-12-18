@@ -497,7 +497,7 @@ XY.Battle = (function () {
     if (h.lock>0) { h.lock -= dt; return; }
     const weakest = Math.min(...allies().map(rate));
     const solo = h.id === 'tang' && s.team.length === 1;
-    if (s.auto && s.t>=1.2) {
+    if (s.auto && s.t>=1.2 && !(s.selected && s.selected.id === h.id)) {
       if (h.id === 'tang') {
         if (s.team.some(u => !alive(u))) cast(h,3);
         if (weakest<.55 && !(s.healCutUntil>s.t)) cast(h,0);
@@ -825,7 +825,7 @@ XY.Battle = (function () {
     const f=tally();
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false };
     const lvText = 'Lv.' + lv.level;
-    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
+    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.auto&&selected?` · 手动接管${selected.cfg.name}`:'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
     text('.bt-log',`${form}　伤害 ${Math.round(f.damage)}　击杀 ${f.kills}　${lv.maxed ? '经验 已满级' : '经验 +' + (s.expGained || 0)}`);
     const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
     s.team.forEach(h => {
@@ -898,7 +898,6 @@ XY.Battle = (function () {
     }
     if (action === 'form' && !s.formCd && !s.delay) switchForm(id);
     if (action === 'select') {
-      if (s.auto) {s.auto=false;XY.UI.mode(false);}
       s.selected = s.selected?.id === id ? null : s.team.find(h => h.id === id);
     }
     if (action === 'skill' && s.selected) {cast(s.selected,+id);s.selected=null;}

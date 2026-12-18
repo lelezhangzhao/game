@@ -20,7 +20,7 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 | `data.js` | 数据 | 静态数值与内容表：五行、`BALANCE`、`LEVEL`(120 级)、`HEROES`、`STAGES`(81 难)、`SLOTS/QUALITY/SCHOOLS/SETS`、`SLOT_SETS`(衣/链/戒各 10 套)、`RELICS/MOUNTS/PETS`、`HERO_WEAPON`(本命武器)、`DROP_SLOTS/DROP_WEIGHTS`(掉落槽位权重)、`ITEM_NAMES`、`ENHANCE`、`buildWaves/buildRoute/battleCounts/power`、`apiBase`、`VERSION` | 表与纯函数 |
 | `balance.js` | 数据 | 数值热更新：启动读缓存覆盖白名单字段，异步拉 `/config/manifest` 写缓存（下次启动生效） | `apply/check/loadCache` |
 | `cloud.js` | 基础 | `localStorage` 封装（账号隔离 key、`:bak`、`:conflict`、v1 迁移）、登录/注册、Bearer+refresh、15s 超时、409 冲突、乐观锁同步状态机、存档 UI | `XY.Storage`、`XY.Cloud.*` |
-| `state.js` | 状态 | 唯一权威存档 `S`：`fresh/load/save/reset`；装备掉落/穿脱/套装/强化/预设；专属七槽（`heroGear[hid].slots`）与全队共享公共首饰库（`sharedGear` + 每人 `worn`，`setWear/autoWearShared/autoBestAccessories`）；旧档迁移与入队继承 `inheritGear`；等级经验；`reward()`；关卡解锁与进度 | `XY.State.*` |
+| `state.js` | 状态 | 唯一权威存档 `S`：`fresh/load/save/reset`；装备掉落/穿脱/ 套装/强化/预设；专属七槽（`heroGear[hid].slots`）与全队共享公共首饰库（`sharedGear` + 每人 `worn`，`setWear/autoWearShared/autoBestAccessories`）；旧档迁移与入 队继承 `inheritGear`；等级经验；`reward()`；关卡解锁与进度（`available/canChallenge`，已渡关卡可重游） | `XY.State.*` |
 | `meta.js` | 状态 | 留存子系统（`s.meta` v2）：东八区 05:00 日/周键、签到、日常活跃、周常、离线收益、会员模型、图鉴里程碑、副本次数累计 `tick()` | `XY.Meta.*` |
 | `fashion.js` | 状态 | 时装/坐骑/宠物皮肤表与归属、`startTrial` 1h 试穿、`glamour` 风华值 | `XY.Fashion.*` |
 | `gacha.js` | 状态 | 寻宝抽卡：概率、保底（60 抽神/十连必灵/新手 10 抽）、重复转灵蕴、记录、灵蕴兑换、功德商店 | `XY.Gacha.*` |
@@ -32,9 +32,9 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集、PIXI Sprite 池 + 2D 回退、阵型/特效/命中拾取 | `XY.Field.*` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、5 槽冷却、四阵型、集火、AI、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、一键强化、特效 | `XY.Bag.open` |
-| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经图、侦察、队伍、我的、战斗入口、检查点/结算/续行、失败恢复、战术评级 | `XY.UI.*` |
+| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍、我的（自动施法与自动续关开关）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级 | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发 | `XY.MetaUI.*` |
-| `main.js` | 入口 | 设置 `xy_settings_v1`、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
+| `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含自动续关与旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
 
 ## 依赖关系
 
@@ -54,7 +54,7 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 
 ## 数据流
 
-1. **启动**：读设置 → `State.load()`（主档 → `:bak` → 旧档迁移 → 字段清洗）→ `Meta.boot()` → 写回一次 → `UI.home()` → `Cloud.init()` → `Balance.check()`。
+1. **启动**：读设置（v2 / 旧档迁移恢复自动施法）→ `State.load()`（主档 → `:bak` → 旧档迁移 → 字段清洗）→ `Meta.boot()` → 写回一次 → `UI.home()` → `Cloud.init()` → `Balance.check()`。
 2. **战斗**：`ui.scout/start` 写 `s.run{id, formation, point, failed}` → `Battle.start()` → 每段 `UI.checkpoint()` 深拷贝写 `run.point` 并 `State.save()` → `frame()` 固定 0.05s 步长推进 `advance()` → 每帧 `UI.render()` 增量更新（`text()` 比较后写入）→ `Field.draw()` → `finish(win)` → `UI.end()` → 主线 `settle()` 或副本 `dungeonWin/Fail()`。
 3. **养成**：写操作就地修改 `S` → `State.save()` → `Storage.write()`（`payload` 校验 → `commit()` 备份旧档 → 写当前账号 key）→ 5s 节流推送云端。
 4. **云同步**：`sync()` 先 `GET /save?slot=1`：一致清 dirty/conflict；本地新则 `PUT`（revision 乐观锁）；远端新且本地干净则 `restore()`（先写 `:conflict` 备份）；双向都有改动则置 `conflict` 交 UI 选择。

@@ -58,13 +58,16 @@ let clock = performance.now();
 const step = (n=1, ms=300) => { for (let i=0; i<n; i++) frame(clock += ms); };
 for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) step();
 
-// 手动释放复活：无人倒下时不消耗冷却。
+// 点头像只选中并接管该英雄，不关闭自动托管；手动释放复活（无人倒下时不消耗冷却）。
 const press = dataset => click({target:{closest:()=>({dataset})}});
 tang.cd = [0,0,0,0,0];
 press({do:'select', id:'tang'});
+assert.equal(battle.auto, true, '点选英雄不应关闭自动托管');
+assert.equal(battle.selected?.id, 'tang', '应选中唐僧');
 press({do:'skill', id:'3'});
 assert.equal(tang.cd[3], 0, '无人倒下时不应消耗复活冷却');
-press({do:'mode'});
+assert.equal(battle.selected, null, '施法后取消选中，自动托管继续');
+assert.equal(battle.auto, true, '手动施法后仍保持自动托管');
 
 // 自动复活：倒下的队友优先被救起，只救一人，且每场限 1 次。
 const bajie = battle.team.find(h => h.id === 'bajie');

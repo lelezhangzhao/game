@@ -19,8 +19,8 @@ XY.UI = (() => {
     if (/^(redeem|buy)-/.test(action)) return 'exchange';
     if (/^wear-/.test(action)) return 'wardrobe';
     if (/^codex-/.test(action)) return 'claim';
-    const t = /^toggle:(auto|music|sound|vibrate)$/.exec(action);
-    if (t) return t[1] === 'music' ? 'sound' : t[1];
+    const t = /^toggle:(auto|music|sound|vibrate|autoNext)$/.exec(action);
+    if (t) return t[1] === 'music' ? 'sound' : t[1] === 'autoNext' ? 'auto' : t[1];
     return '';
   };
   const btn = (action,text,primary=false,disabled=false,icon,aria='') => {
@@ -114,19 +114,19 @@ XY.UI = (() => {
     const st = stageAt(id), vol = st.volume, start = (vol-1)*9;
     const nodes = XY.STAGES.slice(start,start+9).map((item,i) => {
       const [x,y] = positions[i];
-      return `<button data-do="select:${item.id}" class="pin ${XY.State.available(item.id)?'free':''} ${item===st?'chosen':''}" style="left:${x}%;top:${y}%"><i>${cn(i+1)}</i><span>${state().cleared[item.id]?'已渡 · ':''}${item.name}</span></button>`;
+      return `<button data-do="select:${item.id}" class="pin ${XY.State.canChallenge(item.id)?'free':''} ${item===st?'chosen':''}" style="left:${x}%;top:${y}%"><i>${cn(i+1)}</i><span>${state().cleared[item.id]?'已渡 · ':''}${item.name}</span></button>`;
     }).join('');
-    const ready = XY.State.available(id);
+    const ready = XY.State.canChallenge(id);
     const missing = st.need && !state().keys.includes(st.need);
     const source = missing && XY.STAGES.find(x=>x.key === st.need);
     const lock = missing ? `先取${st.need}` : start && !state().cleared[start] ? '请先完成上卷' : st.trial ? '须渡本卷前八难' : '请先通过上一难';
     const body = `<div class="chart"><div class="land">${nodes}</div></div>
-      <div class="place"><h2>${st.name}　/　${ready ? (state().cleared[id]?'已渡':'可挑战') : lock}</h2>
+      <div class="place"><h2>${st.name}　/　${ready ? (state().cleared[id]?'已渡 · 可重游':'可挑战') : lock}</h2>
       ${row(st.environment?'险境':'妖王',st.boss+' · '+st.elem)}${row(source?'异宝所在':'掉落',source ? source.name : st.reward)}</div>`;
     const nav = `<div class="chapters">${btn('prev','',false,vol===1,'back','上一卷')}<select aria-label="选择卷章">${XY.VOLUMES.map((name,i)=>`<option value="${i*9+1}" ${i+1===vol?'selected':''}>卷${cn(i+1)} · ${name}</option>`).join('')}</select>${btn('next','',false,vol===9,'next','下一卷')}</div>`;
-    page('取经图',body,btn('back','回营地')+btn('go',ready?'查看敌情':source?'前往取宝':'未解锁',true,!ready&&!source),{
+    page('取经图',body,btn('back','回营地')+btn('go',ready?(state().cleared[id]?'重温此难':'查看敌情'):source?'前往取宝':'未解锁',true,!ready&&!source),{
       select:n=>atlas(+n), prev:()=>atlas(start-8),next:()=>atlas(start+10),
-      go:()=>source?atlas(source.id):scout(st,()=>atlas(id))
+      go:()=>ready?scout(st,()=>atlas(id)):source?atlas(source.id):null
     },home,'atlas',nav);
     screen.querySelector('select').onchange = e => atlas(+e.target.value);
     const chart = screen.querySelector('.chart');
@@ -180,7 +180,7 @@ XY.UI = (() => {
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
     const lvText = lv ? `　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}` : '';
     page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}${lvText}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
-      row('技能释放',toggle('auto','自动','手动'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
+      row('技能释放',toggle('auto','自动','手动'))+row('自动续关',toggle('autoNext','开','关'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
       row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
@@ -192,7 +192,7 @@ XY.UI = (() => {
     if (cardEl && XY.Cloud) cardEl.append(document.createElement('br'),XY.Cloud.status());
   }
   function start(st) {
-    if (!XY.State.available(st.id) || state().run) return home();
+    if (!XY.State.canChallenge(st.id) || state().run) return home();
     state().run = { kind:'main', id:st.id, formation:settings().formation, point:null, failed:false, freeUsed:false };
     play();
   }
@@ -317,13 +317,16 @@ XY.UI = (() => {
     if (!run || win===run.failed) return;
     const st=stageAt(run.id), silver=win?run.earned:refund(run);
     const lvBefore=s.level||1;
+    const beforeStage=s.stage;
+    const firstClear=win&&!s.cleared[st.id];
+    const front=firstClear&&run.id===beforeStage;
     const gains=win?XY.State.reward(st):[];
     const leveled=(s.level||1)>lvBefore;
     s.silver+=silver;
     const complete=XY.STAGES.every(x=>s.cleared[x.id]);
-    // 通关后自动续行：结算收益并入档，随即进入下一难，直到失败才停下交给玩家。
-    const next=win&&!complete?stageAt(s.stage):null;
-    if (next && XY.State.available(next.id) && !s.cleared[next.id]) {
+    // 仅主线前沿首通且开启「自动续关」时直接进入下一难；重游旧关不自动续行。
+    const next=firstClear&&!complete?stageAt(s.stage):null;
+    if (front && next && settings().autoNext && XY.State.canChallenge(next.id) && !s.cleared[next.id]) {
       s.run={kind:'main', id:next.id, formation:settings().formation, point:null, failed:false, freeUsed:false};
       const saved=XY.State.save();
       XY.Native.keepAwake(true);
@@ -338,9 +341,9 @@ XY.UI = (() => {
     const lvLine=lvNow?'Lv.'+lvNow.level+(leveled?' · 升级！':'')+(lvNow.maxed?' · 已满级':' · 经验 '+lvNow.exp+'/'+lvNow.need):'Lv.'+(s.level||1);
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
       tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
-      (win&&!complete?row('下一难',stageAt(s.stage).name):'')+btn('back','回营地');
-    page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',win&&!complete?'前往下一难':'再次挑战',true,false,win&&!complete?'march':'retry'),{
-      bag:()=>bag(home),next:()=>scout(win&&!complete?stageAt(s.stage):st,home)
+      (next?row('下一难',next.name):'')+(win?`<div class="settle-links">${btn('back','回营地')}${btn('map','自选关卡',false,false,'map')}</div>`:btn('back','回营地'));
+    page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',next?'前往下一难':'再次挑战',true,false,next?'march':'retry'),{
+      bag:()=>bag(home),map:()=>atlas(next?next.id:st.id),next:()=>scout(next||st,home)
     });
     if (leveled) toast('等级提升 · Lv.'+s.level);
   }

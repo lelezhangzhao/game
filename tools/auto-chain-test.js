@@ -30,7 +30,8 @@ XY.Battle = {
   stop() { stops++; },
   isBattling: () => false
 };
-XY.Settings = { get: () => ({ auto:true, formation:'锋矢', sound:false, vibrate:false }), save(){} };
+const prefs = { auto:true, autoNext:true, formation:'锋矢', sound:false, vibrate:false };
+XY.Settings = { get: () => prefs, save(){} };
 XY.Native = { keepAwake(){} };
 
 // 1) 第 1 难通关 → 自动结算并入档，直接进入第 2 难。
@@ -102,5 +103,39 @@ assert.equal(state.cleared[81], true);
 assert.equal(state.run, null, '全通后应清空行进');
 assert.equal(starts.length, 0, '全通后不再自动开战');
 assert.match(screen.innerHTML, /九九归真/);
+assert.match(screen.innerHTML, /data-do="map"/, '全通结算应保留自选关卡入口');
 
-process.stdout.write('通过全自动续关（通关自动下一难 / 失败停下提示 / 前五难免费续行 / 香火复活续行 / 全通结算）\n', () => process.exit(0));
+// 5) 关闭自动续关（默认）：前沿首通停在结算页，提供前往下一难与自选关卡。
+const s2 = XY.State.reset();
+prefs.autoNext = false;
+starts = [];
+s2.run = { kind:'main', id:1, formation:'锋矢', point:{ wave:1, team:{}, earned:80, formation:'锋矢', stats:stats() }, failed:false, freeUsed:false, earned:80, stats:stats() };
+XY.UI.end(true, 80, stats());
+assert.equal(s2.cleared[1], true);
+assert.equal(s2.stage, 2, '结算后仍推进到下一难');
+assert.equal(s2.run, null, '关闭自动续关后结算清除行程');
+assert.equal(starts.length, 0, '关闭自动续关后不自动开战');
+assert.match(screen.innerHTML, /第一难 · 已渡/);
+assert.match(screen.innerHTML, /下一难/);
+assert.match(screen.innerHTML, /前往下一难/);
+assert.match(screen.innerHTML, /data-do="map"/);
+assert.match(screen.innerHTML, /自选关卡/);
+assert.match(toast.textContent, /等级提升/);
+
+// 6) 重游已渡旧关：即使开启自动续关也不自动续行，展示再次挑战且不预告下一难。
+for (let i = 2; i <= 28; i++) s2.cleared[i] = true;
+s2.stage = 29;
+prefs.autoNext = true;
+starts = [];
+s2.run = { kind:'main', id:28, formation:'锋矢', point:{ wave:1, team:{}, earned:300, formation:'锋矢', stats:stats() }, failed:false, freeUsed:false, earned:300, stats:stats() };
+XY.UI.end(true, 300, stats());
+assert.equal(s2.cleared[28], true);
+assert.equal(s2.stage, 29, '重游旧关不应把当前难带到别处');
+assert.equal(s2.run, null, '重游旧关不自动建立下一难行程');
+assert.equal(starts.length, 0, '重游旧关不自动开战');
+assert.match(screen.innerHTML, /第二十八难 · 已渡/);
+assert.match(screen.innerHTML, /再次挑战/);
+assert.match(screen.innerHTML, /自选关卡/);
+assert.ok(!/<span>下一难<\/span>/.test(screen.innerHTML), '重游旧关不显示下一难');
+
+process.stdout.write('通过自动续关与自选关卡（默认停在结算 / 开启自动下一难 / 失败停下提示 / 前五难免费续行 / 香火复活续行 / 全通结算 / 重游旧关不续行）\n', () => process.exit(0));

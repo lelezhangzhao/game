@@ -15,7 +15,7 @@ for (const file of ['data', 'fashion', 'meta', 'state', 'gacha', 'dungeon', 'por
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
 XY.Storage = { read: () => null, write: () => true };
-XY.Settings = { get: () => ({ auto: true, formation: '锋矢', sound: false, music: true, vibrate: false }), save() {} };
+XY.Settings = { get: () => ({ v: 2, auto: true, autoNext: false, formation: '锋矢', sound: false, music: true, vibrate: false }), save() {} };
 XY.Native = { keepAwake() {} };
 XY.Cloud = { status: () => '本地', open() {} };
 XY.Bag = { open() {} };
@@ -211,7 +211,7 @@ assert.match(screen.innerHTML, /行者/);
 assert.match(screen.innerHTML, /功德/);
 assert.match(screen.innerHTML, /风华值/);
 assert.ok(screen.innerHTML.includes(XY.VERSION), '我的页应显示当前版本号 ' + XY.VERSION);
-for (const [doKey, ic] of [['toggle:auto', 'auto'], ['toggle:music', 'sound'], ['toggle:sound', 'sound'], ['cloud', 'cloud'], ['feedback', 'mail'], ['copy', 'diag'], ['back', 'back']]) {
+for (const [doKey, ic] of [['toggle:auto', 'auto'], ['toggle:autoNext', 'auto'], ['toggle:music', 'sound'], ['toggle:sound', 'sound'], ['cloud', 'cloud'], ['feedback', 'mail'], ['copy', 'diag'], ['back', 'back']]) {
   assert.match(screen.innerHTML, new RegExp('data-do="' + doKey + '"[^>]*>[\\s\\S]*?assets/icons/' + ic + '\\.webp'), '我的页按钮 ' + doKey + ' 应带 3D 图标 ' + ic);
 }
 assert.equal(screen.className, 'story');
