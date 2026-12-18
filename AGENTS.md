@@ -19,6 +19,24 @@
 8. **密钥红线**：`server/.env`、token、私钥、服务器凭据、真实账号密码永不入库，也不写进 wiki/日志/对话（`server/.env.example` 仅示例）。
 9. **并行会话隔离**：工作区可能混有未提交/未跟踪内容（`.qoder/repowiki`、`.tmp-check/`、`.artifacts/`、`dist/` 等运行产物不入库），只按显式路径提交自己的部分，不触碰或回退他人改动。
 
+## 多智能体岗位分工（对应游戏公司岗位）
+
+串行流水线见 [`skills/ad-pipeline/SKILL.md`](skills/ad-pipeline/SKILL.md)，角色规格见 `.qoder/agents/`；主代理只当**项目经理（PM）**调度与写状态，不改生产代码。每个岗位只在架构给出的「文件归属矩阵」范围内改动，越界即返回 `BLOCKED`：
+
+| 角色卡 | 岗位 | 归属范围 |
+|---|---|---|
+| `proposer` | 制作人 / 主策划 | 立项方案、`AC-1…`、验收签发（只读） |
+| `designer` | 系统 / 数值 / 关卡 / 文案策划 | 规则、公式与常量表、波次、文案口径（只读，出设计文档） |
+| `architect` | 技术总监 / 主程 | 架构、归属矩阵、AC 映射、插入岗位（只读） |
+| `implementer` | 客户端程序（H5 主程） | `demo/js` 核心逻辑（战斗/成长/存档/玩法系统） |
+| `ui-agent` | UI 设计师 / 界面开发 | `demo/css`、`ui*.js`、`bag.js` 界面层、图标与皮肤展示、按钮 e2e 同步 |
+| `ta-agent` | 技术美术 TA | `field.js`/`field3d.js`/`portraits.js` 渲染与特效、3D 低模、性能与 3D→2D 降级 |
+| `audio-agent` | 音频设计师 | `audio.js`/`music.js` 与音频专项测试 |
+| `server-agent` | 服务端程序 | `server/**`（路由/模型/迁移/热更配置/pytest） |
+| `qa-agent` | QA 测试工程师 | `tools/*-test.js`、`tools/e2e/**`、`docs/button-e2e.md`（不改生产代码） |
+| `ops-agent` | 运营发行 / Live Ops | 版本号五处同步、APK 构建上架、CI/Release/部署核验、隐私与商店合规、发版记录 |
+| `reviewer` | 独立评审（代码 / 安全） | 证据化评审与 Top5（只读） |
+
 ## 收尾 Definition of Done（强制）
 
 每个逻辑改动完成后、回复用户之前：
@@ -37,4 +55,4 @@
 - 测试与门禁：`wiki/Testing.md` · 全按钮 e2e：`docs/button-e2e.md`
 - 部署与发版：`wiki/Deployment.md` · `xiyou-journey/deploy-plan.md`
 - 源码：`demo/`（H5 前端真源）· `server/`（FastAPI）· `app/`（Capacitor Android 壳）· `tools/`（回归测试）· `deploy/`
-- 串行多智能体流水线：`skills/ad-pipeline/SKILL.md` · 角色卡：`.qoder/agents/` · 推送约定：`.trae/skills/push-after-changes/SKILL.md`
+- 串行多智能体流水线：`skills/ad-pipeline/SKILL.md` · 岗位角色卡：`.qoder/agents/` · 推送约定：`.trae/skills/push-after-changes/SKILL.md`
