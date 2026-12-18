@@ -63,7 +63,27 @@ jobs:
         run: bash tools/smoke.sh
 
       - name: Button click e2e
-        run: python3 tools/button-e2e.py
+        shell: bash
+        run: |
+          set +e
+          python3 tools/button-e2e.py
+          code=$?
+          if [ "$code" -ne 0 ] && [ -f .artifacts/button-e2e/report.json ]; then
+            python3 -c '
+import json
+r = json.load(open(".artifacts/button-e2e/report.json"))
+s = r.get("summary", {})
+if r.get("env_error"):
+    print("::error title=button-e2e env::%s" % str(r["env_error"])[:900])
+failed = [c for c in r.get("results", []) if c.get("status") != "passed"]
+if failed:
+    for c in failed:
+        print("::error title=button-e2e %s::%s" % (c.get("name"), str(c.get("error"))[:900].replace("\n", " ")))
+else:
+    print("::error title=button-e2e uncovered::%s" % ", ".join(s.get("uncovered", []))[:900])
+'
+          fi
+          exit $code
 
       - name: Upload button e2e report
         if: always()
