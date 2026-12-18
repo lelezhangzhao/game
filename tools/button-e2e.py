@@ -167,6 +167,15 @@ def main(argv=None):
             print("  - %s: %s" % (r["name"], r.get("error")))
     if env_error:
         print("环境错误：%s" % env_error, file=sys.stderr)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # GitHub Actions 注解：失败用例 / 未覆盖按钮直接显示在运行页
+        for r in failed:
+            print("::error title=button-e2e %s::%s" % (r["name"], str(r.get("error") or "").replace("\n", " ")[:900]))
+        if env_error:
+            print("::error title=button-e2e env::%s" % str(env_error).replace("\n", " ")[:900])
+        uncovered = (report_data.get("summary") or {}).get("uncovered") or []
+        if not failed and not env_error and uncovered:
+            print("::error title=button-e2e uncovered::%s" % ", ".join(uncovered)[:900])
     print("报告：%s" % path)
     return report_mod.exit_code(report_data, subset=subset, env_error=env_error)
 
