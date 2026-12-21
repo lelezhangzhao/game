@@ -195,14 +195,13 @@ def battle_controls(h):
         if next_name:
             _wait_form_ready(h, next_name)
 
-    # 点击唐僧头像：展开技能栏
+    # 点击唐僧头像：展开三槽技能栏
     h.click("do:select@tang", settle=0.08)
     _skills_visible(h)
     h.expect_eq(h.attr(".bt-party .bt-picked", "data-id"), "tang", "唐僧头像选中")
-    h.expect_eq(_skill_texts(h), ["甘露", "护身", "龙马", "无人倒下", "普度"], "唐僧技能栏文案")
-    for idx in (0, 1, 2, 4):
+    h.expect_eq(_skill_texts(h), ["甘露", "护身", "普度"], "唐僧技能栏文案")
+    for idx in (0, 1, 2):
         h.expect_eq(btn_disabled(h, "do:skill@%d" % idx), False, "唐僧技能 %d 可点" % idx)
-    h.expect_eq(btn_disabled(h, "do:skill@3"), True, "还魂无人倒下禁用")
 
     # 取消选中，再重新选中
     h.click("do:select@tang", settle=0.08)
@@ -211,11 +210,7 @@ def battle_controls(h):
     h.click("do:select@tang", settle=0.08)
     _skills_visible(h)
 
-    # 禁用技能点击无效果（带动态状态校验）
-    clear_toast(h)
-    h.click_disabled("do:skill@3", check_state=False, dynamic="() => document.querySelectorAll('#screen .bt-picked').length")
-
-    # 唐僧逐个施放技能
+    # 唐僧逐个施放三槽技能
     h.click("do:skill@0", settle=0.08)
     h.expect_in("唐僧 · 甘露", inner_text(h, ".bt-legend"), "甘露施放提示")
     _skills_hidden(h)
@@ -230,29 +225,14 @@ def battle_controls(h):
     _skills_visible(h)
     _wait_skill_ready(h, 2)
     h.click("do:skill@2", settle=0.08)
-    h.expect_in("唐僧 · 龙马", inner_text(h, ".bt-legend"), "龙马施放提示")
-    h.click("do:select@tang", settle=0.08)
-    _skills_visible(h)
-    _wait_skill_ready(h, 4)
-    h.click("do:skill@4", settle=0.08)
     h.expect_in("唐僧 · 普度", inner_text(h, ".bt-legend"), "普度施放提示")
 
-    # 孙悟空：本命、法宝、坐骑、灵宠、绝技五格逐一施放
+    # 孙悟空：本命、战技、绝技三槽逐一施放
     h.click("do:select@wukong", settle=0.08)
     _skills_visible(h)
     h.expect_eq(h.attr(".bt-party .bt-picked", "data-id"), "wukong", "孙悟空头像选中")
-    h.expect_eq(
-        _skill_texts(h),
-        ["筋斗云", "照妖镜", "白龙马", "哪吒", "分身连击"],
-        "孙悟空技能栏文案",
-    )
-    for idx, skill_name in [
-        (0, "筋斗云"),
-        (1, "照妖镜"),
-        (2, "白龙马"),
-        (3, "哪吒"),
-        (4, "分身连击"),
-    ]:
+    h.expect_eq(_skill_texts(h), ["筋斗云", "冲霄", "分身连击"], "孙悟空技能栏文案")
+    for idx, skill_name in [(0, "筋斗云"), (1, "冲霄"), (2, "分身连击")]:
         if idx != 0:
             h.click("do:select@wukong", settle=0.08)
             _skills_visible(h)
@@ -260,28 +240,29 @@ def battle_controls(h):
         h.click("do:skill@%d" % idx, settle=0.08)
         h.expect_in("孙悟空 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
-    # 猪八戒与沙悟净：本命技能施放
+    # 猪八戒：三槽逐一施放
     h.click("do:select@bajie", settle=0.08)
     _skills_visible(h)
-    h.expect_eq(
-        _skill_texts(h),
-        ["天河水阵", "照妖镜", "白龙马", "哪吒", "天蓬轰击"],
-        "猪八戒技能栏文案",
-    )
-    _wait_skill_ready(h, 0)
-    h.click("do:skill@0", settle=0.08)
-    h.expect_in("猪八戒 · 天河水阵", inner_text(h, ".bt-legend"), "天河水阵施放提示")
+    h.expect_eq(_skill_texts(h), ["天河水阵", "畜生道雷罚", "天蓬轰击"], "猪八戒技能栏文案")
+    for idx, skill_name in [(0, "天河水阵"), (1, "畜生道雷罚"), (2, "天蓬轰击")]:
+        if idx != 0:
+            h.click("do:select@bajie", settle=0.08)
+            _skills_visible(h)
+        _wait_skill_ready(h, idx)
+        h.click("do:skill@%d" % idx, settle=0.08)
+        h.expect_in("猪八戒 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
+    # 沙悟净：三槽逐一施放
     h.click("do:select@sha", settle=0.08)
     _skills_visible(h)
-    h.expect_eq(
-        _skill_texts(h),
-        ["流沙壁垒", "照妖镜", "白龙马", "哪吒", "不动明王"],
-        "沙悟净技能栏文案",
-    )
-    _wait_skill_ready(h, 0)
-    h.click("do:skill@0", settle=0.08)
-    h.expect_in("沙悟净 · 流沙壁垒", inner_text(h, ".bt-legend"), "流沙壁垒施放提示")
+    h.expect_eq(_skill_texts(h), ["流沙壁垒", "卷帘横扫", "不动明王"], "沙悟净技能栏文案")
+    for idx, skill_name in [(0, "流沙壁垒"), (1, "卷帘横扫"), (2, "不动明王")]:
+        if idx != 0:
+            h.click("do:select@sha", settle=0.08)
+            _skills_visible(h)
+        _wait_skill_ready(h, idx)
+        h.click("do:skill@%d" % idx, settle=0.08)
+        h.expect_in("沙悟净 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
     # 倍速回到 ×1
     h.click("do:speed", settle=0.05)
@@ -384,12 +365,20 @@ def battle_kill_exp(h):
         label="击杀小怪出现经验日志",
     )
     h.wait_js(
-        "() => Array.from(document.querySelectorAll('.bt-party .bt-lv')).every(e => e.textContent.trim() === 'Lv.16')",
+        "() => { const els = Array.from(document.querySelectorAll('.bt-party .bt-lv')).map(e => e.textContent.trim());"
+        " if (!els.length || !els.every(t => t === els[0])) return false;"
+        " const m = /^Lv\\.(\\d+)$/.exec(els[0]); return !!m && +m[1] >= 16; }",
         timeout=8000,
         label="击杀升级后 HUD 等级刷新",
     )
-    h.expect_eq(label_of(h, "do:select@tang"), "唐僧 Lv.16", "升级后头像可访问文案同步")
-    h.expect_eq(h.state()["level"], 16, "击杀经验即时升级")
+    lv = h.js(
+        "() => { const els = Array.from(document.querySelectorAll('.bt-party .bt-lv')).map(e => e.textContent.trim());"
+        " const button = document.querySelector('[data-do=\"select\"][data-id=\"tang\"]');"
+        " return { text: els[0], all: els.every(t => t === els[0]), label: button ? button.getAttribute('aria-label') : '', level: XY.State.get().level }; }"
+    )
+    h.expect_eq(lv["all"], True, "全队 HUD 等级一致")
+    h.expect_eq(lv["label"], "唐僧 " + lv["text"], "升级后头像可访问文案同步")
+    h.expect_eq(lv["level"], int(lv["text"].split(".")[1]), "击杀经验即时升级")
     # 撤退按失败回滚本段击杀经验（含刚升的等级）。
     h.click("do:pause", settle=0.08)
     h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")
@@ -434,9 +423,9 @@ def battle_auto_form(h):
     )
     h.expect_in("自动跟随", h.text(".bt-focus"), "自动跟随提示")
     h.expect_eq(
-        h.js("() => Array.from(document.querySelectorAll('.bt-party [data-id=\"wukong\"] .bt-dots i')).every(i => i.classList.contains('bt-wait'))"),
+        h.js("() => { const dots = Array.from(document.querySelectorAll('.bt-party [data-id=\"wukong\"] .bt-dots i')); return dots.length === 3 && dots.every(i => i.classList.contains('bt-wait')); }"),
         True,
-        "自动托管第一段五槽技能自动进入冷却",
+        "自动托管第一段三槽技能自动进入冷却",
     )
     h.wait_js(
         "() => { const el = document.querySelector('.bt-legend'); return !!el && el.textContent.includes('自动托管 · 技能与阵形自动切换'); }",
@@ -499,3 +488,45 @@ def battle_3d_smoke(h):
     }""")
     h.expect_in("集火 · ", picked, "3D 下点敌人可集火选中")
     h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")
+
+
+@case("battle_ring", "battle_full", "护法圈：Field.info 圈参数/画布叠层、日志伤害、甘露扩圈与 legend 提示", timeout=15000)
+def battle_ring(h):
+    h.wait_title("一路向西")
+    h.click("do:prepare", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    h.wait_js(
+        "() => { const i = XY.Field.info(); return !!i && !!i.ring && i.ring.r >= 32 && i.ring.x > 0 && i.ring.y > 0; }",
+        label="护法圈 info 初始可用",
+    )
+    info = h.js(
+        "() => { const i = XY.Field.info(); return { over: i.over, mode: i.mode, renderer: !!i.renderer, canvas: i.canvas }; }"
+    )
+    h.expect_eq(info["over"], True, "over 叠层可用")
+    h.expect_in(info["mode"], ("2d", "3d"), "渲染模式")
+    expected_canvas = 3 if info["mode"] == "3d" else (2 if info["renderer"] else 1)
+    h.expect_eq(info["canvas"], expected_canvas, "画布叠层数与模式一致")
+
+    h.click("do:speed", settle=0.05)
+    h.expect_eq(label_of(h, "do:speed"), "× 2", "二倍速")
+    h.click("do:speed", settle=0.05)
+    h.expect_eq(label_of(h, "do:speed"), "× 3", "三倍速")
+
+    h.wait_js(
+        "() => { const el = document.querySelector('.bt-log'); return !!el && /伤害 [1-9]/.test(el.textContent); }",
+        timeout=8000,
+        label="战斗日志出现伤害",
+    )
+
+    h.click("do:select@tang", settle=0.08)
+    _skills_visible(h)
+    _wait_skill_ready(h, 0)
+    h.click("do:skill@0", settle=0.02)
+    h.wait_js(
+        "() => { const i = XY.Field.info(); const l = document.querySelector('.bt-legend');"
+        " return !!i && !!i.ring && i.ring.r > 32.5 && !!l && l.textContent.includes('唐僧 · 甘露'); }",
+        timeout=4000,
+        label="甘露后护法圈扩大且 legend 提示",
+    )

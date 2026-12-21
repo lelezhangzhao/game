@@ -25,7 +25,7 @@
 | `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图 |
 | `tools/e2e/audio_stub.js` | 确定性 WebAudio 桩（与 `tools/music-test.js` 共用）：Mock `AudioContext` / 参数 / 振荡器 / 噪声源 / 增益 / 滤波器，记录 `window.__audio`（contexts / oscs / sources / gains / starts / stops / resumes / suspends），不产生真实声音 |
 | `tools/e2e/cases.py` | `@case` 注册表、公共断言与 DOM 读取工具（`inner_text`、`row_text`、`label_of`、`wait_title`、`btn_disabled` 等） |
-| `tools/e2e/cases_*.py` | 53 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 / 技能十式 |
+| `tools/e2e/cases_*.py` | 53 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 / 西行队伍三槽技能 |
 | `tools/e2e/report.py` | 汇总报告：按钮流分组、未覆盖清单、JSON 落盘、退出码判定 |
 
 ## 三、运行方式
@@ -87,7 +87,6 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | 装备页按钮 | `bag:<data-bag>`，返回按位置细分 | `bag:compare`、`bag:pool`、`bag:wear:906`、`bag:back:top`、`bag:back:foot` |
 | 带 `data-id` 的 `data-do` | `do:<act>@<id>` | `do:select@64`、`do:form@锋矢`、`do:skill@0` |
 | 普通 `data-do` | `do:<act>` | `do:start`、`do:fight-garden-0`、`do:tab:inn` |
-| 技能十式装配格 | `do:kitpick:<hero>.<idx>`（点号单段） | `do:kitpick:tang.2`、`do:kitpick:wukong.1` |
 | 无 `data-do` 的 NPC / 万象卡片 / 其它按钮 | `raw:npc#N` / `raw:world#N` / `raw:btn#N` | 按 DOM 顺序编号 |
 
 - 每一个被发现的 key 都会被登记到全局 `discovered`，只有真实执行过点击（含禁用态点击 `click_disabled`）才计入 `clicked`；全量运行结束时 `discovered - clicked` 必须为空，否则退出码 3。
@@ -95,7 +94,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - 禁用按钮不允许只做 `disabled` 检查：用例必须真实点击（`click_disabled` 会先确认 `disabled` / 状态未变化，再尝试点击并断言 `state` 未被改变）。
 - 覆盖按「按钮 key」而非「点击次数」计：同一 key 在多个状态下的点击合并计数，状态分支通过多个 fixture / 用例覆盖。
 
-## 六、用例清单（51 个）
+## 六、用例清单（53 个）
 
 | 文件 | 用例（fixture） |
 |---|---|
@@ -104,11 +103,11 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | `cases_bag.py` | `bag_gear_compare`(geared) 两列十槽布局（左 5 右 5 夹全身立绘、双戒）、专属/公共归属徽标与 data-lib、几何与换装比较、每人独立十槽提示；`bag_enhance`(enhance_test) 强化符档位成功 / 失败与消耗；`bag_auto_run`(geared) 一键十槽直接执行（无确认框）/ 本槽连强确认与取消；`bag_low_silver`(low_silver) 银两不足停止与禁用；`bag_hero_gear`(geared) 切角色独立强化 / 换装 / 预设互不影响且落到各自 `heroGear`；`bag_presets`(preset_saved) 预设覆盖 / 保存 / 换套（含 ring2）；`bag_slot_sets`(slot_sets) 槽位套装详情 / 比较 / 双戒共鸣 / 图录页 30 套分组已得与三阶加成 / 预设摘要；`bag_maxed_disabled`(maxed) 满级禁用；`bag_pool_ownership`(pool_ready) 专属/公共归属徽标、切角色独立专属与公共佩戴、公共首饰库分组/行/佩戴/卸下/调配与未入队禁用；`bag_pool_compare_enhance`(pool_ready) 公共项链/戒指比较与另一手已戴禁用、强化随首饰走、预设调配与空池边界；`bag_pool_best`(pool_ready) 一键最优组合佩戴提升战力、不抢他人首饰、重复点击幂等 |
 | `cases_flow.py` | `recovery_failed_free`(run_failed_free) 首败免费护持与香火复活；`recovery_failed_incense`(run_failed_rich)；`recovery_failed_nocus`(run_failed_nocus)；`recovery_continue`(run_continue) 继续取经与放弃确认；`recovery_continue_play`(run_continue) 续行战斗 / 暂停 / 撤退 / 结算；`settle_win`(almost_cleared) 第八十一难通关；`settle_choose_next`(run_stage28_choose) 默认停在结算、下一难预告与前往下一难；`settle_choose_map`(run_stage28_choose) 结算自选关卡、已渡关卡重温此难并进入战前；`settle_auto_continue`(run_stage28) 自动续行第二十九难 |
 | `cases_meta.py` | `inn_rich_sign_offline`(rich)；`activity_week`(rich_week)；`world_rich`(rich)；`gacha_rich`(rich)；`gacha_poor`(gacha_poor)；`wardrobe_rich`(rich)；`codex_rich`(rich)；`codex81`(codex81)；`dungeon_sweep`(rich)；`dungeon_fight_loop`(rich)；`dungeon_win_first_again`(dungeon_win)；`dungeon_win_last_back`(dungeon_last)；`recovery_dungeon_continue_leave`(dungeon_continue)；`recovery_dungeon_failed_retry`(dungeon_failed)；`recovery_dungeon_failed_leave`(dungeon_failed) |
-| `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全部八十一难图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、头像手动接管不关自动与持久化、四角色技能栏、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 五槽技能自动进入冷却 / 提示文案 / 手动托管不自动切阵；`battle_3d_smoke`(battle_full) 自动化环境默认回退 2D、强制启用 3D 三画布叠层 / Three.js r187 与模型缓存 / 3D 层尺寸 / 倍速与托管按钮可用 / 战场点按集火选中敌人 / 关闭开关回退 2D |
+| `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全部八十一难图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、三槽技能栏（四角色 12 技能逐一施放：甘露/护身/普度、筋斗云/冲霄/分身连击、天河水阵/畜生道雷罚/天蓬轰击、流沙壁垒/卷帘横扫/不动明王）、头像手动接管不关自动与持久化、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级（全队一致且 ≥Lv.16）与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 三槽技能自动进入冷却 / 提示文案 / 手动托管不自动切阵；`battle_3d_smoke`(battle_full) 自动化环境默认回退 2D、强制启用 3D 三画布叠层 / Three.js r187 与模型缓存 / 3D 层尺寸 / 倍速与托管按钮可用 / 战场点按集火选中敌人 / 关闭开关回退 2D；`battle_ring`(battle_full) 护法圈 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层一致、×3 日志出现伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示「唐僧 · 甘露」 |
 | `cases_audio.py` | `music_flow`(fresh) 首屏未手势不建 AudioContext / 客栈·营地·战斗场景切换 / 我的页音乐开关与持久化 / 暂停压低 / 撤退结算乐句回落 / 生命周期挂起恢复 / `?music=0&sound=0` 静音种子；`music_legacy_muted`(legacy_muted) 旧档 `sound=false` 无 `music` 字段迁移为音乐关闭并可手动开启 |
-| `cases_skills.py` | `skill_book_locked`(fresh) 技能·十式页：唐僧 2 固定 + 8 装配格、3 格默认已装高亮 / 5 格未解锁、十式 3D 图标均来自 `assets/skills/`、锁定格点击 toast 不写档、切悟空 8 格全锁、返回保持角色；`skill_book_pick`(skill_book) 满解锁无锁格、唐僧装配金钟罩落盘并刷新 `heroSkills` 与组标题、重复点幂等、四英雄 32 格逐一点击、最终装配与 `heroSkills` 生效、localStorage 落盘、本命/绝技指针复用 |
+| `cases_skills.py` | `team_skills`(fresh) 西行队伍三槽技能卡：唐僧 甘露/护身/普度、悟空 筋斗云/冲霄/分身连击；`[data-do="kit"]` 与 `[data-do^="kitpick"]` 数量均为 0（旧技能十式装配入口已移除） |
 
-当前基线：**53 用例全过、300/300 按钮已点击、未覆盖 0、步骤 707、断言 2029**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 18、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、skills 33、wardrobe 8、world 3。
+当前基线：**53 用例全过、265/265 按钮已点击、未覆盖 0、步骤 670、断言 2001**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 16、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、wardrobe 8、world 3。
 
 ## 七、构建与 CI 接入
 
@@ -129,6 +128,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | 断言口径 | 3D 图标按钮的 `textContent` 含隐藏兜底汉字（如「命甘露」） | 技能栏等改取 `.btn-tx` / `innerText` 等可见文本 |
 | 时序竞态 | 战斗按真实时间推进：`battle_controls` 跑到悟空第 4 槽时第 28 难第一段已清场进入 `s.delay`，`cast()` 直接返回，legend 停在「此段已过 · 休整回气」 | 用例进入战斗前把本段妖潮加厚、敌方伤害归零（`BALANCE.enemyScale.hp=60` / `atk=0`、`battleCounts=[4,4,4]`），控件断言期间不再清段 |
 | 时序竞态 | 新数值节奏下首杀早于 `battle_kill_exp` 的初始 HUD 等级断言（进入战斗 <1s 已因击杀升到 Lv.16） | 进入战斗后立即 `XY.Battle.pause()` 停帧，断言初始 Lv.15 后真实点击「继续西行」，再等待击杀升级 |
+| 用例同步 | 旧技能十式装配入口下线（`do:kit` / `do:kitpick` 移除）、战斗技能栏由五槽改为三槽；护法圈落地后需覆盖圈参数与甘露扩圈 | 删除 `skill_book_locked` / `skill_book_pick` 用例与 `skill_book` fixture，新增 `team_skills`；`battle_controls` / `battle_auto_form` 对齐三槽文案与 dots；`battle_kill_exp` 改动态等级断言；新增 `battle_ring` |
 
 ## 九、已知限制与扩展指南
 

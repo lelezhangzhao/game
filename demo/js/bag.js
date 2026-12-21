@@ -144,7 +144,7 @@ XY.Bag = (() => {
       const useLv = lv != null ? lv : (isSharedId(slot.id) ? Math.max(0, Number(it.lv) || 0) : (box() ? box().lv : 0));
       const stats = state.gearStats(it, useLv);
       const ssBrief = sl.catalog ? '' : slotSetBrief(it, pair == null ? pairForSlot(it, slot.id) : pair);
-      const info = sl.catalog ? sl.catalog[it.skill].desc : `${setFor(it).name}套 · ${ssBrief ? ssBrief + ' · ' : ''}词条 ${affixes(it)}`;
+      const info = sl.catalog ? `${ico('artifact','宝')}异宝 · 仅提供属性（不提供技能）` : `${setFor(it).name}套 · ${ssBrief ? ssBrief + ' · ' : ''}词条 ${affixes(it)}`;
       const owner = isSharedId(slot.id)
         ? `公共首饰 · 强化 +${Math.max(0, Number(it.lv) || 0)} 随首饰走`
         : `专属 · ${XY.HEROES[hero].short}本命`;

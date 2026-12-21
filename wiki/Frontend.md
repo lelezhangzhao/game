@@ -3,22 +3,24 @@
 ## 脚本加载顺序（`demo/index.html`）
 
 ```
-data.js → balance.js → cloud.js → state.js → audio.js → portraits.js → icons.js
-→ fashion.js → meta.js → gacha.js → dungeon.js → (vendor/pixi) → (vendor/three)
-→ field3d.js → field.js → battle.js → bag.js → ui.js → ui-meta.js → main.js
+data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js → music.js
+→ portraits.js → icons.js → fashion.js → meta.js → gacha.js → dungeon.js
+→ (vendor/pixi) → (vendor/three) → field3d.js → field.js → battle.js
+→ equip-icons.js → bag.js → ui.js → ui-meta.js → main.js
 ```
+（`demo/index.html` 共 23 个 `<script>`；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
 
 顺序约束：
 
-- `balance.js` 在求值阶段就执行 `apply(loadCache())`，必须在 `data.js` 之后。
-- `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
+- `skill-icons.js`（`XY.SkillIcon`，12 枚在用技能图标注册表）在 `data.js` 之后、`balance.js` / `state.js` 之前；`balance.js` 在求值阶段就执行 `apply(loadCache())`，必须在 `data.js` 之后。
+- `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`music.js` 在 `audio.js` 之后；`equip-icons.js` 在 `bag.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
 - `vendor/three/three.min.js`（Three.js r187 离线 IIFE，挂 `window.THREE`）必须在 `field3d.js` 之前，`field3d.js` 必须在 `field.js` 之前；无 THREE 时 `XY.Field3D` 降级为空实现。
 
 ## 模块职责表
 
 | 文件 | 层次 | 职责 | 主要接口 |
 |---|---|---|---|
-| `data.js` | 数据 | 静态数值与内容表：五行、`BALANCE`、`LEVEL`(120 级)、`HEROES`、`STAGES`(81 难)、`SLOTS/QUALITY/SCHOOLS/SETS`、`SLOT_SETS`(衣/链/戒各 10 套)、`RELICS/MOUNTS/PETS`、`HERO_WEAPON`(本命武器)、`DROP_SLOTS/DROP_WEIGHTS`(掉落槽位权重)、`ITEM_NAMES`、`ENHANCE`、`buildWaves/buildRoute/battleCounts/power`、`apiBase`、`VERSION` | 表与纯函数 |
+| `data.js` | 数据 | 静态数值与内容表：五行、`BALANCE`（含护法圈 `BALANCE.ring`，不热更）、`LEVEL`(120 级)、`HEROES`、`STAGES`(81 难)、`SLOTS/QUALITY/SCHOOLS/SETS`、`SLOT_SETS`(衣/链/戒各 10 套)、`RELICS/MOUNTS/PETS`、`HERO_WEAPON`(本命武器)、`DROP_SLOTS/DROP_WEIGHTS`(掉落槽位权重)、`ITEM_NAMES`、`ENHANCE`、`buildWaves/buildRoute/battleCounts/power`、`apiBase`、`VERSION` | 表与纯函数 |
 | `balance.js` | 数据 | 数值热更新：启动读缓存覆盖白名单字段，异步拉 `/config/manifest` 写缓存（下次启动生效） | `apply/check/loadCache` |
 | `cloud.js` | 基础 | `localStorage` 封装（账号隔离 key、`:bak`、`:conflict`、v1 迁移）、登录/注册、Bearer+refresh、15s 超时、409 冲突、乐观锁同步状态机、存档 UI | `XY.Storage`、`XY.Cloud.*` |
 | `state.js` | 状态 | 唯一权威存档 `S`：`fresh/load/save/reset`；装备掉落/穿脱/ 套装/强化/预设；专属七槽（`heroGear[hid].slots`）与全队共享公共首饰库（`sharedGear` + 每人 `worn`，`setWear/autoWearShared/autoBestAccessories`）；旧档迁移与入 队继承 `inheritGear`；等级经验；`reward()`；关卡解锁与进度（`available/canChallenge`，已渡关卡可重游） | `XY.State.*` |
@@ -27,15 +29,17 @@ data.js → balance.js → cloud.js → state.js → audio.js → portraits.js �
 | `gacha.js` | 状态 | 寻宝抽卡：概率、保底（60 抽神/十连必灵/新手 10 抽）、重复转灵蕴、记录、灵蕴兑换、功德商店 | `XY.Gacha.*` |
 | `dungeon.js` | 状态 | 日常副本（五庄观/火焰山，三档难度）：解锁、次数、首通/扫荡、构造战斗 `stage()/battleOpts()` | `XY.Dungeon.*` |
 | `audio.js` | 表现 | WebAudio 程序化音效（压缩器、噪声、节流、`?sound=0`、手势解锁） | `XY.Sound.*` |
+| `music.js` | 表现 | 背景音乐（场景/战斗/妖王曲目切换、duck、静音、`?music=0`、首次手势解锁） | `XY.Music.*` |
 | `portraits.js` | 表现 | 头像/技能图标/全身立绘内联 SVG dataURL 缓存与皮肤配色 | `XY.portrait/skillIcon/fullBody` |
+| `skill-icons.js` | 表现 | 12 枚在用技能图标注册表（按 skill id / kind 映射 `assets/skills/*.webp`，缺图回退汉字；休眠 kind 返回空串交 `portraits.js` 兜底） | `XY.SkillIcon.*` |
 | `equip-icons.js` | 表现 | 十槽装备水墨金箔 3D 浮雕 SVG 图标 + 共享 defs 与缓存 | `XY.EquipIcon.*` |
 | `icons.js` | 表现 | 41 枚 3D 图标注册表 + 汉字兜底 | `XY.Icon.*` |
 | `vendor/three/three.min.js` | 依赖 | Three.js r187 离线 IIFE 包（约 732KB，无 wasm，随附 `LICENSE`） | `window.THREE` |
 | `field3d.js` | 表现 | 实时 WebGL2 低模 3D 角色层（方案 B）：15 骨 humanoid rig + 18 种程序化低模 SkinnedMesh（顶点色 toon 阶梯光照 + 反壳描边）、按单位对象池、待机/攻击/受击/飞行振翅/悟空连击/经卷摆动动画、屏幕坐标反投影对齐 2D 阴影与光环 | `XY.Field3D.enabled/mount/resize/draw/stop/info` |
-| `field.js` | 表现 | 战场渲染：程序化 Canvas 图集、PIXI Sprite 池 + 2D 回退、三画布叠层（2D 地面 under / Three 3D 角色 / 2D 特效血条 over）、阵型/特效/命中拾取 | `XY.Field.mount/draw/pick/stop/mode/info` |
-| `battle.js` | 业务 | 战斗状态机：rAF 固定步长、5 槽冷却、四阵型、自动托管（五槽技能自动施放与阵形自动跟随）、集火、AI、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
-| `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、一键强化、特效 | `XY.Bag.open` |
-| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍、我的（技能与阵形、自动续关开关）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级 | `XY.UI.*` |
+| `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（86 帧含 `spike`）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`、敌方弧形血圈 `drawFoeArc`、特效/命中拾取、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
+| `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
+| `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
+| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技 + 唐僧单人护法圈/佛光圈说明）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级 | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含自动续关与旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
 
@@ -62,12 +66,24 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 3. **养成**：写操作就地修改 `S` → `State.save()` → `Storage.write()`（`payload` 校验 → `commit()` 备份旧档 → 写当前账号 key）→ 5s 节流推送云端。
 4. **云同步**：`sync()` 先 `GET /save?slot=1`：一致清 dirty/conflict；本地新则 `PUT`（revision 乐观锁）；远端新且本地干净则 `restore()`（先写 `:conflict` 备份）；双向都有改动则置 `conflict` 交 UI 选择。
 
+## 护法圈渲染契约与字段（v0.4.25 工作区）
+
+- **画布计数（`Field.info().canvas`）**：3D = 3（under 2D canvas + Three canvas + over/view 2D canvas）；2D PIXI = 2（`renderer.view` + `over` 2D canvas）；2D 回退（无 PIXI）= 1（单 `view` 2D canvas）。`over` canvas 仅在 2D PIXI 分支创建；`overCtx = () => octx || ctx`；`blit` 在 `mode3d && layer==='under'` 时路由到 `uctx`，其余走 `ctx`（2D PIXI 走 PIXI Sprite 池）。
+- **`Field.info()`**（图集未就绪返回 `null`）：`{ count, cols:10, rows:ceil(count/10), width, height, keys, mode:'3d'|'2d', renderer:!!renderer, over:!!(octx||ctx), canvas:1+(mode3d?2:0)+(octx?1:0), ring:{x,y,r,form}|null, order:lastOrder||[] }`。`ring` 取 `state.ringC/state.ringR`（护法圈圆心与半径，屏宽% 坐标；`form` 为活动形态名或 `null`）；`order` 为上一帧绘制排序的 `[seq, Math.round(foot*100)/100]` 列表。
+- **`ringLayer(s,t,W,H)`**（护法圈地面层，2D/3D 共用，只调 `blit`）：`state.ring` 存在时按 `ringC/ringR` 画 `seal` 双环（内 `Rpx*2.323` / 外 `Rpx*3.1`，形态色 `RING_FCOLOR`，默认 `0xffd27a`）；`form` 活跃且 `RING_FSTAMP` 有映射时沿圈 12 枚形态印记（spike / water / fire / thunder→spark / light→falun / sand→sandSwirl / venom→lotus）；`guard` 活跃画 8 枚装置（`bell` 或 `sandSwirl`）；`edges.slow/bleed` 画 16 枚 `spark`，`edges.root` 画 4 枚 `glyphDing`；全部常量色 + `s.t` 驱动旋转，无随机。
+- **`drawFoeArc(c,u,cx,cy,d,t)`**（敌方弧形血圈，走 `overCtx()`）：仅调用 `save/restore/beginPath/arc/stroke/strokeStyle/lineWidth/globalAlpha`；`rg = max(6, d*.52)`、`lw = max(2, d*.055)`；底圈 `rgba(41,21,42,.78)` alpha `.78`，血弧按 `hp/max` 从 `-π/2` 起画圆比例，kind 色 boss `#ff4d6d` / elite `#ff8a3d` / healer `#5ad8a2` / armor `#8fb3c4` / resist `#a99bff` / flying `#49ccde` / 默认 `#ffb36b`；`hitUntil>t` 时白闪 `#ffffff` alpha `.55`（否则 `.92`）；`fake` 不画；英雄仍走 `blit('bar')`、集火目标 `blit('focus')` 不变。
+- **`spike` 图集帧**：`stamp('spike', () => path('M0 -30 L11 6 L0 -2 L-11 6Z','white',null))`；图集共 **86 帧 / cols 10 / rows 9 / 1920×1728**。
+- **`s.aspect`**：`Field.draw(s)` 在 `width/height` 非零后写 `s.aspect = height / width`；`battle.js` 的 `ringAspect()` 优先取 `s.aspect`，回退 `XY.BALANCE.ring.aspect`，供 `ringDist` 纵向拉伸。
+- **绘制顺序与稳定排序**：`place()` 取 `seq = Number.isFinite(u.seq) ? u.seq : (ally ? -4+i : 1000+i)`、`foot = y + d*.34`、`wave = Math.sin(t*4 + seq*2.43)`；排序键 `Math.round(a.foot*100) - Math.round(b.foot*100) || a.seq - b.seq`（R-2 语义：先按 `foot*100` 量化分桶，同桶按 `seq` 升序）；排序后写 `lastOrder = units.map(p => [p.seq, Math.round(p.foot*100)/100])`。
+- **清理**：`stop()` 移除 `view`/under/over canvas、释放 PIXI/Three，并置 `lastOrder = null`（`info().order` 随之回到 `[]`）。
+- **约束**：`field3d.js` 本次零改动；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处（`path()` 与 `ellipse` 辅助）。
+
 ## 资源与渲染约定
 
-- `Field.mount/stop` 成对释放 PIXI Renderer / Three Renderer 与纹理；`Field3D.stop()` 释放材质、渲染器与 WebGL 上下文并移除 canvas；`releaseGL()` 不丢图集（但图集当前每场重建，见 P3-7）。
+- `Field.mount/stop` 成对释放 PIXI Renderer / Three Renderer 与纹理，`stop()` 移除 `view`/under/over canvas 并置 `lastOrder=null`；`Field3D.stop()` 释放材质、渲染器与 WebGL 上下文并移除 canvas；`releaseGL()` 不丢图集（但图集当前每场重建，见 P3-7）。
 - 3D 开关：`XY.Field3D.enabled()` 优先 `window.__xyForce3d`（true/false），其次 URL `?field3d=1` 强制 / `?field3d=0` 关闭；默认要求 WebGL2 且非软件渲染器（SwiftShader/llvmpipe 等）且非 `navigator.webdriver`，任一不满足即自动回退 2D 图集。`Field.mode()` 返回 `'3d'` / `'2d'`；`Field3D.info()` 返回 revision/renderer/units/models/width/height 供诊断与 e2e 校验。
-- 3D 下 `field.js` 将地面层（阵形、持续光环、明王、落影）绘制到 under canvas，跳过 2D 角色精灵与悟空残影，特效/伤害字/血条/焦点框仍走 over canvas；`Field.pick()` 与 `targets` 屏幕坐标不变。
-- `tools/effect-test.js` 校验 three 离线包存在、脚本顺序、`field3d.js` 无 `Math.random` 及 Three 关键 API、无 THREE 时降级空实现；e2e `battle_3d_smoke` 在 SwiftShader 环境用 `window.__xyForce3d=true` 强制校验 3D 挂载与拾取，再校验关闭开关回退 2D。
+- 3D 下 `field.js` 将地面层（阵型、护法圈 `ringLayer`、持续光环、明王、落影）绘制到 under canvas，跳过 2D 角色精灵与悟空残影，特效/伤害字/英雄血条/敌方弧形血圈/焦点框走 over canvas（`overCtx()`）；`Field.pick()` 与 `targets` 屏幕坐标不变。
+- `tools/effect-test.js` 校验 three 离线包存在、脚本顺序、`field3d.js` 无 `Math.random` 及 Three 关键 API、无 THREE 时降级空实现，并校验 `field.js` 无 `Math.random`、`new Path2D` 仅 2 处、图集 86 帧（cols 10 / rows 9 / 1920×1728）；`tools/ring-test.js` 校验 `Field.info().ring/order`、画布计数与排序稳定性；e2e `battle_3d_smoke` 在 SwiftShader 环境用 `window.__xyForce3d=true` 强制校验 3D 挂载与拾取，再校验关闭开关回退 2D，并校验 `Field.info().canvas` = 3（3D）/ 2（2D PIXI）/ 1（2D 回退）。
 - `UI.text()` 增量文本写入是正确范式，应推广到状态条等高频区域。
 - `meta.css` / `bag.css` 已有 `prefers-reduced-motion` 适配，`battle.css` 缺失。
 - 存在多处"模板字符串 → innerHTML"，仅 `cloud.js` 的 `esc()` 完整转义，转义函数需收口（见评审 P1-3）。

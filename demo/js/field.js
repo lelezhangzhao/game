@@ -15,8 +15,8 @@ XY.Field = (function () {
     bone:['#ede2ff','#663485','#fff4db'], scroll:['#ffbb53','#9e3624','#fff1bc']
   };
   let host, view, atlas, ctx, renderer, stage, observer, state, width, height, ratio;
-  let mode3d, under, uctx, layer;
-  let frames, pool, used, targets;
+  let mode3d, under, uctx, layer, over, octx;
+  let frames, pool, used, targets, lastOrder;
   const clamp = x => Math.min(1,Math.max(0,x));
 
   function paint() {
@@ -308,6 +308,7 @@ XY.Field = (function () {
     });
     stamp('glyphSha',()=>glyph('沙',88,4));
     stamp('glyphDing',()=>glyph('定',88,4));
+    stamp('spike',()=>path('M0 -30 L11 6 L0 -2 L-11 6Z','white',null));
     // 两段式：收集全部帧后按 10 列动态分行绘制，避免帧超出画布被裁切。
     const cols = 10, rows = Math.max(1, Math.ceil(defs.length / cols));
     atlas.width = cols * tile; atlas.height = rows * tile;
@@ -352,6 +353,12 @@ XY.Field = (function () {
     }
     view.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
     host.appendChild(view);
+    if (renderer) {
+      over=document.createElement('canvas');
+      over.style.cssText='position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
+      host.appendChild(over);
+      octx=over.getContext('2d');
+    }
     if (window.ResizeObserver) {
       observer=new ResizeObserver(()=>{ if(state) draw(state); }); observer.observe(host);
     }
@@ -367,9 +374,9 @@ XY.Field = (function () {
   function stop() {
     observer?.disconnect(); view?.remove(); releaseGL();
     if(mode3d && window.XY && XY.Field3D) XY.Field3D.stop();
-    under?.remove();
+    under?.remove(); over?.remove();
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
-    under=uctx=null; mode3d=false; layer=null;
+    under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null;
     width=height=0;
   }
 
@@ -423,13 +430,68 @@ XY.Field = (function () {
     if(flash) blit('seal',x,y,d*1.5,d*1.5,flash*.6,-s.t-flash*3);
   }
 
+  // 护法圈地面层（只调 blit；3D 走 under 层、2D 走图集层）与敌方弧形血圈（over/ctx）。
+  const overCtx = () => octx || ctx;
+  const RING_FCOLOR={spike:0xffc94d,water:0x43deff,fire:0xff6328,thunder:0x9af0ff,light:0xffd45e,sand:0xe8b45a,venom:0x8ff08a};
+  const RING_FSTAMP={spike:'spike',water:'water',fire:'fire',thunder:'spark',light:'falun',sand:'sandSwirl',venom:'lotus'};
+  function ringLayer(s,t,W,H) {
+    const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
+    const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
+    const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
+    blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.38+.06*Math.sin(t*2.6),t*.38,fc);
+    blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.12,-t*.22,fc);
+    if(form&&RING_FSTAMP[form]){
+      for(let i=0;i<12;i++){
+        const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        const sz=form==='spike'?Rpx*.34:Rpx*.3;
+        blit(RING_FSTAMP[form],px,py,sz,sz,.82,a+Math.PI/2,fc);
+      }
+    }
+    if(r.guard&&r.guardUntil>t){
+      const fade=Math.min(1,(r.guardUntil-t)*2);
+      for(let i=0;i<8;i++){
+        const a=i*TAU/8-t*.6, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        if(r.guard==='bell') blit('bell',px,py,Rpx*.5,Rpx*.5,.8*fade,a+Math.PI/2,0xffd166);
+        else blit('sandSwirl',px,py,Rpx*.52,Rpx*.3,.8*fade,a+Math.PI/2,0xe8b45a);
+      }
+    }
+    const ed=r.edges||{}, slow=ed.slow&&ed.slow.until>t, bleed=ed.bleed&&ed.bleed.until>t, root=ed.root&&ed.root.until>t;
+    if(slow||bleed){
+      const col=slow?0x9beaff:0xff6b6b;
+      for(let i=0;i<16;i++){
+        const a=i*TAU/16-t*(slow?1.1:.7), px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        blit('spark',px,py,Rpx*.16,Rpx*.2,.55,a,i%2?0xffffff:col);
+      }
+    }
+    if(root){
+      for(let i=0;i<4;i++){
+        const a=i*TAU/4+t*.15, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        blit('glyphDing',px,py,Rpx*.42,Rpx*.42,.8,0,0xffe9a0);
+      }
+    }
+  }
+  function drawFoeArc(c,u,cx,cy,d,t) {
+    if(!c) return;
+    const p=clamp(u.hp/(u.max||u.hp)), rg=Math.max(6,d*.52), lw=Math.max(2,d*.055);
+    const col=({boss:'#ff4d6d',elite:'#ff8a3d',healer:'#5ad8a2',armor:'#8fb3c4',resist:'#a99bff',flying:'#49ccde'}[u.kind])||'#ffb36b';
+    c.save();
+    c.lineWidth=lw;
+    c.globalAlpha=.78; c.strokeStyle='rgba(41,21,42,.78)';
+    c.beginPath(); c.arc(cx,cy,rg,0,TAU); c.stroke();
+    if(p>0){
+      const hit=u.hitUntil>t;
+      c.globalAlpha=hit?.55:.92; c.strokeStyle=hit?'#ffffff':col;
+      c.beginPath(); c.arc(cx,cy,rg,-Math.PI/2,-Math.PI/2+TAU*p); c.stroke();
+    }
+    c.restore();
+  }
+
   const colors={
     heal:0x53ff9b,fire:0xff6328,water:0x43deff,guard:0xffdd64,strike:0xffbf4b,dash:0xb6fbff,buddha:0xffd45e,
     foHeal:0xffe08a,foGuard:0xffd76a,foBoost:0xffe9a0,foRevive:0xffefc0,foPudu:0xffd45e,foHit:0xffe08a,
     wukong_hit:0xffc94d,wukong_combo:0xffb63c,jindou:0xffd98a,
     watersplash:0x43deff,tianhe:0x43deff,jiuchi:0x43deff,
-    staffHit:0xe8b45a,sandBlock:0xffd98a,sandBurst:0xe8b45a,mingBurst:0xffd166,reflectHit:0xff8a3d,
-    foAegis:0xd4a017,foChant:0xc0392b,jinBao:0xf2c14e,shaPillar:0xb08d57
+    staffHit:0xe8b45a,sandBlock:0xffd98a,sandBurst:0xe8b45a,mingBurst:0xffd166,reflectHit:0xff8a3d
   };
   // 专属特效：进度 q 从 0 到 1，全部使用常驻图集帧与常量色。
   const special={
@@ -698,42 +760,6 @@ XY.Field = (function () {
         const ang=i*TAU/6+t*.8, d=r*(.4+q*.8);
         blit('spark',x+Math.cos(ang)*d,y+Math.sin(ang)*d*.7,r*.26,r*.34,a,ang,i%2?0xffffff:0xff8a3d);
       }
-    },
-    foAegis(e,t,size,x,y,r,left,q,a,color) {
-      blit('bell',x,y-r*.1,r*(1.1+q*.5),r*(1.1+q*.5),a*.85,0,color);
-      blit('foHead',x,y-r*(.2+q*.55),r*1.2,r*1.2,a,0,color);
-      blit('seal',x,y+r*.24,r*(1.2+q*.5),r*(.5+q*.2),.5*a,-t*2,color);
-      for(let i=0;i<6;i++) {
-        const ang=i*TAU/6-t*.7, d=r*(.55+q*.4);
-        blit('spark',x+Math.cos(ang)*d,y+Math.sin(ang)*d*.5-r*q*.2,r*.2,r*.26,a,ang,i%2?0xffffff:color);
-      }
-    },
-    foChant(e,t,size,x,y,r,left,q,a,color) {
-      const tight=r*(1.15-q*.6), oy=y-r*(.25+q*.2);
-      blit('falun',x,oy,tight*1.15,tight*.55,a*.75,-t*3.2,color);
-      blit('falun',x,oy,tight*.8,tight*.38,a*.9,t*4.4,0xffe08a);
-      for(let i=0;i<6;i++) {
-        const ang=i*TAU/6+t*2.6, d=tight*.55;
-        blit('spark',x+Math.cos(ang)*d,oy+Math.sin(ang)*d*.45,r*.2,r*.24,a,ang,color);
-      }
-      blit('glyphSha',x,y-r*(.8+q*.3),r*.85,r*.85,a*.8,(q-.5)*.2,color);
-    },
-    jinBao(e,t,size,x,y,r,left,q,a,color) {
-      blit('seal',x,y+r*.28,r*(1.5+q*.6),r*(.6+q*.24),.45*a,t*1.6,color);
-      blit('jingu',x,y-r*(1.15-q*1.05),r*1.7,r*.95,a,-t*2,color);
-      blit('jingu',x,y-r*(1.05-q*.92),r*1.35,r*.78,a*.85,-t*2-.6,0xfff3c4);
-      for(let i=0;i<8;i++) {
-        const ang=i*TAU/8+((e.x||0)+i)*.7, d=r*(.4+q*.85);
-        blit('spark',x+Math.cos(ang)*d,y+Math.sin(ang)*d*.6,r*.22,r*.28,a,ang,i%2?0xffffff:color);
-      }
-    },
-    shaPillar(e,t,size,x,y,r,left,q,a,color) {
-      blit('seal',x,y+r*.3,r*(1.45+q*.5),r*(.56+q*.2),.42*a,-t*2,color);
-      for(let i=0;i<4;i++) {
-        const ox=(i-1.5)*r*.52, k=Math.min(1,q*1.6+i*.12), hg=r*(.6+k*.7);
-        blit('sandDune',x+ox,y+hg*.35,r*.62,hg*.9,a*.9,0,i%2?color:0xffe0a8);
-        blit('sandSwirl',x+ox,y-r*.12,r*.46,r*.26*(.6+k*.5),a*.75,t*3+i,0xfff0c0);
-      }
     }
   };
   function effect(e,t,size) {
@@ -759,16 +785,20 @@ XY.Field = (function () {
     state=s; targets.length=0; used=0;
     if (width!==host.clientWidth || height!==host.clientHeight) {
       width=host.clientWidth; height=host.clientHeight;
-      if (renderer) renderer.resize(width,height);
-      else {
+      if (renderer) {
+        renderer.resize(width,height);
+        if (over) { over.width=width*ratio; over.height=height*ratio; octx.setTransform(ratio,0,0,ratio,0,0); }
+      } else {
         view.width=width*ratio; view.height=height*ratio; ctx.setTransform(ratio,0,0,ratio,0,0);
         if(mode3d && under) { under.width=width*ratio; under.height=height*ratio; uctx.setTransform(ratio,0,0,ratio,0,0); }
       }
       if(mode3d && window.XY && XY.Field3D) XY.Field3D.resize(width,height,ratio);
     }
     if (!width || !height) return;
+    s.aspect = height / width;
     if(ctx) ctx.clearRect(0,0,width,height);
     if(mode3d && uctx) uctx.clearRect(0,0,width,height);
+    if(octx) octx.clearRect(0,0,width,height);
     layer = mode3d ? 'under' : null;
     const t=s.t, cd=s.formCd||0, size=Math.min(width*.207,height*.154,127);
     const flash=clamp((cd-2.4)/.6), units=[];
@@ -779,16 +809,22 @@ XY.Field = (function () {
       const kind=ally?u.id:copy?'bone':u.portrait||u.kind;
       const scale=Math.min(.76,3.8/Math.sqrt(s.foes.length));
       const factor=ally?1:copy||kind==='boss'?1.32:kind==='elite'?scale*1.4:kind==='scroll'?1:scale;
-      const d=size*factor, dir=ally?1:-1, wave=Math.sin(t*4+i*2.43);
+      const seq=Number.isFinite(u.seq)?u.seq:(ally?-4+i:1000+i);
+      const d=size*factor, dir=ally?1:-1, wave=Math.sin(t*4+seq*2.43);
       const hit=clamp((u.hitUntil-t)/.18)||0, attack=clamp((u.attackUntil-t)/.24)||0;
       const lift=kind==='flying'?.16+.05*wave:.018*wave;
       x=x*width/100; y=y*height/100;
-      units.push({u,ally,kind:dyes[kind]?kind:'normal',x,y,foot:y+d*.34,d,dir,wave,hit,attack,
+      units.push({u,ally,seq,kind:dyes[kind]?kind:'normal',x,y,foot:y+d*.34,d,dir,wave,hit,attack,
         cx:x+d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08),cy:y-d*lift});
     }
     s.team.forEach((u,i)=>place(u,i,true)); s.foes.forEach((u,i)=>place(u,i,false));
     formation(units.filter(p=>p.ally),s,size,flash);
-    units.sort((a,b)=>a.foot-b.foot);
+    ringLayer(s,t,width,height);
+    units.sort((a,b)=>{
+      const fa=Math.round(a.foot*100), fb=Math.round(b.foot*100);
+      return fa-fb || a.seq-b.seq;
+    });
+    lastOrder=units.map(p=>[p.seq, Math.round(p.foot*100)/100]);
     let foeCx=0,foeCy=0,foeN=0;
     for(const f of s.foes) if(f.hp>0){foeCx+=f.x;foeCy+=f.y;foeN++;}
     // 持续状态光环（地面层）：流沙壁垒与不动明王分摊。
@@ -865,11 +901,16 @@ XY.Field = (function () {
       }
     }
     for(const e of s.effects||[]) effect(e,t,size);
+    const arc=overCtx();
     for(const {u,d,cx,cy,ally} of units) {
-      const w=d*.54,h=Math.max(3,d*.058),y=Math.max(h,cy-d*.44);
-      const hp=clamp(u.hp/(u.max||u.hp));
-      blit('bar',cx,y,w+3,h+2,.92,0,0x29152a);
-      blit('bar',cx-w*(1-hp)/2,y,w*hp,h,1,0,ally?0x66f2ac:0xff6153);
+      if (ally) {
+        const w=d*.54,h=Math.max(3,d*.058),y=Math.max(h,cy-d*.44);
+        const hp=clamp(u.hp/(u.max||u.hp));
+        blit('bar',cx,y,w+3,h+2,.92,0,0x29152a);
+        blit('bar',cx-w*(1-hp)/2,y,w*hp,h,1,0,0x66f2ac);
+      } else if (!u.fake) {
+        drawFoeArc(arc,u,cx,cy,d,t);
+      }
       if (s.focus===u) {
         const b=d*(1.32+.05*Math.sin(t*8)); blit('focus',cx,cy,b,b);
       }
@@ -892,5 +933,11 @@ XY.Field = (function () {
     }
     return result;
   }
-  return {mount,draw,pick,stop,mode:()=>mode3d?'3d':'2d',info:()=>frames?{count:frames.size,cols:10,rows:Math.ceil(frames.size/10),width:atlas.width,height:atlas.height,keys:[...frames.keys()]}:null};
+  return {mount,draw,pick,stop,mode:()=>mode3d?'3d':'2d',info:()=>frames?{
+    count:frames.size,cols:10,rows:Math.ceil(frames.size/10),width:atlas.width,height:atlas.height,keys:[...frames.keys()],
+    mode:mode3d?'3d':'2d',renderer:!!renderer,over:!!(octx||ctx),
+    canvas:1+(mode3d?2:0)+(octx?1:0),
+    ring:state&&state.ringC&&state.ringR?{x:state.ringC.x,y:state.ringC.y,r:state.ringR,form:(state.ring&&state.ring.form)||null}:null,
+    order:lastOrder||[]
+  }:null};
 })();

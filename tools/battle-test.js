@@ -6,7 +6,7 @@ const vm = require('node:vm');
 // 固定帧时钟，避免真实 performance.now() 的大数值浮点误差导致步长抖动、随机序列漂移。
 global.performance = { now: () => 0 };
 let frame, click, battle, result, checkpoint;
-const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(5).fill(node)};
+const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(3).fill(node)};
 const root = {classList:{add(){}},
   querySelector: () => node,
   addEventListener: (_, handler) => { click = handler; },
@@ -30,7 +30,7 @@ XY.UI = {
 const prefs = {speed:1};
 const settings = {get:()=>prefs, saved:0, save(){settings.saved++;}};
 XY.Settings = settings;
-let seed = 15;
+let seed = +process.env.SEED || 15;
 Math.random = () => (seed = seed*16807%2147483647)/2147483647;
 XY.State.load();
 const state = XY.State.get();
@@ -92,13 +92,13 @@ for (const stage of XY.STAGES) {
   };
   trackTeam();
   if (stage.id===1) {
-    assert.equal(battle.rage, undefined, '战斗不应再有怒气状态');
+    assert.equal(battle.rage, undefined, '战斗不应再有 rage 字段');
     const tang = battle.team[0];
-    assert.ok(battle.team.every(h=>!('rage' in h)), '角色不应再有怒气属性');
-    assert.equal(tang.skills.length, 5, '技能圈应为 5 槽');
-    assert.equal(tang.skills[4].kind, 'pudu', '第 5 槽为绝技');
-    assert.match(tang.skills[4].desc, /冷却/);
-    assert.deepEqual(tang.cd, [0,0,0,0,0]);
+    assert.ok(battle.team.every(h=>!('rage' in h)), '角色不应再有 rage 属性');
+    assert.equal(tang.skills.length, 3, '技能圈应为 3 槽');
+    assert.equal(tang.skills[2].kind, 'pudu', '第 3 槽为绝技');
+    assert.match(tang.skills[2].desc, /冷却/);
+    assert.deepEqual(tang.cd, [0,0,0]);
     assert.equal(typeof tang.uses, 'object');
     assert.ok(tang.expBar && tang.expTrack, 'HUD 应挂载经验条');
     assert.equal(typeof node.style.width, 'string', '经验条应随渲染更新宽度');
@@ -248,17 +248,17 @@ assert.equal(battle.auto, true, '点选英雄不应关闭自动托管');
 assert.equal(battle.selected?.id, 'wukong', '应选中悟空');
 assert.equal(modeCalls, 0, '点选英雄不应写回托管设置');
 assert.equal(settings.saved, savedBefore, '点选英雄不应触发设置保存');
-wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0,0,0]; wukong.uses = {};
-other.hp = other.max; other.lock = 0; other.cd = [0,0,0,0,0]; other.uses = {};
+wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0]; wukong.uses = {};
+other.hp = other.max; other.lock = 0; other.cd = [0,0,0]; other.uses = {};
 battle.t = 1.3;
 frame(clock2+=50);
 assert.ok(wukong.cd.every(cd => cd === 0), '手动接管期间悟空不应自动施法');
 assert.ok(other.cd.some(cd => cd > 0), '其他英雄仍应自动施法');
-wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0,0,0]; wukong.uses = {};
+wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0]; wukong.uses = {};
 press({do:'skill', id:'0'});
 assert.ok(wukong.cd[0] > 0, '点选后手动施放悟空技能生效');
 assert.equal(battle.selected, null, '手动施法后取消选中');
-wukong.cd = [0,0,0,0,0]; wukong.uses = {}; wukong.lock = 0; wukong.hp = wukong.max;
+wukong.cd = [0,0,0]; wukong.uses = {}; wukong.lock = 0; wukong.hp = wukong.max;
 battle.t = 1.3;
 frame(clock2+=50);
 assert.ok(wukong.cd.some(cd => cd > 0), '取消接管后悟空恢复自动施法');
@@ -266,4 +266,4 @@ press({do:'mode'});
 assert.equal(battle.auto, false, '托管按钮仍可切为手动');
 assert.equal(modeCalls, 1, '托管按钮应回调 XY.UI.mode');
 XY.Battle.stop();
-console.log(`通过 ${XY.STAGES.length} 难三段战斗（节奏/最低血量/阵亡）、击杀小怪即时经验与失败回滚、冷却制 5 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`);
+console.log(`通过 ${XY.STAGES.length} 难三段战斗（节奏/最低血量/阵亡）、击杀小怪即时经验与失败回滚、冷却制 3 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`);

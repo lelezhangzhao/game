@@ -1,4 +1,4 @@
-// 辅助技能与技能栏图标回归：唐僧固定 加血/加盾/加攻/复活 + 绝技，五格图标全部可绘制，技能冷却制与每场限次。
+// 三技与技能栏图标回归：四英雄固定 本命/战技/绝技 三槽，唐僧 甘露/护身/普度，冷却制、每场限次与旧档兼容。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,9 +6,9 @@ const vm = require('node:vm');
 // 固定帧时钟，避免真实 performance.now() 的大数值浮点误差导致步长抖动。
 global.performance = { now: () => 0 };
 let frame, click, battle, checkpoint;
-const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(5).fill(node)};
+const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(3).fill(node)};
 const mkSkillBtn = () => { const tx = {textContent:''}; return {disabled:false,querySelector:sel=>sel==='.btn-tx'?tx:null,getAttribute:()=>null,setAttribute(){}}; };
-const skillsNode = {children:Array(5).fill(null).map(mkSkillBtn)};
+const skillsNode = {children:Array(3).fill(null).map(mkSkillBtn)};
 const root = {classList:{add(){}},
   querySelector: sel => sel === '.bt-skills' ? skillsNode : node,
   addEventListener: (_, handler) => { click = handler; },
@@ -36,16 +36,16 @@ const state = XY.State.get();
 state.heroes = ['tang','wukong','bajie','sha'];
 XY.Battle.start(XY.STAGES[0], null, '锋矢', true);
 const tang = battle.team.find(h => h.id === 'tang');
-assert.deepEqual(tang.skills.map(s => s.kind), ['heal','barrier','boost','revive','pudu']);
-assert.deepEqual(tang.skills.map(s => s.name), ['甘露','护身','龙马','还魂','普度']);
-assert.equal(tang.skills[4].cd, XY.HEROES.tang.ult.cd, '绝技应走冷却');
-assert.ok(!('rage' in tang), '角色不应再有怒气');
-// 其余三人仍是本命 + 装备技能 + 绝技（冷却制 5 槽）。
+assert.deepEqual(tang.skills.map(s => s.kind), ['heal','barrier','pudu']);
+assert.deepEqual(tang.skills.map(s => s.name), ['甘露','护身','普度']);
+assert.equal(tang.skills[2].cd, XY.HEROES.tang.ult.cd, '绝技应走冷却');
+assert.ok(!('rage' in tang), '角色不应再有 rage 字段');
+// 其余三人同样是本命 + 战技 + 绝技（冷却制 3 槽）。
 const wukong = battle.team.find(h => h.id === 'wukong');
 assert.equal(wukong.skills[0].kind, 'dash');
-assert.ok(wukong.skills.slice(1,4).every(s => !s));
-assert.equal(wukong.skills[4].kind, 'combo');
-assert.ok(battle.team.every(h => h.cd.length === 5), '冷却数组应为 5 槽');
+assert.equal(wukong.skills[1].kind, 'rush');
+assert.equal(wukong.skills[2].kind, 'combo');
+assert.ok(battle.team.every(h => h.cd.length === 3), '冷却数组应为 3 槽');
 assert.ok(battle.team.every(h => h.uses && typeof h.uses === 'object'), '每场次数应按技能 id 记录');
 
 // 成长属性：唐僧共享其余已入队 3 人 35% 治疗；暴击 60% 封顶、溢出转暴伤（110% 封顶）；攻速 100% 封顶。
@@ -73,8 +73,8 @@ assert.ok(Math.abs(tangStats.interval - XY.HEROES.tang.interval / 2) < 1e-9, '�
 ['wukong', 'bajie', 'tang'].forEach(hid => { const box = state.heroGear[hid].slots.body; if (box.items[box.items.length - 1]?.uid >= 9901) box.items.pop(); });
 state.heroGear.tang.slots.shoe.items.pop();
 
-// 技能栏图标：辅助五技能均可绘制，未知类型回退汉字。
-for (const skill of [...tang.skills, ...wukong.skills.filter(Boolean)]) {
+// 技能栏图标：四英雄 12 技（本测试不加载 skill-icons.js）均可回退到 SVG，未知类型回退汉字。
+for (const skill of battle.team.flatMap(h => h.skills)) {
   assert.match(XY.skillIcon(skill), /^<svg /, skill.name);
 }
 assert.notEqual(XY.skillIcon(tang.skills[0]), XY.skillIcon(tang.skills[1]));
@@ -84,33 +84,21 @@ assert.equal(XY.skillIcon(null), '');
 let clock = performance.now();
 const step = (n=1, ms=300) => { for (let i=0; i<n; i++) frame(clock += ms); };
 for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) step();
-assert.ok(tang.cd[0] > 0 && tang.cd[1] > 0 && tang.cd[2] > 0 && tang.cd[4] > 0, '第一段自动托管即自动施放全部可用辅助技能与绝技');
-assert.equal(tang.cd[3], 0, '无人倒下时不自动消耗还魂');
-assert.ok(wukong.cd[0] > 0 && wukong.cd[4] > 0, '其他英雄本命与绝技应自动施放');
+assert.ok(tang.cd[0] > 0 && tang.cd[1] > 0 && tang.cd[2] > 0, '第一段自动托管即自动施放三槽技能');
+assert.ok(wukong.cd[0] > 0 && wukong.cd[1] > 0 && wukong.cd[2] > 0, '其他英雄本命/战技/绝技应自动施放');
 
-// 点头像只选中并接管该英雄，不关闭自动托管；手动释放复活（无人倒下时不消耗冷却）。
+// 点头像只选中并接管该英雄，不关闭自动托管；手动施放护身。
 const press = dataset => click({target:{closest:()=>({dataset})}});
-tang.cd = [0,0,0,0,0];
+tang.cd = [0,0,0];
 press({do:'select', id:'tang'});
 assert.equal(battle.auto, true, '点选英雄不应关闭自动托管');
 assert.equal(battle.selected?.id, 'tang', '应选中唐僧');
-press({do:'skill', id:'3'});
-assert.equal(tang.cd[3], 0, '无人倒下时不应消耗复活冷却');
+press({do:'skill', id:'1'});
+assert.ok(tang.cd[1] > 0, '手动施放护身应进入冷却');
 assert.equal(battle.selected, null, '施法后取消选中，自动托管继续');
 assert.equal(battle.auto, true, '手动施法后仍保持自动托管');
 
-// 自动复活：倒下的队友优先被救起，只救一人，且每场限 1 次。
-const bajie = battle.team.find(h => h.id === 'bajie');
-wukong.hp = 0; bajie.hp = 0;
-tang.hp = tang.max; tang.cd[3] = 0; tang.uses = {};
-step(1, 50);
-assert.ok(wukong.hp >= Math.round(wukong.max*.25), '还魂应救起 25% 生命');
-assert.equal(bajie.hp, 0);
-assert.ok(tang.cd[3] > 44, '还魂冷却应为 45 秒');
-assert.equal(tang.uses.huanhun, 1, '还魂每场限 1 次');
-assert.ok(wukong.healCutUntil > battle.t, '复起后 10 秒受疗减半');
-
-// 加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒。
+// 护身（战技）：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒；每场限 3 次。
 tang.hp = Math.floor(tang.max*.25); tang.uses = {}; tang.cd[1] = 0;
 battle.team.forEach(h => { h.barrier = 0; h.barrierUntil = 0; });
 step(1, 50);
@@ -121,35 +109,67 @@ for (const h of battle.team.filter(u=>u.hp>0)) {
   assert.ok(h.barrierUntil >= battle.t + 3.9, h.cfg.name + ' 护盾应持续 4 秒');
 }
 
-// 加攻：自动托管冷却完毕即给全队挂增伤 30%（s.boost）。
-battle.boost = 0; tang.uses = {}; tang.cd[2] = 0;
-const seedFoe = battle.foes.find(e => e.hp>0 && !e.fake);
-for (let i=0; i<12; i++) battle.foes.push({...seedFoe, x:85, y:10+i*6, hp:seedFoe.max, base:false});
+// 绝技：冷却完毕自动释放（无额外能量条件）。
+tang.cd[2] = 0;
 step(1, 50);
-assert.ok(battle.boost > 7, '应获得增伤增益');
-assert.ok(tang.cd[2] > 17);
-assert.equal(tang.uses.longma, 1, '龙马每场限 2 次（首次自动施放）');
-
-// 绝技：冷却完毕自动释放，无需怒气。
-tang.cd[4] = 0;
-step(1, 50);
-assert.ok(tang.cd[4] > 21, '普度冷却完毕应自动释放');
+assert.ok(tang.cd[2] > 21, '普度冷却完毕应自动释放');
 assert.equal(XY.HEROES.tang.ult.cd, 22);
 XY.Battle.stop();
-// 异宝技（法宝/坐骑/灵宠）同样在第一段自动施放，不再等到第三段。
-for (const stage of [XY.STAGES[6], XY.STAGES[7], XY.STAGES[8]]) XY.State.unlockFor(stage, true);
+// 旧档兼容：5 槽 cd 折成 3 槽，uses 仅保留当前三技 id。
+assert.deepEqual(XY.Battle.normalizeCd([5,9,12,20,1]), [5,0,1]);
+assert.deepEqual(XY.Battle.normalizeCd([3,4,5]), [3,4,5]);
+assert.deepEqual(XY.Battle.normalizeCd([3,4]), [3,4,0]);
+assert.deepEqual(XY.Battle.normalizeCd([1,'x',-2,0,3]), [1,0,3]);
+assert.deepEqual(XY.Battle.normalizeCd([1,2,3,4,5,6]), [1,0,5]);
+assert.deepEqual(XY.Battle.normalizeCd(null), [0,0,0]);
+assert.deepEqual(XY.Battle.normalizeCd('x'), [0,0,0]);
+assert.deepEqual(XY.Battle.normalizeCd([5.5,9,12,20,1]), [5.5,0,1]);
+assert.deepEqual(XY.Battle.normalizeUses({ huanhun: 1, zhaoyao: 2, ganlu: 3 }, tang.skills), { ganlu: 3 }, '旧技能次数应被过滤');
+assert.deepEqual(XY.Battle.normalizeUses({ huanhun: 1, ganlu: 2 }, tang.skills), { ganlu: 2 });
+assert.deepEqual(XY.Battle.normalizeUses(2, tang.skills), { ganlu: 2 }, '数字旧档应迁移到首个带次数的技能');
+assert.deepEqual(XY.Battle.normalizeUses(2, wukong.skills), { chongxiao: 2 });
+assert.deepEqual(XY.Battle.normalizeUses({ ganlu: '2.9' }, tang.skills), { ganlu: 2 });
+assert.deepEqual(XY.Battle.normalizeUses({ ganlu: 0 }, tang.skills), {});
+assert.deepEqual(XY.Battle.normalizeUses([1], tang.skills), {});
+assert.deepEqual(XY.Battle.normalizeUses(null, tang.skills), {});
+XY.Battle.start(XY.STAGES[0], { team: { tang: { cd: [5,9,12,20,1], uses: { huanhun: 1, ganlu: 2 } } } }, '锋矢', false);
+const resumed = battle.team.find(h => h.id === 'tang');
+assert.deepEqual(resumed.cd, [5,0,1], '旧检查点 5 槽冷却应折成 3 槽');
+assert.deepEqual(resumed.uses, { ganlu: 2 }, '旧检查点次数应只保留三技 id');
+assert.equal(resumed.skills.length, 3);
+assert.deepEqual(resumed.skills.map(s => s.id), ['ganlu','hushen','pudu']);
+XY.Battle.stop();
+// 异宝只提供属性不提供技能；首段自动托管即施放本命/战技/绝技三槽。
+for (const stage of [XY.STAGES[6], XY.STAGES[7], XY.STAGES[8]]) {
+  const got = XY.State.unlockFor(stage, true);
+  const kind = stage.relic ? 'relic' : stage.mount ? 'mount' : 'pet';
+  const art = stage[kind];
+  assert.ok(got.includes(kind + ':' + art), '首次解锁应返回 ' + kind + ':' + art);
+  for (const hid of XY.HERO_ORDER) {
+    const box = state.heroGear[hid].slots[kind];
+    const it = box.items.find(x => x.from === stage.id);
+    assert.ok(it, hid + ' 应获得异宝 ' + stage.prize);
+    assert.ok(!('skill' in it), hid + ' 异宝 item 不应含 skill 字段');
+    assert.equal(it.name, stage.prize);
+    assert.equal(box.items.length, 1);
+    assert.equal(box.equipped, 0);
+  }
+  assert.deepEqual(XY.State.unlockFor(stage, true), [], '重复解锁异宝应幂等');
+}
+assert.equal(XY.State.heroGearSkills, undefined, '异宝技能接口应退场');
+assert.equal(XY.State.heroSkills, undefined, '旧技能接口应退场');
 XY.Battle.start(XY.STAGES[0], null, '锋矢', true);
 const geared = battle.team.find(h => h.id === 'wukong');
-assert.equal(geared.skills[1]?.kind, 'dispel');
-assert.equal(geared.skills[2]?.kind, 'charge');
-assert.equal(geared.skills[3]?.kind, 'fire');
+assert.equal(geared.skills.length, 3);
+assert.equal(geared.skills[1]?.kind, 'rush');
+assert.equal(geared.skills[2]?.kind, 'combo');
 let clock2 = performance.now();
 for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) frame(clock2 += 300);
-assert.ok(geared.cd.slice(0,5).every(cd => cd > 0), '自动托管第一段即施放本命/法宝/坐骑/灵宠/绝技五槽');
+assert.ok(geared.cd.every(cd => cd > 0), '自动托管第一段即施放本命/战技/绝技三槽');
 // 阵形自动：妖群密集时自动切到雁行（无需等待开局 1.2 秒）。
 const foe = battle.foes.find(e => e.hp>0 && !e.fake);
 while (battle.foes.length < 30) battle.foes.push({...foe, x:20, y:20, hp:foe.max, base:false});
 frame(clock2 += 100);
 assert.equal(battle.form, '雁行', '自动托管应按妖群密度自动切到雁行阵');
 XY.Battle.stop();
-console.log('通过辅助五技能（加血/加盾/加攻/复活/绝技冷却）、五槽全自动（含异宝）、阵形自动切换、每场限次与技能栏图标检查');
+console.log('通过三技（甘露/护身/普度）、三槽全自动（本命/战技/绝技）、异宝仅属性、旧档兼容、阵形自动切换、每场限次与技能栏图标检查');

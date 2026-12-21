@@ -625,23 +625,24 @@ XY.State.unlockFor(XY.STAGES.find(st => st.unlock === 'bajie'), true);
 assert.equal(joined.heroGear.bajie.slots.head.lv, 6, '目标已有进度时入队不应覆盖');
 assert.equal(joined.heroGear.bajie.slots.weapon.lv, 0, '已有进度时不继承队长整套');
 
-// 10k) 异宝按角色入槽并决定各自战斗技能；掉落/奖励按入队英雄各自结算。
+// 10k) 异宝仅提供属性（不提供技能），按角色入槽；掉落/奖励按入队英雄各自结算。
 const realm = XY.State.load();
 realm.heroes = ['tang', 'wukong'];
 const relicStage = XY.STAGES.find(st => st.relic);
-XY.State.unlockFor(relicStage, true);
+const relicGot = XY.State.unlockFor(relicStage, true);
+assert.ok(relicGot.includes('relic:' + relicStage.relic), '异宝解锁应返回 relic:<id> 提示');
 for (const hid of XY.HERO_ORDER) {
   const b = realm.heroGear[hid].slots.relic;
   assert.equal(b.items.length, 1, hid + ' 应获得法宝');
-  assert.equal(b.items[0].skill, relicStage.relic);
+  const it = b.items[0];
+  assert.ok(!('skill' in it), '异宝 item 不应含 skill 字段');
+  assert.equal(it.from, relicStage.id, '异宝 from 应为当前关卡');
+  assert.equal(it.name, relicStage.prize, '异宝名称应为关卡奖励名');
   assert.equal(b.equipped, 0);
 }
-assert.equal(XY.State.heroGearSkills('tang')[0], XY.RELICS[relicStage.relic], '唐僧法宝技能来自本人槽位');
-assert.equal(XY.State.heroGearSkills('wukong')[0], XY.RELICS[relicStage.relic]);
-realm.heroGear.wukong.slots.relic.items.push({ uid: 999, slot: 'relic', skill: 'fake', q: 2, school: 'phys', affixes: {}, name: '测试镜', set: 'huoyun', from: 99 });
-XY.State.equip('relic', 1, 'wukong');
-assert.equal(XY.State.heroGearSkills('wukong')[0], undefined, '异宝技能按本人当前穿戴读取');
-assert.equal(XY.State.heroGearSkills('tang')[0], XY.RELICS[relicStage.relic], '唐僧不受悟空换装影响');
+assert.deepEqual(XY.State.unlockFor(relicStage, true), [], '重复解锁异宝应幂等');
+assert.equal(XY.State.heroGearSkills, undefined, 'heroGearSkills 应已退场');
+assert.equal(XY.State.heroSkills, undefined, 'heroSkills 应已退场');
 for (const hid of XY.HERO_ORDER) {
   realm.heroGear[hid].worn = { neck: null, ring: null, ring2: null };
   for (const sl of XY.State.heroSlots()) {
@@ -1455,6 +1456,29 @@ assert.equal(onBackCalls, 1, '装备主页返回应触发 onBack');
   assert.equal(root2.dataset.page, 'gear');
   click2('back');
   assert.equal(back2, 1, '图录/预设返回后装备主页仍调用 onBack');
+  XY.Storage.read = () => null;
+}
+
+// 11c) 异宝详情：异宝仅提供属性（不提供技能），详情文案正确且不抛错。
+{
+  XY.Storage.read = () => null;
+  const rs = XY.State.load();
+  rs.heroes = ['tang'];
+  const relicStage = XY.STAGES.find(st => st.relic);
+  XY.State.unlockFor(relicStage, true);
+  const items = rs.heroGear.tang.slots.relic.items;
+  assert.equal(items.length, 1, '唐僧应获得异宝');
+  assert.ok(!('skill' in items[0]), '异宝 item 不应含 skill 字段');
+  let err = null;
+  let root3 = null;
+  try {
+    XY.Bag.open(() => {}, 'tang');
+    root3 = screen.firstElementChild;
+    const clickBag = bag => { root3.onclick({ target: clickEl(bag) }); };
+    clickBag('slot:relic');
+  } catch (e) { err = e; }
+  assert.equal(err, null, '异宝详情渲染不应抛错：' + (err && err.message));
+  assert.ok(root3 && root3.innerHTML.includes('异宝 · 仅提供属性（不提供技能）'), '异宝详情应显示「异宝 · 仅提供属性（不提供技能）」');
   XY.Storage.read = () => null;
 }
 

@@ -1,4 +1,4 @@
-// 等级系统回归：120 级曲线 / 存档清洗 / 经验升级与满级 / 属性加成 / 主线与 meta 经验 / 去怒气
+// 等级系统回归：120 级曲线 / 存档清洗 / 经验升级与满级 / 属性加成 / 主线与 meta 经验 / 旧能量字段清理 + 全仓中文禁用字扫描
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -139,15 +139,45 @@ assert.equal(s.level, 2);
 assert.equal(s.exp, 50, '100 经验：升 1 级余 50');
 assert.ok(XY.Meta.CHESTS.every(c => c.label && /经验/.test(c.label)), '宝箱文案应标明经验');
 
-// 7) 去怒气：战斗与界面不残留怒气字段，HUD 改用经验条。
+// 7) 旧能量字段清理：战斗与界面不残留旧字段，HUD 改用经验条；全仓中文禁用字扫描。
+const BAD = String.fromCharCode(0x6012);
 const battleSrc = fs.readFileSync(path.join(__dirname, '../demo/js/battle.js'), 'utf8');
 const uiSrc = fs.readFileSync(path.join(__dirname, '../demo/js/ui.js'), 'utf8');
 const dataSrc = fs.readFileSync(path.join(__dirname, '../demo/js/data.js'), 'utf8');
-assert.ok(!/rage/i.test(battleSrc), '战斗逻辑不应残留怒气字段');
-assert.ok(!/满怒|怒气/.test(uiSrc + dataSrc), '界面与数据文案不应再有怒气');
+assert.ok(!/rage/i.test(battleSrc), '战斗逻辑不应残留 rage 字段');
+assert.ok(!new RegExp('满' + BAD + '|' + BAD + '气').test(uiSrc + dataSrc), '界面与数据文案不应再有旧能量字样');
 assert.ok(/bt-exp/.test(battleSrc), 'HUD 应使用经验条');
-assert.ok(XY.HEROES.tang.support.every(sk => sk.cd > 0 || sk.kind === 'x'), '辅助技能应配置冷却');
+assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => XY.HEROES[id].third && XY.HEROES[id].third.cd > 0), '所有战技应配置冷却');
 assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => XY.HEROES[id].ult.cd > 0), '所有绝技应配置冷却');
-assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => !('rage' in XY.HEROES[id])), '角色数据不应再有怒气');
+assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => !('rage' in XY.HEROES[id])), '角色数据不应再有 rage 字段');
 
-console.log('通过等级系统回归（120 级曲线 / 击杀小怪经验 / 存档清洗 / 经验升级与满级 / 属性加成 / 主线与 meta 经验 / 去怒气）');
+// 8) 全仓中文禁用字扫描：排除历史目录/第三方/二进制（门禁自身用码点构造，避免自命中）。
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.qoder', 'results', 'dist', 'server', 'app', 'android',
+  '.trae-html-share-packages', '.tmp-check', '.artifacts', '__pycache__', 'vendor']);
+const SKIP_EXT = new Set(['.webp', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.apk', '.zip', '.jar', '.woff', '.woff2', '.ttf', '.mp3', '.ogg']);
+const rootDir = path.join(__dirname, '..');
+const hits = [];
+let scanned = 0;
+const walk = dir => {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      if (!SKIP_DIRS.has(ent.name)) walk(full);
+      continue;
+    }
+    if (!ent.isFile() || SKIP_EXT.has(path.extname(ent.name).toLowerCase())) continue;
+    const buf = fs.readFileSync(full);
+    if (buf.includes(0)) continue;
+    scanned++;
+    const rel = path.relative(rootDir, full);
+    buf.toString('utf8').split(/\r?\n/).forEach((line, i) => {
+      if (line.includes(BAD)) hits.push(rel + ':' + (i + 1));
+    });
+  }
+};
+walk(rootDir);
+assert.deepEqual(hits, [], '全仓不应残留中文禁用字: ' + hits.join(', '));
+assert.ok(scanned > 100, '禁用字扫描文件数应 > 100，实际 ' + scanned);
+console.log('全仓中文禁用字扫描：扫描文件 ' + scanned + '，命中 ' + hits.length);
+
+console.log('通过等级系统回归（120 级曲线 / 击杀小怪经验 / 存档清洗 / 经验升级与满级 / 属性加成 / 主线与 meta 经验 / 旧能量字段清理 + 全仓中文禁用字扫描）');

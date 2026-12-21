@@ -32,14 +32,12 @@ XY.Battle = (function () {
   const rate = u => u.hp / u.max;
   const boss = () => s.main?.kind === 'boss';
   const sound = name => XY.Sound?.play(name);
-  // 技能栏图标：优先 3D 图标（skills.js 提供），否则回退 portraits.js 的内联 SVG，再不会用汉字。
+  // 技能栏图标：优先 3D 图标（skill-icons.js 提供），否则回退 portraits.js 的内联 SVG，再不会用汉字。
   const icon = skill => skill ? ((XY.SkillIcon && XY.SkillIcon.html(skill)) || (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`)) : '';
-  // 十式施法特效：只登记需额外注入的 4 式，其余复用各 kind 分支自带特效。
-  const CAST_FX = { jinzhong: 'foAegis', jinggu: 'foChant', jingang: 'jinBao', liushax: 'shaPillar' };
   // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
   const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
-  const skillSlotNames = ['本命','法宝','坐骑','灵宠','绝技'];
-  const SKILL_ICO = ['fate', 'artifact', 'mount', 'pet', 'ult'];
+  const skillSlotNames = ['本命', '战技', '绝技'];
+  const SKILL_ICO = ['fate', 'fight', 'ult'];
   const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
   function copyStats(saved) {
     const value = n => Number.isFinite(n) ? Math.max(0,n) : 0;
@@ -53,25 +51,27 @@ XY.Battle = (function () {
   const tally = () => s.stats.forms[s.form];
   const keyed = stage => !!stage.need && XY.State.get().keys.includes(stage.need);
   function normalizeCd(saved) {
-    const out = [0,0,0,0,0];
-    if (Array.isArray(saved)) {
-      for (let i=0;i<out.length;i++) {
-        const v = Number(saved[i]);
-        out[i] = Number.isFinite(v) && v>0 ? v : 0;
-      }
+    const out = [0, 0, 0];
+    if (!Array.isArray(saved)) return out;
+    const src = saved.length >= 5 ? [saved[0], 0, saved[4]] : [saved[0], saved[1], saved[2]];
+    for (let i = 0; i < 3; i++) {
+      const v = Number(src[i]);
+      out[i] = Number.isFinite(v) && v > 0 ? v : 0;
     }
     return out;
   }
   function normalizeUses(saved, skills) {
     const out = {};
+    const allowed = {};
+    (skills || []).forEach(sk => { if (sk && sk.id) allowed[sk.id] = true; });
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
       for (const k of Object.keys(saved)) {
+        if (!allowed[k]) continue;
         const v = Math.floor(Number(saved[k]) || 0);
-        if (v>0) out[k] = v;
+        if (v > 0) out[k] = v;
       }
-    } else if (typeof saved === 'number' && saved>0) {
-      // 旧存档单一计数迁移到第一个有限次技能
-      const legacy = skills.find(sk => sk && sk.uses);
+    } else if (typeof saved === 'number' && saved > 0) {
+      const legacy = (skills || []).find(sk => sk && sk.uses);
       if (legacy) out[legacy.id] = Math.floor(saved);
     }
     return out;
@@ -113,9 +113,7 @@ XY.Battle = (function () {
     const team = XY.HERO_ORDER.filter(id => st.heroes.includes(id)).map((id,i) => {
       const cfg = XY.HEROES[id], stats = XY.State.heroStats(id);
       const saved = cp.team?.[id];
-      const gear = XY.State.heroGearSkills ? XY.State.heroGearSkills(id) : [undefined, undefined, undefined];
-      const middle = XY.State.heroSkills ? XY.State.heroSkills(id) : (cfg.support || gear);
-      const skills = [cfg.skill, ...middle, cfg.ult];
+      const skills = [cfg.skill, cfg.third, cfg.ult];
       const hp = cp.revived ? Math.round(stats.hp*.5) : Math.min(stats.hp, saved?.hp ?? stats.hp);
       return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), uses:normalizeUses(saved?.uses, skills), next:.3+i*.19, lock:0 };
     });
@@ -145,8 +143,8 @@ XY.Battle = (function () {
       const [x,y] = home(h);
       Object.assign(h, { x,y, lock:0, next:.3+i*.19, hitUntil:0, attackUntil:0, barrier:0, barrierUntil:0,
         tauntUntil:0, reflectUntil:0, dashUntil:0, combo:0, bombard:0, guardFxAt:-9, reflectFxAt:-9,
-        dotUntil:0, dotDps:0, dotAcc:0, healCutUntil:0 });
-      if (h.cd.length < 5) h.cd = normalizeCd(h.cd);
+        dotUntil:0, dotDps:0, dotAcc:0, healCutUntil:0, seq:-4+i, target:null, hitAt:-9 });
+      if (!Array.isArray(h.cd) || h.cd.length !== 3) h.cd = normalizeCd(h.cd);
       if (!h.uses || typeof h.uses !== 'object') h.uses = {};
     });
     XY.UI.checkpoint({ stageId:id, wave, team:Object.fromEntries(s.team.map(h => [h.id,{
@@ -154,8 +152,11 @@ XY.Battle = (function () {
     }])), earned:s.earned, formation:s.form, stats:copyStats(s.stats) });
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
-      main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], formCd:0, shift:null, nextAttack:1.5,
+      main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
+    s.ring = { rAdd:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
+      edges:{ slow:null, root:null, bleed:null }, guard:null, guardUntil:0,
+      next:XY.BALANCE.ring.tick, bursts:[] };
     // 固定关卡强度（统一 D 锚点），让装备成长在回刷时仍有收益。
     const scale = XY.BALANCE.enemyScale, enemy = XY.BALANCE.enemy;
     const o = s.opts || {};
@@ -170,14 +171,15 @@ XY.Battle = (function () {
     s.initial = s.env ? s.main.max : s.count;
     const names = s.opts && s.opts.waveNames || ['山道伏兵','精英拦路'];
     report(s.env ? tasks[wave-1] : ['',names[0]+' · 点敌人集火',names[1]+' · 冷却完毕自动施放绝技',stage.boss+' · 清场后现身'][wave]);
+    ringGeom();
   }
   function home(h, form=s.form) {
     return s.team.length === 1 ? [43,51] : formations[form].pos[XY.HERO_ORDER.indexOf(h.id)];
   }
   function makeFoe(kind,x,y,hp,extra) {
     const cfg = XY.BATTLE_FOES[kind], max = Math.max(1,Math.round(hp*cfg.hp));
-    return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, hitUntil:0, attackUntil:0,
-      next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), ...extra };
+    return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, hitUntil:0, attackUntil:0,
+      next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), target:null, hitAt:-9, seq:++s.seq, ...extra };
   }
   function spawn() {
     if (s.spawned >= s.count || s.t < s.nextSpawn) return;
@@ -250,6 +252,9 @@ XY.Battle = (function () {
   function healPenalty() {
     return boss() && !s.counter ? ({18:.5,23:.5,27:.3}[s.id] || 1) : 1;
   }
+  function markHit(u) {
+    if (s.t - (u.hitAt ?? -9) >= .18) { u.hitAt = s.t; u.hitUntil = s.t + .18; }
+  }
   function hurt(h, damage, heavy=false, pure=false, source=null, shared=false) {
     if (!alive(h)) return;
     const combat = XY.BALANCE.combat;
@@ -278,7 +283,7 @@ XY.Battle = (function () {
     // 分摊是转移伤害，各自仅累计实际减免量。
     tally().saved += Math.max(0,raw-dealt-(sand && sand !== h && !shared && !pure && (s.form === '龟甲' || sand.reflectUntil>s.t) ? raw*(sand.reflectUntil>s.t ? .4 : .25) : 0));
     h.hp = Math.max(0,h.hp-Math.round(dealt));
-    h.hitUntil = s.t+.18;
+    markHit(h);
     if (source && h.reflectUntil>s.t) {
       damageFoe(source,raw*.75);
       if (h.id==='sha' && s.t - h.reflectFxAt >= .15) { h.reflectFxAt = s.t; effect('reflectHit',source,8,.3,{dir:source.x>h.x?1:-1}); }
@@ -299,7 +304,7 @@ XY.Battle = (function () {
     if (!alive(e) || e.fake) return 0;
     const amount = Math.min(e.hp,Math.max(1,Math.round(damage)));
     e.hp -= amount;
-    e.hitUntil = s.t+.18;
+    markHit(e);
     const row = tally();
     row.damage += amount;
     if (!e.hp) {
@@ -314,7 +319,7 @@ XY.Battle = (function () {
     }
     return amount;
   }
-  function strike(h,e,coef,magic=h.cfg.magic,area=false) {
+  function strike(h,e,coef,magic=h.cfg.magic,area=false,scale=1) {
     if (!alive(e) || e.fake) return 0;
     h.attackUntil = s.t+.26;
     const { id, stage } = s;
@@ -335,9 +340,9 @@ XY.Battle = (function () {
     if (s.shield>0) damage *= h.id === 'bajie' && area ? .24 : .12;
     if (s.copies) damage *= .25;
     if (e.kind === 'scroll' && e === s.focus) damage *= 1.5;
-    const dealt = damageFoe(e,damage);
+    const dealt = damageFoe(e,damage*scale);
     const hate = e.hate.get(h) || 0;
-    e.hate.set(h,Math.min(32,hate+damage/e.max*18));
+    e.hate.set(h,Math.min(32,hate+(damage*scale)/e.max*18));
     return dealt;
   }
   function splash(h,e,coef,radius,type,slow=0,extra) {
@@ -361,6 +366,112 @@ XY.Battle = (function () {
       effect('strike',u,5);
     }
   }
+  /* ── 护法圈（方案甲）：硬墙、无耐久、圆心=存活英雄质心 ── */
+  const ringCfg = () => XY.BALANCE.ring;
+  const ringAspect = () => (s && s.aspect) || ringCfg().aspect;
+  function ringCenter() {
+    const list = allies();
+    if (!list.length) return s.ringC || { x: 50, y: 50 };
+    let x = 0, y = 0;
+    for (const h of list) { x += h.x; y += h.y; }
+    return { x: x / list.length, y: y / list.length };
+  }
+  function ringDist(u, c) { return Math.hypot(u.x - c.x, (u.y - c.y) * ringAspect()); }
+  function ringRadius(c) {
+    const B = ringCfg();
+    let far = 0;
+    for (const h of allies()) far = Math.max(far, ringDist(h, c));
+    return Math.min(B.rmax, Math.max(B.r0 + (s.ring && s.ring.rUntil > s.t ? s.ring.rAdd : 0), far + B.pad));
+  }
+  function ringGeom() {
+    const r = s.ring;
+    if (!r) return null;
+    if (r.formUntil <= s.t) { r.form = null; r.formMult = 1; }
+    if (r.tickUntil <= s.t) r.tickMul = 1;
+    if (r.rUntil <= s.t) r.rAdd = 0;
+    if (r.guardUntil <= s.t) r.guard = null;
+    for (const k of ['slow', 'root', 'bleed']) {
+      const ed = r.edges[k];
+      if (ed && ed.until <= s.t) r.edges[k] = null;
+    }
+    const c = ringCenter(), rad = ringRadius(c);
+    s.ringC = c; s.ringR = rad;
+    return { c, r: rad };
+  }
+  function ringTouch(e) {
+    if (!s.ringC || s.ringR == null) ringGeom();
+    if (!s.ringC || s.ringR == null) return false;
+    const B = ringCfg();
+    return ringDist(e, s.ringC) <= s.ringR + (e.kind === 'boss' ? B.bossER : B.eR) + 1e-6;
+  }
+  function wall(e) {
+    if (!e || e.kind === 'scroll') return;
+    if (!s.ringC || s.ringR == null) ringGeom();
+    if (!s.ringC || s.ringR == null) return;
+    const B = ringCfg(), lim = s.ringR + (e.kind === 'boss' ? B.bossER : B.eR);
+    const d = ringDist(e, s.ringC);
+    if (d < lim && d > 1e-4) {
+      const k = lim / d;
+      e.x = s.ringC.x + (e.x - s.ringC.x) * k;
+      e.y = s.ringC.y + (e.y - s.ringC.y) * k;
+    }
+  }
+  function ringSetForm(name, mult, dur) {
+    const r = s.ring; if (!r) return;
+    const P = ringCfg().prio;
+    if (r.formUntil <= s.t) { r.form = null; r.formMult = 1; }
+    const np = P[name] || 0, cp = r.form ? (P[r.form] || 0) : 0;
+    if (!r.form || np > cp) { r.form = name; r.formMult = mult; r.formUntil = s.t + dur; }
+    else if (np === cp) { r.formMult = Math.max(r.formMult, mult); r.formUntil = Math.max(r.formUntil, s.t + dur); }
+  }
+  function ringAddTick(mul, dur) {
+    const r = s.ring; if (!r) return;
+    if (r.tickUntil <= s.t) r.tickMul = 1;
+    r.tickMul = Math.max(r.tickMul, mul);
+    r.tickUntil = Math.max(r.tickUntil, s.t + dur);
+  }
+  function ringAddR(pct, dur) {
+    const r = s.ring; if (!r) return;
+    if (r.rUntil <= s.t) r.rAdd = 0;
+    r.rAdd = Math.max(r.rAdd, ringCfg().r0 * pct);
+    r.rUntil = Math.max(r.rUntil, s.t + dur);
+  }
+  function ringGuard(kind, dur) {
+    const r = s.ring; if (!r || (kind !== 'bell' && kind !== 'sand')) return;
+    if (r.guardUntil <= s.t) r.guard = null;
+    r.guard = kind;
+    r.guardUntil = Math.max(r.guardUntil, s.t + dur);
+  }
+  function ringEdge(kind, dur) {
+    const r = s.ring; if (!r || !(kind in r.edges)) return;
+    const ed = r.edges[kind] || { dur: 0, until: 0 };
+    const live = ed.until > s.t;
+    r.edges[kind] = { dur: Math.max(live ? ed.dur : 0, dur), until: Math.max(live ? ed.until : 0, s.t + dur) };
+  }
+  function ringTick(mul, burst = false) {
+    const B = ringCfg(), r = s.ring;
+    if (!r) return;
+    ringGeom();
+    const m = (mul == null ? r.formMult : mul) * (burst ? B.burst : 1) * (s.t < r.tickUntil ? r.tickMul : 1);
+    const F = s.focus;
+    const eSlow = r.edges.slow && r.edges.slow.until > s.t ? r.edges.slow : null;
+    const eRoot = r.edges.root && r.edges.root.until > s.t ? r.edges.root : null;
+    const eBleed = r.edges.bleed && r.edges.bleed.until > s.t ? r.edges.bleed : null;
+    for (const e of enemies()) {
+      if (e.fake || !ringTouch(e)) continue;
+      if (eSlow) e.slow = Math.max(e.slow || 0, eSlow.dur);
+      if (eRoot) e.root = Math.max(e.root || 0, eRoot.dur);
+      if (eBleed) e.bleed = Math.max(e.bleed || 0, eBleed.dur);
+      for (const h of allies()) {
+        if (e.hp <= 0) break;
+        const spd = 1 + (s.haste > 0 ? .4 : 0) + (s.pierce > 0 && h.id === 'wukong' ? .5 : 0);
+        const scale = B.tick * spd / h.stats.interval * B.k * (s.team.length === 1 ? B.solo : 1) * m
+          * (e === F ? B.focus : 1) * (e.kind === 'scroll' ? B.scroll : 1);
+        strike(h, e, h.cfg.coef, h.cfg.magic, false, scale);
+      }
+    }
+  }
+  function ringBurst(mul) { ringTick(mul, true); }
   function cast(h,i) {
     const skill = h.skills[i];
     if (!skill || (Number(h.cd[i])||0)>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
@@ -372,12 +483,12 @@ XY.Battle = (function () {
     if (skill.uses) { if (!h.uses) h.uses = {}; h.uses[skill.id] = used + 1; }
     const buff = (key,seconds) => { s[key] = Math.max(s[key],seconds); };
     const free = () => allies().forEach(u => u.lock=0);
-    const castFx = CAST_FX[skill.id];
-    if (castFx) effect(castFx, target() || h, 12, .55, { kind: skill.kind });
+    /* 在用 12 kind：heal/barrier/pudu/dash/rush/combo/water/thunder/bombard/taunt/circle/reflect；其余 28 个旧 kind（含 revive）保留休眠，不再新增。 */
     switch (skill.kind) {
       case 'heal': {
         heal(.18*(1+h.stats.heal/XY.BALANCE.combat.healScale)*healPenalty());
         if (h.id==='tang') effect('foHeal', h, 14, .85);
+        ringAddR(.30, 6);
         break;
       }
       case 'barrier':
@@ -388,6 +499,7 @@ XY.Battle = (function () {
           effect('guard', u, 9);
         });
         if (h.id==='tang') effect('foGuard', h, 15, .85);
+        ringGuard('bell', 4);
         break;
       case 'boost':
         if (h.id==='tang') effect('foBoost', h, 15, .85);
@@ -407,42 +519,25 @@ XY.Battle = (function () {
         break;
       }
       case 'dash': {
-        const e = target(h);
-        const dir = h.x <= e.x ? 1 : -1, fx = h.x, fy = h.y;
-        if (h.id === 'wukong') effect('jindou', h, 9, .5, { fx, fy, tx:e.x, ty:e.y, dir, mode:'launch' });
-        else effect('dash', h, 7);
-        h.x = clamp(e.x+(h.x<e.x ? -5 : 5)); h.y = e.y;
-        h.dashUntil = s.t+.4;
-        if (h.id === 'wukong') {
-          effect('jindou', h, 10, .4, { fx, fy, tx:e.x, ty:e.y, dir, mode:'land' });
-          effect('wukong_hit', e, 8, .32, { dir, strong:true });
-        } else effect('dash', h, 8);
-        strike(h,e,skill.coef);
+        const c = ringCenter(), r = ringRadius(c);
+        if (h.id === 'wukong') effect('jindou', c, 12, .5, { fx: c.x - r*.5, fy: c.y, tx: c.x + r*.5, ty: c.y, dir: 1, mode: 'launch' });
+        ringSetForm('spike', 1.8, 6);
         break;
       }
-      case 'water': splash(h,target(h),skill.coef,skill.radius*(s.form === '雁行' ? 1.4 : 1),'tianhe',3,{life:.95}); break;
+      case 'water': {
+        const c = ringCenter();
+        const rad = (skill.radius || 17) * (s.form === '雁行' ? 1.4 : 1);
+        ringSetForm('water', 1.6, 5);
+        ringEdge('slow', 5);
+        effect('tianhe', c, rad, .95);
+        effect('watersplash', c, rad * .8, .45);
+        break;
+      }
       case 'taunt':
         h.tauntUntil = s.t+4;
         if (h.id==='sha') effect('sandBurst',h,24,.65); else effect('guard',h,24,1);
+        ringGuard('sand', 4);
         break;
-      case 'aegis': {
-        const dur = (skill.p && skill.p.duration) || 6;
-        const share = (skill.p && skill.p.shield) || .16;
-        allies().forEach(u => {
-          const shield = Math.round(u.max*share);
-          u.barrier = Math.max(u.barrier || 0, shield);
-          u.barrierUntil = Math.max(u.barrierUntil || 0, s.t+dur);
-          effect('guard', u, 9);
-        });
-        buff('guard', dur);
-        break;
-      }
-      case 'suppress': {
-        const mark = target();
-        if (mark) mark.slow = Math.max(mark.slow || 0, (skill.p && skill.p.stun) || 2.5);
-        buff('pierce', (skill.p && skill.p.pierce) || 6);
-        break;
-      }
       case 'aoe': enemies().forEach(e => { strike(h,e,skill.coef); e.bleed = 4; }); break;
       case 'dispel':
         s.shield = s.fog = 0;
@@ -457,7 +552,13 @@ XY.Battle = (function () {
       case 'ward': buff('guard',6); break;
       case 'smite': strike(h,target(),5.5,true); break;
       case 'venom': enemies().forEach(e => {strike(h,e,1.8,true);e.bleed=10;}); break;
-      case 'rush': target().slow=5; strike(h,target(),3.8,false); break;
+      case 'rush': {
+        const te = target(h);
+        if (te) effect('wukong_hit', te, 8, .32, { dir: h.x <= te.x ? 1 : -1, strong: true });
+        ringSetForm('spike', 1.8, 6);
+        ringEdge('slow', 5);
+        break;
+      }
       case 'shelter': heal(.15); buff('guard',4); break;
       case 'sack': enemies().forEach(e => e.slow=8); free(); break;
       case 'gold': buff('pierce',5); buff('haste',5); break;
@@ -466,12 +567,24 @@ XY.Battle = (function () {
       case 'dive': enemies().forEach(e => strike(h,e,2.3,false)); break;
       case 'elixir': heal(.12); buff('haste',8); break;
       case 'decoy': s.fog=0; buff('guard',5); break;
-      case 'thunder': enemies().forEach(e => {strike(h,e,2.5,true);e.slow=3;}); break;
+      case 'thunder': {
+        const c = ringCenter();
+        ringSetForm('thunder', 1.8, 5);
+        ringEdge('slow', 3);
+        effect('strike', c, 16, .45);
+        break;
+      }
       case 'palm': enemies().forEach(e => strike(h,e,4.2,true)); break;
       case 'mirror': s.fog=0; buff('pierce',12); break;
       case 'moon': heal(.18); free(); break;
       case 'earth': buff('guard',10); strike(h,target(),3,true); break;
-      case 'circle': s.shield=0; enemies().forEach(e => strike(h,e,2.2,false)); break;
+      case 'circle': {
+        s.shield = 0;
+        const c = ringCenter();
+        ringSetForm('spike', 1.5, 6);
+        effect('staffHit', c, 12, .35, { dir: h.x <= c.x ? 1 : -1 });
+        break;
+      }
       case 'roar': buff('haste',9); break;
       case 'light': heal(.12); enemies().forEach(e => strike(h,e,3,true)); break;
       case 'mend': heal(.2); buff('pierce',6); break;
@@ -487,14 +600,17 @@ XY.Battle = (function () {
           effect('guard', u, 9);
         });
         effect('foPudu', h, solo ? 30 : 18, 1.0);
+        ringGuard('bell', 4);
+        ringAddR(.20, 4);
         if (solo) {
-          enemies().forEach(u => strike(h,u,2.5,true,true));
+          ringSetForm('light', 2.5, 5);
           effect('buddha', h, 28, .6);
         }
         break;
       }
       case 'combo': {
-        h.combo=3; h.tick=s.t;
+        ringSetForm('spike', 1.5, 5);
+        ringAddTick(2, 5);
         if (h.id==='wukong') {
           const te = target(h);
           effect('wukong_combo', h, 11, .5, { hit:0, dir: h.x <= (te?.x ?? h.x) ? 1 : -1 });
@@ -502,13 +618,15 @@ XY.Battle = (function () {
         break;
       }
       case 'bombard': {
-        h.bombard=4; h.tick=s.t;
-        const be = target();
-        if (s.shield>0 && be) effect('jiuchi', be, s.form==='雁行'?28:20, 1, { shot:0, star:true });
+        const c = ringCenter();
+        ringSetForm('water', 1.2, 3.2);
+        s.ring.bursts = [0, .8, 1.6, 2.4].map((dt, i) => ({ at: s.t + dt, mul: 1.2, shot: i + 1 }));
+        effect('jiuchi', c, (skill.radius || 20) * (s.form === '雁行' ? 1.4 : 1), 1, { shot: 0, star: s.shield > 0 });
         break;
       }
       case 'reflect':
         h.reflectUntil=s.t+6;
+        ringSetForm('spike', 1.2, 6);
         if (h.id==='sha') effect('mingBurst',h,20,.95); else effect('guard',h,20);
         break;
     }
@@ -520,36 +638,10 @@ XY.Battle = (function () {
   function turn(h,dt) {
     h.cd = h.cd.map(t => Math.max(0,t-dt));
     if (h.lock>0) { h.lock -= dt; return; }
-    const solo = h.id === 'tang' && s.team.length === 1;
     if (s.auto && s.t>=1.2 && !(s.selected && s.selected.id === h.id)) {
-      // 自动托管：五槽技能冷却完毕且可释放即自动施放（还魂仍由 cast 守卫「有队友倒下」）。
-      const order = h.id === 'tang' ? [3,0,1,2,4] : [0,1,2,3,4];
+      // 自动托管：三槽技能冷却完毕且可释放即自动施放。
+      const order = [0, 1, 2];
       for (const i of order) cast(h,i);
-    }
-    h.next -= dt*(1+(s.haste>0 ? .4 : 0)+(s.pierce>0 && h.id === 'wukong' ? .5 : 0));
-    const e=target(h);
-    if (!e) {h.next=0;return;}
-    if (h.combo && s.t>=h.tick) {
-      h.combo--; h.tick=s.t+.32; strike(h,e,h.cfg.ult.coef);
-      if (h.id==='wukong') effect('wukong_combo', e, 9, .3, { hit:3-h.combo, fin:h.combo===0, dir:h.x<=e.x?1:-1 });
-      else effect('strike',e,9);
-    } else if (h.bombard && s.t>=h.tick) {
-      const shot = 5-h.bombard, radius = s.form==='雁行'?28:20;
-      h.bombard--; h.tick=s.t+.8;
-      splash(h,e,h.cfg.ult.coef,radius,'jiuchi',0,{shot,star:s.shield>0,life:shot===4?.6:.45});
-    }
-    if (h.next<=0 && alive(e)) {
-      h.next += h.stats.interval;
-      if (h.id==='bajie') splash(h,e,h.cfg.coef,s.form==='雁行'?14:10,'watersplash');
-      else if (s.form==='雁行' && h.id==='wukong') splash(h,e,h.cfg.coef,14,'wukong_hit',0,{sweep:true,dir:h.x<=e.x?1:-1,life:.4});
-      else {
-        if(s.form==='锥形' && h.id==='wukong' && s.focus===e){h.x=clamp(e.x-5);h.y=e.y;h.dashUntil=s.t+.45;}
-        strike(h,e,h.cfg.coef);
-        if (h.id==='wukong') effect('wukong_hit',e,6,.3,{dir:h.x<=e.x?1:-1});
-        else if (h.id==='sha') effect('staffHit',e,6,.35,{dir:h.x<=e.x?1:-1});
-        else effect('strike',e,6);
-        if (solo) halo(h,e);
-      }
     }
   }
   function mechanism() {
@@ -613,7 +705,8 @@ XY.Battle = (function () {
       }
     }
     if (s.env || !allies().length) return;
-    if (!boss()) return approach(dt,party,foes);
+    approach(dt,party,foes);
+    if (!boss()) return;
     s.nextAttack -= dt*(foes[0].slow>0 ? .6 : 1);
     if (s.nextAttack>0) return;
     s.nextAttack += s.phase === 3 ? 1.15 : 1.45;
@@ -651,11 +744,20 @@ XY.Battle = (function () {
       h.x+=(x-h.x)*k;h.y+=(y-h.y)*k;
     }
     if(s.formCd<=2.4)s.shift=null;
+    ringGeom();
+    while (s.ring.bursts.length && s.ring.bursts[0].at <= s.t) {
+      const b = s.ring.bursts.shift();
+      ringBurst(b.mul);
+      const c = ringCenter();
+      effect('jiuchi', c, (s.form === '雁行' ? 28 : 20), b.shot === 4 ? .6 : .45, { shot: b.shot, star: s.shield > 0 });
+    }
+    while (s.t >= s.ring.next) { ringTick(); s.ring.next += XY.BALANCE.ring.tick; }
     tally().time+=dt;
     if(recommend()===s.form)s.stats.matched+=dt;
     enemies().forEach(e => {
       if (e.fake) return;
       if (e.bleed>0) { e.bleed -= dt; damageFoe(e,dt*30); }
+      if (e.root>0) e.root -= dt;
       e.slow -= dt;
     });
     allies().forEach(h => turn(h,dt));
@@ -667,7 +769,7 @@ XY.Battle = (function () {
         h.dotAcc -= tick;
         if (tick > 0) {
           h.hp = Math.max(0, h.hp - tick);
-          h.hitUntil = s.t + .1;
+          markHit(h);
           if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下了'); }
         }
       }
@@ -722,45 +824,77 @@ XY.Battle = (function () {
   }
   function approach(dt,party,foes){
     const sand=party.find(h=>h.id==='sha');
+    ringGeom();
+    // 1) 目标（滞回）/ 技能 / 走位 / 隔圈攻
     for(let i=0;i<foes.length;i++){
-      const e=foes[i],cfg=XY.BATTLE_FOES[e.kind];
+      const e=foes[i];
+      if(!alive(e))continue;
+      const cfg=XY.BATTLE_FOES[e.kind];
       let unit, best=-Infinity;
       for(const h of party){
         if(!alive(h))continue;
-        const score=(e.hate.get(h)||0)-distance(h,e)+(e.kind==='assassin' && h.id==='tang'?65:0)+(h===sand?(h.tauntUntil>s.t && distance(h,e)<24?120:s.form==='龟甲'?20:4):0);
+        const score=(e.hate.get(h)||0)-distance(h,e)+(e.target===h?3:0)+(e.kind==='assassin' && h.id==='tang'?65:0)+(h===sand?(h.tauntUntil>s.t && distance(h,e)<24?120:s.form==='龟甲'?20:4):0);
         if(score>best){unit=h;best=score;}
       }
       if(!unit)return;
+      e.target=unit;
       if(s.t>=e.ability){
         e.ability=s.t+5;
         if(e.kind==='healer') for(const u of foes)if(alive(u)&&distance(e,u)<16)u.hp=Math.min(u.max,u.hp+u.max*.09);
         if(e.kind==='summoner'&&!e.called&&s.foes.length<cap){e.called=true;s.foes.push(makeFoe('normal',e.x,e.y,s.mobHp));}
       }
+      const touch=ringTouch(e);
       const flank=e.kind==='assassin' && e.x>32 && unit!==sand;
       const goal=flank?{x:26,y:e.y<50?22:80}:unit;
       const d=distance(e,goal);
-      if(d>cfg.range || flank){
+      if(e.kind!=='scroll' && !touch && !(e.root>0) && d>.01){
         const k=Math.min(1,dt*cfg.speed*(e.slow>0?.45:1)/Math.max(.01,d));
         e.x+=(goal.x-e.x)*k;e.y+=(goal.y-e.y)*k;
-      }else if(s.t>=e.next){
+      }else if(touch && e.kind!=='boss' && e.kind!=='scroll' && s.t>=e.next){
         e.next=s.t+2.0; e.attackUntil=s.t+.3;
         hurt(unit,s.damage*cfg.atk*.06,false,false,e);
         if(e.kind==='hexer')unit.healCutUntil=s.t+3;
         if(e.kind==='breaker'){unit.barrier=0;unit.barrierUntil=0;}
       }
-      if(e.kind==='flying')continue;
-      for(let j=0;j<i;j++){
-        const u=foes[j],dx=e.x-u.x,dy=e.y-u.y;
-        if(u.kind==='flying'||Math.abs(dx)>5||Math.abs(dy)>5)continue;
-        const dist=Math.sqrt(dx*dx+dy*dy)||.01;
-        if(dist>=5)continue;
-        const k=(5-dist)*.46/dist;
-        e.x+=dx*k;e.y+=dy*k;u.x-=dx*k;u.y-=dy*k;
+    }
+    // 分离前记录触圈怪：分离会把贴圈怪推离 lim，需在硬墙步骤径向投影回 lim（保留切向滑开）
+    const pinned=new Set();
+    if(s.ringC && s.ringR!=null){
+      const B=ringCfg();
+      for(const e of foes){
+        if(!alive(e)||e.kind==='scroll')continue;
+        if(ringDist(e,s.ringC)<=s.ringR+(e.kind==='boss'?B.bossER:B.eR)+1e-6) pinned.add(e);
       }
-      for(const h of party){
-        const dist=distance(e,h),r=h===sand && s.form==='龟甲'?9:5;
-        if(dist<r && dist>0){e.x=h.x+(e.x-h.x)*r/dist;e.y=h.y+(e.y-h.y)*r/dist;}
+    }
+    // 2) 成对对称分离（2 轮；任一 flying/scroll 跳过；5 格内）
+    for(let round=0;round<2;round++){
+      for(let a=0;a<foes.length;a++){
+        const p=foes[a];
+        if(!alive(p)||p.kind==='flying'||p.kind==='scroll')continue;
+        for(let b=a+1;b<foes.length;b++){
+          const q=foes[b];
+          if(!alive(q)||q.kind==='flying'||q.kind==='scroll')continue;
+          const dx=p.x-q.x, dy=p.y-q.y;
+          if(Math.abs(dx)>5||Math.abs(dy)>5)continue;
+          const dist=Math.sqrt(dx*dx+dy*dy)||.01;
+          if(dist>=5)continue;
+          const k=(5-dist)*.5/dist;
+          p.x+=dx*k;p.y+=dy*k;q.x-=dx*k;q.y-=dy*k;
+        }
       }
+    }
+    // 3) 边界与硬墙：clamp → 触圈投影回 lim → wall → clamp（scroll 不参与）
+    for(const e of foes){
+      if(!alive(e)||e.kind==='scroll')continue;
+      e.x=clamp(e.x,3,97);e.y=clamp(e.y,3,97);
+      if(pinned.has(e)&&s.ringC){
+        const B=ringCfg(), lim=s.ringR+(e.kind==='boss'?B.bossER:B.eR), d=ringDist(e,s.ringC);
+        if(d>1e-4){
+          const k=lim/d;
+          e.x=s.ringC.x+(e.x-s.ringC.x)*k;e.y=s.ringC.y+(e.y-s.ringC.y)*k;
+        }
+      }
+      wall(e);
       e.x=clamp(e.x,3,97);e.y=clamp(e.y,3,97);
     }
   }
@@ -779,7 +913,7 @@ XY.Battle = (function () {
         <div class="bt-log"></div>
         <div class="bt-party">${XY.HERO_ORDER.map(id => {
           const kit = s.team.find(u => u.id === id)?.skills || [];
-          const slots = [0,1,2,3,4].map(i => `<i>${icon(kit[i])}</i>`).join('');
+          const slots = [0, 1, 2].map(i => `<i>${icon(kit[i])}</i>`).join('');
           const lvNow = XY.State.expInfo ? XY.State.expInfo().level : 1;
           return `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name} Lv.${lvNow}">
           <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]} <span class="bt-lv">Lv.${lvNow}</span></b><div class="bt-track"><i></i></div><div class="bt-track bt-exp"><i></i></div>
@@ -814,7 +948,7 @@ XY.Battle = (function () {
     if (s.breakAt) return `${s.stage.trait} · ${s.stage.need}蓄力 ${Math.ceil(s.breakAt-s.t+s.bossAt)} 秒`;
     if (s.counter) return `${s.stage.need} · ${counters[s.id]}`;
     if (s.id === 7) return '真身显露 · 留意白骨爪';
-    return patterns[s.id] || ['','初战 · 留意重击','变招 · 攻势加快','狂怒 · 全力迎击'][s.phase];
+    return patterns[s.id] || ['','初战 · 留意重击','变招 · 攻势加快','猛攻 · 全力迎击'][s.phase];
   }
   function text(sel,value) {
     const node = $(sel);
@@ -857,9 +991,8 @@ XY.Battle = (function () {
       }
       h.skills.forEach((skill,i) => {
         const used = !!(skill && skill.uses && ((h.uses && h.uses[skill.id]) || 0) >= skill.uses);
-        const canRevive = !(skill && skill.kind === 'revive') || s.team.some(u => !alive(u));
         const cdLeft = Number(h.cd[i]) || 0;
-        const ready = !!(skill && !used && canRevive && cdLeft<=0 && h.lock<=0 && s.foes.length && !s.delay);
+        const ready = !!(skill && !used && cdLeft <= 0 && h.lock <= 0 && s.foes.length && !s.delay);
         if (h.dots[i]) {
           h.dots[i].classList.toggle('bt-ready',ready);
           h.dots[i].classList.toggle('bt-wait',!!skill && !ready);
@@ -869,7 +1002,7 @@ XY.Battle = (function () {
           const b = $('.bt-skills').children[i];
           if (!b) return;
           b.disabled = !ready;
-          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : canRevive ? skill.name : '无人倒下';
+          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : skill.name;
           const tx = b.querySelector('.btn-tx');
           if (tx && tx.textContent !== label) tx.textContent = label;
           const aria = (skillSlotNames[i] || '技能') + ' · ' + label;
@@ -919,5 +1052,5 @@ XY.Battle = (function () {
 
     render();
   }
-  return { start, pause, stop, hint, counts, isBattling:() => !!s && !s.over };
+  return { start, pause, stop, hint, counts, normalizeCd, normalizeUses, isBattling:() => !!s && !s.over };
 })();

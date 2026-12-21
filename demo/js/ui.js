@@ -165,48 +165,10 @@ XY.UI = (() => {
     const lvBlock = `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need}</small></div>`;
     const nextBreak = (XY.LEVEL.breaks || []).find(b => b > lv.level);
     const lvInfo = row('等级 / 经验','Lv.'+lv.level+(lv.maxed?' · 已满级':' · '+lv.exp+'/'+lv.need))+lvBlock+row('等级加成','生命 / 攻击 / 防御 +'+bonus+'%'+(nextBreak ? '（Lv.'+nextBreak+' 突破再 +'+Math.round((XY.LEVEL.breakStep||0)*100)+'%）' : ''));
-    const kit = (h.support || []).map(sk => card(sk.name+' · '+sk.slot+'位 · '+sk.cd+' 秒',sk.desc)).join('');
-    const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时普攻溅射周围最多两只小妖（50% 伤害）' : '');
-    const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：全体 250% 法伤并回复生命' : '');
-    page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+kit+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
-      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('kit','十式',false,false,'ult','技能 · 十式')+btn('bag','查看装备',true),{hero:team,kit:()=>skills(id),bag:()=>bag(()=>team(id),id)});
-  }
-  const UNLOCK_TX = { lv26:'Lv.26', trial27:'抵达第28难', clear18:'渡18难', arts3:'携3件异宝', lv51:'Lv.51', look3:'得3套风华', clear30:'渡30难', lv76:'Lv.76' };
-  function skills(id) {
-    const h = XY.HEROES[id], s = state(), book = XY.SkillBook ? XY.SkillBook.of(id) : [];
-    const cur = XY.State.heroSkills ? XY.State.heroSkills(id) : (h.support || []);
-    const sk3d = sk => (XY.SkillIcon && XY.SkillIcon.html) ? XY.SkillIcon.html(sk) : '';
-    const fixed = (i, tag) => {
-      const sk = book[i]; if (!sk) return '';
-      return `<div class="sk-fix"><span class="sk-ic">${sk3d(sk)}</span><div><b>${sk.name}</b><small>${tag} · ${sk.cd} 秒</small><p>${sk.desc}</p></div></div>`;
-    };
-    const group = (slot, g, idxs) => {
-      const cells = idxs.map(i => {
-        const sk = book[i]; if (!sk) return '';
-        const open = XY.SkillBook.unlocked(sk, s), on = !!(cur[g] && cur[g].id === sk.id);
-        const note = on ? '已装配' : open ? sk.cd + ' 秒 · Q' + XY.SkillBook.q(id, i) : (UNLOCK_TX[sk.unlock] || '未解锁') + '解锁';
-        return `<button class="sk-cell${on ? ' on' : ''}" data-do="kitpick:${id}.${i}" aria-pressed="${on}"${open ? '' : ' aria-disabled="true"'}>${`<span class="sk-ic">${sk3d(sk)}</span>`}<b>${sk.name}</b><small>${note}</small></button>`;
-      }).join('');
-      return `<section class="sk-group"><h3>${slot}<small>${cur[g] ? cur[g].name : '未装配'}</small></h3><div class="sk-row">${cells}</div></section>`;
-    };
-    const body = `<div class="team-view">${img(id)}<div><h2>${h.name} · ${h.elem}</h2><p>${h.role} · 十式书</p></div></div>${crew(id)}`
-      + `<section class="sk-book">${fixed(0, '本命')}${group('法宝', 0, [1, 2, 3])}${group('坐骑', 1, [4, 5, 6])}${group('灵宠', 2, [7, 8])}${fixed(9, '绝技')}</section>`
-      + row('当前装配', ['法宝', '坐骑', '灵宠'].map((t, g) => t + ' ' + (cur[g] ? cur[g].name : '未装配')).join('  /  '));
-    page('技能 · 十式', body, btn('back', '返回队伍'), {
-      hero: hid => { if (XY.HEROES[hid]) skills(hid); },
-      kitpick: arg => {
-        const [hid, iRaw] = String(arg || '').split('.');
-        const i = +iRaw, sk = XY.SkillBook.of(hid)[i];
-        if (!sk) return;
-        if (!XY.SkillBook.unlocked(sk, state())) { toast(sk.name + ' · ' + (UNLOCK_TX[sk.unlock] || '条件未达') + '解锁'); return; }
-        const g = i <= 3 ? 0 : i <= 6 ? 1 : 2;
-        if (cur[g] && cur[g].id === sk.id) { toast(sk.name + ' 已装配'); return; }
-        XY.State.setSkillPick(hid, g, sk.id);
-        XY.State.save();
-        toast(sk.name + ' 已装配');
-        skills(hid);
-      }
-    }, () => team(id));
+    const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时护法圈化为佛光圈（形态 ×2.5，持续 5 秒）' : '');
+    const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：护法圈化为佛光圈 ×2.5，持续 5 秒' : '');
+    page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+card(h.third.name+' · '+h.third.cd+' 秒',h.third.desc)+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
+      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id),id)});
   }
   function bag(back,heroId) { enter('gear',back); XY.Bag.open(back,heroId); }
   function profile() {
@@ -386,5 +348,5 @@ XY.UI = (() => {
     if (leveled) toast('等级提升 · Lv.'+s.level);
   }
   return {home,toast,checkpoint,end,mode(auto){settings().auto=auto;XY.Settings.save();},back(){if(!goBack)return false;goBack();return true;},
-    page,enter,btn,row,card,img,scene,center,cn,number,crew,tabs,startDungeon,play,profile,skills};
+    page,enter,btn,row,card,img,scene,center,cn,number,crew,tabs,startDungeon,play,profile};
 })();

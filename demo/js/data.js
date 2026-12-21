@@ -24,10 +24,11 @@ XY.BALANCE = {
     critDmgOver: 0.4, critDmgCap: 110, spdCap: 100,
     magicMix: 0.32, healShare: 0.35, healScale: 200
   },
+  /* 护法圈：硬墙、无耐久；圆心=存活英雄质心，半径单位=屏宽百分比；k 为圈伤标定系数（不热更） */
+  ring: { r0: 32, rmax: 45, aspect: 1.78, pad: 8, tick: .5, k: .77, solo: 1.5, eR: 2.5, bossER: 5, focus: 1.3, burst: 3, scroll: 0.8,
+    prio: { spike: 1, venom: 2, sand: 3, water: 4, fire: 5, thunder: 6, light: 7 } },
   level: { perLevel: 0.004, breakStep: 0.08, breakEvery: 25 },
   econ: { clearBase: 200, clearLv: 100, failBack: 0.5 },
-  /* 技能十式：mode='gear' 未显式装配时与既有行为逐字节等价；'hero' 走书内解锁候选 */
-  skills: { mode: 'gear' },
   slotSetScale: 0.25, slotSetPair: 1
 };
 
@@ -80,43 +81,54 @@ XY.enemyDamage = function (id) {
   return e.Dmgv[v - 1] * (1 + 0.05 * p) * (p === 8 ? e.trialDmg : 1);
 };
 
-/* 角色：普攻自动，技能圈 5 格（本命 / 法宝 / 坐骑 / 灵宠 / 绝技），冷却完毕即可释放 */
+/* 角色：普攻自动，技能圈 3 格（本命 / 战技 / 绝技），冷却完毕即可释放 */
 XY.HEROES = {
   tang: {
     id: 'tang', name: '唐僧', short: '唐', elem: '水', role: '辅助 · 治疗护盾',
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
-    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal', desc: '加血：全队回复 18% 生命（每场 6 次）' },
-    support: [
-      { id: 'hushen', name: '护身', slot: '法宝', short: '盾', cd: 20, uses: 3, kind: 'barrier', desc: '加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒（每场 3 次）' },
-      { id: 'longma', name: '龙马', slot: '坐骑', short: '攻', cd: 18, uses: 2, kind: 'boost', desc: '加攻：全队攻击提高 30%，持续 8 秒（每场 2 次）' },
-      { id: 'huanhun', name: '还魂', slot: '灵宠', short: '复', cd: 45, uses: 1, kind: 'revive', desc: '复活：救起一名倒下的队友，回复 25% 生命，10 秒内受疗减半（每场 1 次）' }
-    ],
-    ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu', desc: '冷却 22 秒：全队回复 18% 生命并获得护盾，持续 4 秒；单人出战化为佛光普照' },
+    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal',
+      desc: '回血：全队回复 18% 生命（每场 6 次），护法圈半径 +30% 持续 6 秒' },
+    third: { id: 'hushen', name: '护身', short: '盾', cd: 20, uses: 3, kind: 'barrier',
+      desc: '加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒（每场 3 次），圈上浮起护身装置 4 秒' },
+    ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu',
+      desc: '冷却 22 秒：全队回复 18% 生命并获得护盾，持续 4 秒；护法圈半径 +20% 持续 4 秒；单人出战化为佛光圈 ×2.5 持续 5 秒（佛光普照）' },
     line: '开局只有你一个人。佛光微弱，但够撑到五行山。'
   },
   wukong: {
     id: 'wukong', name: '孙悟空', short: '悟', elem: '金', role: '物理单体爆发',
     hp: 1250, atk: 165, def: 60, mdef: 55, interval: 1.1, coef: 0.9, magic: false,
     unlockAt: 3,
-    skill: { id: 'jindou', name: '筋斗云', short: '斗', cd: 10, kind: 'dash', coef: 3.2, desc: '突进至目标身前，造成 320% 物伤' },
-    ult: { id: 'dasheng', name: '分身连击', cd: 16, kind: 'combo', coef: 2, desc: '冷却 16 秒：连续三击，每击造成 200% 物伤' },
+    skill: { id: 'jindou', name: '筋斗云', short: '斗', cd: 10, kind: 'dash',
+      desc: '护法圈化为尖刺圈：圈伤 ×1.8，持续 6 秒' },
+    third: { id: 'chongxiao', name: '冲霄', short: '霄', cd: 16, uses: 3, kind: 'rush',
+      desc: '护法圈化为尖刺圈 ×1.8 持续 6 秒，圈边怪物减速 5 秒（每场 3 次）' },
+    ult: { id: 'dasheng', name: '分身连击', cd: 16, kind: 'combo',
+      desc: '冷却 16 秒：护法圈化为尖刺圈 ×1.5 持续 5 秒，圈伤 ×2 持续 5 秒' },
     line: '师父，俺老孙来也。'
   },
   bajie: {
     id: 'bajie', name: '猪八戒', short: '戒', elem: '木', role: '法术群攻 · 减速',
     hp: 1100, atk: 150, def: 45, mdef: 70, interval: 1.25, coef: 0.85, magic: true,
     unlockAt: 4,
-    skill: { id: 'tianpeng', name: '天河水阵', short: '水', cd: 9, kind: 'water', coef: 2.6, radius: 17, desc: '范围 260% 法伤并减速 40%' },
-    ult: { id: 'jiuchi', name: '天蓬轰击', cd: 18, kind: 'bombard', coef: 1.35, radius: 20, desc: '冷却 18 秒：连续四次范围法术轰击，星盾目标伤害翻倍' },
+    skill: { id: 'tianpeng', name: '天河水阵', short: '水', cd: 9, kind: 'water', radius: 17,
+      desc: '护法圈化为水圈 ×1.6 持续 5 秒，圈边怪物减速 5 秒' },
+    third: { id: 'xingyu', name: '畜生道雷罚', short: '雷', kind: 'thunder', cd: 24, uses: 2,
+      desc: '护法圈化为雷圈 ×1.8 持续 5 秒，圈边怪物减速 3 秒（每场 2 次）' },
+    ult: { id: 'jiuchi', name: '天蓬轰击', cd: 18, kind: 'bombard', radius: 20,
+      desc: '冷却 18 秒：水浪 4 连爆（每 0.8 秒一次，圈伤 ×1.2），护法圈化为水圈 ×1.2 持续 3.2 秒' },
     line: '师父，有俺老猪在，饭管够……妖也管够。'
   },
   sha: {
     id: 'sha', name: '沙悟净', short: '净', elem: '土', role: '坦克 · 格挡反伤',
     hp: 1400, atk: 120, def: 85, mdef: 60, interval: 1.2, coef: 0.7, magic: false,
     unlockAt: 5,
-    skill: { id: 'liusha', name: '流沙壁垒', short: '沙', cd: 9, kind: 'taunt', desc: '嘲讽周围敌人，格挡 45% 伤害，持续 4 秒' },
-    ult: { id: 'juanlian', name: '不动明王', cd: 24, kind: 'reflect', desc: '冷却 24 秒：6 秒内分摊队友伤害并反伤' },
+    skill: { id: 'liusha', name: '流沙壁垒', short: '沙', cd: 9, kind: 'taunt',
+      desc: '格挡 45% 伤害，持续 4 秒，圈上浮起沙障装置 4 秒' },
+    third: { id: 'hengsao', name: '卷帘横扫', short: '扫', cd: 22, uses: 2, kind: 'circle',
+      desc: '破除星盾，护法圈化为尖刺圈 ×1.5 持续 6 秒（每场 2 次）' },
+    ult: { id: 'juanlian', name: '不动明王', cd: 24, kind: 'reflect',
+      desc: '冷却 24 秒：6 秒内分摊队友伤害并反伤' },
     line: '大师兄，师父，我断后。'
   }
 };
@@ -137,16 +149,10 @@ XY.STAGES = [
   { id: 9, name: '波月洞', boss: '黄袍怪', elem: '土', lv: 9, pet: 'nezha', note: '得宠物 · 哪吒' }
 ];
 
-/* 异宝：只影响技能圈第 2/3/4 格 */
-XY.RELICS = {
-  zhaoyao: { id: 'zhaoyao', name: '照妖镜', short: '镜', cd: 40, uses: 3, kind: 'dispel', desc: '照出本相：清除敌方增益，本场 3 次' }
-};
-XY.MOUNTS = {
-  bailongma: { id: 'bailongma', name: '白龙马', short: '马', cd: 50, kind: 'charge', desc: '冲锋：全队 +40% 攻速 6 秒' }
-};
-XY.PETS = {
-  nezha: { id: 'nezha', name: '哪吒', short: '吒', cd: 60, kind: 'fire', desc: '乾坤圈：全体 300% 法伤' }
-};
+/* 异宝：仅提供属性（不提供技能）；catalog 仅用于槽位归属判断 */
+XY.RELICS = { zhaoyao: { id: 'zhaoyao', name: '照妖镜' } };
+XY.MOUNTS = { bailongma: { id: 'bailongma', name: '白龙马' } };
+XY.PETS = { nezha: { id: 'nezha', name: '哪吒' } };
 
 /* 每卷前六难对应六件主题装，后三难对应三件异宝。 */
 XY.VOLUMES = ['收徒', '火云', '黑水', '女儿', '盘丝', '灭法', '金平', '灵山', '归真'];
@@ -171,16 +177,6 @@ XY.SETS = [
   ];
   var first = ['毗卢帽', '锦襕袈裟', '藕丝步云履', '九齿钉耙', '骷髅念珠', '定风环', '照妖镜', '白龙马', '哪吒'];
   // 每卷依次为法宝 / 坐骑 / 宠物；破法钥匙独立于主动技能。
-  var arts = [
-    [['fan',40,'扇灭真火，全队增伤 30% 持续 8 秒'],['ward',32,'全队减伤 40% 持续 6 秒'],['smite',30,'天眼：单体 550% 法伤']],
-    [['venom',32,'群体 180% 法伤，流血 10 秒'],['rush',28,'冲撞：单体 380% 物伤并减速 5 秒'],['shelter',45,'护法：群体恢复 15% 并减伤 4 秒']],
-    [['sack',36,'收魂：群体减速 8 秒，清除队伍禁锢'],['gold',40,'破甲并加速 5 秒'],['mercy',40,'甘露：全队恢复 25% 生命']],
-    [['flask',35,'破盾，单体 420% 法伤'],['dive',28,'俯冲：全体 230% 物伤'],['elixir',42,'金丹：全队恢复 12% 并加速 8 秒']],
-    [['decoy',27,'清除浓雾并减伤 5 秒'],['thunder',33,'雷击：全体 250% 法伤并减速 3 秒'],['palm',40,'佛掌：群体 420% 法伤']],
-    [['mirror',34,'清除浓雾，破甲 12 秒'],['moon',36,'月华：全队恢复 18% 并解除禁锢'],['earth',48,'度厄：减伤 10 秒，单体 300% 法伤']],
-    [['circle',32,'破盾，群体 220% 物伤'],['roar',34,'狮吼：全队加速 9 秒'],['light',44,'燃灯：群体 300% 法伤，恢复 12% 生命']],
-    [['mend',35,'修补：群体恢复 20% 并破甲 6 秒'],['lotus',45,'莲台：全队减伤并加速 8 秒'],['void',50,'无相：单体 800% 法伤并清除禁锢']]
-  ];
   scenes.forEach(function (volume) {
     volume.split('|').forEach(function (row) {
       var parts = row.split(' '), id = XY.STAGES.length + 1;
@@ -207,10 +203,7 @@ XY.SETS = [
       var table = [XY.RELICS, XY.MOUNTS, XY.PETS][pos - 6];
       var id = s[kind] || kind + s.volume;
       s[kind] = id;
-      if (!table[id]) {
-        var art = arts[s.volume - 2][pos - 6];
-        table[id] = { id: id, name: s.prize, short: s.prize[0], kind: art[0], cd: art[1], desc: art[2] };
-      }
+      if (!table[id]) table[id] = { id: id, name: s.prize };
     }
     if (s.relic || s.id === 62) s.key = s.prize;
     if (s.id === 6) s.key = '定风丹';

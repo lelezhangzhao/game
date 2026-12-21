@@ -1,6 +1,6 @@
 # 玩法与数值
 
-> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.24）。
+> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.25 工作区：护法圈 + 三槽）。
 
 ## 战斗
 
@@ -8,15 +8,46 @@
 - **三段遭遇**：每难 3 段（山道伏兵 / 巡山精英 / 妖王），末段 `summonBoss()`；段间延迟 1.6s；`earned = total × [0, .2, .5, 1][wave]`。
 - **重击**：Boss/环境关存在 `heavy` 倒计时（10s 起）；每 2 次清空护盾、每 3 次施加 6s 禁疗。
 - **机关**：破法蓄力、星盾、黑风/浓雾、61 难三犀天气、7 难白骨幻影、81 难护经卷（进度条反向）。
-- **集火/手动**：点地面 `Field.pick()` 选敌（幻影/克隆免伤）；点头像只切换「手动接管该英雄」并出现 5 技能按钮，不再关闭自动施法或写入设置；被接管英雄暂停自动施法（顶部提示「自动跟随 · 手动接管X」），手动施放技能或再次点选/取消即恢复自动；托管按钮 `mode` 仍可整体切换自动/手动。自动托管（v0.4.22）：所有英雄 5 槽技能冷却完毕且可释放即自动施放（唐僧顺序 还魂→甘露→护身→龙马→普度，其余 本命→法宝→坐骑→灵宠→绝技；还魂仍仅在队友倒下时释放，`cast()` 仍校验次数/禁疗/锁定/目标）；阵形开局即按 `recommend()` 持续自动切换（3s 冷却）：妖王段重击≤6 龟甲 / 浓雾或第 51 难雁行避雾 / 取经卷锋矢 / 默认锥形，小怪段影袭绕后或队友血量<35% 龟甲、妖群数 ≥`max(8,人数×6)`（雁行时阈值 −2 滞回）雁行、含精英/回春/招魂/禁疗/破盾 锥形、默认锋矢。
+- **集火/手动**：点地面 `Field.pick()` 选敌（幻影/克隆免伤），集火目标圈伤 ×1.3，再点同一敌人取消；点头像只切换「手动接管该英雄」并出现三槽技能按钮，不再关闭自动施法或写入设置；被接管英雄暂停自动施法（顶部提示「自动跟随 · 手动接管X」），手动施放技能或再次点选/取消即恢复自动；托管按钮 `mode` 仍可整体切换自动/手动。自动托管：所有英雄三槽（本命 / 战技 / 绝技，`order=[0,1,2]`）冷却完毕且可释放即自动施放（异宝仅属性、不提供技能；`cast()` 仍校验次数/禁疗/锁定/目标）；阵形开局即按 `recommend()` 持续自动切换（3s 冷却）：妖王段重击≤6 龟甲 / 浓雾或第 51 难雁行避雾 / 取经卷锋矢 / 默认锥形，小怪段影袭绕后（`e.x<33 && 32<e.y<70`）或队友血量<35% 龟甲、妖群数 ≥`max(8,人数×6)`（雁行时阈值 −2 滞回）雁行、含精英/回春/招魂/禁疗/破盾 锥形、默认锋矢。
 - **伤害公式**：`atk_eff × coef × armor/(armor+def) × 五行克制(1.3/0.8) × 暴击`，`armor = 400 + 30×lv`，敌防 `30 + 11×lv`；`atk_eff = atk + (magic-60)×(法系 0.8 / 物理 0.32)`。暴击 `crit = min(60, 8 + 暴击)`，溢出每 1% 转 0.4% 暴伤（`critDmg ≤ 110`，乘区 `1.65 + critDmg/100`）；攻速 `spd = min(100, round(spd))`，攻击间隔 `interval/(1+spd/100)`；唐僧共享其余已入队 3 人 `35%` 治疗，甘露治疗缩放 `1 + heal/200`。
 - **敌方成长（方案 B）**：`XY.enemyAnchor(id)` / `XY.enemyDamage(id)`——首卷独立 `D1=[17,20,25,131,193,239,271,323,306]`，卷 2–9 `Dv=[516,723,1000,1350,2100,3200,3900,6600]` × `(1+0.05×卷内序)`，卷末试炼 ×1.08 HP / ×1.06 伤害；小怪 `mobHp = D×[46,58,50]×scale.hp/人数缩放`，Boss `D×(92 普通 / 120 试炼词缀)`，第 81 难经卷 `mobHp×190`。
 - **战力**：`XY.power = round(hp/10 + atk×2 + magic×1.2 + def×1.8 + mdef×1.2 + crit×22 + critDmg×6 + heal×6 + spd×10)`。
 - **3D 低模战场（v0.4.23，方案 B）**：战斗人物默认由实时 WebGL2 低模 3D 渲染——Three.js r187 离线 IIFE + 15 骨 humanoid rig 与 18 种程序化低模 SkinnedMesh（师徒四人、小妖/精英/妖王/各类特殊妖与经卷），顶点色 toon 阶梯光照 + 反壳描边；程序化待机/攻击/受击/振翅/悟空连击/经卷摆动动画。三画布叠层：2D 地面阵形与光环（under）→ 3D 角色（Three canvas）→ 2D 特效/伤害字/血条/焦点框（over），拾取与集火沿用原 2D 屏幕坐标；无 WebGL2 / 软件渲染（SwiftShader 等）/ 自动化环境自动回退 2D 图集，`?field3d=1` 强制启用、`?field3d=0` 关闭；存档与数值不变。
 
-## 五槽冷却与四阵型
+## 护法圈（v0.4.25 工作区 · 硬墙 / 无耐久 / 不可打破）
 
-- 每英雄 5 槽：`[本命技, 法宝（唐僧为 3 个辅助技）, 坐骑, 灵宠, 绝技]`，第 2/3/4 格取该英雄自己穿戴的异宝技能（唐僧固定 3 辅助技），冷却在 `h.cd[5]` 倒计时，部分技能限次 `h.uses`。
+- **核心循环**：取消单体普攻与单体技能，所有攻击体现在护法圈——怪触圈每 `0.5s` 吃圈伤（`ringTick()` 唯一伤害入口），圈外怪不掉血；怪自己的圆圈=血量（`drawFoeArc` 血弧），耗尽即死并走既有击杀 / 经验 / 集火清除链路；圆圈是**硬墙**（怪不能进圈）且**不可打破**（无耐久、无破圈、无 `ring.hp`）。治疗=扩圈、护盾=圈上防护装置。
+- **几何**：圆心=存活英雄质心 `ringCenter()`；半径按屏宽 `R = min(rmax, max(r0 + rAdd, maxHeroDist + pad))`（`r0=32`、`rmax=45`、`pad=8`、`aspect=1.78`；`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）；触圈判定 `ringDist(e, s.ringC) ≤ R + (boss ? bossER : eR) + 1e-6`（`eR=2.5`、`bossER=5`；`ringDist` 按 `aspect` 纵向拉伸）；`wall(e)` 把圈内怪径向推到 `lim = R + eR/bossER`（`scroll` 跳过）。
+- **圈伤公式（`XY.BALANCE.ring`，不热更；最终 `k=.77 / solo=1.5 / scroll=.8 / burst=3`）**：
+  - 配置：`{ r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, eR:2.5, bossER:5, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`。
+  - 每 0.5s 对每只触圈非 `fake` 怪、每名存活英雄结算 `strike(h,e,cfg.coef,cfg.magic,false,scale)`（走既有 `strike` 乘区与击杀 / 经验链路）：`scale = tick × spd / h.stats.interval × k × (s.team.length===1 ? solo : 1) × m × (e===s.focus ? focus : 1) × (e.kind==='scroll' ? scroll : 1)`。
+  - `spd = 1 + (s.haste>0 ? .4 : 0) + (s.pierce>0 && h.id==='wukong' ? .5 : 0)`；`m = (mul ?? formMult) × (burst ? burst : 1) × (s.t < tickUntil ? tickMul : 1)`（`ringBurst(mul)` 走 `mul×burst×tickMul`，不吃 `formMult`）；`tickMul` 为每跳伤害倍率（`combo` ×2），不改变 0.5s 节拍。
+  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `rAdd=max(rAdd, r0×pct)`（甘露 +30% = +9.6，锋矢 32→41.6；普度 +20% = +6.4）；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
+  - 受击表现 `markHit(u)`：`s.t - (u.hitAt ?? -9) >= .18` 才刷新 `hitUntil = s.t + .18`（`hurt` / `damageFoe` / 英雄 DoT 三处调用；`hitUntil` 驱动闪白）。
+- **12 个在用技能映射**（三槽 `h.cfg.skill/third/ult`；28 个休眠 kind 原样保留）：
+
+| 英雄 | 槽位 | 技能（kind） | 护法圈效果 |
+|---|---|---|---|
+| 唐僧 | 本命 | 甘露 `heal`（cd14 · 6 次） | 回血 18%（`heal/200` + 禁疗）；扩圈 `+30%` 6s |
+| 唐僧 | 战技 | 护身 `barrier`（cd20 · 3 次） | 全队护盾 12% 生命 + 8% 防御 4s；圈上装置 `bell` 4s |
+| 唐僧 | 绝技 | 普度 `pudu`（cd22） | 回血 18% + 护盾 4s；扩圈 `+20%` 4s；装置 `bell` 4s；单人（1–3 难）额外 `light ×2.5` 5s + 佛光 |
+| 悟空 | 本命 | 筋斗云 `dash`（cd10） | 形态 `spike ×1.8` 6s（圆心 jindou 特效） |
+| 悟空 | 战技 | 冲霄 `rush`（cd16 · 3 次） | 形态 `spike ×1.8` 6s + 圈边 `slow` 5s |
+| 悟空 | 绝技 | 分身连击 `combo`（cd16） | 形态 `spike ×1.5` 5s + `tickMul ×2` 5s（合成每跳 ×3.0） |
+| 八戒 | 本命 | 天河水阵 `water`（cd9） | 形态 `water ×1.6` 5s + 圈边 `slow` 5s（特效半径 17×雁行 1.4） |
+| 八戒 | 战技 | 畜生道雷罚 `thunder`（cd24 · 2 次） | 形态 `thunder ×1.8` 5s + 圈边 `slow` 3s |
+| 八戒 | 绝技 | 天蓬轰击 `bombard`（cd18） | 形态 `water ×1.2` 3.2s；4 连爆 `bursts=[0,.8,1.6,2.4]` 各 `mul=1.2` → `ringBurst(1.2)=1.2×burst(3)×tickMul` |
+| 沙僧 | 本命 | 流沙壁垒 `taunt`（cd9） | 格挡 45% 4s（`tauntUntil`，承伤 ×.55）；圈上装置 `sand` 4s |
+| 沙僧 | 战技 | 卷帘横扫 `circle`（cd22 · 2 次） | 破星盾（`s.shield=0`）；形态 `spike ×1.5` 6s |
+| 沙僧 | 绝技 | 不动明王 `reflect`（cd24） | 6s 分摊队友伤害（40%）并反伤（75%）；隐藏形态 `spike ×1.2` 6s（desc 不写） |
+
+- **单人 / 81 难特殊规则**：`solo` 仅单人出战（`s.team.length===1`，即 1–3 难无悟空前）生效 `solo=1.5`；`scroll` 仅 81 难经卷（`e.kind==='scroll'`）生效 `scroll=0.8`，经卷跳过走位 / 硬墙但仍吃圈伤，且击杀不计 `row.kills` / 击杀经验（沿用 `damageFoe` 既有逻辑，`ring-test` 断言 `kills===0, expGained===0`）；`light` 佛光圈仅单人 1–3 难（`s.team.length===1 && s.id<=3`）。
+- **走位与抖动**：怪只围圈逼近（非触圈才移动，`root>0` 不动），触圈非 boss / scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；选目标带 `+3` 滞回（`score` 含 `(e.target===h?3:0)` 并写回 `e.target`）；2 轮成对对称分离（`|dx|,|dy|<5` 内 `k=(5-dist)×.5/dist`，跳过 flying / scroll），分离前记录触圈怪 `pinned`，`clamp(3,97)→wall→clamp(3,97)` 时径向投影回 `lim`（保切向滑开，R-3）；boss 也走 approach（被墙挡在圈边吃 tick）；`scroll` 跳过走位 / 墙但仍吃圈伤。
+- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing`）与 `drawFoeArc`（底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；字段与画布契约见 `wiki/Frontend.md`。
+
+## 三槽冷却与四阵型
+
+- 每英雄三槽固定 `[skill, third, ult]` = `[本命, 战技, 绝技]`，冷却在 `h.cd[3]` 倒计时，部分技能限次 `h.uses`（`ganlu 6 / hushen 3 / chongxiao 3 / xingyu 2 / hengsao 2`）；异宝仅提供属性、不提供技能；旧档 5 槽冷却经 `normalizeCd` / `normalizeUses` 兼容。
 - 四阵型：锋矢 / 雁行 / 龟甲 / 锥形，切阵冷却 3s（`s.formCd`）；自动托管下阵形持续按 `recommend()` 自动跟随切换（自动切换与手动切阵共用冷却）；结算页按推荐阵型占比给 S/A/B/C 评级。
 
 ## 等级与经验

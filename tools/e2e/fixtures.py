@@ -240,22 +240,6 @@ def codex81_state():
     return s
 
 
-def skill_book_state():
-    s = rich_state()
-    s["level"] = 80
-    s["exp"] = 0
-    s["stage"] = 41
-    s["maxStage"] = 41
-    s["cleared"] = {str(i): True for i in range(1, 41)}
-    s["heroes"] = ["tang", "wukong", "bajie", "sha"]
-    s["uid"] = 1000
-    slots = s["heroGear"]["tang"]["slots"]
-    slots["relic"]["items"] = [{"uid": 971, "slot": "relic", "q": 1, "school": "magic", "affixes": {"magic": 6}, "name": "照妖镜", "set": "qujing", "from": 7, "lv": 0, "skill": "zhaoyao"}]
-    slots["mount"]["items"] = [{"uid": 972, "slot": "mount", "q": 1, "school": "guard", "affixes": {"spd": 1}, "name": "白龙马", "set": "qujing", "from": 8, "lv": 0, "skill": "bailongma"}]
-    slots["pet"]["items"] = [{"uid": 973, "slot": "pet", "q": 1, "school": "phys", "affixes": {"atk": 6}, "name": "哪吒", "set": "qujing", "from": 9, "lv": 0, "skill": "nezha"}]
-    return s
-
-
 def gacha_poor_state():
     s = rich_state()
     s["silver"] = 0
@@ -519,11 +503,6 @@ def _codex81():
 @fixture("gacha_poor")
 def _gacha_poor():
     return {"storage": _state_storage(gacha_poor_state()), "mock": None}
-
-
-@fixture("skill_book")
-def _skill_book():
-    return {"storage": _state_storage(skill_book_state()), "mock": None}
 
 
 @fixture("unlocked3_battle")

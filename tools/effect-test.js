@@ -15,17 +15,18 @@ const SPECIAL = [
   'foHeal', 'foGuard', 'foBoost', 'foRevive', 'foPudu', 'foHit',
   'wukong_hit', 'wukong_combo', 'jindou',
   'watersplash', 'tianhe', 'jiuchi',
-  'staffHit', 'sandBlock', 'sandBurst', 'mingBurst', 'reflectHit',
-  'foAegis', 'foChant', 'jinBao', 'shaPillar'
+  'staffHit', 'sandBlock', 'sandBurst', 'mingBurst', 'reflectHit'
 ];
+assert.equal(SPECIAL.length, 17, '专属特效应为 17 项');
 const LEGACY = ['heal', 'fire', 'water', 'guard', 'strike', 'dash', 'buddha'];
 const NEW_STAMPS = [
   'fo', 'foHead', 'falun', 'jingu', 'jindou', 'huoyan', 'dou',
   'rake', 'tianhe', 'lotus', 'star',
-  'staff', 'sandSwirl', 'sandDune', 'mingwang', 'mingFlame', 'bell', 'glyphSha', 'glyphDing'
+  'staff', 'sandSwirl', 'sandDune', 'mingwang', 'mingFlame', 'bell', 'glyphSha', 'glyphDing',
+  'spike'
 ];
 
-// 1) 源码约束：无新增 Math.random、特效层不 new Path2D、无怒气字样
+// 1) 源码约束：无新增 Math.random、特效层不 new Path2D、无旧能量字样
 assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不应使用 Math.random');
 assert.equal((battleSrc.match(/Math\.random/g) || []).length, 6, 'battle.js 不应新增 Math.random');
 assert.ok(!/rage/i.test(battleSrc), 'battle.js 不应出现 rage 字样');
@@ -47,6 +48,7 @@ for (const call of ['XY.Field3D.enabled()', 'XY.Field3D.mount(host)', 'XY.Field3
 const specialBlock = fieldSrc.slice(fieldSrc.indexOf('const special={'), fieldSrc.indexOf('function effect('));
 const defined = [...specialBlock.matchAll(/^ {4}([a-zA-Z_]+)\(e,t,size,x,y,r,left,q,a,color\)\s*\{/gm)].map(m => m[1]);
 assert.deepEqual(defined.slice().sort(), SPECIAL.slice().sort(), '专属特效注册表应完整');
+for (const name of ['foAegis', 'foChant', 'jinBao', 'shaPillar']) assert.ok(!fieldSrc.includes(name), 'field.js 不应再有 ' + name + ' 定义与颜色');
 const colorsBlock = fieldSrc.slice(fieldSrc.indexOf('const colors={'), fieldSrc.indexOf('};', fieldSrc.indexOf('const colors={')));
 for (const type of SPECIAL) assert.ok(new RegExp('\\b' + type + ':0x').test(colorsBlock), '缺少特效命中色 ' + type);
 // 战斗端所有 effect('...') 调用端都应有渲染实现
@@ -108,7 +110,7 @@ const scene = {
 };
 XY.Field.mount(host, scene);
 const info = XY.Field.info();
-assert.equal(info.count, 85, '图集应为 85 帧（原 66 + 新 19）');
+assert.equal(info.count, 86, '图集应为 86 帧（原 66 + 新 20）');
 assert.equal(info.cols, 10);
 assert.equal(info.rows, 9);
 assert.equal(info.width, 1920);
@@ -172,4 +174,4 @@ XY.Field.draw(scene);
 XY.Field.stop();
 assert.equal(XY.Field.info(), null, 'stop 后应清空图集信息');
 
-console.log('通过技能特效回归：85 帧图集无裁切，19 新帧 + 17 专属特效 + 7 旧特效全部可绘制');
+console.log('通过技能特效回归：86 帧图集无裁切，20 新帧 + 17 专属特效 + 7 旧特效全部可绘制');

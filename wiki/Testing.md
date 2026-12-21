@@ -4,13 +4,14 @@
 
 1. `pip install -r server/requirements.txt -r server/requirements-dev.txt`
 2. `bash tools/check-js.sh`（`demo/js/*.js` 语法检查）
-3. 14 套 node 回归：
+3. 15 套 node 回归：
 
 | 脚本 | 覆盖 |
 |---|---|
 | `auto-chain-test.js` | 自动连推/续行 |
 | `battle-test.js` | 战斗规则、冷却、阵型、击杀小怪即时经验与失败回滚 |
-| `support-test.js` | 辅助技能/唐僧、五槽全自动（含异宝）与阵形自动切换 |
+| `ring-test.js` | 护法圈回归（node 第 15 套）：AC-1 抖动/排序、逼近与硬墙、hitAt 节流、圈参数与形态优先级（focus ×1.3 比值判据）、第八十一难 scroll 圈伤 |
+| `support-test.js` | 三技与技能栏图标回归：四英雄固定本命/战技/绝技三槽、唐僧甘露/护身/普度、冷却制、每场限次与旧档兼容 |
 | `level-test.js` | 120 级经验与成长、击杀小怪经验规则 |
 | `meta-test.js` | 签到/活跃/离线/时间键 |
 | `gacha-test.js` | 概率、保底、灵蕴与商店 |
@@ -21,11 +22,11 @@
 | `effect-test.js` | 战斗特效与 3D 角色层静态约束（three 离线包与加载顺序、field3d 无随机数 / SkinnedMesh+toon+描边、无 THREE 时安全降级） |
 | `bag-ui-test.js` | 装备页 UI 与状态层（十槽左 5 右 5 布局 / 专属七槽与公共三槽归属、公共首饰库佩戴/卸下/调配/一键最优、旧档迁移与入队继承、强化随首饰走、预设调配、掉落判重折银与奖励文案 / 槽位套装 30 套、品阶三阶、双戒共鸣、旧档回填、图录与热更） |
 | `music-test.js` | 音乐系统：共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算 cue、URL 静音与降级 |
-| `skill-test.js` | 技能十式书：40 式结构/当量/指针、`heroSkills` 装配解析与 gear 等价、脏档收敛、40 枚 3D 图标资产与 42 kind 归类、`CAST_FX` 与样式接线 |
+| `skill-test.js` | 三技回归：四英雄固定 3 技（本命/战技/绝技）、12 枚 3D 技能图标、异宝仅属性、十式书/装配退场 |
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
 5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，53 用例 / 300 按钮覆盖门禁 / 2029 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，53 用例 / 265 按钮覆盖门禁 / 2001 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
 
 ## 全按钮真实点击 e2e
 
@@ -36,6 +37,7 @@
 - 扫描 `#screen` 全部可见 `button` 并归一化 key，全量运行要求发现集合全部被真实点击；禁用按钮用 `click_disabled` 验证不可改变状态。
 - APK 构建：`app/package.json` 的 `build:android` 在 gradle 构建后自动执行 `npm run verify:buttons`（`--root www`），未通过则构建失败；CI 中该步骤失败则不会发布 Release。
 - 3D 用例 `battle_3d_smoke`：默认校验自动化 / SwiftShader 环境回退 2D；再以 `window.__xyForce3d=true` 强制进入 3D 战场，校验三画布叠层、模型与骨骼实例、3D 层尺寸、倍速与托管按钮可用、战场点按可集火选中敌人，以及关闭开关后回退 2D。
+- 护法圈与新三槽用例：`battle_ring` 校验 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层、×3 日志伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示；`battle_controls` / `battle_auto_form` 对齐三槽技能文案与 dots；`battle_kill_exp` 动态等级断言（全队一致且 ≥Lv.16）；`team_skills` 校验西行队伍三槽技能卡并断言旧技能十式装配入口（`do:kit` / `do:kitpick`）已移除。
 
 ## 后端测试现状（`server/tests/`）
 
