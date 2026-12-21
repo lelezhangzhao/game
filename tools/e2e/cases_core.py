@@ -14,6 +14,22 @@ def _settings_persisted(h, field, value, label=""):
 
 @case("fresh_nav", "fresh", "新号首页、页签与锁定页、角色队伍与空装备槽")
 def fresh_nav(h):
+    # ?gx=0 页面级降级（AC-2）：开关关闭时首屏以原文文本渲染且不产生 .gx，回到正常路径后恢复图字。
+    h.page.goto(h.base_url + "/?gx=0")
+    h.page.wait_for_function(
+        "() => !!(window.XY && XY.Glyph && XY.UI && XY.State && XY.State.get() && document.getElementById('screen') && document.getElementById('screen').children.length)"
+    )
+    h.expect_eq(h.js("() => XY.Glyph.enabled()"), False, "?gx=0 图字降级开关")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .gx').length"), 0, "?gx=0 首屏不渲染 .gx")
+    h.expect_eq(inner_text(h, "#screen h1"), "第一难　双叉岭", "?gx=0 首屏关卡原文")
+    h.expect_eq(inner_text(h, '[data-do="prepare"]'), "整备出发", "?gx=0 首屏按钮原文")
+    h.page.goto(h.base_url + "/")
+    h.page.wait_for_function(
+        "() => !!(window.XY && XY.Glyph && XY.UI && XY.State && XY.State.get() && document.getElementById('screen') && document.getElementById('screen').children.length)"
+    )
+    h.expect_eq(h.js("() => XY.Glyph.enabled()"), True, "回到正常路径图字启用")
+    h.expect(h.js("() => document.querySelectorAll('#screen .gx').length > 0"), "正常路径首页渲染 .gx")
+
     h.wait_title("一路向西")
     h.expect_in("第一难　双叉岭", inner_text(h, "#screen h1"), "首页关卡")
     home_p = inner_text(h, "#screen .camp-body p")

@@ -905,7 +905,7 @@ XY.Battle = (function () {
     root.innerHTML = `
       <div class="bt-head"><strong class="bt-title"></strong><span>${XY.Glyph.render('西行')}</span></div>
       <div class="bt-area" style="background-image:linear-gradient(#f4ecd329,#f4ecd34d),url('assets/bg/s${bg}.webp')">
-        <div class="bt-bar"><span class="bt-name"></span><span class="bt-percent"></span><div class="bt-track"><i></i></div></div>
+        <div class="bt-bar"><span class="bt-name"></span><span class="bt-percent" data-gx-keep></span><div class="bt-track"><i></i></div></div>
         <div class="bt-notice" data-gx-keep></div>
         <div class="bt-ground"></div>
         <div class="bt-focus" data-gx-keep></div>

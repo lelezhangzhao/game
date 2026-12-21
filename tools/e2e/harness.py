@@ -150,6 +150,53 @@ INIT_JS = r"""
     return { buttons: out, duplicates };
   };
 
+  // 可见 CJK 扫描（方案 B §6.3）：正常模式下 #screen 内任何可见且未 keep 的 CJK 文本
+  // 都意味着图字化遗漏（或未入表回退成文本）。?gx=0 / xy_glyph_off=1 降级时按 enabled() 跳过。
+  window.__xyE2EScanCJK = caseName => {
+    if (!window.XY || !XY.Glyph || XY.Glyph.enabled() === false) return { skipped: true, violations: [] };
+    const root = document.querySelector('#screen');
+    const out = { skipped: false, case: caseName || '', total: 0, violations: [] };
+    if (!root) return out;
+    const RE = /[\u4e00-\u9fff\u3400-\u4dbf]/;
+    const SKIP = '.sr-only, [data-gx-keep], [hidden], script, style, option, textarea, input';
+    const LIMIT = 20;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const raw = node.nodeValue || '';
+      if (!RE.test(raw)) continue;
+      const el = node.parentElement;
+      if (!el) continue;
+      if (el.closest(SKIP)) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      if (range.getClientRects().length === 0) continue;
+      out.total++;
+      if (out.violations.length >= LIMIT) continue;
+      const parts = [];
+      let cur = el, guard = 0;
+      while (cur && cur !== root && guard < 6) {
+        let seg = cur.tagName ? cur.tagName.toLowerCase() : '';
+        if (cur.id) seg = '#' + cur.id;
+        else if (cur.classList && cur.classList.length) seg += '.' + Array.prototype.slice.call(cur.classList, 0, 2).join('.');
+        parts.unshift(seg);
+        cur = cur.parentElement;
+        guard++;
+      }
+      if (cur === root) parts.unshift('#screen');
+      out.violations.push({
+        case: caseName || '',
+        tag: el.tagName ? el.tagName.toLowerCase() : '',
+        cls: typeof el.className === 'string' ? el.className : '',
+        path: parts.join(' > '),
+        text: raw.replace(/\s+/g, ' ').trim().slice(0, 48)
+      });
+    }
+    return out;
+  };
+
   window.__xyE2ESnapshot = () => {
     const s = window.XY && XY.State && XY.State.get ? XY.State.get() : null;
     const screen = document.getElementById('screen');
@@ -323,17 +370,43 @@ class Harness:
 
     # ---------- 按钮扫描与真实点击 ----------
     def scan(self, strict_labels=True):
-        data = self.page.evaluate("() => window.__xyE2EScan(true)")
-        if data["duplicates"]:
-            raise AssertionError("当前界面按钮 key 重复: %s" % data["duplicates"])
+        # 同一次 evaluate 取回按钮扫描与可见 CJK 扫描结果，降低每步开销。
+        data = self.page.evaluate(
+            "(name) => ({ scan: window.__xyE2EScan(true), cjk: window.__xyE2EScanCJK(name) })",
+            self.case_name,
+        )
+        scanned = data["scan"]
+        if scanned["duplicates"]:
+            raise AssertionError("当前界面按钮 key 重复: %s" % scanned["duplicates"])
         keys = []
-        for b in data["buttons"]:
+        for b in scanned["buttons"]:
             key, label = b["key"], b["label"]
             if strict_labels and not label:
                 raise AssertionError("按钮 %s 缺少可访问名称" % key)
             self.discovered[key] = label
             keys.append(key)
+        self._assert_no_visible_cjk(data["cjk"])
         return keys
+
+    def _assert_no_visible_cjk(self, result):
+        if not result or result.get("skipped"):
+            return
+        violations = result.get("violations") or []
+        total = int(result.get("total") or 0)
+        if not total and not violations:
+            return
+        total = total or len(violations)
+        shown = violations[:10]
+        lines = [
+            "  - %s「%s」 @ %s" % (v.get("tag", "?"), v.get("text", ""), v.get("path", ""))
+            for v in shown
+        ]
+        tail = ""
+        if total > len(shown):
+            tail = "\n  …其余 %d 处已截断（共 %d 处，列出前 %d 条）" % (total - len(shown), total, len(shown))
+        raise AssertionError(
+            "可见 CJK 文本未图字化 %d 处（case=%s）:\n%s%s" % (total, self.case_name, "\n".join(lines), tail)
+        )
 
     def _require(self, key):
         keys = self.scan()

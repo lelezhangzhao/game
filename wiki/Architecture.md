@@ -11,7 +11,7 @@
 | `server/` | FastAPI 后端：账号、云存档、排行榜、公告、数值热更 |
 | `deploy/` | 服务器初始化、发布、APK 安装页、数据库备份、nginx/systemd 配置 |
 | `dist/` | 本地构建产物：APK、发布包（gitignore） |
-| `tools/` | 本地与 CI 回归：15 套 node 测试（含 `ring-test.js`）、静态检查、headless 冒烟 |
+| `tools/` | 本地与 CI 回归：20 套 node 测试（含 `ring-test.js`、`glyph-test.js` 等，统一入口 `tools/verify.sh` / `tools/verify/matrix.json`）、静态检查、headless 冒烟 |
 | `docs/` | 合规与运营：隐私政策、上架清单、路线图、性能基线 |
 | `wiki/` | 本 Wiki |
 
@@ -41,11 +41,12 @@ Nginx（makefuturable.xyz）
 
 ## 关键设计决策
 
-1. **前端零构建**：单 HTML 顺序加载 23 个脚本，统一挂 `window.XY`，便于 Web 与 WebView 同源复用；代价是全局状态耦合，依赖靠加载顺序保证。
+1. **前端零构建**：单 HTML 顺序加载 23 个业务脚本 + 2 个 vendor 脚本（共 25 个 `<script>`），统一挂 `window.XY`，便于 Web 与 WebView 同源复用；代价是全局状态耦合，依赖靠加载顺序保证。
 2. **本地存档为权威，云端做同步与冲突备份**：`revision` 乐观锁 CAS（PUT 带 revision，409 返回当前档由前端让玩家选择），本地保留 `:bak` 滚动备份与 `:conflict` 双份备份。
 3. **数值热更新**：后端 `static/manifest.json` + 白名单字段，前端 `balance.js` 缓存后下次启动生效。
 4. **战斗检查点**：每段开局把 `{stageId, wave, team:{id:{hp, cd[3], uses}}, earned, formation, stats}` 写入 `s.run.point` 并落盘，重进从该段续战且不重复发奖；护法圈状态 `s.ring` 不入档，每段重建。
 5. **发布采用 Pull 模式**：CI 只发 Release 产物，服务器主动拉取并自检，无需仓库 Secrets 与 SSH 入站。
+6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 1025 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 590,404B / gzip 208,654B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
 
 ## 护法圈战斗子系统（v0.4.25 工作区）
 

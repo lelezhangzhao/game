@@ -42,10 +42,12 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 | playability（可玩性） | `node:playability`（fast）+ `node:time` / `meta` / `gacha` / `fashion` / `meta-ui` / `bag-ui` / `support` / `auto-chain` + `verify_play_core_loop` / `verify_play_corrupt_save` + 按钮覆盖门禁 |
 | time（时间） | `node:time`（fast）+ `node:meta` / `battle` + 时间相关浏览器用例 |
 | 3d（3D 效果） | `node:field3d`（fast）+ `node:effect` + `verify_3d_quality` / `battle_3d_smoke` |
-| display（逐元素显示） | `node:icon` / `meta-ui` / `fashion` / `ring` / `bag-ui` / `glyph` + `smoke` + `verify_visual_elements`（逐元素审计 + 视觉基线） |
+| display（逐元素显示） | `node:icon` / `meta-ui` / `fashion` / `ring` / `bag-ui` / `glyph` + `smoke` + `verify_visual_elements`（逐元素审计 + 视觉基线）+ 全按钮 e2e 每步可见 CJK 扫描 |
 | foundation（基础门禁） | `syntax` + 20 套 node + `pytest` + `smoke` |
 
 ## 24 项矩阵（`tools/verify/matrix.json`）
+
+> 2026-12-21 实跑 `bash tools/verify.sh --full --profile ci`：**24/24 PASS、总耗时 205.08s、退出码 0**（其中 `browser:buttons` 189.02s；`syntax` + 20 套 node + `pytest` + `smoke` 全绿，23 条非阻断 warning = playability 12 条已知 GAP + 视觉对比度 11 条）。
 
 ### 20 套 node 回归
 
@@ -72,14 +74,14 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 | `time-test.js` | 05:00 日/周刷新边界、重复 tick 幂等、离线 8h/月卡 12h/月卡+终身 16h 封顶与领取幂等、倍速/步长上限、自动续关节奏（189 断言） |
 | `playability-test.js` | 坏档 fuzz 46 例归一、81 难可达、解锁/奖励幂等、无 NaN/Infinity、存档 roundtrip（16261 断言；12 条 GAP WARN 非阻断） |
 | `field3d-test.js` | three 离线包与加载顺序、`info()` 诊断字段（ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、无 THREE 时安全回退 |
-| `glyph-test.js` | 图字注册表与 `XY.Glyph` 回归（14/14 用例；并行提交新增、已纳入 matrix 第 20 套） |
+| `glyph-test.js` | 图字注册表与 `XY.Glyph` 回归（14/14 用例；已纳入 matrix node 套件第 16/20 套） |
 
 ### 其余 4 项
 
 - `syntax`：`bash tools/check-js.sh`（`demo/js/*.js` 语法检查）。
 - `pytest`：`cd server && python -m pytest -q`（当前 19 passed）。
 - `smoke`：`bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）；已纳入 matrix `smoke` 项，仍可单跑。
-- `browser:buttons`：全按钮真实点击 e2e（**58 用例 / 265 按钮 / 0 未覆盖 / 735 步 / 2312 断言 / 全量约 188s**；265 按钮覆盖门禁，本需求新增 4 用例 + 并行音乐 `music_routes` 1 + 原 53 个），经 `bash tools/verify.sh --full` 调度，见下节与 `docs/button-e2e.md`。
+- `browser:buttons`：全按钮真实点击 e2e（S9 全量实测终值，2026-12-21：**58 用例全过 / 265 按钮 / 0 未覆盖 / 735 步 / 2319 断言 / 全量 175.7s（verify 内 `browser:buttons` 189.02s）/ 退出码 0**；S9 接入每步可见 CJK 扫描并为 `fresh_nav` 增 6 条 `?gx=0` 降级断言（59→65；`verify_play_core_loop` K4 起 60 断言），断言数 S8 2313 → 2319；S9 首轮被 `battle.js:908` `.bt-percent`（普通关卡 `击杀 N/M`）未图字化拦截（当时 44/58、按钮 243/261、未覆盖 18、596 步、1903 断言、exit 1），ui-agent 加 `data-gx-keep`（battle keep 4→5，属设计 C1 保留边界；主战场 `N%` 仍走图字/文本分流）后复跑通过；265 按钮覆盖门禁，本需求新增 4 用例 + 并行音乐 `music_routes` 1 + 原 53 个），经 `bash tools/verify.sh --full --profile ci`（CI）调度，见下节与 `docs/button-e2e.md`。
 
 ## 全按钮真实点击 e2e
 
@@ -93,6 +95,7 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 - 3D 用例 `battle_3d_smoke`：默认校验自动化 / SwiftShader 环境回退 2D；再以 `window.__xyForce3d=true` 强制进入 3D 战场，校验三画布叠层、模型与骨骼实例、3D 层尺寸、倍速与托管按钮可用、战场点按可集火选中敌人，以及关闭开关后回退 2D。
 - 音乐路由用例：`music_flow` 覆盖手势解锁/场景切换/开关持久化/暂停压低/撤退进 recovery→settleFail→营地/生命周期挂起/URL 静音；`music_routes` 逐页断言 camp/atlas/prep/team/bag/profile/cloud/inn/sign/offline/dungeon/world/gacha/wardrobe/codex 等页面专属曲生效。
 - 护法圈与新三槽用例：`battle_ring` 校验 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层、×3 日志伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示；`battle_controls` / `battle_auto_form` 对齐三槽技能文案与 dots；`battle_kill_exp` 动态等级断言（全队一致且 ≥Lv.16）；`team_skills` 校验西行队伍三槽技能卡并断言旧技能十式装配入口（`do:kit` / `do:kitpick`）已移除。
+- 图字化（方案 B）门禁：`node:glyph`（matrix 第 16/20 套，14/14）+ 全按钮 e2e 每步 `window.__xyE2EScanCJK()` 可见 CJK 扫描（`#screen` 内 `SHOW_TEXT` TreeWalker；跳过 `.sr-only` / `[data-gx-keep]` / `[hidden]` / `script`/`style`/`option`/`textarea`/`input` / `display:none` / `visibility:hidden` / `getClientRects().length===0`；剩余文本命中 CJK 即 `AssertionError` 并列出节点与总数；`XY.Glyph.enabled()===false`（`?gx=0` / `xy_glyph_off=1`）时跳过）+ `fresh_nav` 的 `?gx=0` 页面级降级断言（`XY.Glyph.enabled()===false`、`#screen .gx` 为 0、首屏原文文本，回 `/` 恢复图字）+ `.gx` 原文语义读取统一经 `window.__xyE2EText`（临时 `.gx .sr-only{position:static!important}`，避免 `innerText` 在每个 `.gx` 边界插入换行）。S9 扫描曾拦截唯一生产遗漏 `demo/js/battle.js:908` 的 `.bt-percent`（普通关卡 `击杀 N/M`），已加 `data-gx-keep`（battle keep 4→5，设计 C1 保留边界；主战场百分比 `N%` 仍走图字/文本分流）。
 
 ## 后端测试现状（`server/tests/`）
 

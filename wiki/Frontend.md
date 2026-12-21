@@ -4,17 +4,18 @@
 
 ```
 data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js → music-manifest.js → music.js
-→ portraits.js → icons.js → fashion.js → meta.js → gacha.js → dungeon.js
+→ portraits.js → icons.js → glyphs.js → fashion.js → meta.js → gacha.js → dungeon.js
 → (vendor/pixi) → (vendor/three) → field3d.js → field.js → battle.js
 → equip-icons.js → bag.js → ui.js → ui-meta.js → main.js
 ```
-（`demo/index.html` 共 24 个 `<script>`；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
+（`demo/index.html` 共 25 个 `<script>` = 23 个 `js/` 业务脚本 + 2 个 `vendor/`（`vendor/pixi/pixi.min.js`、`vendor/three/three.min.js`）；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
 
 顺序约束：
 
 - `skill-icons.js`（`XY.SkillIcon`，12 枚在用技能图标注册表）在 `data.js` 之后、`balance.js` / `state.js` 之前；`balance.js` 在求值阶段就执行 `apply(loadCache())`，必须在 `data.js` 之后。
 - `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`music-manifest.js` 在 `audio.js` 之后、`music.js` 之前；`equip-icons.js` 在 `bag.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
 - `vendor/three/three.min.js`（Three.js r187 离线 IIFE，挂 `window.THREE`）必须在 `field3d.js` 之前，`field3d.js` 必须在 `field.js` 之前；无 THREE 时 `XY.Field3D` 降级为空实现。
+- 图字加载顺序：`icons.js` < `glyphs.js` < 首个调用方（`field.js` / `battle.js` / `bag.js` / `ui.js` / `ui-meta.js` / `cloud.js` / `icons.js` 兜底）< `main.js`；`glyphs.js` 提供 `XY.Glyphs` 数据块与 `XY.Glyph` 运行时（`icons.js` 的局部 `gx()` 在加载期只定义、渲染期才调用 `XY.Glyph.render`）。缺载时 `field.js` 的 `glyph()` 直接跳过不崩，`icons.js` 的 `gx()` 兜底为纯文本；`?gx=0` / `xy_glyph_off=1` / 数据缺失时 `XY.Glyph.enabled() === false`，全局降级为纯文本。
 
 ## 模块职责表
 
@@ -34,10 +35,11 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `portraits.js` | 表现 | 头像/技能图标/全身立绘内联 SVG dataURL 缓存与皮肤配色 | `XY.portrait/skillIcon/fullBody` |
 | `skill-icons.js` | 表现 | 12 枚在用技能图标注册表（按 skill id / kind 映射 `assets/skills/*.webp`，缺图回退汉字；休眠 kind 返回空串交 `portraits.js` 兜底） | `XY.SkillIcon.*` |
 | `equip-icons.js` | 表现 | 十槽装备水墨金箔 3D 浮雕 SVG 图标 + 共享 defs 与缓存 | `XY.EquipIcon.*` |
-| `icons.js` | 表现 | 41 枚 3D 图标注册表 + 汉字兜底 | `XY.Icon.*` |
+| `icons.js` | 表现 | 50 枚 3D 图标注册表（`assets/icons/*.webp` 50 枚）+ 单字兜底经 `XY.Glyph.render` | `XY.Icon.*` |
+| `glyphs.js` | 数据 + 表现 | 全界面图字注册表 + 运行时：`XY.Glyphs` 数据块（`v/font/license/units/asc/desc/chars/digits/sym/field`，由 `tools/glyphs-build.py` 生成，勿手改 `@glyph-data` 标记区）、字符清单 `tools/glyphs-chars.txt`（1025 字 + 10 数字 + 5 符号）、字体 Noto Serif CJK SC Bold（SIL OFL 1.1，`tools/fonts/`）、raw 590,404B / gzip 208,654B（zlib level 9）、`.gx` DOM 结构、`field` 4 字预变换（`佛:88:4` / `斗:56:4` / `沙:88:4` / `定:88:4`）、缺字 `_warn` 告警、`?gx=0` / `xy_glyph_off=1` 降级开关 | `XY.Glyphs`、`XY.Glyph.render/mix/mark/setText/fieldPath/enabled/has/esc/SYM/_warn/_reset` |
 | `vendor/three/three.min.js` | 依赖 | Three.js r187 离线 IIFE 包（约 732KB，无 wasm，随附 `LICENSE`） | `window.THREE` |
 | `field3d.js` | 表现 | 实时 WebGL2 低模 3D 角色层（方案 B）：15 骨 humanoid rig + 18 种程序化低模 SkinnedMesh（顶点色 toon 阶梯光照 + 反壳描边）、按单位对象池、待机/攻击/受击/飞行振翅/悟空连击/经卷摆动动画、屏幕坐标反投影对齐 2D 阴影与光环 | `XY.Field3D.enabled/mount/resize/draw/stop/info` |
-| `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（86 帧含 `spike`）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`、敌方弧形血圈 `drawFoeArc`、特效/命中拾取、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
+| `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（86 帧含 `spike`；`佛/斗/沙/定` 4 字经 `XY.Glyph.fieldPath` 绘制）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`、敌方弧形血圈 `drawFoeArc`、特效/命中拾取、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
 | `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技 + 唐僧单人护法圈/佛光圈说明）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
@@ -83,7 +85,7 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 ## 数据流
 
 1. **启动**：读设置（v2 / 旧档迁移恢复自动施法）→ `State.load()`（主档 → `:bak` → 旧档迁移 → 字段清洗）→ `Meta.boot()` → 写回一次 → `UI.home()` → `Cloud.init()` → `Balance.check()`。
-2. **战斗**：`ui.scout/start` 写 `s.run{id, formation, point, failed}` → `Battle.start()` → 每段 `UI.checkpoint()` 深拷贝写 `run.point` 并 `State.save()` → `frame()` 固定 0.05s 步长推进 `advance()` → 每帧 `UI.render()` 增量更新（`text()` 比较后写入）→ `Field.draw()` → `finish(win)` → `UI.end()` → 主线 `settle()` 或副本 `dungeonWin/Fail()`。
+2. **战斗**：`ui.scout/start` 写 `s.run{id, formation, point, failed}` → `Battle.start()` → 每段 `UI.checkpoint()` 深拷贝写 `run.point` 并 `State.save()` → `frame()` 固定 0.05s 步长推进 `advance()` → 每帧 `render()` 增量更新（`Field.draw()` + `text()` 分流写入）→ `finish(win)` → `UI.end()` → 主线 `settle()` 或副本 `dungeonWin/Fail()`。
 3. **养成**：写操作就地修改 `S` → `State.save()` → `Storage.write()`（`payload` 校验 → `commit()` 备份旧档 → 写当前账号 key）→ 5s 节流推送云端。
 4. **云同步**：`sync()` 先 `GET /save?slot=1`：一致清 dirty/conflict；本地新则 `PUT`（revision 乐观锁）；远端新且本地干净则 `restore()`（先写 `:conflict` 备份）；双向都有改动则置 `conflict` 交 UI 选择。
 
@@ -105,6 +107,14 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 - 3D 开关：`XY.Field3D.enabled()` 优先 `window.__xyForce3d`（true/false），其次 URL `?field3d=1` 强制 / `?field3d=0` 关闭；默认要求 WebGL2 且非软件渲染器（SwiftShader/llvmpipe 等）且非 `navigator.webdriver`，任一不满足即自动回退 2D 图集。`Field.mode()` 返回 `'3d'` / `'2d'`；`Field3D.info()` 返回 revision/renderer/units/models/width/height 供诊断与 e2e 校验。
 - 3D 下 `field.js` 将地面层（阵型、护法圈 `ringLayer`、持续光环、明王、落影）绘制到 under canvas，跳过 2D 角色精灵与悟空残影，特效/伤害字/英雄血条/敌方弧形血圈/焦点框走 over canvas（`overCtx()`）；`Field.pick()` 与 `targets` 屏幕坐标不变。
 - `tools/effect-test.js` 校验 three 离线包存在、脚本顺序、`field3d.js` 无 `Math.random` 及 Three 关键 API、无 THREE 时降级空实现，并校验 `field.js` 无 `Math.random`、`new Path2D` 仅 2 处、图集 86 帧（cols 10 / rows 9 / 1920×1728）；`tools/ring-test.js` 校验 `Field.info().ring/order`、画布计数与排序稳定性；e2e `battle_3d_smoke` 在 SwiftShader 环境用 `window.__xyForce3d=true` 强制校验 3D 挂载与拾取，再校验关闭开关回退 2D，并校验 `Field.info().canvas` = 3（3D）/ 2（2D PIXI）/ 1（2D 回退）。
-- `UI.text()` 增量文本写入是正确范式，应推广到状态条等高频区域。
+- 高频文本写入统一走 `XY.Glyph.setText(node, value)`（`node.__gxText` 缓存守卫，值未变不重排 path；`[data-gx-keep]` 内写 `textContent`），`battle.js` 的 `text()` 分流与技能槽动态 label 同理。
 - `meta.css` / `bag.css` 已有 `prefers-reduced-motion` 适配，`battle.css` 缺失。
 - 存在多处"模板字符串 → innerHTML"，仅 `cloud.js` 的 `esc()` 完整转义，转义函数需收口（见评审 P1-3）。
+
+### 全界面图字化（方案 B）
+
+- **A/B/C 分类与保留边界**：A 类图标位均为 3D webp / 内联 SVG；B 类静态文字（标签、按钮、徽章、标题、页眉等）经 `XY.Glyph.render/mix/mark` 图字化；C 类动态数值、长文、公告、日志、toast 保留纯文本，容器加 `[data-gx-keep]`（战斗 `.bt-log/.bt-notice/.bt-focus/.bt-legend/.bt-percent`、公告卡、排行行、强化日志等）。`ui.js` 的 `seal(html)` 将页眉 `.seal` 印文转图字。
+- **`.gx` 结构与降级**：`<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false" viewBox="0 0 W 256"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`style.css` 定义 `.gx` / `.gx-svg{vertical-align:-0.121em}` / `.sr-only`；`?gx=0` / `localStorage.xy_glyph_off='1'` / 数据缺失时 `XY.Glyph.enabled() === false`（模块变量缓存，`_reset()` 清缓存），`render()` 返回原文纯文本、`setText()` 直写 `textContent`。API：`XY.Glyph.render/mix/mark/setText/fieldPath/enabled/has/esc/_warn/_reset`、`SYM='›▸→×？'`。
+- **接线**：`battle.js` 的 `text(sel,value)` 分流——选择器匹配 `/bt-(log|notice|focus|legend|percent)|bt-lv/` 写 `node.textContent`，其余走 `XY.Glyph.setText`（`__gxText` 守卫，值未变不重排 path）；技能槽动态 label 也走 `setText`；HUD 映射 `bajie:'戒 · 法攻'`、`sha:'净 · 防御'`。`icons.js` / `skill-icons.js` / `portraits.js` 单字兜底经 `XY.Glyph.render`（`icons.js` 为局部 `gx()`）。
+- **战场图字**：`field.js` 用 `XY.Glyph.fieldPath(ch,size,y)` 取 `XY.Glyphs.field` 预变换字形（`佛:88:4` / `斗:56:4` / `沙:88:4` / `定:88:4`）写入 Canvas 图集，缺载/缺字时 `glyph()` 直接跳过，不走 `fillText/strokeText`。
+- **测试门禁**：`tools/glyph-test.js` 14/14；e2e 每步 `window.__xyE2EScanCJK` 扫描 `#screen` 可见 CJK（跳过 `.sr-only` / `[data-gx-keep]` / 隐藏节点，降级时跳过），`fresh_nav` 含 `?gx=0` 6 条断言；用例读数统一用 `window.__xyE2EText`（详见 `docs/button-e2e.md`）。
