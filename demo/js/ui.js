@@ -69,10 +69,6 @@ XY.UI = (() => {
   }
   function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null) {
     enter(type,back);
-    if (XY.Music) {
-      if (type === 'meta') XY.Music.scene(tab === 'inn' ? 'inn' : 'camp');
-      else if (type !== 'battle' && type !== 'gear' && type !== 'sync') XY.Music.scene('camp');
-    }
     screen.innerHTML = `<header class="mast"><h2>${title}</h2>${right}</header>` +
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
@@ -96,6 +92,7 @@ XY.UI = (() => {
   function home() {
     const s = state();
     if (s.run) return recovery();
+    XY.Music?.scene('camp');
     const st = stageAt(s.stage);
     const count = XY.STAGES.filter(x => s.cleared[x.id]).length;
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
@@ -111,6 +108,7 @@ XY.UI = (() => {
   }
   const positions = [[9,31],[21,54],[32,30],[48,34],[60,56],[69,29],[48,74],[79,66],[93,50]];
   function atlas(id) {
+    XY.Music?.scene('atlas');
     const st = stageAt(id), vol = st.volume, start = (vol-1)*9;
     const nodes = XY.STAGES.slice(start,start+9).map((item,i) => {
       const [x,y] = positions[i];
@@ -133,6 +131,7 @@ XY.UI = (() => {
     chart.scrollLeft = chart.scrollWidth * positions[id-start-1][0]/100 - chart.clientWidth/2;
   }
   function scout(st,back) {
+    XY.Music?.scene('prep');
     const again = () => scout(st,back);
     if (XY.Meta && XY.Meta.seeStage && XY.Meta.seeStage(state(), st.id)) XY.State.save();
     const body = scene(st,img(st.id))+center(st.boss,`${number(st)}　/　${st.elem}　/　${st.note}`)+
@@ -157,6 +156,7 @@ XY.UI = (() => {
     },back);
   }
   function team(id) {
+    XY.Music?.scene('team');
     const h=XY.HEROES[id], active=state().heroes.includes(id), stats=XY.State.heroStats(id);
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false, mult:1 };
     const bonus = Math.round((lv.mult - 1) * 100);
@@ -170,8 +170,9 @@ XY.UI = (() => {
     page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+card(h.third.name+' · '+h.third.cd+' 秒',h.third.desc)+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
       row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id),id)});
   }
-  function bag(back,heroId) { enter('gear',back); XY.Bag.open(back,heroId); }
+  function bag(back,heroId) { XY.Music?.scene('bag'); enter('gear',back); XY.Bag.open(back,heroId); }
   function profile() {
+    XY.Music?.scene('profile');
     const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
     const version = XY.VERSION || '0.4.0';
@@ -245,6 +246,7 @@ XY.UI = (() => {
   function recovery() {
     const s=state(), run=s.run;
     if (run && run.kind === 'dungeon') return recoveryDungeon(s, run);
+    XY.Music?.scene('recovery');
     const st=stageAt(run.id), failed=run.failed;
     const free = !!(failed && (run.kind || 'main') === 'main' && run.id <= 5 && !run.freeUsed);
     const refundPct = Math.round(XY.BALANCE.econ.failBack * 100);
@@ -281,6 +283,7 @@ XY.UI = (() => {
     const name = def ? def.name : '副本';
     const diffName = def && def.diffs[run.diff] ? def.diffs[run.diff].name : '';
     const failed = run.failed;
+    XY.Music?.scene(failed ? 'dungeonFail' : 'recovery');
     const leave = () => { s.run = null; XY.State.save(); if (XY.MetaUI) XY.MetaUI.tab('dungeon'); else home(); };
     const body = center(name + ' · ' + diffName + '难度', failed ? '副本挑战失败，不扣次数。' : '从上一段继续，不重复计次。') +
       card(failed ? '无惩罚重来' : '检查点已保存', failed ? '次数只在通关时扣除，可放心重新挑战。' : '继续可接着当前段打；放弃不扣次数。');
@@ -342,6 +345,7 @@ XY.UI = (() => {
     const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
       tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
       (next?row('下一难',next.name):'')+(win?`<div class="settle-links">${btn('back','回营地')}${btn('map','自选关卡',false,false,'map')}</div>`:btn('back','回营地'));
+    XY.Music?.scene(win ? 'settleWin' : 'settleFail');
     page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',next?'前往下一难':'再次挑战',true,false,next?'march':'retry'),{
       bag:()=>bag(home),map:()=>atlas(next?next.id:st.id),next:()=>scout(next||st,home)
     });

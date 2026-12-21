@@ -1,4 +1,5 @@
-// 背景音乐回归：源码约束、共享 AudioContext、未手势不建上下文、场景幂等与切换、duck、挂起/恢复、cue 回落、URL 静音与降级
+// 背景音乐回归：源码约束、共享 AudioContext、未手势不建上下文、场景幂等与切换、duck、挂起/恢复、结算回落、URL 静音与降级，
+// 以及全页面预渲染曲目台账/文件、资源播放/交叉淡化/预取缓存/失败回退合成、?music=synth 强制合成。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,10 +8,13 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const stubSrc = fs.readFileSync(path.join(__dirname, 'e2e/audio_stub.js'), 'utf8');
 const audioSrc = fs.readFileSync(path.join(ROOT, 'demo/js/audio.js'), 'utf8');
+const manifestSrc = fs.readFileSync(path.join(ROOT, 'demo/js/music-manifest.js'), 'utf8');
 const musicSrc = fs.readFileSync(path.join(ROOT, 'demo/js/music.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
 const mainSrc = fs.readFileSync(path.join(ROOT, 'demo/js/main.js'), 'utf8');
 const uiSrc = fs.readFileSync(path.join(ROOT, 'demo/js/ui.js'), 'utf8');
+const metaUiSrc = fs.readFileSync(path.join(ROOT, 'demo/js/ui-meta.js'), 'utf8');
+const cloudSrc = fs.readFileSync(path.join(ROOT, 'demo/js/cloud.js'), 'utf8');
 const battleSrc = fs.readFileSync(path.join(ROOT, 'demo/js/battle.js'), 'utf8');
 
 // 0) 源码静态约束
@@ -18,23 +22,66 @@ assert.ok(!/Date\.now/.test(musicSrc), 'music.js 不得使用 Date.now（e2e 冻
 assert.ok(!/Math\.random/.test(musicSrc), 'music.js 不得使用 Math.random（保持确定性）');
 assert.ok(!/new Date/.test(musicSrc), 'music.js 不得使用 new Date');
 const posAudio = html.indexOf('js/audio.js');
+const posManifest = html.indexOf('js/music-manifest.js');
 const posMusic = html.indexOf('js/music.js');
 const posUi = html.indexOf('js/ui.js');
-assert.ok(posAudio > 0 && posMusic > posAudio && posUi > posMusic, 'index.html 应把 music.js 置于 audio.js 之后、ui.js 之前');
+assert.ok(posAudio > 0 && posManifest > posAudio && posMusic > posManifest && posUi > posMusic,
+  'index.html 应把 music-manifest.js 与 music.js 置于 audio.js 之后、ui.js 之前');
 for (const needle of ['music:true', 'urlMusicOff', 'urlSoundOff', 'XY.Music?.setOn(settings.music)', 'XY.Music?.unlock()', "XY.Music?.suspend('lifecycle')", "XY.Music?.resume('lifecycle')"]) {
   assert.ok(mainSrc.includes(needle), 'main.js 应接入 ' + needle);
 }
-for (const needle of ["XY.Music.scene(tab === 'inn' ? 'inn' : 'camp')", "row('音乐',toggle('music'))", "t[1] === 'music' ? 'sound' : t[1]"]) {
+for (const needle of ["row('音乐',toggle('music'))", "t[1] === 'music' ? 'sound' : t[1]"]) {
   assert.ok(uiSrc.includes(needle), 'ui.js 应接入 ' + needle);
 }
+for (const needle of [
+  "XY.Music?.scene('camp')", "XY.Music?.scene('atlas')", "XY.Music?.scene('prep')",
+  "XY.Music?.scene('team')", "XY.Music?.scene('bag')", "XY.Music?.scene('profile')",
+  "XY.Music?.scene('recovery')", "XY.Music?.scene(win ? 'settleWin' : 'settleFail')",
+  "XY.Music?.scene(failed ? 'dungeonFail' : 'recovery')"
+]) {
+  assert.ok(uiSrc.includes(needle), 'ui.js 应接入 ' + needle);
+}
+assert.ok(!uiSrc.includes("XY.Music.scene(tab === 'inn' ? 'inn' : 'camp')"), 'ui.js 不应再在 page() 中把页面塌缩到 camp');
+for (const sid of ['inn', 'sign', 'activity', 'offline', 'dungeon', 'dungeonWin', 'dungeonFail', 'world', 'gacha', 'wardrobe', 'codex']) {
+  assert.ok(metaUiSrc.includes("scene: '" + sid + "'"), 'ui-meta.js 应接入 scene: ' + sid);
+}
+assert.ok(cloudSrc.includes("XY.Music?.scene('cloud')"), 'cloud.js 应接入云存档曲目');
 for (const needle of ['XY.Music?.battleStart', "XY.Music?.battleVariant('boss')", 'XY.Music?.duck(true)', 'XY.Music?.duck(false)', 'XY.Music?.battleEnd(win)']) {
   assert.ok(battleSrc.includes(needle), 'battle.js 应接入 ' + needle);
 }
 assert.ok(!battleSrc.slice(battleSrc.indexOf('function stop()'), battleSrc.indexOf('function finish(win)')).includes('XY.Music'), 'battle.stop 不应改音乐（Battle.start 开头会先 stop）');
 
-function makeEnv(search) {
+// 0.5) 曲目台账与音频文件完整性：23 个页面场景各自独立曲目
+const mSandbox = { XY: {} };
+vm.createContext(mSandbox);
+vm.runInContext(manifestSrc, mSandbox, { filename: 'demo/js/music-manifest.js' });
+const MANIFEST = mSandbox.XY.MusicManifest;
+const EXPECTED_SCENES = [
+  'camp', 'atlas', 'prep', 'team', 'bag', 'profile', 'cloud', 'recovery', 'settleWin', 'settleFail',
+  'inn', 'sign', 'activity', 'offline', 'dungeon', 'dungeonWin', 'dungeonFail',
+  'world', 'gacha', 'wardrobe', 'codex', 'battle', 'boss'
+];
+assert.equal(Object.keys(MANIFEST.scenes).length, EXPECTED_SCENES.length, '台账场景数应为 ' + EXPECTED_SCENES.length);
+let totalBytes = 0;
+for (const id of EXPECTED_SCENES) {
+  const entry = MANIFEST.scenes[id];
+  assert.ok(entry, '台账缺少场景 ' + id);
+  assert.ok(entry.synth === 'camp' || entry.synth === 'inn' || entry.synth === 'battle' || entry.synth === 'boss', id + ' synth 兜底应指向既有合成曲');
+  const file = path.join(ROOT, 'demo', MANIFEST.base, id + MANIFEST.ext);
+  assert.ok(fs.existsSync(file), id + ' 音频文件缺失：' + file);
+  const buf = fs.readFileSync(file);
+  assert.ok(buf.length > 20000, id + ' 音频文件过小：' + buf.length);
+  assert.ok(buf[0] === 0x49 || buf[0] === 0xFF, id + ' 应为 MP3 文件');
+  totalBytes += buf.length;
+  assert.ok(entry.loopSec > 5 && entry.loopSec < 30, id + ' loopSec 合理');
+}
+assert.ok(totalBytes < 4.6 * 1024 * 1024, '全部曲目总大小应 ≤ 4.6MB，实际 ' + (totalBytes / 1048576).toFixed(2) + 'MB');
+
+function makeEnv(search, opts) {
+  opts = opts || {};
   let clock = 0;
   let nextId = 1;
+  let fetchCalls = 0;
   const timeouts = new Map();
   const intervals = new Map();
   const sandbox = {
@@ -61,7 +108,23 @@ function makeEnv(search) {
   vm.createContext(sandbox);
   vm.runInContext('window = globalThis; XY = {};', sandbox);
   vm.runInContext(stubSrc, sandbox, { filename: 'tools/e2e/audio_stub.js' });
+  if (opts.assets) {
+    sandbox.fetch = function (url) {
+      fetchCalls++;
+      if (opts.fail) return Promise.resolve({ ok: false, status: 404, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
+      return Promise.resolve({
+        ok: true, status: 200,
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(8))
+      });
+    };
+    sandbox.AudioContext.prototype.decodeAudioData = function (ab, ok) {
+      const buf = { duration: 30, numberOfChannels: 2, length: 44100 * 30, sampleRate: 44100, data: new Float32Array(16) };
+      if (ok) { ok(buf); return Promise.resolve(buf); }
+      return Promise.resolve(buf);
+    };
+  }
   vm.runInContext(audioSrc, sandbox, { filename: 'demo/js/audio.js' });
+  vm.runInContext(manifestSrc, sandbox, { filename: 'demo/js/music-manifest.js' });
   vm.runInContext(musicSrc, sandbox, { filename: 'demo/js/music.js' });
 
   function syncCtx() {
@@ -75,6 +138,7 @@ function makeEnv(search) {
     get ctx() { return sandbox.__audio.contexts[0] || null; },
     get Sound() { return sandbox.XY.Sound; },
     get Music() { return sandbox.XY.Music; },
+    get fetchCalls() { return fetchCalls; },
     intervals,
     timeouts,
     advance(ms) {
@@ -111,6 +175,12 @@ function assertAllStopped(env, scene) {
   assert.ok(env.audio.oscs.every(o => o.frequency.value > 0 && Number.isFinite(o.frequency.value)), scene + ': 频率有效');
 }
 
+function flush() {
+  let p = Promise.resolve();
+  for (let i = 0; i < 12; i++) p = p.then(() => {});
+  return p;
+}
+
 // 1) 未手势不建 AudioContext；手势后只建一个共享上下文并开始营地循环
 {
   const env = makeEnv('');
@@ -131,6 +201,7 @@ function assertAllStopped(env, scene) {
   assert.equal(st.current, 'camp');
   assert.equal(st.playing, true);
   assert.equal(st.context, true);
+  assert.equal(st.engine, 'synth', '桩环境无 decodeAudioData 时走程序化兜底');
   assert.equal(st.level, 0.55);
   assert.equal(env.intervals.size, 1, '启动唯一调度 interval');
   env.advance(1200);
@@ -163,7 +234,7 @@ function assertAllStopped(env, scene) {
   assert.equal(env.audio.contexts.length, 1, '关闭音乐后音效仍复用原上下文');
 }
 
-// 3) scene 幂等、四场景切换、循环回绕与节点预算
+// 3) scene 幂等、全场景逻辑路由切换、循环回绕与节点预算
 {
   const env = makeEnv('');
   const M = env.Music;
@@ -176,10 +247,13 @@ function assertAllStopped(env, scene) {
   M.scene('camp');
   assert.equal(M.status().transitions, t0, '重复 scene 应幂等');
   assert.equal(M.status().step, s0, '重复 scene 不应重置步进');
-  M.scene('inn');
-  assert.equal(M.status().current, 'inn');
-  assert.equal(M.status().desired, 'inn');
-  assert.equal(M.status().transitions, t0 + 1, '切场景只计一次切换');
+  for (const sid of ['atlas', 'prep', 'team', 'bag', 'profile', 'cloud', 'recovery', 'settleWin', 'settleFail',
+    'sign', 'activity', 'offline', 'dungeon', 'dungeonWin', 'dungeonFail', 'world', 'gacha', 'wardrobe', 'codex']) {
+    const before = M.status().transitions;
+    M.scene(sid);
+    assert.equal(M.status().current, sid, sid + ' 应切到独立逻辑场景');
+    assert.equal(M.status().transitions, before + 1, sid + ' 应只计一次切换');
+  }
   M.scene('battle');
   assert.equal(M.status().current, 'battle');
   M.scene('boss');
@@ -223,7 +297,7 @@ function assertAllStopped(env, scene) {
   assert.equal(M.status().level, 0.55);
 }
 
-// 5) suspend/resume 生命周期：停调度、不 suspend 共享 AudioContext、多原因等待
+// 5) suspend/resume 生命周期：停调度、不停共享 AudioContext、多原因等待
 {
   const env = makeEnv('');
   const M = env.Music;
@@ -294,7 +368,7 @@ function assertAllStopped(env, scene) {
   assert.equal(env2.audio.contexts.length, 1, '之后开启音乐才建上下文');
 }
 
-// 7) 战斗结算 cue：battleEnd -> settleWin/settleFail -> 回落 desired；被高优先级战斗抢占
+// 7) 战斗结算：battleEnd 进独立结算/续关页面曲；页面切换不被打断；cue API 仍可手动使用
 {
   const env = makeEnv('');
   const M = env.Music;
@@ -305,44 +379,45 @@ function assertAllStopped(env, scene) {
   M.duck(true);
   M.battleEnd(true);
   let st = M.status();
-  assert.equal(st.desired, 'camp');
+  assert.equal(st.desired, 'settleWin');
   assert.equal(st.current, 'settleWin');
-  assert.equal(st.cue, 'settleWin');
+  assert.equal(st.cue, null);
   assert.equal(st.playing, true);
   assert.equal(st.ducked, false, '结算时应清除暂停压低');
-  assert.equal(env.intervals.size, 0, 'cue 期间不跑循环调度');
   const tr = M.status().transitions;
+  M.scene('settleWin');
+  assert.equal(M.status().transitions, tr, '结算页重复 scene 幂等');
   M.scene('camp');
-  assert.equal(M.status().current, 'settleWin', '页面切营地不应打断结算乐句');
-  assert.equal(M.status().transitions, tr);
+  assert.equal(M.status().current, 'camp', '离开结算页后切回营地曲');
+  M.scene('battle');
+  M.battleEnd(false);
+  st = M.status();
+  assert.equal(st.current, 'recovery', '战败进续关/失败页专属曲');
+  assert.equal(st.desired, 'recovery');
+  M.scene('dungeonFail');
+  assert.equal(M.status().current, 'dungeonFail', '副本失败页独立曲');
+  // cue API 仍可手动播放并回落 desired
+  M.scene('camp');
+  M.cue('settleWin');
+  assert.equal(M.status().cue, 'settleWin');
+  assert.equal(M.status().current, 'settleWin');
   env.advance(1700);
   st = M.status();
   assert.equal(st.cue, null);
   assert.equal(st.current, 'camp');
   assert.equal(st.playing, true);
-  assert.equal(env.intervals.size, 1);
   assertAllStopped(env, 'cue');
-  M.scene('battle');
-  M.battleEnd(false);
-  st = M.status();
-  assert.equal(st.current, 'settleFail');
-  assert.equal(st.desired, 'camp');
-  M.scene('battle');
-  st = M.status();
-  assert.equal(st.current, 'battle', '自动续关应抢占结算乐句');
-  assert.equal(st.cue, null);
-  assert.equal(st.playing, true);
-  assert.equal(env.intervals.size, 1);
   M.setOn(false);
+  M.scene('battle');
   M.battleEnd(true);
   st = M.status();
-  assert.equal(st.desired, 'camp');
+  assert.equal(st.desired, 'settleWin');
   assert.equal(st.cue, null);
   assert.equal(st.current, null);
   assert.equal(st.playing, false);
   M.setOn(true);
   st = M.status();
-  assert.equal(st.current, 'camp');
+  assert.equal(st.current, 'settleWin');
   assert.equal(st.playing, true);
 }
 
@@ -394,4 +469,116 @@ function assertAllStopped(env, scene) {
   assert.equal(env.Music.status().playing, false);
 }
 
-console.log('通过音乐系统回归：共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算 cue、URL 静音与降级');
+// 10) 预渲染资源路径：异步解码、双 deck 交叉淡化、loopEnd 用台账 loopSec、幂等、duck/挂起/开关
+(async () => {
+  const env = makeEnv('', { assets: true });
+  const M = env.Music;
+  M.scene('profile');
+  assert.equal(env.audio.contexts.length, 0, '资源路径同样未手势不建上下文');
+  M.unlock();
+  assert.equal(env.audio.contexts.length, 1);
+  let st = M.status();
+  assert.equal(st.engine, 'asset');
+  assert.equal(st.current, 'profile');
+  assert.equal(st.playing, true);
+  await flush();
+  await flush();
+  assert.ok(M.log().some(e => e.ev === 'play' && e.value === 'profile'), '资源解码后应播放 profile');
+  const sources = env.audio.sources;
+  const pSrc = sources[sources.length - 1];
+  assert.equal(pSrc.loop, true, '资源以 AudioBufferSourceNode 循环播放');
+  assert.ok(Math.abs(pSrc.loopEnd - MANIFEST.scenes.profile.loopSec) < 0.01, 'loopEnd 应取台账 loopSec 以消除 MP3 帧填充，实际 ' + pSrc.loopEnd);
+  assert.equal(pSrc.startedAt != null, true);
+  assert.equal(pSrc.stoppedAt, null, '当前播放中的资源 deck 应持续循环不被停止');
+  assert.ok(env.audio.gains.some(g => g.connected.some(n => n.kind === 'comp')), '资源 deck 汇入共享音乐总线');
+
+  // 切场景：新建 source 并调度旧 deck 停止
+  const before = sources.length;
+  M.scene('battle');
+  await flush();
+  await flush();
+  assert.equal(M.status().current, 'battle');
+  assert.ok(M.log().some(e => e.ev === 'play' && e.value === 'battle'));
+  assert.ok(env.audio.sources.length > before, '切场景创建新 deck');
+  assert.ok(env.audio.sources.some(s => s.stoppedAt != null && s.startedAt != null), '旧 deck 调度交叉淡化后 stop');
+  assert.equal(M.status().engine, 'asset');
+
+  // 幂等
+  const tr = M.status().transitions;
+  const nSrc = env.audio.sources.length;
+  M.scene('battle');
+  await flush();
+  assert.equal(M.status().transitions, tr, '资源路径重复 scene 幂等');
+  assert.equal(env.audio.sources.length, nSrc, '重复 scene 不新建 source');
+
+  // duck 压低仍走总线
+  M.duck(true);
+  assert.equal(M.status().level, +(0.55 * 0.35).toFixed(4));
+  M.duck(false);
+  assert.equal(M.status().level, 0.55);
+
+  // 挂起停止 deck；恢复重新播放目标场景
+  M.suspend('lifecycle');
+  assert.equal(M.status().playing, false);
+  assert.equal(M.status().current, null);
+  assert.ok(env.audio.sources.every(s => s.startedAt === null || s.stoppedAt != null), '挂起后所有 deck 均已调度停止');
+  M.resume('lifecycle');
+  await flush();
+  await flush();
+  assert.equal(M.status().current, 'battle');
+  assert.equal(M.status().playing, true);
+
+  // 开关
+  M.setOn(false);
+  assert.equal(M.status().current, null);
+  assert.equal(M.status().playing, false);
+  M.setOn(true);
+  await flush();
+  await flush();
+  assert.equal(M.status().current, 'battle');
+  assert.equal(M.status().playing, true);
+
+  // 资源失败回退程序化兜底
+  const envF = makeEnv('', { assets: true, fail: true });
+  envF.Music.scene('camp');
+  envF.Music.unlock();
+  await flush();
+  await flush();
+  const stF = envF.Music.status();
+  assert.equal(stF.engine, 'synth', '资源失败应回退合成');
+  assert.equal(stF.current, 'camp');
+  assert.equal(stF.playing, true);
+  envF.advance(800);
+  assert.ok(envF.audio.oscs.length > 0, '回退合成应调度音符');
+  assertAllStopped(envF, 'fallback');
+
+  // ?music=synth 强制合成且不发起资源请求
+  const envS = makeEnv('?music=synth', { assets: true });
+  envS.Music.scene('profile');
+  envS.Music.unlock();
+  await flush();
+  await flush();
+  assert.equal(envS.Music.status().engine, 'synth');
+  assert.equal(envS.Music.status().current, 'profile', '强制合成时仍记录逻辑场景');
+  assert.equal(envS.fetchCalls, 0, '?music=synth 不应请求音频资源');
+
+  // 预取：解锁后定时预取热门页；访问过的资源只请求一次
+  const envP = makeEnv('', { assets: true });
+  envP.Music.scene('camp');
+  envP.Music.unlock();
+  await flush(); await flush();
+  const afterCamp = envP.fetchCalls;
+  assert.equal(afterCamp, 1, '首屏只加载当前曲');
+  envP.advance(1300);
+  await flush(); await flush();
+  assert.ok(envP.fetchCalls >= 5, '解锁 1.2s 后应预取热门页面曲（camp/prep/battle/boss/inn/atlas）');
+  const afterPre = envP.fetchCalls;
+  envP.Music.scene('inn');
+  await flush(); await flush();
+  assert.equal(envP.fetchCalls, afterPre, '已预取曲目切场景不再重复请求');
+
+  console.log('通过音乐系统回归：23 页独立曲台账/资源、共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算曲、URL 静音/强制合成/失败回退与资源交叉淡化');
+})().catch(err => {
+  console.error(err);
+  process.exit(1);
+});

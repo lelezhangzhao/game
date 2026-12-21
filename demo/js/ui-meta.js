@@ -32,6 +32,10 @@ XY.MetaUI = (function () {
   }
   function metaPage(title, body, actions, opts) {
     opts = opts || {};
+    if (XY.Music && XY.Music.scene) {
+      const sc = opts.scene || (opts.tab === 'inn' ? 'inn' : opts.tab === 'dungeon' ? 'dungeon' : opts.tab === 'world' ? 'world' : 'inn');
+      XY.Music.scene(sc);
+    }
     page(title, `<div class="panel meta-panel">${body}</div>`, opts.footer || '', actions || {},
       opts.back || XY.UI.home, 'meta', `<span class="seal">${opts.seal || '客栈'}</span>`, opts.tab || null);
   }
@@ -68,7 +72,7 @@ XY.MetaUI = (function () {
       goGacha: () => gacha(),
       goWardrobe: () => wardrobe(),
       goCodex: () => codex()
-    }, { tab: 'inn', seal: '客栈', back: XY.UI.home });
+    }, { tab: 'inn', seal: '客栈', back: XY.UI.home, scene: 'inn' });
   }
 
   /* ---------- 签到 ---------- */
@@ -78,7 +82,7 @@ XY.MetaUI = (function () {
     const head = `<div class="meta-strip"><span>签到进度 <b>${info.day}/7</b></span><span>${info.can ? '今日可签到' : '今日已签到'}</span></div>`;
     if (!info.unlocked) {
       metaPage('签到', head + `<div class="card locked-panel"><h3>签到簿尚未翻开</h3><p>通关第${XY.Meta.FEATURES.sign}难后，可在翠兰掌柜处每日签到。</p></div>`, {}, {
-        back: inn, tab: 'inn', seal: '签到', footer: btn('back', '返回客栈')
+        back: inn, tab: 'inn', seal: '签到', footer: btn('back', '返回客栈'), scene: 'sign'
       });
       return;
     }
@@ -101,7 +105,7 @@ XY.MetaUI = (function () {
         toast('签到成功 · ' + r.rewards.join('、'));
       }
     }, {
-      back: inn, tab: 'inn', seal: '签到',
+      back: inn, tab: 'inn', seal: '签到', scene: 'sign',
       footer: btn('back', '返回客栈') + btn('signNow', info.can ? '今日签到' : '今日已签', true, !info.can)
     });
   }
@@ -162,7 +166,7 @@ XY.MetaUI = (function () {
       };
     });
     metaPage('活跃', body, actions, {
-      back: signPage, tab: 'inn', seal: '活跃',
+      back: signPage, tab: 'inn', seal: '活跃', scene: 'activity',
       footer: btn('back', '返回签到') + btn('claimAll', '一键领取', true)
     });
   }
@@ -194,7 +198,7 @@ XY.MetaUI = (function () {
         toast('领取成功 · ' + r.rewards.join('、'));
       }
     }, {
-      back: inn, tab: 'inn', seal: '土地',
+      back: inn, tab: 'inn', seal: '土地', scene: 'offline',
       footer: btn('back', '返回客栈') + btn('claim', info.unlocked ? ((info.ready || info.incense) ? '领取离线收益' : '尚在累积') : '未解锁', true,
         !info.unlocked || (!info.ready && !info.incense))
     });
@@ -231,7 +235,7 @@ XY.MetaUI = (function () {
     const body = `<div class="meta-strip"><span>日常副本</span><span>每日 2 次 · 可累积 2 天</span></div>
       ${cards}
       <section class="card"><h3>历练须知</h3><p>三档难度各自首通后解锁扫荡；挑战失败不扣次数，只有通关才消耗次数。每日 05:00 刷新，未用次数最多累积至 2 天。</p></section>`;
-    metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home });
+    metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home, scene: 'dungeon' });
   }
 
   function dungeonWin() {
@@ -259,7 +263,7 @@ XY.MetaUI = (function () {
         XY.UI.startDungeon(id, diff);
       }
     }, {
-      back: dungeonTab, tab: 'dungeon', seal: '告捷',
+      back: dungeonTab, tab: 'dungeon', seal: '告捷', scene: 'dungeonWin',
       footer: btn('back', '返回历练') + btn('again', left > 0 ? '再次挑战' : '今日次数已尽', true, left <= 0)
     });
   }
@@ -281,7 +285,7 @@ XY.MetaUI = (function () {
         else dungeonTab();
       }
     }, {
-      back: dungeonTab, tab: 'dungeon', seal: '挫折',
+      back: dungeonTab, tab: 'dungeon', seal: '挫折', scene: 'dungeonFail',
       footer: btn('back', '返回历练') + btn('retry', '重新挑战', true)
     });
   }
@@ -306,7 +310,7 @@ XY.MetaUI = (function () {
     const body = strip(s) + `<div class="world-grid">${grid}</div>
       <section class="card"><h3>万象</h3><p>顺风耳管寻宝，织女管衣裳，书中仙记妖王。主线推进到第 9 难后，万象逐步开放。</p></section>`;
     metaPage('万象', body, { goGacha: gacha, goWardrobe: wardrobe, goCodex: codex }, {
-      tab: 'world', seal: '万象', back: XY.UI.home
+      tab: 'world', seal: '万象', back: XY.UI.home, scene: 'world'
     });
   }
 
@@ -318,7 +322,7 @@ XY.MetaUI = (function () {
     const m = s.meta;
     if (!XY.Meta.unlocked(s, 'gacha')) {
       metaPage('寻宝', strip(s) + `<div class="card locked-panel"><h3>乾坤袋尚未开张</h3><p>通关第${XY.Meta.FEATURES.gacha}难后解锁寻宝。</p></div>`, {}, {
-        back: world, tab: 'world', seal: '寻宝'
+        back: world, tab: 'world', seal: '寻宝', scene: 'gacha'
       });
       return;
     }
@@ -392,7 +396,7 @@ XY.MetaUI = (function () {
         toast('兑换成功 · ' + r.rewards.join('、'));
       };
     });
-    metaPage('寻宝', body, actions, { back: world, tab: 'world', seal: '寻宝' });
+    metaPage('寻宝', body, actions, { back: world, tab: 'world', seal: '寻宝', scene: 'gacha' });
   }
 
   /* ---------- 时装 ---------- */
@@ -401,7 +405,7 @@ XY.MetaUI = (function () {
     const F = XY.Fashion;
     if (!XY.Meta.unlocked(s, 'fashion')) {
       metaPage('时装', strip(s) + `<div class="card locked-panel"><h3>织女的针线盒还没打开</h3><p>通关第${XY.Meta.FEATURES.fashion}难后解锁时装外观。</p></div>`, {}, {
-        back: world, tab: 'world', seal: '时装'
+        back: world, tab: 'world', seal: '时装', scene: 'wardrobe'
       });
       return;
     }
@@ -440,7 +444,7 @@ XY.MetaUI = (function () {
       ${heroCards}
       <section class="fit-card"><div class="fit-head"><div><h3>坐骑 · 宠物皮肤</h3><p>只计风华，不改战斗数值</p></div></div>${skins}</section>
       <section class="card"><h3>零战力承诺</h3><p>所有时装、坐骑与宠物皮肤仅改变立绘配色与配饰，不影响任何战斗数值；风华值记录收藏成就。</p></section>`;
-    metaPage('时装', body, actions, { back: world, tab: 'world', seal: '时装' });
+    metaPage('时装', body, actions, { back: world, tab: 'world', seal: '时装', scene: 'wardrobe' });
   }
 
   /* ---------- 西游图鉴 ---------- */
@@ -449,7 +453,7 @@ XY.MetaUI = (function () {
     const info = XY.Meta.codexInfo(s);
     if (!info.unlocked) {
       metaPage('西游图鉴', `<div class="card locked-panel"><h3>书中仙还在打盹</h3><p>通关第${XY.Meta.FEATURES.codex}难后解锁西游图鉴，收录沿途妖王。</p></div>`, {}, {
-        back: world, tab: 'world', seal: '图鉴'
+        back: world, tab: 'world', seal: '图鉴', scene: 'codex'
       });
       return;
     }
@@ -490,7 +494,7 @@ XY.MetaUI = (function () {
         toast('里程碑奖励：' + r.rewards.join('、'));
       };
     });
-    metaPage('西游图鉴', body, actions, { back: world, tab: 'world', seal: '图鉴' });
+    metaPage('西游图鉴', body, actions, { back: world, tab: 'world', seal: '图鉴', scene: 'codex' });
   }
 
   /* ---------- 页签入口 ---------- */

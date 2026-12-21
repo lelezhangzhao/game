@@ -384,6 +384,7 @@ XY.Cloud = (function () {
   }
 
   function open(onBack) {
+    XY.Music?.scene('cloud');
     back = onBack || XY.UI.home;
     tab = session.auth ? 'save' : 'account';
     $('screen').innerHTML = '<style>#cloud-body input{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:12px;border:1px solid #c9b798;border-radius:8px;background:#fffaf0;color:#173934;font:inherit}#cloud-body{overflow-wrap:anywhere}#cloud-body p{line-height:1.6;font-size:14px}#cloud-body .card{margin-bottom:12px}#cloud-tabs{display:flex;gap:8px;margin-bottom:12px}#cloud-tabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:14px}#cloud-tabs .btn-ico{width:20px;height:20px}@media(max-width:360px){#cloud-tabs button{font-size:12.5px;gap:2px;padding-inline:4px}#cloud-tabs .btn-ico{width:17px;height:17px}}</style>' +

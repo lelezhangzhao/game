@@ -21,7 +21,7 @@
 | `icon-test.js` | 图标注册表与兜底 |
 | `effect-test.js` | 战斗特效与 3D 角色层静态约束（three 离线包与加载顺序、field3d 无随机数 / SkinnedMesh+toon+描边、无 THREE 时安全降级） |
 | `bag-ui-test.js` | 装备页 UI 与状态层（十槽左 5 右 5 布局 / 专属七槽与公共三槽归属、公共首饰库佩戴/卸下/调配/一键最优、旧档迁移与入队继承、强化随首饰走、预设调配、掉落判重折银与奖励文案 / 槽位套装 30 套、品阶三阶、双戒共鸣、旧档回填、图录与热更） |
-| `music-test.js` | 音乐系统：共享 AudioContext、未手势不建上下文、场景幂等/切换、duck、挂起恢复、结算 cue、URL 静音与降级 |
+| `music-test.js` | 音乐系统：23 页独立曲台账与 MP3 资源（存在/大小/总量 ≤4.6MB）、资产路径异步解码与双 deck 交叉淡化/loopEnd=loopSec/预取/失败回退、共享 AudioContext、未手势不建上下文、全场景幂等/切换、duck、挂起恢复、结算曲、URL 静音与 `?music=synth` 强制合成 |
 | `skill-test.js` | 三技回归：四英雄固定 3 技（本命/战技/绝技）、12 枚 3D 技能图标、异宝仅属性、十式书/装配退场 |
 
 4. `cd server && python -m pytest -q`（当前 19 passed）
@@ -37,6 +37,7 @@
 - 扫描 `#screen` 全部可见 `button` 并归一化 key，全量运行要求发现集合全部被真实点击；禁用按钮用 `click_disabled` 验证不可改变状态。
 - APK 构建：`app/package.json` 的 `build:android` 在 gradle 构建后自动执行 `npm run verify:buttons`（`--root www`），未通过则构建失败；CI 中该步骤失败则不会发布 Release。
 - 3D 用例 `battle_3d_smoke`：默认校验自动化 / SwiftShader 环境回退 2D；再以 `window.__xyForce3d=true` 强制进入 3D 战场，校验三画布叠层、模型与骨骼实例、3D 层尺寸、倍速与托管按钮可用、战场点按可集火选中敌人，以及关闭开关后回退 2D。
+- 音乐路由用例：`music_flow` 覆盖手势解锁/场景切换/开关持久化/暂停压低/撤退进 recovery→settleFail→营地/生命周期挂起/URL 静音；`music_routes` 逐页断言 camp/atlas/prep/team/bag/profile/cloud/inn/sign/offline/dungeon/world/gacha/wardrobe/codex 等页面专属曲生效。
 - 护法圈与新三槽用例：`battle_ring` 校验 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层、×3 日志伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示；`battle_controls` / `battle_auto_form` 对齐三槽技能文案与 dots；`battle_kill_exp` 动态等级断言（全队一致且 ≥Lv.16）；`team_skills` 校验西行队伍三槽技能卡并断言旧技能十式装配入口（`do:kit` / `do:kitpick`）已移除。
 
 ## 后端测试现状（`server/tests/`）

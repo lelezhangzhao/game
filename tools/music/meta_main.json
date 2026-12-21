@@ -1,0 +1,204 @@
+{
+  "group": "main",
+  "totalBytes": 1288446,
+  "tracks": [
+    {
+      "id": "atlas",
+      "title": "取经图 · 山河舆图",
+      "page": "取经图",
+      "bpm": 84,
+      "mode": "D 宫五声",
+      "loopSec": 11.43,
+      "bars": 4,
+      "instruments": [
+        "古筝",
+        "箫",
+        "堂鼓",
+        "磬",
+        "古琴"
+      ],
+      "signature": "磬一声 D5 起，古筝 D-E-F#-A 上行分解接箫长音对句",
+      "desc": "山河舆图铺开，辽阔天地间行旅启程",
+      "file": "atlas.mp3",
+      "durationSec": 11.47,
+      "bytes": 137971,
+      "peak": 0.84,
+      "rms": 0.1457
+    },
+    {
+      "id": "prep",
+      "title": "战前整备 · 临阵整装",
+      "page": "战前整备",
+      "bpm": 92,
+      "mode": "A 羽五声",
+      "loopSec": 10.44,
+      "bars": 4,
+      "instruments": [
+        "琵琶",
+        "古琴",
+        "堂鼓",
+        "梆子"
+      ],
+      "signature": "梆子一响接琵琶 E4/A3 十六分轮指，第三小节扫弦上行",
+      "desc": "临阵整装、蓄势待发，兵刃未出而气先至",
+      "file": "prep.mp3",
+      "durationSec": 10.48,
+      "bytes": 126059,
+      "peak": 0.83,
+      "rms": 0.1411
+    },
+    {
+      "id": "team",
+      "title": "西行队伍 · 师徒同行",
+      "page": "西行队伍",
+      "bpm": 80,
+      "mode": "G 宫五声",
+      "loopSec": 12.0,
+      "bars": 4,
+      "instruments": [
+        "笛子",
+        "古筝",
+        "木鱼"
+      ],
+      "signature": "笛子问答第一句 D5-E5-G5 起，古筝分解伴奏轻快相和",
+      "desc": "师徒同行、温暖群像，一路向西不孤单",
+      "file": "team.mp3",
+      "durationSec": 12.04,
+      "bytes": 144867,
+      "peak": 0.8,
+      "rms": 0.1633
+    },
+    {
+      "id": "bag",
+      "title": "装备 · 行囊器物",
+      "page": "装备页",
+      "bpm": 88,
+      "mode": "E 宫五声",
+      "loopSec": 10.91,
+      "bars": 4,
+      "instruments": [
+        "古筝",
+        "磬",
+        "铃",
+        "木鱼"
+      ],
+      "signature": "高音古筝清脆短句 E5-C#5-B4，磬与铃轻碰如器物把玩",
+      "desc": "行囊器物摆开清点，留白之处皆是清脆把玩",
+      "file": "bag.mp3",
+      "durationSec": 10.95,
+      "bytes": 131702,
+      "peak": 0.86,
+      "rms": 0.0916
+    },
+    {
+      "id": "profile",
+      "title": "我的 · 行者手记",
+      "page": "我的 · 行者",
+      "bpm": 72,
+      "mode": "D 宫五声",
+      "loopSec": 13.33,
+      "bars": 4,
+      "instruments": [
+        "古琴",
+        "箫",
+        "磬",
+        "木鱼"
+      ],
+      "signature": "古琴低音 D3 一拨起手，配极轻磬，后半段箫单句下行",
+      "desc": "翻开行者手记，淡雅自省，静水流深",
+      "file": "profile.mp3",
+      "durationSec": 13.37,
+      "bytes": 160854,
+      "peak": 0.82,
+      "rms": 0.16
+    },
+    {
+      "id": "cloud",
+      "title": "云存档 · 云端远游",
+      "page": "云存档",
+      "bpm": 70,
+      "mode": "A 羽五声",
+      "loopSec": 13.71,
+      "bars": 4,
+      "instruments": [
+        "编钟",
+        "磬",
+        "箫",
+        "古筝（泛音）",
+        "古琴"
+      ],
+      "signature": "编钟空五度 A4+E5 齐鸣，磬泛音散开，箫声浮空",
+      "desc": "云端远游、空灵辽远，五声散去余韵悠长",
+      "file": "cloud.mp3",
+      "durationSec": 13.74,
+      "bytes": 165243,
+      "peak": 0.84,
+      "rms": 0.1257
+    },
+    {
+      "id": "recovery",
+      "title": "续关 · 劫后重振",
+      "page": "续关 / 全队倒下",
+      "bpm": 78,
+      "mode": "E 羽五声",
+      "loopSec": 12.31,
+      "bars": 4,
+      "instruments": [
+        "古琴",
+        "二胡",
+        "木鱼"
+      ],
+      "signature": "古琴低音 E2 落定，二胡自 G5 滑落 E5 一声叹息",
+      "desc": "劫后重振、克制坚定，先叹一声再举步上行",
+      "file": "recovery.mp3",
+      "durationSec": 12.36,
+      "bytes": 148629,
+      "peak": 0.81,
+      "rms": 0.1791
+    },
+    {
+      "id": "settleWin",
+      "title": "结算 · 已渡",
+      "page": "结算（胜利）",
+      "bpm": 96,
+      "mode": "D 宫五声",
+      "loopSec": 10.0,
+      "bars": 4,
+      "instruments": [
+        "编钟",
+        "磬",
+        "古筝",
+        "笛子",
+        "堂鼓"
+      ],
+      "signature": "编钟磬 D5+A5 齐鸣，古筝十六分快速上行，笛欢庆句上扬",
+      "desc": "凯旋礼赞、明亮上扬，一难已渡继续西行",
+      "file": "settleWin.mp3",
+      "durationSec": 10.03,
+      "bytes": 120730,
+      "peak": 0.85,
+      "rms": 0.154
+    },
+    {
+      "id": "settleFail",
+      "title": "结算 · 回营",
+      "page": "结算（失败）",
+      "bpm": 76,
+      "mode": "A 羽五声",
+      "loopSec": 12.63,
+      "bars": 4,
+      "instruments": [
+        "箫",
+        "古琴",
+        "木鱼"
+      ],
+      "signature": "箫独奏 C5-A4-G4-E4 下行叹息动机，古琴长音托底",
+      "desc": "暂退整备、不悲不怨，回营点检再图前路",
+      "file": "settleFail.mp3",
+      "durationSec": 12.67,
+      "bytes": 152391,
+      "peak": 0.82,
+      "rms": 0.1763
+    }
+  ]
+}

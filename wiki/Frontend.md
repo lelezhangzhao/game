@@ -3,17 +3,17 @@
 ## 脚本加载顺序（`demo/index.html`）
 
 ```
-data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js → music.js
+data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js → music-manifest.js → music.js
 → portraits.js → icons.js → fashion.js → meta.js → gacha.js → dungeon.js
 → (vendor/pixi) → (vendor/three) → field3d.js → field.js → battle.js
 → equip-icons.js → bag.js → ui.js → ui-meta.js → main.js
 ```
-（`demo/index.html` 共 23 个 `<script>`；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
+（`demo/index.html` 共 24 个 `<script>`；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
 
 顺序约束：
 
 - `skill-icons.js`（`XY.SkillIcon`，12 枚在用技能图标注册表）在 `data.js` 之后、`balance.js` / `state.js` 之前；`balance.js` 在求值阶段就执行 `apply(loadCache())`，必须在 `data.js` 之后。
-- `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`music.js` 在 `audio.js` 之后；`equip-icons.js` 在 `bag.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
+- `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`music-manifest.js` 在 `audio.js` 之后、`music.js` 之前；`equip-icons.js` 在 `bag.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
 - `vendor/three/three.min.js`（Three.js r187 离线 IIFE，挂 `window.THREE`）必须在 `field3d.js` 之前，`field3d.js` 必须在 `field.js` 之前；无 THREE 时 `XY.Field3D` 降级为空实现。
 
 ## 模块职责表
@@ -29,7 +29,8 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `gacha.js` | 状态 | 寻宝抽卡：概率、保底（60 抽神/十连必灵/新手 10 抽）、重复转灵蕴、记录、灵蕴兑换、功德商店 | `XY.Gacha.*` |
 | `dungeon.js` | 状态 | 日常副本（五庄观/火焰山，三档难度）：解锁、次数、首通/扫荡、构造战斗 `stage()/battleOpts()` | `XY.Dungeon.*` |
 | `audio.js` | 表现 | WebAudio 程序化音效（压缩器、噪声、节流、`?sound=0`、手势解锁） | `XY.Sound.*` |
-| `music.js` | 表现 | 背景音乐（场景/战斗/妖王曲目切换、duck、静音、`?music=0`、首次手势解锁） | `XY.Music.*` |
+| `music-manifest.js` | 数据 | 23 个页面/场景独立配乐台账：`page/title/bpm/mode/loopSec/instruments/synth`，`base='assets/music/'`、`ext='.mp3'`；`synth` 为无资源/无解码/`?music=synth` 时的程序化兜底曲名（camp/inn/battle/boss） | `XY.MusicManifest` |
+| `music.js` | 表现 | 背景音乐主路径：按台账加载 `assets/music/<scene>.mp3`（fetch→decodeAudioData、LRU 缓存 6、解锁 1.2s 后预取热门页、双 deck 0.45s 交叉淡化、`loopEnd=loopSec` 消 MP3 帧填充）；兜底回退程序化五声 4 曲（camp/inn/battle/boss，逻辑 `current` 仍为页面 id）；支持 `?music=0`、`?music=synth`、首次手势解锁、duck、挂起恢复 | `XY.Music.scene/cue/unlock/setOn/suspend/resume/duck/battleStart/battleVariant/battleEnd/status/log` |
 | `portraits.js` | 表现 | 头像/技能图标/全身立绘内联 SVG dataURL 缓存与皮肤配色 | `XY.portrait/skillIcon/fullBody` |
 | `skill-icons.js` | 表现 | 12 枚在用技能图标注册表（按 skill id / kind 映射 `assets/skills/*.webp`，缺图回退汉字；休眠 kind 返回空串交 `portraits.js` 兜底） | `XY.SkillIcon.*` |
 | `equip-icons.js` | 表现 | 十槽装备水墨金箔 3D 浮雕 SVG 图标 + 共享 defs 与缓存 | `XY.EquipIcon.*` |
@@ -39,9 +40,29 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（86 帧含 `spike`）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`、敌方弧形血圈 `drawFoeArc`、特效/命中拾取、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
-| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技 + 唐僧单人护法圈/佛光圈说明）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级 | `XY.UI.*` |
-| `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发 | `XY.MetaUI.*` |
+| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技 + 唐僧单人护法圈/佛光圈说明）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
+| `ui-meta.js` | 界面 | 客栈/签到/活跃/离线/历练/万象/寻宝/时装/图鉴页面与点击分发；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex） | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含自动续关与旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
+
+## 页面层级（最多跳一次）
+
+**规则（硬约束）**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）；浏览路径最多允许「主页面 → 子页面」1 次整页跳转（页签互切属主页面层，不计跳数）；禁止「子页面 → 子页面」（第 2 次整页跳转）及更深层级；多级内容一律改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层），不更换页面壳、不丢失底栏；子页面只能返回主页面或打开页内面板；对局（战斗）为全屏场景，仅允许从主页面或其分段 1 次进入，局内不得再打开其他页面；返回键 `XY.Native.onBack` 顺序为「抽屉/浮层 → 子页面 → 分段 → 主页面根（再次返回退出）」。
+
+**0 级主页面（底部五页签）**：西行 `ui.js:home()` · 客栈 `ui-meta.js:inn()` · 历练 `ui-meta.js:dungeonTab()` · 万象 `ui-meta.js:world()` · 我的 `ui.js:profile()`。
+
+**1 级子页面（仅这些）**：装备（`bag.js` `XY.Bag.open`，从西行体系 1 跳进入、返回来源分段）· 云端与存档（`cloud.js` `XY.Cloud.open`，从「我的」1 跳进入）· 对局（战斗全屏 `ui.js:play()`，从西行战前分段或历练 1 跳进入）。装备内部 6 面板与云端内部 3 页签属同页分段/面板，不是额外跳转。
+
+**多级跳转收敛清单（待实现，run `20261221-1430-single-hop-nav`）**：
+
+| 原多级链路 | 同页方案 |
+|---|---|
+| 客栈 → 签到 → 活跃 | 客栈页签内同页分段：根 / 签到 / 活跃 / 离线 |
+| 万象 → 寻宝 / 时装 / 图鉴（含从客栈进入的返回错位） | 万象页签内同页分段：根 / 寻宝 / 时装 / 图鉴；客栈 NPC 切到万象对应分段 |
+| 西行 → 取经图 → 战前 → 装备 | 西行页签内同页分段：营地 / 取经图 / 战前 / 队伍 / 结算 / 续行；装备保留 1 跳并返回来源分段 |
+| 历练 → 续行 / 告捷 / 中断 | 历练页签内同页分段：根 / 续行 / 告捷 / 中断 |
+| 续行 → 「放弃本场？」整页确认 | 同页抽屉浮层，`onBack` 优先关闭 |
+
+收敛完成前不得新增任何第 2 次整页跳转入口；完成后由 `tools/nav-test.js` 守卫并在本节更新为已落盘实现。
 
 ## 依赖关系
 
