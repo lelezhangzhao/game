@@ -1,0 +1,72 @@
+# -*- coding: utf-8 -*-
+"""G1：师徒四人（含三视图）+ 神佛助战 9 + 坐骑与莲台 9 = 22 个角色。"""
+from gen_a import S
+
+SPECS = [
+    # ---------- 师徒四人 ----------
+    S('tangseng', '唐僧', skin='#ffd9b8', hair_style='bald', headgear='monkcrown',
+      outfit='kasaya', c1='#b23a3a', c2='#e8b84a', prop='staff', prop_color='#e8b84a',
+      expr='calm', halo=True, extras=('beads',)),
+    S('sunwukong', '孙悟空', kind='beast', animal='monkey', fur='#8a5a34', hair='#8a5a34',
+      headgear='goldband', outfit='armor', c1='#c8442f', c2='#e0a832', prop='cudgel',
+      expr='grin', extras=('tail',)),
+    S('zhubajie', '猪八戒', kind='beast', animal='pig', fur='#e8a8a0', hair='#e8a8a0',
+      headgear='hat', outfit='armor', c1='#4a6a8a', c2='#26323f', prop='rake',
+      expr='smile', extras=('beads',)),
+    S('shawujing', '沙悟净', skin='#c98a63', hair='#2a2028', hair_style='mane', beard='short',
+      beard_color='#3d3540', outfit='armor', c1='#2f4a5a', c2='#1f2a33', prop='spade',
+      expr='fierce', extras=('beads',)),
+
+    # ---------- 神佛助战 ----------
+    S('nezha', '哪吒', skin='#ffe0c4', hair='#2b2230', hair_style='bun', headgear='goldband',
+      outfit='armor', c1='#c8442f', c2='#e0a832', prop='spear', expr='grin',
+      extras=('flame',)),
+    S('erlang', '二郎神', skin='#ffe0c4', hair='#2b2230', hair_style='topknot',
+      headgear='crown', outfit='armor', c1='#c9d6e2', c2='#6a7f96', prop='blade',
+      expr='calm', extras=('third_eye', 'cape')),
+    S('chiguo', '持国天王', skin='#ffd2ae', hair='#2b2230', headgear='helmet',
+      outfit='armor', c1='#3a6a8a', c2='#d9a24a', prop='pipa', prop_color='#8a5a3b',
+      expr='fierce'),
+    S('guanyin', '观音', gender='f', skin='#ffe6cd', hair='#241d28', hair_style='long',
+      headgear='lotuscrown', outfit='dress', c1='#f4f6f2', c2='#9fd8cf', prop='bottle',
+      prop_color='#cfece6', expr='calm', halo=True),
+    S('laojun', '太上老君', skin='#ffe0c4', hair='#e8e4da', hair_style='topknot',
+      headgear='taoist', outfit='taoist', c1='#e8e4da', c2='#8a6a4a', prop='whisk',
+      expr='calm', beard='long', beard_color='#f4f1ea'),
+    S('rulai', '如来', skin='#f4c98a', hair='#5a4030', hair_style='curls',
+      outfit='kasaya', c1='#e8b84a', c2='#c0392b', expr='calm', halo=True,
+      extras=('beads',)),
+    S('dizang', '地藏王', skin='#ffe0c4', hair_style='bald', headgear='monkcrown',
+      outfit='kasaya', c1='#8a6a3a', c2='#d9a24a', prop='staff', expr='calm',
+      halo=True, extras=('beads',)),
+    S('randeng', '燃灯古佛', skin='#f4c98a', hair='#2b2230', hair_style='curls',
+      outfit='kasaya', c1='#c0392b', c2='#e8b84a', prop='staff', expr='calm',
+      halo=True, beard='long'),
+    S('wuxiangfo', '无相佛', skin='#f2efe6', hair='#d8d2c6', hair_style='bald',
+      outfit='robe', c1='#f4f6f2', c2='#c9d6e2', expr='none', halo=True),
+
+    # ---------- 坐骑与莲台 ----------
+    S('bailongma', '白龙马', kind='beast', animal='horse', fur='#f2f0ea', hair='#d8e6ee',
+      headgear='none', outfit='robe', c1='#8fb6c9', c2='#f2f0ea', expr='calm'),
+    S('bihuo', '避火金睛兽', kind='beast', animal='lion', fur='#d9542f', hair='#ffb347',
+      horn=None, outfit='armor', c1='#c8442f', c2='#e0a832', expr='fierce',
+      extras=('flame', 'mane')),
+    S('dujiaoniuding', '独角青牛', kind='beast', animal='bull', fur='#3a5a6a', hair='#2a3a44',
+      horn='one', outfit='robe', c1='#2f4a5a', c2='#8a6a3a', expr='calm'),
+    S('jinmaohou', '金毛犼', kind='beast', animal='lion', fur='#e0b84a', hair='#c9942f',
+      outfit='robe', c1='#d9a24a', c2='#8a5a22', expr='fierce', extras=('mane',)),
+    S('jinchidiao', '金翅雕', kind='beast', animal='eagle', fur='#d9a24a', hair='#8a5a22',
+      headgear='crown', outfit='armor', c1='#d9a24a', c2='#8a3a2a', expr='fierce',
+      extras=('wings',)),
+    S('kangjinlong', '亢金龙', kind='beast', animal='dragon', fur='#7fd7c8', hair='#3a8a7a',
+      horn='antler', outfit='armor', c1='#2f8a7a', c2='#d9a24a', expr='calm',
+      extras=('scales',)),
+    S('yutu', '玉兔', kind='beast', animal='rabbit', fur='#f2f0ea', hair='#ffffff',
+      headgear='goldband', outfit='robe', c1='#f4c3cf', c2='#d9a24a', prop='pestle',
+      expr='smile'),
+    S('jinmaoshi', '金毛狮', kind='beast', animal='lion', fur='#e0b84a', hair='#c9942f',
+      outfit='armor', c1='#d9a24a', c2='#8a5a22', expr='fierce', extras=('mane',)),
+    S('jiupinliantai', '九品莲台', kind='object', object='lotus', accent='#e8b84a'),
+]
+
+ALL = {p['id']: p for p in SPECS}
