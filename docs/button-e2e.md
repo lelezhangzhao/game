@@ -129,7 +129,7 @@ S9（K7）接入每步可见 CJK 扫描与 `fresh_nav` 的 `?gx=0` 降级断言�
 
 ## 七、构建与 CI 接入
 
-- **统一入口**：`bash tools/verify.sh --full` / `--full --profile ci` 把本套件作为 matrix 的 `browser:buttons` 项执行（matrix 共 24 项 = `syntax` + 20 套 node（含 `node:glyph` 第 16/20 套）+ `pytest` + `smoke` + `browser:buttons`；本项全量 58 用例、按钮覆盖门禁与可见 CJK 扫描）；报告与失败截图路径不变，verify 报告汇总在 `.artifacts/verify/<run-id>/`。2026-12-21 实跑 `bash tools/verify.sh --full --profile ci`：**24/24 PASS、总耗时 205.08s（其中 `browser:buttons` 189.02s，e2e 内部 187.6s）、退出码 0**。
+- **统一入口**：`bash tools/verify.sh --full` / `--full --profile ci` 把本套件作为 matrix 的 `browser:buttons` 项执行（matrix 共 24 项 = `syntax` + 20 套 node（含 `node:glyph` 第 16/20 套，内含 `glyphs-build.py --check` 子进程门禁）+ `pytest` + `smoke` + `browser:buttons`；本项全量 58 用例、按钮覆盖门禁与可见 CJK 扫描）；报告与失败截图路径不变，verify 报告汇总在 `.artifacts/verify/<run-id>/`。2026-12-21 实跑 `bash tools/verify.sh --full --profile ci`：**24/24 PASS、总耗时 205.08s（其中 `browser:buttons` 189.02s，e2e 内部 187.6s）、退出码 0**。
 - **CI**：`.github/workflows/deploy.yml` 的 `test` job 安装依赖后单步执行 `bash tools/verify.sh --full --profile ci`（复用 GitHub runner 预装 Chrome，无需额外下载浏览器），并总是上传 `.artifacts/verify` 与 `.artifacts/button-e2e`（报告与失败截图）；失败则整个 `publish` 不会执行。
 - **APK 构建**：`app/package.json` 的 `verify:apk` = `python3 ../tools/verify.py --full --profile apk --root www`；`build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:apk`，对刚同步进 APK 的 Web 资源跑全量浏览器门禁（含视觉基线/3D/按钮覆盖）；未通过则构建命令失败。原 `npm run verify:buttons`（`--root www`）保留可单独复跑。
 - **依赖**：`server/requirements-dev.txt` 固定 `playwright==1.55.0` 与 `pillow==11.0.0`（CI 安装；`visual.py` 的像素统计/基线比较与 `verify_3d_quality` 需要 Pillow，缺失会给出明确错误并失败）；本地已装 Playwright 时直接复用系统 Chrome，无需额外下载浏览器。

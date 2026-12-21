@@ -35,15 +35,20 @@ python3 tools/glyphs-build.py --font /usr/share/fonts/opentype/noto/NotoSerifCJK
   `/* @glyph-data:end */` 标记区（只替换标记区，保留手写运行时）。
 - 输出确定性：字符按码点排序、无时间戳、LF 与尾换行；重复生成逐字节一致。
 
-## 校验（CI 只跑这一条，不依赖字体与 fontTools）
+## 校验（零第三方依赖；已纳入 CI 门禁）
 
 ```bash
 python3 tools/glyphs-build.py --check
 ```
 
+- `--check` 无字体时零第三方依赖（不依赖字体与 fontTools）；`tools/glyph-test.js` 第 2 条会执行
+  `python3 tools/glyphs-build.py --check`（matrix `node:glyph`，CI 经 `bash tools/verify.sh --full --profile ci` 执行），
+  已纳入 CI 门禁。
 - 校验字符清单、数据块 JSON 结构、路径字符合法性、禁用片段（`<text` / `fillText|strokeText` /
   `<use` / `http`）、体积预算（raw ≤ 640×1024B 且 gzip(mtime=0) ≤ 260×1024B）与 `field.js` 4 个调用点；
   成功打印 `[glyph-check] OK chars=<N> digits=10 sym=5 field=4 raw=<B> gzip=<B>`。
+- gzip 口径：`--check`/本 README 的 gzip 数值为 Python `gzip.compress(mtime=0)` 口径（209,342B）；
+  `tools/glyph-test.js` 体积断言为 Node `zlib.gzipSync(level 9)` 口径（208,654B）；两者均 ≤260KB 预算。
 - 本地逐字节幂等复验（需要字体 + fontTools）：
 
 ```bash

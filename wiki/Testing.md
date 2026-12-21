@@ -51,7 +51,7 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 
 ### 20 套 node 回归
 
-既有 15 个脚本 + 新增 5 个（`difficulty-test.js`、`time-test.js`、`playability-test.js`、`field3d-test.js`、`glyph-test.js`）：
+既有 15 个脚本 + 新增 5 个（`difficulty-test.js`、`time-test.js`、`playability-test.js`、`field3d-test.js`、`glyph-test.js`）；其中 `glyph-test.js` 第 2 条内嵌 `python3 tools/glyphs-build.py --check` 子进程门禁（源码字符提取漂移即失败，无字体、零第三方依赖）：
 
 | 脚本 | 覆盖 |
 |---|---|
@@ -74,7 +74,7 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 | `time-test.js` | 05:00 日/周刷新边界、重复 tick 幂等、离线 8h/月卡 12h/月卡+终身 16h 封顶与领取幂等、倍速/步长上限、自动续关节奏（189 断言） |
 | `playability-test.js` | 坏档 fuzz 46 例归一、81 难可达、解锁/奖励幂等、无 NaN/Infinity、存档 roundtrip（16261 断言；12 条 GAP WARN 非阻断） |
 | `field3d-test.js` | three 离线包与加载顺序、`info()` 诊断字段（ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、无 THREE 时安全回退 |
-| `glyph-test.js` | 图字注册表与 `XY.Glyph` 回归（14/14 用例；已纳入 matrix node 套件第 16/20 套） |
+| `glyph-test.js` | 图字注册表与 `XY.Glyph` 回归（14/14 用例；已纳入 matrix node 套件第 16/20 套）；第 2 条同时子进程执行 `python3 tools/glyphs-build.py --check`（嵌套模板感知字符提取，1025 字；raw 590,404B / Node gzip(level 9) 208,654B；`--check` 输出 `gzip=209342` 为 Python `gzip.compress(mtime=0)` 口径，两口径均 ≤260KB 预算） |
 
 ### 其余 4 项
 

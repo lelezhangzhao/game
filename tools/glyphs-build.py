@@ -52,7 +52,6 @@ FIELD_CALL_RES = [
     for ch, size, y in FIELD
 ]
 
-LIT_RE = re.compile(r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`""")
 GLYPH_RANGE_RE = re.compile('[\u3001-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF01-\uFF5E]')
 SYM_SET = set(SYM)
 D_RE = re.compile(r'^[mlcqzMLCQZ0-9.\- ]+$')
@@ -99,6 +98,115 @@ def write_bytes(path, data):
         f.write(data)
 
 
+def _skip_comment(src, i):
+    """i 指向 '/'：若为 // 或 /* */ 注释返回注释结束后的下标，否则返回 None。"""
+    n = len(src)
+    if i + 1 >= n:
+        return None
+    nxt = src[i + 1]
+    if nxt == '/':
+        j = src.find('\n', i + 2)
+        return n if j < 0 else j + 1
+    if nxt == '*':
+        j = src.find('*/', i + 2)
+        return n if j < 0 else j + 2
+    return None
+
+
+def _scan_quoted(src, i, emit):
+    """i 指向起始引号；产出字符串内容字符，返回结束后下标。
+
+    与旧 LIT_RE 口径一致：引号宽松配对、不因换行截断，保持既有字符清单稳定。
+    """
+    quote = src[i]
+    n = len(src)
+    i += 1
+    while i < n:
+        ch = src[i]
+        if ch == '\\':
+            if i + 1 < n:
+                emit(src[i + 1])
+            i += 2
+            continue
+        if ch == quote:
+            return i + 1
+        emit(ch)
+        i += 1
+    return n
+
+
+def _scan_template_expr(src, i, emit):
+    """i 指向 ${ 之后；扫描表达式到配对的 }（支持嵌套字符串/模板/花括号/注释），返回 } 后的下标。"""
+    n = len(src)
+    depth = 0
+    while i < n:
+        ch = src[i]
+        if ch == '/':
+            j = _skip_comment(src, i)
+            if j is not None:
+                i = j
+                continue
+        if ch == "'" or ch == '"':
+            i = _scan_quoted(src, i, emit)
+            continue
+        if ch == '`':
+            i = _scan_template(src, i, emit)
+            continue
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            if depth == 0:
+                return i + 1
+            depth -= 1
+        i += 1
+    return n
+
+
+def _scan_template(src, i, emit):
+    """i 指向起始反引号；产出静态文本段并递归扫描 ${…} 表达式，返回结束后下标。"""
+    n = len(src)
+    i += 1
+    while i < n:
+        ch = src[i]
+        if ch == '\\':
+            if i + 1 < n:
+                emit(src[i + 1])
+            i += 2
+            continue
+        if ch == '`':
+            return i + 1
+        if ch == '$' and i + 1 < n and src[i + 1] == '{':
+            i = _scan_template_expr(src, i + 2, emit)
+            continue
+        emit(ch)
+        i += 1
+    return n
+
+
+def scan_literals(src, emit):
+    """按 JS 词法扫描源码，把字符串/模板字面量的静态字符逐个交给 emit(ch)。
+
+    处理单/双引号字符串（含反斜杠转义）、模板字面量 `…` 及其 `${…}` 表达式递归，
+    跳过 // 与 /* */ 注释（旧单层正则无法解析嵌套模板，会漏抽内层字面量字符）。
+    """
+    n = len(src)
+    i = 0
+    while i < n:
+        ch = src[i]
+        if ch == '/':
+            j = _skip_comment(src, i)
+            if j is not None:
+                i = j
+                continue
+        if ch == "'" or ch == '"':
+            i = _scan_quoted(src, i, emit)
+            continue
+        if ch == '`':
+            i = _scan_template(src, i, emit)
+            continue
+        i += 1
+
+
 def extract_chars(root=ROOT):
     """扫描 demo/index.html + demo/js/*.js（排除 glyphs.js）字面量，返回按码点排序的字符列表。"""
     files = [os.path.join(root, 'demo', 'index.html')]
@@ -107,16 +215,17 @@ def extract_chars(root=ROOT):
             continue
         files.append(p)
     found = set()
+
+    def emit(ch):
+        if ch == '\u3000' or ch in SYM_SET:
+            return
+        if GLYPH_RANGE_RE.match(ch):
+            found.add(ch)
+
     for p in files:
         if not os.path.isfile(p):
             continue
-        src = read_text(p)
-        for m in LIT_RE.finditer(src):
-            for ch in m.group(0):
-                if ch == '\u3000' or ch in SYM_SET:
-                    continue
-                if GLYPH_RANGE_RE.match(ch):
-                    found.add(ch)
+        scan_literals(read_text(p), emit)
     return sorted(found, key=ord)
 
 

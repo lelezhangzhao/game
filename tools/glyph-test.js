@@ -1,12 +1,13 @@
 /**
  * 图字回归（第 16 套，纯 Node 无浏览器）—— 架构 §6.1 14 条断言。
- * 1) 数据块结构  2) 字符覆盖  3) .gx 结构  4) 混排重建  5) setText(el,value)
+ * 1) 数据块结构  2) 字符覆盖（含子进程 `python3 tools/glyphs-build.py --check` 源码字符提取漂移门禁）  3) .gx 结构  4) 混排重建  5) setText(el,value)
  * 6) 缺字回退    7) ?gx=0 / localStorage 降级开关  8) SYM 5 键与 digits 0-9
  * 9) field 4 键与 field.js 调用一致  10) 体积  11) CSS 比对  12) 源码扫描
  * 13) index 顺序  14) 图集不变量（独立 mini-VM：glyphs → field3d → field）
  * 桩：vm.createContext 隔离沙箱（window/XY/location/localStorage/console 全部自建），不污染宿主全局。
  */
 const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -118,7 +119,21 @@ test(2, '字符覆盖', () => {
   for (const s of G.SYM) assert.equal(G.has(s), true, 'has(' + s + ') 应为 true');
   for (const d of '0123456789') assert.equal(G.has(d), true, 'has(' + d + ') 应为 true');
   for (const ch of ['A', 'z', ' ', '·', '龘', '测']) assert.equal(G.has(ch), false, 'has(' + ch + ') 应为 false');
-  return 'txt 去重 ' + chars.size + ' 字全部命中 chars；digits 0-9 齐；has() 全量一致（负例 A/z/空格/·/龘/测 = false）';
+  // 源码字符提取漂移门禁：子进程跑 `python3 tools/glyphs-build.py --check`（无字体、零第三方依赖）
+  const res = spawnSync(process.env.PYTHON || 'python3', ['tools/glyphs-build.py', '--check'], {
+    cwd: ROOT, encoding: 'utf8', timeout: 30000
+  });
+  if (res.error) {
+    throw new Error('glyphs-build.py --check 无法执行（' + (res.error.code || res.error.message) + '）：' +
+      res.error.message + '（请确认已安装 python3，或通过 PYTHON 环境变量指定解释器）');
+  }
+  const brief = s => String(s || '').trim().split(/\r?\n/).filter(Boolean).slice(0, 4).join(' | ') || '(空)';
+  assert.equal(res.status, 0, 'glyphs-build.py --check 应 exit 0，实际 ' + res.status +
+    '；stdout: ' + brief(res.stdout) + '；stderr: ' + brief(res.stderr));
+  assert.ok(res.stdout.includes('[glyph-check] OK'), 'glyphs-build.py --check 输出应含 [glyph-check] OK：' + brief(res.stdout));
+  assert.ok(res.stdout.includes('chars=' + chars.size), '--check 输出 chars 应等于 glyphs-chars.txt 去重 ' + chars.size + '：' + brief(res.stdout));
+  const okLine = (res.stdout.match(/\[glyph-check\] OK[^\n]*/) || [''])[0].trim();
+  return 'txt 去重 ' + chars.size + ' 字全部命中 chars；digits 0-9 齐；has() 全量一致（负例 A/z/空格/·/龘/测 = false）；build --check OK（' + okLine + '）';
 });
 
 /* ── 3) .gx 结构 ── */
