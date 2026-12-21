@@ -157,13 +157,10 @@ XY.Field = (function () {
       for(let i=0;i<8;i++){ path('M-6 -45L0 -61L6 -45Z','white',null); c.rotate(TAU/8); }
     });
     function glyph(ch,size=88,y=4) {
-      c.save();
-      c.font = `bold ${size}px "Noto Serif CJK SC","Songti SC","STSong","SimSun",serif`;
-      c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.lineJoin = 'round'; c.strokeStyle = ink; c.lineWidth = 5;
-      c.strokeText(ch,0,y);
-      c.fillStyle = '#fff'; c.fillText(ch,0,y);
-      c.restore();
+      var d = (XY.Glyph && XY.Glyph.fieldPath) ? XY.Glyph.fieldPath(ch,size,y) : null;
+      if (!d) { if (XY.Glyph && XY.Glyph._warn) XY.Glyph._warn(ch); return; }
+      c.lineJoin = 'round';
+      path(d, '#fff', ink, 5);
     }
     function starD(R,r) {
       const pts = [];

@@ -169,6 +169,7 @@ XY.fullBody = (() => {
 
 // 技能图标：按技能类型映射的内联 SVG，未知类型回退为技能首字。
 XY.skillIcon = (() => {
+  const gx = t => (XY.Glyph ? XY.Glyph.render(t) : t);
   const paths = {
     heal: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
     shield: '<path d="M12 2l8 3v6c0 4.8-3.4 8.2-8 10-4.6-1.8-8-5.2-8-10V5z"/>',
@@ -200,6 +201,6 @@ XY.skillIcon = (() => {
       return cache.get(glyph);
     }
     const ch = String(skill.short || skill.name || '').trim().slice(0,1);
-    return ch ? `<b>${ch}</b>` : '';
+    return ch ? `<b>${gx(ch)}</b>` : '';
   };
 })();

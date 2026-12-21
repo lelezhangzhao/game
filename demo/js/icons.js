@@ -15,13 +15,14 @@ XY.Icon = (() => {
     ult: '绝', next: '进'
   };
   const has = name => LIST.includes(name);
+  const gx = t => (XY.Glyph ? XY.Glyph.render(t) : t);
   function img(name, cls) {
     if (!has(name)) return '';
     return `<img class="ico3d-img${cls ? ' ' + cls : ''}" src="${BASE}${name}.webp" alt="" draggable="false" onerror="this.parentNode.classList.add('ico3d-fb-on');this.remove()">`;
   }
   function html(name, glyph, cls) {
     const c = 'ico3d' + (cls ? ' ' + cls : '') + (has(name) ? '' : ' ico3d-fb-on');
-    return `<i class="${c}">${img(name)}<b class="ico3d-fb">${glyph || GLYPHS[name] || ''}</b></i>`;
+    return `<i class="${c}">${img(name)}<b class="ico3d-fb">${gx(glyph || GLYPHS[name] || '')}</b></i>`;
   }
   return { BASE, LIST, GLYPHS, has, img, html };
 })();

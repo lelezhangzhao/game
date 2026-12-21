@@ -12,6 +12,7 @@
     water: 'tianpeng', thunder: 'xingyu', bombard: 'jiuchi',
     taunt: 'liusha', circle: 'hengsao', reflect: 'juanlian'
   };
+  var gx = function (t) { return XY.Glyph ? XY.Glyph.render(t) : t; };
   function iconId(skill) {
     if (!skill) return '';
     if (IDS.indexOf(skill.id) >= 0) return skill.id;
@@ -25,7 +26,7 @@
       + '<span class="sk3d-wall"></span>'
       + '<img class="sk3d-face" src="' + SKILL_ICON + id + '.webp" alt="" draggable="false"'
       + ' onerror="this.parentNode.classList.add(\'sk3d-fb-on\');this.remove()">'
-      + '<b class="sk3d-fb">' + glyph + '</b>'
+      + '<b class="sk3d-fb">' + gx(glyph) + '</b>'
       + '<span class="sk3d-gloss"></span></span>';
   }
   XY.SkillIcon = { BASE: SKILL_ICON, IDS: IDS, BY_KIND: BY_KIND, iconId: iconId, html: html };

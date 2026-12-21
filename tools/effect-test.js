@@ -8,6 +8,7 @@ const ROOT = path.join(__dirname, '..');
 const fieldSrc = fs.readFileSync(path.join(ROOT, 'demo/js/field.js'), 'utf8');
 const battleSrc = fs.readFileSync(path.join(ROOT, 'demo/js/battle.js'), 'utf8');
 const field3dSrc = fs.readFileSync(path.join(ROOT, 'demo/js/field3d.js'), 'utf8');
+const glyphsSrc = fs.readFileSync(path.join(ROOT, 'demo/js/glyphs.js'), 'utf8');
 const indexSrc = fs.readFileSync(path.join(ROOT, 'demo/index.html'), 'utf8');
 
 // 专属特效：唐僧佛系 6 种 + 悟空 3 种 + 八戒 3 种 + 沙僧 5 种
@@ -92,6 +93,8 @@ global.window = global;
 global.document = { createElement: () => makeCanvas() };
 global.Path2D = FakePath2D;
 global.XY = {};
+// 方案 B：浏览器加载序 glyphs.js < field3d.js < field.js（field.js 的 glyph() 调 XY.Glyph.fieldPath）
+vm.runInThisContext(glyphsSrc, { filename: 'demo/js/glyphs.js' });
 // 无 THREE 时加载 field3d.js 应安全降级为空实现，让 field.js 继续走 2D 图集
 vm.runInThisContext(field3dSrc, { filename: 'demo/js/field3d.js' });
 assert.equal(XY.Field3D.enabled(), false, '无 THREE 时 3D 应自动关闭');
