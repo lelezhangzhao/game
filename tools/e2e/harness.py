@@ -97,21 +97,54 @@ INIT_JS = r"""
     return 'raw:btn#' + (counters.btn++);
   }
 
+  // 图字（方案 B）：`.gx .sr-only` 为 position:absolute，Chrome 会把其 display 块化为 block，
+  // innerText 因而在每个 `.gx` 边界插入换行（如 `5% ×0` 读成 `5% \n×\n0`）。
+  // 读取期间临时把 `.sr-only` 还原为行内定位（语义文本不变，读后立即移除），
+  // 让 label 与 S5 前 `aria-label || innerText` 逐字一致，同时保留块级子元素
+  // （如 NPC 标题/副标）原本的换行分隔，不改变 `strict_labels` 语义。
+  function plainTextWith(style, el) {
+    try {
+      return el.innerText || el.textContent || '';
+    } finally {
+      style.remove();
+    }
+  }
+
+  window.__xyE2EText = el => {
+    if (!el) return '';
+    const style = document.createElement('style');
+    style.textContent = '.gx .sr-only{position:static!important}';
+    (document.head || document.documentElement).appendChild(style);
+    return plainTextWith(style, el);
+  };
+
   window.__xyE2EScan = stamp => {
     const seen = {};
     const counters = { npc: 0, world: 0, btn: 0 };
     const out = [];
     if (stamp) document.querySelectorAll('#screen [data-e2e]').forEach(el => el.removeAttribute('data-e2e'));
+    // 先按原始样式测量可见性，再临时挂 `.sr-only` 样式读 label，避免读数影响尺寸判定。
+    const visible = [];
     for (const el of Array.from(document.querySelectorAll('#screen button'))) {
       if (el.closest('[hidden]')) continue;
       const r = el.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) continue;
-      const key = keyOf(el, counters);
-      const label = (el.getAttribute('aria-label') || el.innerText || el.textContent || el.getAttribute('title') || '')
-        .trim().replace(/\s+/g, ' ');
-      seen[key] = (seen[key] || 0) + 1;
-      if (stamp) el.setAttribute('data-e2e', key);
-      out.push({ key, label, disabled: !!el.disabled });
+      visible.push(el);
+    }
+    const style = document.createElement('style');
+    style.textContent = '.gx .sr-only{position:static!important}';
+    (document.head || document.documentElement).appendChild(style);
+    try {
+      for (const el of visible) {
+        const key = keyOf(el, counters);
+        const label = (el.getAttribute('aria-label') || el.innerText || el.textContent || el.getAttribute('title') || '')
+          .trim().replace(/\s+/g, ' ');
+        seen[key] = (seen[key] || 0) + 1;
+        if (stamp) el.setAttribute('data-e2e', key);
+        out.push({ key, label, disabled: !!el.disabled });
+      }
+    } finally {
+      style.remove();
     }
     const duplicates = Object.keys(seen).filter(k => seen[k] > 1);
     return { buttons: out, duplicates };

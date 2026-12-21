@@ -32,13 +32,15 @@ XY.Battle = (function () {
   const rate = u => u.hp / u.max;
   const boss = () => s.main?.kind === 'boss';
   const sound = name => XY.Sound?.play(name);
+  // 单字兜底：有图字引擎时随图字渲染，缺引擎退化为纯文本。
+  const gxFb = t => (XY.Glyph ? XY.Glyph.render(t) : t);
   // 技能栏图标：优先 3D 图标（skill-icons.js 提供），否则回退 portraits.js 的内联 SVG，再不会用汉字。
-  const icon = skill => skill ? ((XY.SkillIcon && XY.SkillIcon.html(skill)) || (XY.skillIcon ? XY.skillIcon(skill) : `<b>${(skill.short || skill.name || '').trim().slice(0,1)}</b>`)) : '';
+  const icon = skill => skill ? ((XY.SkillIcon && XY.SkillIcon.html(skill)) || (XY.skillIcon ? XY.skillIcon(skill) : `<b>${gxFb((skill.short || skill.name || '').trim().slice(0,1))}</b>`)) : '';
   // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
   const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const skillSlotNames = ['本命', '战技', '绝技'];
   const SKILL_ICO = ['fate', 'fight', 'ult'];
-  const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
+  const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${gxFb(glyph || '')}</b></i>`;
   function copyStats(saved) {
     const value = n => Number.isFinite(n) ? Math.max(0,n) : 0;
     const forms = {};
@@ -904,24 +906,25 @@ XY.Battle = (function () {
       <div class="bt-head"><strong class="bt-title"></strong><span>西行</span></div>
       <div class="bt-area" style="background-image:linear-gradient(#f4ecd329,#f4ecd34d),url('assets/bg/s${bg}.webp')">
         <div class="bt-bar"><span class="bt-name"></span><span class="bt-percent"></span><div class="bt-track"><i></i></div></div>
-        <div class="bt-notice"></div>
+        <div class="bt-notice" data-gx-keep></div>
         <div class="bt-ground"></div>
-        <div class="bt-focus"></div>
+        <div class="bt-focus" data-gx-keep></div>
         <div class="bt-forms">${formNames.map(name=>`<button class="bt-form has-ico" data-do="form" data-id="${name}" aria-label="${name}阵">${uiIco(FORM_ICO[name])}<span class="btn-tx">${name}</span></button>`).join('')}</div>
       </div>
       <div class="bt-hud">
-        <div class="bt-log"></div>
+        <div class="bt-log" data-gx-keep></div>
         <div class="bt-party">${XY.HERO_ORDER.map(id => {
           const kit = s.team.find(u => u.id === id)?.skills || [];
           const slots = [0, 1, 2].map(i => `<i>${icon(kit[i])}</i>`).join('');
           const lvNow = XY.State.expInfo ? XY.State.expInfo().level : 1;
+          const hudLabel = ({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'戒 · 法攻',sha:'净 · 防御'})[id];
           return `<button data-do="select" data-id="${id}" aria-label="${XY.HEROES[id].name} Lv.${lvNow}">
-          <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${({tang:'唐 · 辅助',wukong:'悟 · 物攻',bajie:'猪 · 法攻',sha:'沙 · 防御'})[id]} <span class="bt-lv">Lv.${lvNow}</span></b><div class="bt-track"><i></i></div><div class="bt-track bt-exp"><i></i></div>
+          <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${XY.Glyph.render(hudLabel)} <span class="bt-lv">Lv.${lvNow}</span></b><div class="bt-track"><i></i></div><div class="bt-track bt-exp"><i></i></div>
           <div class="bt-dots">${slots}</div></button>`;
         }).join('')}</div>
-        <div class="bt-legend">点头像手动施法 · 技能冷却完毕即可释放</div>
+        <div class="bt-legend" data-gx-keep>点头像手动施法 · 技能冷却完毕即可释放</div>
         <div class="bt-skills" hidden>${skillSlotNames.map((slot,i) => `<button class="bt-skill has-ico" data-do="skill" data-id="${i}" aria-label="${slot}">${uiIco(SKILL_ICO[i])}<span class="btn-tx"></span></button>`).join('')}</div>
-        <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">暂停</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">× 1</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
+        <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">暂停</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">${XY.Glyph.render('× ' + s.speed)}</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
       </div>
       <div class="bt-pause" hidden><div><strong>暂歇片刻</strong><p>撤退将按失败结算</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">撤退</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">继续西行</span></button></div></div>`;
 
@@ -952,7 +955,9 @@ XY.Battle = (function () {
   }
   function text(sel,value) {
     const node = $(sel);
-    if (node.textContent !== value) node.textContent = value;
+    if (!node) return;
+    if (/bt-(log|notice|focus|legend|percent)|bt-lv/.test(sel)) node.textContent = value;
+    else XY.Glyph.setText(node, value);
   }
   function render() {
     const { form, wave, selected, auto, focus } = s;
@@ -1004,7 +1009,7 @@ XY.Battle = (function () {
           b.disabled = !ready;
           const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : skill.name;
           const tx = b.querySelector('.btn-tx');
-          if (tx && tx.textContent !== label) tx.textContent = label;
+          if (tx) XY.Glyph.setText(tx, label);
           const aria = (skillSlotNames[i] || '技能') + ' · ' + label;
           if (b.getAttribute('aria-label') !== aria) b.setAttribute('aria-label', aria);
         }

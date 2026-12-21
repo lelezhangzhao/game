@@ -18,7 +18,7 @@ const stats = () => ({ switches:0, matched:0, forms:{
   龟甲:{time:0,damage:0,kills:0,saved:0}, 锥形:{time:0,damage:0,kills:0,saved:0}
 }});
 
-for (const file of ['data','state','ui']) {
+for (const file of ['data','state','glyphs','ui']) {
   const name = path.join(__dirname, '../demo/js', file+'.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), {filename:name});
 }

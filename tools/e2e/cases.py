@@ -42,9 +42,14 @@ def load_all():
     return list(REGISTRY)
 
 
+# 图字（方案 B）：Chrome 会把 `.gx .sr-only`（position:absolute）的 display 块化为 block，
+# 直接读 innerText 会在每个 `.gx` 边界多出换行符；`window.__xyE2EText`（harness.py）
+# 在读取瞬间中和该块化、读后立即恢复，语义与 S5 前 innerText 一致（仍忽略隐藏兜底汉字）。
+
+
 def inner_text(h, selector):
     return h.js(
-        "(sel) => { const el = document.querySelector(sel); return el ? (el.innerText || el.textContent || '').trim() : null; }",
+        "(sel) => { const el = document.querySelector(sel); return el ? window.__xyE2EText(el).trim() : null; }",
         selector,
     )
 
@@ -55,7 +60,7 @@ def row_text(h, label):
         "(lbl) => { const rows = Array.from(document.querySelectorAll('#screen .row'));"
         " const row = rows.find(r => { const s = r.querySelector('span'); return s && s.textContent.trim() === lbl; });"
         " const b = row && row.querySelector('b');"
-        " return b ? ((b.innerText || b.textContent || '').trim()) : null; }",
+        " return b ? window.__xyE2EText(b).trim() : null; }",
         label,
     )
 
@@ -65,7 +70,7 @@ def bag_row(h, label):
         "(lbl) => { const rows = Array.from(document.querySelectorAll('#screen .bag-row'));"
         " const row = rows.find(r => { const s = r.querySelector('span'); return s && s.textContent.trim() === lbl; });"
         " const b = row && row.querySelector('b');"
-        " return b ? ((b.innerText || b.textContent || '').trim()) : null; }",
+        " return b ? window.__xyE2EText(b).trim() : null; }",
         label,
     )
 
@@ -109,7 +114,7 @@ def row_map(h):
     return h.js(
         "() => { const out = {}; document.querySelectorAll('#screen .row').forEach(r => {"
         " const s = r.querySelector('span'), b = r.querySelector('b');"
-        " if (s && b) out[s.textContent.trim()] = (b.innerText || b.textContent || '').trim(); }); return out; }"
+        " if (s && b) out[s.textContent.trim()] = window.__xyE2EText(b).trim(); }); return out; }"
     )
 
 
@@ -117,7 +122,7 @@ def bag_row_map(h):
     return h.js(
         "() => { const out = {}; document.querySelectorAll('#screen .bag-row').forEach(r => {"
         " const s = r.querySelector('span'), b = r.querySelector('b');"
-        " if (s && b) out[s.textContent.trim()] = (b.innerText || b.textContent || '').trim(); }); return out; }"
+        " if (s && b) out[s.textContent.trim()] = window.__xyE2EText(b).trim(); }); return out; }"
     )
 
 

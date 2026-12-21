@@ -6,11 +6,14 @@ XY.Bag = (() => {
   const num = n => Math.round(n * 10) / 10;
   const fmt = (k, n) => (n > 0 ? '+' : '') + num(n) + (['crit','critDmg','spd','heal'].includes(k) ? '%' : '');
   const safe = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  const slotIcon = id => (XY.EquipIcon && XY.EquipIcon.html) ? XY.EquipIcon.html(id) : `<b>${GLYPH[id] || ''}</b>`;
+  const slotIcon = id => (XY.EquipIcon && XY.EquipIcon.html) ? XY.EquipIcon.html(id) : `<b>${XY.Glyph ? XY.Glyph.render(GLYPH[id] || '') : (GLYPH[id] || '')}</b>`;
   const eqDefs = () => (XY.EquipIcon && XY.EquipIcon.defs) ? XY.EquipIcon.defs() : '';
-  const row = (label, value, cls = '') => `<div class="bag-row"><span>${label}</span><b class="${cls}">${value}</b></div>`;
-  const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, '', cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
-  const btn = (action, label, cls = '', disabled = false, icon = '') => `<button type="button" data-bag="${action}" class="${[cls, icon ? 'has-ico' : ''].filter(Boolean).join(' ')}" ${disabled ? 'disabled' : ''}>${icon ? ico(icon) + `<span class="btn-tx">${label}</span>` : label}</button>`;
+  const row = (label, value, cls = '') => `<div class="bag-row"><span>${XY.Glyph.render(label)}</span><b class="${cls}">${typeof value === 'string' && !value.includes('<') ? XY.Glyph.render(value) : value}</b></div>`;
+  const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, '', cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
+  const btn = (action, label, cls = '', disabled = false, icon = '') => {
+    const lbl = XY.Glyph.render(label);
+    return `<button type="button" data-bag="${action}" class="${[cls, icon ? 'has-ico' : ''].filter(Boolean).join(' ')}" ${disabled ? 'disabled' : ''}>${icon ? ico(icon) + `<span class="btn-tx">${lbl}</span>` : lbl}</button>`;
+  };
   const reduceMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch { return false; } };
   const sfx = (name, vol) => { try { if (XY.Sound && XY.Sound.play) XY.Sound.play(name, vol); } catch {} };
   const vibrate = pattern => { try { if (XY.Settings && XY.Settings.get && XY.Settings.get().vibrate && navigator.vibrate) navigator.vibrate(pattern); } catch {} };
@@ -148,19 +151,19 @@ XY.Bag = (() => {
       const owner = isSharedId(slot.id)
         ? `公共首饰 · 强化 +${Math.max(0, Number(it.lv) || 0)} 随首饰走`
         : `专属 · ${XY.HEROES[hero].short}本命`;
-      return `<strong>${tag(it)}</strong><small>${XY.SCHOOL_MAP[it.school].name} · ${labels[sl.main]} ${fmt(sl.main,stats[sl.main])} · 第${Number(it.from)}难</small><small>${info}</small><small class="eq-owner">${owner}</small>`;
+      return `<strong>${XY.Glyph.render(tag(it))}</strong><small>${XY.SCHOOL_MAP[it.school].name} · ${labels[sl.main]} ${fmt(sl.main,stats[sl.main])} · 第${Number(it.from)}难</small><small>${info}</small><small class="eq-owner">${owner}</small>`;
     }
     function sets(candidate, limit, candidateSlot) {
       const counts = state.setCounts(hero, candidate, candidateSlot);
       const list = state.sets.filter(set => counts[set.id]).sort((a,b) => counts[b.id]-counts[a.id]);
-      if (!list.length) return '尚未成套<small>集齐同套 2 / 4 / 6 件，激活本角色加成</small>';
+      if (!list.length) return '尚未成套<small data-gx-keep>集齐同套 2 / 4 / 6 件，激活本角色加成</small>';
       return list.slice(0,limit).map(set => {
         const count = counts[set.id];
         const bonus = set.stats.map((k,i) => {
           const n = 2*(i+1);
           return `<span class="${count >= n ? 'lit' : ''}">${n}件${labels[k]}${fmt(k, state.units[k]*n)}</span>`;
         }).join(' · ');
-        return `<strong>${set.name}套　${Math.min(count, 6)} / 6</strong><small>${bonus}</small>`;
+        return `<strong>${set.name}套　${Math.min(count, 6)} / 6</strong><small data-gx-keep>${bonus}</small>`;
       }).join('');
     }
 
@@ -179,17 +182,17 @@ XY.Bag = (() => {
       const chips = XY.HERO_ORDER.map(id => {
         const h = XY.HEROES[id], has = s.heroes.includes(id);
         const sk = XY.Fashion && XY.Fashion.skinFor ? XY.Fashion.skinFor(s, id) : null;
-        return `<button type="button" class="eq-hero-chip${id === hero ? ' on' : ''}${has ? '' : ' absent'}" data-bag="hero:${id}" aria-pressed="${id === hero}" aria-label="${h.name}${has ? '' : '（未入队）'}"><img src="${XY.portrait(id, sk)}" alt=""><span>${h.short}</span></button>`;
+        return `<button type="button" class="eq-hero-chip${id === hero ? ' on' : ''}${has ? '' : ' absent'}" data-bag="hero:${id}" aria-pressed="${id === hero}" aria-label="${h.name}${has ? '' : '（未入队）'}"><img src="${XY.portrait(id, sk)}" alt=""><span>${XY.Glyph.render(h.short)}</span></button>`;
       }).join('');
       const totalShared = poolFor('neck').length + poolFor('ring').length;
-      return `<div class="eq-heroes" role="group" aria-label="切换角色展示">${chips}<button type="button" class="eq-share eq-share-btn" data-bag="pool" aria-label="打开公共首饰库">公共首饰 ${totalShared} 件 ›</button></div>`;
+      return `<div class="eq-heroes" role="group" aria-label="切换角色展示">${chips}<button type="button" class="eq-share eq-share-btn" data-bag="pool" aria-label="打开公共首饰库">${XY.Glyph.render('公共首饰 ' + totalShared + ' 件 ›')}</button></div>`;
     }
     function slotCard(sl) {
       const shared = isSharedId(sl.id);
       const lv = state.slotLv(hero, sl.id);
       const it = state.wornItem(hero, sl.id);
       const cls = `eq-slot${sl.catalog ? ' eq-relic' : ''}${shared ? ' eq-shared' : ''}${sl === slot ? ' chosen' : ''}${it ? ' q' + it.q : ' empty'}${fxOn(sl.id)}`;
-      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" data-lib="${shared ? 'shared' : 'hero'}" aria-pressed="${sl === slot}" aria-label="${shared ? '公共' : '专属'}${sl.name}槽 ${lv ? '+' + lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><span class="eq-glyph" aria-hidden="true">${slotIcon(sl.id)}</span><b class="eq-lv">${lv ? '+' + lv : '—'}</b><i class="eq-own${shared ? ' shared' : ''}" aria-hidden="true">${shared ? '共' : XY.HEROES[hero].short}</i></button>`;
+      return `<button type="button" class="${cls}" data-bag="slot:${sl.id}" data-slot="${sl.id}" data-lib="${shared ? 'shared' : 'hero'}" aria-pressed="${sl === slot}" aria-label="${shared ? '公共' : '专属'}${sl.name}槽 ${lv ? '+' + lv : ''} ${it ? XY.QUALITY[it.q].name + '·' + safe(it.name) : '空槽'}"><span class="eq-glyph" aria-hidden="true">${slotIcon(sl.id)}</span><b class="eq-lv">${lv ? '+' + lv : '—'}</b><i class="eq-own${shared ? ' shared' : ''}" aria-hidden="true">${XY.Glyph.render(shared ? '共' : XY.HEROES[hero].short)}</i></button>`;
     }
     function fxLayer() {
       if (!fx) return '';
@@ -204,7 +207,7 @@ XY.Bag = (() => {
         const txt = ups
           ? (fx.mode === 'all' ? (ups >= 2 ? '齐升 +' + ups : '+1') : (ups >= 2 ? '连升 +' + ups : '+' + fx.lv))
           : '未成';
-        out += `<span class="eq-float${ups ? '' : ' fail'}" aria-hidden="true">${txt}</span>`;
+        out += `<span data-gx-keep class="eq-float${ups ? '' : ' fail'}" aria-hidden="true">${txt}</span>`;
       }
       return out;
     }
@@ -234,7 +237,7 @@ XY.Bag = (() => {
         ? `补齐 +${o.lo}→+${o.hi} 后齐强 · 最多 ${s.silver} 两 · 不含符`
         : `${o.count === 10 ? '十槽' : o.count + ' 槽'}同为 +${o.hi} · 各强 1 次 · 最多 ${s.silver} 两 · 不含符`);
       const confirmText = confirmMode === 'slot' ? `本槽强化将花最多 ${s.silver} 两 · 不含强化符` : '';
-      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认强化"><span>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
+      const confirm = confirmMode ? `<div class="eq-confirm" role="group" aria-label="确认强化"><span data-gx-keep>${confirmText}</span><button type="button" class="has-ico" data-bag="auto:ok">${ico('check','确')}<span class="btn-tx">确认</span></button><button type="button" class="has-ico" data-bag="auto:cancel">${ico('cancel','消')}<span class="btn-tx">取消</span></button></div>` : '';
       return `<div class="eq-stage${fx && fx.ups > 0 ? ' fx-glow' : ''}" data-slot="${slot.id}" data-kind="${slot.catalog ? 'relic' : 'gear'}">
         ${RUNE}
         ${eqDefs()}
@@ -244,7 +247,7 @@ XY.Bag = (() => {
           ${right}
         </div>
         <div class="eq-cta-wrap">
-          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部十槽：先补齐再各强 1 次"><b>${ico('enhance','强')}<span class="btn-tx">一键强化 <em>十槽</em></span></b><small>${sub}</small></button>
+          <button type="button" class="eq-cta" data-bag="auto" ${canAutoAll() ? '' : 'disabled'} aria-label="一键强化全部十槽：先补齐再各强 1 次"><b>${ico('enhance','强')}<span class="btn-tx">一键强化 <em>十槽</em></span></b><small>${XY.Glyph.render(sub)}</small></button>
           <button type="button" class="eq-all has-ico" data-bag="autoslot" ${canAuto() ? '' : 'disabled'} aria-label="本槽连强：${slot.name}槽">${ico('enhance','强')}<span class="btn-tx">本槽连强</span></button>
         </div>
         ${confirm}
@@ -258,7 +261,7 @@ XY.Bag = (() => {
         : shared ? '公共首饰 · 全队共享 · 点上方「公共首饰」佩戴'
         : `专属 · 仅${XY.HEROES[hero].name}可穿 · 挑战妖王掉落`;
       const lv = curLv();
-      return `<div class="eq-detail" aria-live="polite">${it ? gear(it, lv == null ? 0 : lv, pairForSlot(it, slot.id)) : `<strong>${slot.name}槽为空</strong><small>${hint}</small>`}${message ? `<div class="eq-msg">${safe(message)}</div>` : ''}</div>`;
+      return `<div class="eq-detail" aria-live="polite">${it ? gear(it, lv == null ? 0 : lv, pairForSlot(it, slot.id)) : `<strong>${slot.name}槽为空</strong><small data-gx-keep>${hint}</small>`}${message ? `<div data-gx-keep class="eq-msg">${safe(message)}</div>` : ''}</div>`;
     }
     function overview() { return `${heroBar()}${stage()}${detail()}`; }
     function compare() {
@@ -293,16 +296,16 @@ XY.Bag = (() => {
       const full = empty || lv >= XY.ENHANCE.max, cost = XY.ENHANCE.cost(lv);
       const fxc = fxOn(slot.id);
       const quiet = reduceMotion();
-      const floatTxt = fx && !quiet ? `<span class="eq-float${fx.ups ? '' : ' fail'}" aria-hidden="true">${fx.ups ? '+' + fx.lv : '未成'}</span>` : '';
-      const focus = empty ? '<strong>未佩戴首饰</strong>' : `<strong>+ ${lv}　${full ? '已满级' : '→　+ '+(lv+1)}</strong>`;
+      const floatTxt = fx && !quiet ? `<span data-gx-keep class="eq-float${fx.ups ? '' : ' fail'}" aria-hidden="true">${fx.ups ? '+' + fx.lv : '未成'}</span>` : '';
+      const focus = empty ? `<strong>${XY.Glyph.render('未佩戴首饰')}</strong>` : `<strong>${XY.Glyph.render('+ ' + lv + '　' + (full ? '已满级' : '→　+ ' + (lv + 1)))}</strong>`;
       const tip = sharedSlot() ? '强化等级跟着首饰走，换人佩戴也保留' : '强化等级跟着角色与槽位走';
       return `<div class="bag-dark focus${fxc}">${XY.HEROES[hero].name} · ${slot.name}槽${focus}${floatTxt || (fx && quiet ? `<small>${fx.ups ? '强化成功 · +' + fx.lv : '强化失败，等级保留'}</small>` : '')}</div>
         ${row('基础成功率',full ? '—' : state.enhanceRate(lv)+'%')}
         <div class="bag-options">${[0,...XY.ENHANCE.charmTiers].map(t => btn('tier:'+t, t ? `${t}% ×${s.charms[t]}` : '不用符', tier===t?'chosen':'', t && !s.charms[t], t ? 'charm' : 'nocharm')).join('')}</div>
         ${row('本次成功率',full ? '—' : state.enhanceRate(lv,tier)+'%')}
         ${row('持有 / 消耗',s.silver+' / '+(full ? 0 : cost)+' 两', !full && s.silver < cost ? 'loss' : '')}
-        <div class="bag-card alt">${tip}<small>基础概率 × ${(1+tier/100).toFixed(2)}，最高 99%。失败消耗银两与所选符，不掉级，不累积保底。${empty ? ' 未佩戴首饰，请先到公共首饰库佩戴。' : ''}</small></div>
-        <div aria-live="polite">${message}</div>`;
+        <div class="bag-card alt">${tip}<small data-gx-keep>基础概率 × ${(1+tier/100).toFixed(2)}，最高 99%。失败消耗银两与所选符，不掉级，不累积保底。${empty ? ' 未佩戴首饰，请先到公共首饰库佩戴。' : ''}</small></div>
+        <div aria-live="polite" data-gx-keep>${message}</div>`;
     }
     function presets() {
       const nameOf = (sl, uid) => {
@@ -311,15 +314,15 @@ XY.Bag = (() => {
         const it = list.find(x => x.uid === uid);
         return safe(it ? it.name : '—');
       };
-      return presetsOf().map((p,i) => `<div class="bag-card"><strong>预设 · ${'甲乙丙'[i]} · ${XY.HEROES[hero].name}</strong>
-        <small>${p ? XY.SLOTS.map(sl => nameOf(sl, p[sl.id])).join(' / ') : '尚未记录'}</small>
+      return presetsOf().map((p,i) => `<div class="bag-card"><strong>${XY.Glyph.render('预设 · ' + '甲乙丙'[i] + ' · ' + XY.HEROES[hero].name)}</strong>
+        <small data-gx-keep>${p ? XY.SLOTS.map(sl => nameOf(sl, p[sl.id])).join(' / ') : '尚未记录'}</small>
         <div class="bag-actions">${btn('store:'+i,p?'覆盖为当前':'保存当前','',false,'preset')}${btn('apply:'+i,'一键换套','primary',!p,'preset')}</div></div>`).join('') + '<div class="bag-dark">'+sets()+slotSetSummary()+'</div>';
     }
     function setCodex() {
       const owned = state.slotSetCounts();
       const total = XY.SLOT_SETS.filter(s => owned[s.id]).length;
       const scale = state.slotSetScale();
-      const head = `<div class="bag-card"><strong>槽位套装图录　${total} / ${XY.SLOT_SETS.length}</strong><small>衣装 / 项链 / 戒指各 10 套，左右双戒共用戒指池；品阶定阶：凡良灵一阶 · 仙神二阶 · 圣三阶；双戒同套 +${state.slotSetPairStep()} 阶；在穿即生效，与原卷主题 / 流派 2 / 4 / 6 件加成并行；公共首饰按件计一次。</small></div>`;
+      const head = `<div class="bag-card"><strong>槽位套装图录　${total} / ${XY.SLOT_SETS.length}</strong><small data-gx-keep>衣装 / 项链 / 戒指各 10 套，左右双戒共用戒指池；品阶定阶：凡良灵一阶 · 仙神二阶 · 圣三阶；双戒同套 +${state.slotSetPairStep()} 阶；在穿即生效，与原卷主题 / 流派 2 / 4 / 6 件加成并行；公共首饰按件计一次。</small></div>`;
       return head + ['body', 'neck', 'ring'].map(group => {
         const list = XY.SLOT_SETS.filter(s => s.slot === group);
         const have = list.filter(s => owned[s.id]).length;
@@ -351,15 +354,15 @@ XY.Bag = (() => {
           else if (mine) label = '卸下';
           else label = `给${hshort}戴上`;
           return `<div class="eq-pool-row q${it.q}" data-uid="${it.uid}">
-            <div class="eq-pool-info"><strong>${tag(it)}</strong><small>${XY.SCHOOL_MAP[it.school].name} · 强化 +${lv}${ss ? ' · ' + ss : ''}</small></div>
+            <div class="eq-pool-info"><strong>${XY.Glyph.render(tag(it))}</strong><small>${XY.SCHOOL_MAP[it.school].name} · 强化 +${lv}${ss ? ' · ' + ss : ''}</small></div>
             <span class="${whoCls}">${who}</span>
             <div class="eq-pool-act">${btn('wear:' + it.uid, label, '', disabled)}</div>
           </div>`;
-        }).join('') : '<small class="eq-pool-empty">暂无首饰</small>';
+        }).join('') : '<small class="eq-pool-empty">' + XY.Glyph.render('暂无首饰') + '</small>';
         const gname = (XY.SLOT_SET_GROUP_NAMES && XY.SLOT_SET_GROUP_NAMES[group]) || (group === 'neck' ? '项链' : '戒指');
         return `<section class="eq-pool-group" data-group="${group}"><strong>${gname} · ${list.length} 件</strong>${rows}</section>`;
       }).join('');
-      return `<div class="bag-card"><strong>公共首饰库</strong><small>项链与戒指全队共享，品阶与强化等级跟着首饰走，换人佩戴也保留；戒指可同时佩戴两枚不同首饰，穿戴他人首饰会自动调配。${unlocked ? '' : ' 当前角色未入队，暂不可佩戴。'}</small></div>${message ? `<div class="eq-msg">${safe(message)}</div>` : ''}${groups}`;
+      return `<div class="bag-card"><strong>公共首饰库</strong><small data-gx-keep>项链与戒指全队共享，品阶与强化等级跟着首饰走，换人佩戴也保留；戒指可同时佩戴两枚不同首饰，穿戴他人首饰会自动调配。${unlocked ? '' : ' 当前角色未入队，暂不可佩戴。'}</small></div>${message ? `<div data-gx-keep class="eq-msg">${safe(message)}</div>` : ''}${groups}`;
     }
     function playFx() {
       if (!fx) return;
@@ -430,7 +433,7 @@ XY.Bag = (() => {
       else if (page === 'pool') foot = btn('poolbest','一键最优','primary',!canPoolBest()) + btn('back','返回装备','',false,'back');
       else if (page === 'presets' || page === 'sets') foot = btn('back','返回装备','',false,'back');
       root.dataset.page = page;
-      root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back has-ico" data-bag="back">${ico('back','返')}<span class="btn-tx">${isGear ? '返回' : '装备'}</span></button><strong>${title[page]}</strong><span>银两 ${s.silver}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
+      root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back has-ico" data-bag="back">${ico('back','返')}<span class="btn-tx">${isGear ? '返回' : '装备'}</span></button><strong>${title[page]}</strong><span>${XY.Glyph.render('银两 ' + s.silver)}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
     }
     root.onclick = e => {
       const target = e.target.closest('[data-bag]');

@@ -291,7 +291,7 @@ XY.Cloud = (function () {
   function stamp(value) {
     if (!value) return '';
     const date = new Date(typeof value === 'string' && !value.endsWith('Z') ? value + 'Z' : value);
-    return Number.isNaN(date.getTime()) ? '' : '<small>' + date.toLocaleString('zh-CN') + '</small>';
+    return Number.isNaN(date.getTime()) ? '' : '<small data-gx-keep>' + date.toLocaleString('zh-CN') + '</small>';
   }
 
   function summary(raw) {
@@ -299,13 +299,14 @@ XY.Cloud = (function () {
     return p ? '第 ' + p.stage + ' 难 · 银两 ' + (Number(p.silver) || 0) + (p.run ? ' · 战斗断点' : '') : '暂无进度';
   }
 
-  const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${glyph || ''}</b></i>`;
+  const ico = (name, glyph, cls = 'btn-ico') => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, cls) : `<i class="ico3d ${cls} ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
   const BTN_ICO = { back:['back','返'], local:['bag','装'], import:['bag','装'], remote:['cloud','云'], sync:['cloud','云'], pull:['cloud','云'], account:['profile','我'], logout:['profile','我'], register:['profile','我'], login:['profile','我'], report:['rank','榜'] };
 
   function button(id, text, primary = false) {
     const ic = BTN_ICO[id];
     const cls = [primary ? 'primary' : '', ic ? 'has-ico' : ''].filter(Boolean).join(' ');
-    return '<button id="cloud-' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + (ic ? ico(ic[0], ic[1]) + '<span class="btn-tx">' + text + '</span>' : text) + '</button>';
+    const lbl = XY.Glyph.render(text);
+    return '<button id="cloud-' + id + '"' + (cls ? ' class="' + cls + '"' : '') + ' aria-label="' + esc(text) + '">' + (ic ? ico(ic[0], ic[1]) + '<span class="btn-tx">' + lbl + '</span>' : lbl) + '</button>';
   }
 
   function bind(id, fn) {
@@ -318,21 +319,21 @@ XY.Cloud = (function () {
     if (!el) return;
     const s = session, r = s.record, c = r?.conflict, remote = c || s.remote;
     const label = c ? '两份进度不一致' : status();
-    let html = '<h2>' + label + '</h2><div class="card"><div class="row">本机 · ' + esc(s.auth?.username || '游客') + '<b>版本 ' + (r?.revision || 0) + '</b></div><p>' + summary(r?.payload) + '</p>' + stamp(r?.time) + '</div>';
+    let html = '<h2>' + XY.Glyph.render(label) + '</h2><div class="card"><div class="row" data-gx-keep>本机 · ' + esc(s.auth?.username || '游客') + '<b>版本 ' + (r?.revision || 0) + '</b></div><p data-gx-keep>' + summary(r?.payload) + '</p>' + stamp(r?.time) + '</div>';
     if (s.auth) {
-      html += '<div class="card"><div class="row">云端<b>' + (remote ? '版本 ' + remote.revision : '未查询') + '</b></div><p>' + (remote ? summary(remote.payload) : '等待连接') + '</p>' + stamp(remote?.updated_at) + '</div>';
-      if (s.expired) html += '<p>登录已过期。请在账号页重新登录，待同步进度不会丢失。</p>';
+      html += '<div class="card"><div class="row" data-gx-keep>云端<b>' + (remote ? '版本 ' + remote.revision : '未查询') + '</b></div><p data-gx-keep>' + (remote ? summary(remote.payload) : '等待连接') + '</p>' + stamp(remote?.updated_at) + '</div>';
+      if (s.expired) html += '<p data-gx-keep>登录已过期。请在账号页重新登录，待同步进度不会丢失。</p>';
       else if (c) {
-        html += '<p>已在本机备份两份进度。请选择要保留的一份，稍后再选也可继续本机游玩。</p><div class="actions">' + button('local', '保留本机') + (c.revision ? button('remote', '恢复云端', true) : '') + '</div>';
+        html += '<p data-gx-keep>已在本机备份两份进度。请选择要保留的一份，稍后再选也可继续本机游玩。</p><div class="actions">' + button('local', '保留本机') + (c.revision ? button('remote', '恢复云端', true) : '') + '</div>';
       } else {
         html += '<div class="actions">' + button('sync', '立即同步', true) + (remote?.revision ? button('pull', '恢复云端') : '') + '</div>';
         if (!r && remote && !remote.revision) {
           const guest = decode(localStorage.getItem('xy_demo_v2:guest'));
-          if (guest) html += '<div class="card">游客 · ' + summary(guest.payload) + '<p>' + button('import', '复制游客进度到此账号') + '</p></div>';
+          if (guest) html += '<div class="card"><span data-gx-keep>游客 · ' + summary(guest.payload) + '</span><p>' + button('import', '复制游客进度到此账号') + '</p></div>';
         }
       }
-    } else html += '<p>登录后可同步进度。游客与各账号独立保存。</p>' + button('account', '前往登录', true);
-    el.innerHTML = html + '<p>' + esc(s.message) + '</p>';
+    } else html += '<p data-gx-keep>登录后可同步进度。游客与各账号独立保存。</p>' + button('account', '前往登录', true);
+    el.innerHTML = html + '<p data-gx-keep>' + esc(s.message) + '</p>';
     el.querySelectorAll('button').forEach(b => { b.disabled = s.busy; });
     bind('account', () => { tab = 'account'; render(); });
     bind('sync', () => sync('check'));
@@ -348,7 +349,7 @@ XY.Cloud = (function () {
   function renderNotices() {
     const el = $('cloud-notices');
     if (!el) return;
-    el.innerHTML = '<h2>公告</h2>' + (!notices ? '加载中…' : notices.length ? notices.slice(0, 3).map(n => '<div class="card"><b>' + esc(n.title) + '</b><p>' + esc(n.body) + '</p></div>').join('') : '暂无公告');
+    el.innerHTML = '<h2>公告</h2>' + (!notices ? '加载中…' : notices.length ? notices.slice(0, 3).map(n => '<div class="card" data-gx-keep><b>' + esc(n.title) + '</b><p>' + esc(n.body) + '</p></div>').join('') : '暂无公告');
   }
 
   async function loadRank(report) {
@@ -371,11 +372,11 @@ XY.Cloud = (function () {
       renderSave();
     } else if (tab === 'rank') {
       body.innerHTML = '<h2>第一季 · 战力榜</h2><div class="card">' + (s.auth ? button('report', '上报战力 · ' + XY.State.teamPower(), true) : '登录后可上报战力') + '</div>' +
-        (!ranks ? '加载中…' : ranks.length ? ranks.map(it => '<div class="row"><span>' + esc(it.rank) + ' · ' + esc(it.username) + '</span><b>' + esc(it.value) + '</b></div>').join('') : '暂无排行');
+        (!ranks ? '加载中…' : ranks.length ? ranks.map(it => '<div class="row" data-gx-keep><span>' + esc(it.rank) + ' · ' + esc(it.username) + '</span><b>' + esc(it.value) + '</b></div>').join('') : '暂无排行');
       bind('report', () => loadRank(true));
     } else {
-      body.innerHTML = '<div class="card">' + (s.auth ? '<div class="row"><b>' + esc(s.auth.username) + '</b>' + button('logout', '退出登录') + '</div><p>' + status() + ' · 退出后返回游客进度</p>' :
-        '<input id="cloud-user" autocomplete="username" maxlength="32" placeholder="用户名 · 3–32 位字母数字下划线"><input id="cloud-pass" type="password" autocomplete="current-password" maxlength="72" placeholder="密码 · 8–72 位"><div class="actions">' + button('register', '注册') + button('login', '登录', true) + '</div><p id="cloud-msg">账号进度独立保存，游客进度保留在本机。</p>') + '</div><div id="cloud-notices"></div>';
+      body.innerHTML = '<div class="card">' + (s.auth ? '<div class="row"><b data-gx-keep>' + esc(s.auth.username) + '</b>' + button('logout', '退出登录') + '</div><p data-gx-keep>' + status() + ' · 退出后返回游客进度</p>' :
+        '<input id="cloud-user" autocomplete="username" maxlength="32" placeholder="用户名 · 3–32 位字母数字下划线"><input id="cloud-pass" type="password" autocomplete="current-password" maxlength="72" placeholder="密码 · 8–72 位"><div class="actions">' + button('register', '注册') + button('login', '登录', true) + '</div><p id="cloud-msg" data-gx-keep>账号进度独立保存，游客进度保留在本机。</p>') + '</div><div id="cloud-notices"></div>';
       bind('logout', () => switchAccount(null));
       bind('login', () => login('login'));
       bind('register', () => login('register'));

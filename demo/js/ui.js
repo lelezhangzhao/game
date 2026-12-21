@@ -7,8 +7,8 @@ XY.UI = (() => {
   const digits = '零一二三四五六七八九';
   const cn = n => n < 10 ? digits[n] : (n >= 20 ? digits[Math.floor(n/10)] : '') + '十' + (digits[n%10] && n%10 ? digits[n%10] : '');
   const number = st => `第${cn(st.id)}难`;
-  const row = (k,v) => `<div class="row"><span>${k}</span><b>${v}</b></div>`;
-  const card = (title,body) => `<section class="card"><h3>${title}</h3><p>${body}</p></section>`;
+  const row = (k,v) => `<div class="row"><span>${XY.Glyph.render(k)}</span><b>${typeof v === 'string' && !v.includes('<') ? XY.Glyph.render(v) : v}</b></div>`;
+  const card = (title,body,raw=false) => `<section class="card"><h3>${XY.Glyph.render(title)}</h3><p${raw?'':' data-gx-keep'}>${body}</p></section>`;
   const btnIco = name => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, '', 'btn-ico') : '<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb"></b></i>';
   const BTN_ICON = { prepare:'march', back:'back', go:'march', enter:'fight', bag:'bag', kit:'ult', cloud:'cloud', feedback:'mail', copy:'diag', signNow:'sign', claim:'claim', claimAll:'claim', again:'retry', retry:'retry', leave:'back', discard:'cancel' };
   const actionIcon = action => {
@@ -26,7 +26,8 @@ XY.UI = (() => {
   const btn = (action,text,primary=false,disabled=false,icon,aria='') => {
     const ic = icon === undefined ? actionIcon(action) : icon;
     const cls = [primary ? 'primary' : '', ic ? 'has-ico' : ''].filter(Boolean).join(' ');
-    return `<button data-do="${action}"${cls ? ` class="${cls}"` : ''}${aria ? ` aria-label="${aria}"` : ''} ${disabled?'disabled':''}>${ic ? btnIco(ic) + `<span class="btn-tx">${text}</span>` : text}</button>`;
+    const lbl = XY.Glyph.render(text);
+    return `<button data-do="${action}"${cls ? ` class="${cls}"` : ''}${aria ? ` aria-label="${aria}"` : ''} ${disabled?'disabled':''}>${ic ? btnIco(ic) + `<span class="btn-tx">${lbl}</span>` : lbl}</button>`;
   };
   const FORM_ICON = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const img = (id, skin) => {
@@ -35,17 +36,17 @@ XY.UI = (() => {
   };
   const bg = st => `assets/bg/s${(st.id-1)%9+1}.webp`;
   const scene = (st,badge) => `<div class="vista" style="background-image:url(${bg(st)})">${badge}</div>`;
-  const center = (name,desc) => `<div class="center"><h2>${name}</h2><p>${desc}</p></div>`;
+  const center = (name,desc) => `<div class="center"><h2>${XY.Glyph.render(name)}</h2><p data-gx-keep>${desc}</p></div>`;
   const TAB_ITEMS = [['home','西行','行','west'],['inn','客栈','栈','inn'],['dungeon','历练','历','trial'],['world','万象','象','world'],['profile','我的','我','profile']];
   const HUB_ITEMS = [['map','取经图','图','map'],['bag','装备','装','bag'],['team','队伍','队','team']];
-  const hubIco = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, 'hub-ico') : `<i class="ico3d hub-ico ico3d-fb-on"><b class="ico3d-fb">${glyph}</b></i>`;
-  const plaque = ([action, text, glyph, icon]) => `<button class="hub-plaque" data-do="${action}" aria-label="${text}">${hubIco(icon, glyph)}<span class="hub-tx">${text}</span></button>`;
+  const hubIco = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, 'hub-ico') : `<i class="ico3d hub-ico ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
+  const plaque = ([action, text, glyph, icon]) => `<button class="hub-plaque" data-do="${action}" aria-label="${text}">${hubIco(icon, glyph)}<span class="hub-tx">${XY.Glyph.render(text)}</span></button>`;
   function tabs(active) {
     let dot = false;
     try { dot = !!(XY.Meta && XY.Meta.hasRedDot && XY.Meta.hasRedDot(state(), Date.now())); } catch {}
-    const ico = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph) : `<i>${glyph}</i>`;
+    const ico = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph) : `<i>${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</i>`;
     return `<nav class="tabbar" aria-label="主导航">` + TAB_ITEMS.map(([id,name,glyph,icon]) =>
-      `<button data-do="tab:${id}" class="${active===id?'on':''}" aria-pressed="${active===id}">${ico(icon, glyph)}<span>${name}</span>${id==='inn'&&dot?'<em></em>':''}</button>`
+      `<button data-do="tab:${id}" class="${active===id?'on':''}" aria-pressed="${active===id}">${ico(icon, glyph)}<span>${XY.Glyph.render(name)}</span>${id==='inn'&&dot?'<em></em>':''}</button>`
     ).join('') + `</nav>`;
   }
   function gotoTab(name) {
@@ -69,7 +70,7 @@ XY.UI = (() => {
   }
   function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null) {
     enter(type,back);
-    screen.innerHTML = `<header class="mast"><h2>${title}</h2>${right}</header>` +
+    screen.innerHTML = `<header class="mast"><h2>${XY.Glyph.render(title)}</h2>${right}</header>` +
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
       (tab ? tabs(tab) : '');
@@ -86,7 +87,7 @@ XY.UI = (() => {
   function crew(selected) {
     return '<div class="crew">'+XY.HERO_ORDER.map(id => {
       const has = state().heroes.includes(id), h = XY.HEROES[id];
-      return `<button class="unit${has?'':' absent'}" data-do="hero:${id}" aria-pressed="${selected===id}">${img(id)}${h.name}</button>`;
+      return `<button class="unit${has?'':' absent'}" data-do="hero:${id}" aria-pressed="${selected===id}">${img(id)}${XY.Glyph.render(h.name)}</button>`;
     }).join('')+'</div>';
   }
   function home() {
@@ -176,11 +177,11 @@ XY.UI = (() => {
     const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
     const version = XY.VERSION || '0.4.0';
-    const met = XY.Meta ? `<br>功德 ${m.merit||0}　·　灵蕴 ${m.essence||0}　·　寻宝令 ${m.tickets||0}　·　限定券 ${m.limitedTickets||0}` : '';
-    const glam = XY.Fashion ? `<br>风华值 ${XY.Fashion.glamour(s)}` : '';
+    const met = XY.Meta ? '<br>' + XY.Glyph.render(`功德 ${m.merit||0}　·　灵蕴 ${m.essence||0}　·　寻宝令 ${m.tickets||0}　·　限定券 ${m.limitedTickets||0}`) : '';
+    const glam = XY.Fashion ? '<br>' + XY.Glyph.render(`风华值 ${XY.Fashion.glamour(s)}`) : '';
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
-    const lvText = lv ? `　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}` : '';
-    page('我的 · 行者',card('西行手记',`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}${lvText}<br>银两 ${s.silver}　·　香火 ${s.incense}`+met+glam)+
+    const lvText = lv ? XY.Glyph.render(`　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}`) : '';
+    page('我的 · 行者',card('西行手记',XY.Glyph.render(`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}`)+lvText+'<br>'+XY.Glyph.render(`银两 ${s.silver}　·　香火 ${s.incense}`)+met+glam,true)+
       row('技能与阵形',toggle('auto','自动','手动'))+row('自动续关',toggle('autoNext','开','关'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
       row('云端与存档',btn('cloud','查看进度　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
@@ -190,7 +191,12 @@ XY.UI = (() => {
         copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
       },home,'story','<span class="seal">我的</span>','profile');
     const cardEl = screen.querySelector('.card p');
-    if (cardEl && XY.Cloud) cardEl.append(document.createElement('br'),XY.Cloud.status());
+    if (cardEl && XY.Cloud) {
+      const st = document.createElement('span');
+      st.setAttribute('data-gx-keep', '');
+      st.textContent = XY.Cloud.status();
+      cardEl.append(document.createElement('br'), st);
+    }
   }
   function start(st) {
     if (!XY.State.canChallenge(st.id) || state().run) return home();
