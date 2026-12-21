@@ -35,6 +35,9 @@ def load_all():
         from . import cases_battle  # noqa: F401
         from . import cases_audio  # noqa: F401
         from . import cases_skills  # noqa: F401
+        from . import cases_play  # noqa: F401
+        from . import cases_3d  # noqa: F401
+        from . import cases_visual  # noqa: F401
         _LOADED = True
     return list(REGISTRY)
 

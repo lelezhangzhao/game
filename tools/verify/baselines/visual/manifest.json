@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "shots": {
+    "atlas": {
+      "file": "atlas.png",
+      "sha256": "4ad1d0cf772fd9d11cb979dbee93c03465444f22c7f5802e68ceb15b5659bd0a"
+    },
+    "bag": {
+      "file": "bag.png",
+      "sha256": "633935536bd6f48aefcdba4e7b5f43686ec0451b91283f9298edf04ab5c840c5"
+    },
+    "codex": {
+      "file": "codex.png",
+      "sha256": "f84fa5a25f5436658a2aff683d0ddcd6c99593d7defd191adbc03c47a6973177"
+    },
+    "dungeon": {
+      "file": "dungeon.png",
+      "sha256": "b4ed44cea43fa57ae7dcba7774d0f7278245ec075825611f956c75132affa853"
+    },
+    "gacha": {
+      "file": "gacha.png",
+      "sha256": "898c410a62b5a88d74ef39bf54c0f3d9a81a06b8a026c83b42e1c264770c8f41"
+    },
+    "home": {
+      "file": "home.png",
+      "sha256": "2627bbb10ddaa82f3f9a34d05e7a6253d8ce196a90a874c3cce107c254855edb"
+    },
+    "inn": {
+      "file": "inn.png",
+      "sha256": "5746948f6d27f2e7551aca6605bdf2f3adb5a7aa2ad84f8ee01d9a2e36e4f4c4"
+    },
+    "profile": {
+      "file": "profile.png",
+      "sha256": "2d09fc7af5def6c3d7d73fc0b8f26e8393a3d69eb09c98bbd3ac52abeacf4435"
+    },
+    "wardrobe": {
+      "file": "wardrobe.png",
+      "sha256": "ac603822df1f80bad72b5ed8f2e4ef474211d17412fbf4203e0bb628b5621e1b"
+    },
+    "world": {
+      "file": "world.png",
+      "sha256": "7b483c9d944b5f24694fceeba05d79a16502e9b429325c3482c0b24e6e361bef"
+    }
+  },
+  "env": {
+    "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/133.0.0.0 Safari/537.36"
+  }
+}

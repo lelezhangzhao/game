@@ -46,7 +46,11 @@ XY.Field3D = (function () {
   let canvas, renderer, scene, camera, host, width = 0, height = 0, ratio = 1;
   let gradient, outlineMat, probed = null, active = false, serial = 0;
   const models = new Map(), pools = new Map(), actors = new Map();
-  let raycaster, tmp = {};
+  let raycaster, tmp = {}, frameMs = 0;
+
+  function perfNow() {
+    try { return (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : 0; } catch (_) { return 0; }
+  }
 
   function probeGL() {
     if (probed) return probed;
@@ -404,6 +408,7 @@ XY.Field3D = (function () {
       host = container;
       ratio = Math.min(window.devicePixelRatio || 1, 2);
       resize(container.clientWidth || 360, container.clientHeight || 600, ratio);
+      frameMs = 0;
       active = true;
       models.clear();
       return true;
@@ -486,7 +491,9 @@ XY.Field3D = (function () {
     for (const [u, a] of actors) {
       if (!live.has(u)) { actors.delete(u); release(a); }
     }
+    const t0 = perfNow();
     renderer.render(scene, camera);
+    frameMs = Math.round((perfNow() - t0) * 100) / 100;
   }
 
   function stop() {
@@ -500,14 +507,31 @@ XY.Field3D = (function () {
     canvas?.remove();
     renderer = scene = camera = canvas = host = null;
     gradient = outlineMat = null;
-    width = height = 0; active = false;
+    width = height = 0; active = false; frameMs = 0;
+  }
+
+  function readGlError() {
+    try {
+      const ctx = renderer && renderer.getContext ? renderer.getContext() : null;
+      return ctx && ctx.getError ? (ctx.getError() || 0) : 0;
+    } catch (_) { return 0; }
   }
 
   return {
     enabled, mount, resize, draw, stop,
-    info: () => active ? {
-      mode: '3d', revision: T.REVISION, renderer: probeGL().renderer,
-      units: actors.size, models: models.size, width, height
-    } : null
+    info: () => {
+      if (!active) return null;
+      const rInfo = (renderer && renderer.info) || {};
+      const rRender = rInfo.render || {}, rMem = rInfo.memory || {};
+      return {
+        mode: '3d', revision: T.REVISION, renderer: probeGL().renderer,
+        units: actors.size, models: models.size, width, height,
+        ratio,
+        pixelWidth: canvas ? canvas.width : 0, pixelHeight: canvas ? canvas.height : 0,
+        calls: rRender.calls || 0, triangles: rRender.triangles || 0,
+        geometries: rMem.geometries || 0, textures: rMem.textures || 0,
+        frameMs, glError: readGlError()
+      };
+    }
   };
 })();

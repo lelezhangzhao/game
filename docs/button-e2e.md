@@ -22,10 +22,12 @@
 | `tools/e2e/server.py` | 单端口同源服务器：静态站点挂载在 `/xiyou/`，`/xiyou/api/v1/**` 走内存 Mock API，`/xiyou/__blank` 提供空白页用于清空 / 写入 localStorage |
 | `tools/e2e/mock_api.py` | 与 `server/` 路由契约一致的内存 Mock：注册 / 登录 / refresh、云存档 CAS 与 409 冲突、排行榜、公告、配置；记录请求日志 |
 | `tools/e2e/fixtures.py` | 确定性存档 fixture：固定时间 `2026-01-15 12:00 +08:00`、固定日 / 周键、新号 / 富余 / 装备 / 强化 / 预设 / 满级 / 续行 / 失败 / 副本 / 云端冲突等存档，以及纯 Python 等级经验复算 |
-| `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图 |
+| `tools/e2e/harness.py` | 页面底座：注入假时钟与确定性随机、`navigator.vibrate` / `clipboard` / `wakeLock` 桩；每用例独立 context（390×844、`zh-CN`、`reduced_motion=reduce`）；按钮扫描与唯一 key 归一化、覆盖登记、真实点击、禁用态点击、断言、console / page error 收集、失败截图；`h.warnings` 收集非阻断告警并写入结果 `warnings` 字段 |
+| `tools/e2e/visual.py` | 显示审计与视觉基线：`audit_elements()`（横向溢出 / 可访问名 / 按钮重叠 / 文本截断 / 图片与画布 / 同源资源 2xx / WCAG 对比度）、`check_baseline()`（390×844 截图基线比较）、`pixel_stats()` / `frame_diff()`（像素统计与帧差，3D 用例复用，需 Pillow） |
+| `tools/verify/baselines/visual/` | 10 屏视觉基线：`home/atlas/bag/profile/inn/world/gacha/wardrobe/codex/dungeon.png` + `manifest.json`（`version/viewport/shots{file,sha256}/env.ua`，不含时间 / commit 等易变字段） |
 | `tools/e2e/audio_stub.js` | 确定性 WebAudio 桩（与 `tools/music-test.js` 共用）：Mock `AudioContext` / 参数 / 振荡器 / 噪声源 / 增益 / 滤波器，记录 `window.__audio`（contexts / oscs / sources / gains / starts / stops / resumes / suspends），不产生真实声音 |
 | `tools/e2e/cases.py` | `@case` 注册表、公共断言与 DOM 读取工具（`inner_text`、`row_text`、`label_of`、`wait_title`、`btn_disabled` 等） |
-| `tools/e2e/cases_*.py` | 53 个业务用例：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 / 西行队伍三槽技能 |
+| `tools/e2e/cases_*.py` | 业务用例（本需求新增 4 个：可玩性闭环 / 3D 品质 / 10 屏视觉）：核心 / 云端 / 装备 / 续行结算 / 客栈与玩法 / 取经图与战斗 / 音乐系统 / 西行队伍三槽技能 / 可玩性闭环与脏档 / 3D 品质 / 10 屏视觉审计 |
 | `tools/e2e/report.py` | 汇总报告：按钮流分组、未覆盖清单、JSON 落盘、退出码判定 |
 
 ## 三、运行方式
@@ -53,6 +55,9 @@ XY_E2E_CHROME=/path/to/chrome python3 tools/button-e2e.py
 | `--shots` | 失败截图目录，默认 `.artifacts/button-e2e/shots` |
 | `--case` / `--list` / `--headed` | 子集过滤 / 列出用例 / 有界面运行 |
 | `XY_E2E_CHROME` 或 `CHROME_PATH` | 指定 Chrome / Chromium 可执行文件 |
+| `XY_UPDATE_BASELINES=1` | 仅 `verify_visual_elements`：写 10 屏基线 PNG 到 `tools/verify/baselines/visual/` 并更新 `manifest.json`（不比较）；推荐改用 `bash tools/verify.sh --update-baselines --area visual --reason "原因"`（同时追加 `LEDGER.md`） |
+
+统一入口 `bash tools/verify.sh` 把本套件作为 matrix 的 `browser:buttons` 项调度（含 `--root`、超时/预算、日志收集与报告汇总，详见 `docs/verification.md`）；子集调试与 `--list` 仍直接用 `python3 tools/button-e2e.py`。
 
 Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `channel=chrome` → `/usr/bin/google-chrome`、`/usr/bin/chromium`、`/usr/bin/chromium-browser` → Playwright 自带 Chromium。启动参数含 `--no-sandbox --disable-dev-shm-usage --disable-gpu`。
 
@@ -94,7 +99,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - 禁用按钮不允许只做 `disabled` 检查：用例必须真实点击（`click_disabled` 会先确认 `disabled` / 状态未变化，再尝试点击并断言 `state` 未被改变）。
 - 覆盖按「按钮 key」而非「点击次数」计：同一 key 在多个状态下的点击合并计数，状态分支通过多个 fixture / 用例覆盖。
 
-## 六、用例清单（53 个）
+## 六、用例清单（本需求 57 个：既有 53 + 新增 4；当前工作区另有并行音乐特性的 `music_routes`，`--list` 共 58 个）
 
 | 文件 | 用例（fixture） |
 |---|---|
@@ -106,14 +111,20 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | `cases_battle.py` | `atlas_nav`(fresh) 取经图章节切换 / 全部八十一难图钉 / 锁定 / 战前入口；`battle_controls`(battle_full) 四阵形、三槽技能栏（四角色 12 技能逐一施放：甘露/护身/普度、筋斗云/冲霄/分身连击、天河水阵/畜生道雷罚/天蓬轰击、流沙壁垒/卷帘横扫/不动明王）、头像手动接管不关自动与持久化、倍速、托管、暂停撤退与结算；`battle_kill_exp`(battle_full) 击杀小怪即时经验与日志、升级刷新 HUD 等级（全队一致且 ≥Lv.16）与可访问文案、失败撤退回滚本段击杀经验；`battle_auto_form`(battle_full) 自动托管按推荐自动切阵并进入冷却 / 三槽技能自动进入冷却 / 提示文案 / 手动托管不自动切阵；`battle_3d_smoke`(battle_full) 自动化环境默认回退 2D、强制启用 3D 三画布叠层 / Three.js r187 与模型缓存 / 3D 层尺寸 / 倍速与托管按钮可用 / 战场点按集火选中敌人 / 关闭开关回退 2D；`battle_ring`(battle_full) 护法圈 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层一致、×3 日志出现伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示「唐僧 · 甘露」 |
 | `cases_audio.py` | `music_flow`(fresh) 首屏未手势不建 AudioContext / 客栈·营地·战斗场景切换 / 我的页音乐开关与持久化 / 暂停压低 / 撤退结算乐句回落 / 生命周期挂起恢复 / `?music=0&sound=0` 静音种子；`music_legacy_muted`(legacy_muted) 旧档 `sound=false` 无 `music` 字段迁移为音乐关闭并可手动开启 |
 | `cases_skills.py` | `team_skills`(fresh) 西行队伍三槽技能卡：唐僧 甘露/护身/普度、悟空 筋斗云/冲霄/分身连击；`[data-do="kit"]` 与 `[data-do^="kitpick"]` 数量均为 0（旧技能十式装配入口已移除） |
+| `cases_play.py` | `verify_play_core_loop`(fresh, 30s) 新号核心闭环：整备出发→进战斗、倍速 1→2→3 label 与设置持久化、托管切换、真实点击战场地面、暂停→撤退→失败结算→回营、主 tab 客栈/历练/万象/我的均可到达、reload 后存档保持一致；`verify_play_corrupt_save`(fresh, 20s) 校验存储结构后写入非 JSON 垃圾（回退新号）与极端字段（level=9999/silver=-5/heroes='x'/stage=999/keys=[]，归一为 Lv.120/exp 0/['tang']/stage 1），重载后正常渲染、状态合法且可整备出发进战斗 |
+| `cases_3d.py` | `verify_3d_quality`(battle_full, 45s) 强制 3D 后等待 `info()` 新字段齐全：revision 187、units>0、models≥4、width/height>0、ratio∈[1,2]、pixelWidth/pixelHeight 与 `.bt-3d` canvas.width/height 一致且≈width×ratio、calls/triangles/geometries>0、glError=0、frameMs 有限≥0；`.bt-ground` 两帧截图像素统计（颜色数≥20、非背景 1%–98%、350ms 帧差>0）；`set_viewport_size(360,640)` 后 info 尺寸更新且 canvas 后备尺寸/ratio 一致；`__xyForce3d=false` 后回退 2D |
+| `cases_visual.py` | `verify_visual_elements`(rich, 45s) 依次访问 10 屏（home/atlas/bag/profile/inn/world/gacha/wardrobe/codex/dungeon）并逐屏 `audit_elements`（无致命 issue；对比度 3.0–4.5 记 warning）+ `check_baseline`（UA 一致严格比较差异像素 ≤1.0%，UA 不一致降级 32×32 均值色差 ≤12 并写 `WARN `）；断言 10 屏齐全且致命问题总数为 0 |
 
-当前基线：**53 用例全过、265/265 按钮已点击、未覆盖 0、步骤 670、断言 2001**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 16、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、wardrobe 8、world 3。
+当前基线（2026-12-21 全量实测）：**58 用例全过（本需求 57 + 并行音乐用例 `music_routes`）、265/265 按钮已点击、未覆盖 0、步骤 735、断言 2312、全量耗时 187.9s（187852ms）**。按钮流覆盖：activity 10、atlas 84、bag 51、battle 16、cloud 14、codex 5、dungeon 12、gacha 15、home 9、inn 15、nav 5、profile 8、recovery 6、scout 4、wardrobe 8、world 3。
+
+本轮新增 4 个用例实测：`verify_play_core_loop` 3957ms / 14 步 / 59 断言，`verify_play_corrupt_save` 2137ms / 4 步 / 49 断言，`verify_3d_quality` 3662ms / 2 步 / 44 断言，`verify_visual_elements` 5345ms / 15 步 / 101 断言（10 屏合计可见按钮 118 / 交互元素 128 / 图片 162 / 致命问题 0 / 对比度 warning 11）。全量报告：`.artifacts/button-e2e/report.json`。
 
 ## 七、构建与 CI 接入
 
-- **CI**：`.github/workflows/deploy.yml` 的 `test` job 在 `smoke.sh` 后运行 `python3 tools/button-e2e.py`（复用 GitHub runner 预装 Chrome，无需额外下载浏览器），并总是上传 `.artifacts/button-e2e`（报告与失败截图）；失败则整个 `publish` 不会执行。
-- **APK 构建**：`app/package.json` 的 `build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:buttons`，即用 `--root www` 对刚同步进 APK 的 Web 资源做全量按钮点击门禁；未通过则构建命令失败。`npm run verify:buttons` 可单独复跑。
-- **依赖**：`server/requirements-dev.txt` 固定 `playwright==1.55.0`（CI 安装）；本地已装 Playwright 时直接复用系统 Chrome，无需额外下载浏览器。
+- **统一入口**：`bash tools/verify.sh --full` / `--full --profile ci` 把本套件作为 matrix 的 `browser:buttons` 项执行（全量 57+ 用例、按钮覆盖门禁）；报告与失败截图路径不变，verify 报告汇总在 `.artifacts/verify/<run-id>/`。
+- **CI**：`.github/workflows/deploy.yml` 的 `test` job 安装依赖后单步执行 `bash tools/verify.sh --full --profile ci`（复用 GitHub runner 预装 Chrome，无需额外下载浏览器），并总是上传 `.artifacts/verify` 与 `.artifacts/button-e2e`（报告与失败截图）；失败则整个 `publish` 不会执行。
+- **APK 构建**：`app/package.json` 的 `verify:apk` = `python3 ../tools/verify.py --full --profile apk --root www`；`build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:apk`，对刚同步进 APK 的 Web 资源跑全量浏览器门禁（含视觉基线/3D/按钮覆盖）；未通过则构建命令失败。原 `npm run verify:buttons`（`--root www`）保留可单独复跑。
+- **依赖**：`server/requirements-dev.txt` 固定 `playwright==1.55.0` 与 `pillow==11.0.0`（CI 安装；`visual.py` 的像素统计/基线比较与 `verify_3d_quality` 需要 Pillow，缺失会给出明确错误并失败）；本地已装 Playwright 时直接复用系统 Chrome，无需额外下载浏览器。
 - **产物忽略**：`.artifacts/` 已加入 `.gitignore`。
 
 ## 八、本轮发现并修复的问题
@@ -129,10 +140,15 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 | 时序竞态 | 战斗按真实时间推进：`battle_controls` 跑到悟空第 4 槽时第 28 难第一段已清场进入 `s.delay`，`cast()` 直接返回，legend 停在「此段已过 · 休整回气」 | 用例进入战斗前把本段妖潮加厚、敌方伤害归零（`BALANCE.enemyScale.hp=60` / `atk=0`、`battleCounts=[4,4,4]`），控件断言期间不再清段 |
 | 时序竞态 | 新数值节奏下首杀早于 `battle_kill_exp` 的初始 HUD 等级断言（进入战斗 <1s 已因击杀升到 Lv.16） | 进入战斗后立即 `XY.Battle.pause()` 停帧，断言初始 Lv.15 后真实点击「继续西行」，再等待击杀升级 |
 | 用例同步 | 旧技能十式装配入口下线（`do:kit` / `do:kitpick` 移除）、战斗技能栏由五槽改为三槽；护法圈落地后需覆盖圈参数与甘露扩圈 | 删除 `skill_book_locked` / `skill_book_pick` 用例与 `skill_book` fixture，新增 `team_skills`；`battle_controls` / `battle_auto_form` 对齐三槽文案与 dots；`battle_kill_exp` 改动态等级断言；新增 `battle_ring` |
+| 审计误报 | 显示审计初版在三处误报：①「我的」页 `.panel` 滚动容器内被裁剪到可视区外的按钮（布局盒仍在，但未绘制）被判重叠；②寻宝页闭合 `<details class="fold">` 内按钮（Chrome 以 content-visibility 隐藏但布局盒仍在）被判重叠；③装备/图鉴锁定剪影的「？」占位符（`#8b8676` on `#d9ceb6`，2.33:1，位于 `opacity:.64~.66` 的 locked 容器）被判致命对比度 | `visual.py` 的 `AUDIT_JS` 增加：可见性按与所有 `overflow≠visible` 祖先求交后的裁剪矩形判定（`clippedRect`）；`visible()` 排除闭合 `<details>` 非 `summary` 内容；对比度跳过不含字母/数字/汉字的纯标点装饰占位符（记为已知可改进项）；11 条 3.0–4.5 对比度按规范降为 warning |
+| 3D 用例 | 3D info 新字段断言首次超时，排查为用例侧 JS 谓词取值笔误（非产品缺陷） | 修正 `cases_3d.py` 的谓词后通过：390×372、ratio 1、models 15、calls 36~44、triangles 2.7 万~3.4 万、帧差约 2.6 万 px |
 
 ## 九、已知限制与扩展指南
 
 - 本套件验证浏览器中的 Web 包（同一份 `demo/` 同步为 APK 的 `app/www`），不替代真机安装、启动与人工抽查；MIUI 真机 `adb` 受 `INJECT_EVENTS` 限制无法注入点击，仍以 `install -r` + 启动 + 人工点击为准。
+- **显示审计与视觉基线**（`tools/e2e/visual.py`）：`audit_elements` 检查横向溢出、可见交互元素 bbox≥16 且可访问名非空、同屏按钮重叠≤较小者 25%、文本截断、`img complete && naturalWidth>0`、`canvas` 尺寸>0、同源资源 fetch 全部 2xx、WCAG AA 对比度（<3.0 致命 issue 失败；3.0–4.5 warning 写入 `h.warnings` 与报告 `warnings`，不阻断）。对比度跳过渐变 / 背景图 / 半透明 / disabled / 纯标点装饰（如锁定剪影里的「？」占位符，实测 2.33:1，记为可改进项而非致命）；重叠/可见性按滚动容器裁剪后矩形与闭合 `<details>` 判定，避免误报。
+- **视觉基线**：10 屏 390×844 截图存 `tools/verify/baselines/visual/<screen>.png`，`manifest.json` 记录 `version/viewport/shots{file,sha256}/env.ua`；普通运行基线缺失直接失败（断言提示 `bash tools/verify.sh --update-baselines --area visual --reason "更新原因"`）；UA 与 manifest 一致时严格比较（逐通道差>24 的差异像素 ≤1.0%），UA 不同时降级 32×32 均值色差 ≤12 并 print `WARN `。基线更新经 `bash tools/verify.sh --update-baselines --area visual --reason "..."` 或 `XY_UPDATE_BASELINES=1 python3 tools/button-e2e.py --case verify_visual_elements`，更新记录追加到 `tools/verify/baselines/LEDGER.md` 并随提交评审。
+- **3D 品质**：`verify_3d_quality` 在 `battle_3d_smoke` 基础上补充 `info()` 诊断字段（ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、`.bt-ground` 像素/帧差统计与 360×640 resize 后 canvas 后备尺寸/ratio 断言；依赖 headless Chrome 的 SwiftShader WebGL2。
 - 使用 `prefers-reduced-motion: reduce` 与 390×844 视口保证稳定和速度；360px 窄屏与动效观感由既有静态测试 / 专项巡检覆盖。
 - Canvas 战斗画面像素与真实听感不在此套件断言范围：战斗用例断言战斗状态、技能冷却、按钮文案与结算数据；音乐合成通过 Mock AudioContext 断言共享上下文、场景状态机、调度节点带 stop、duck / cue / 挂起与静音种子，音色与听感仍需人工抽查。
 - **页面层级（最多跳一次）**：新增页面 / 入口 / 按钮必须遵守「主页面（底部五页签）→ 子页面最多 1 次整页跳转」：禁止子页面 → 子页面（第 2 次整页跳转），多级内容改用同页分段（`data-do="seg:<id>"`）/ 页内面板 / 抽屉浮层（规则见 `wiki/Frontend.md`「页面层级（最多跳一次）」与 `AGENTS.md` 硬约束 10）。分段 / 抽屉 / 浮层按钮必须纳入全量点击覆盖，并用 `XY.UI.navInfo()` 断言 `level <= 1`；涉及导航或界面改动须跑 `node tools/nav-test.js` 与 `python3 tools/button-e2e.py`。
@@ -140,5 +156,6 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
   1. 在对应 `cases_*.py` 中用 `@case("名称", "fixture", "说明")` 新增用例，或用例内点击新按钮；
   2. 需要新存档状态时在 `tools/e2e/fixtures.py` 增加 fixture 与存档构造；
   3. 云接口有新路由时在 `tools/e2e/mock_api.py` 补充 Mock；
-  4. 本地 `python3 tools/button-e2e.py --case <名称>` 调试，再跑全量确认覆盖门禁通过；
+  4. 本地 `python3 tools/button-e2e.py --case <名称>` 调试，再跑全量（或 `bash tools/verify.sh --full`）确认覆盖门禁通过；
   5. 在 `docs/button-e2e.md` 的本节与用例清单、`wiki/Testing.md` 同步记录。
+- **新增显示屏**：在 `cases_visual.py` 的 `SCREENS` 与导航序列追加屏幕并调用 `visual.audit_elements(h, name)` / `visual.check_baseline(h, name)`，然后 `bash tools/verify.sh --update-baselines --area visual --reason "新增 <screen> 基线"` 生成基线 PNG 与 manifest 更新，并把记录写入 `LEDGER.md`（已在命令中自动追加）。统一验证入口、五领域映射、钩子与排错见 `docs/verification.md`。

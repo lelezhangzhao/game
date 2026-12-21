@@ -211,6 +211,7 @@ class Harness:
         self.case_clicked = []
         self.assertions = 0
         self.step = 0
+        self.warnings = []
 
     # ---------- 事件 ----------
     def _on_pageerror(self, error):
@@ -553,4 +554,5 @@ def run_case(browser, server, case, shots_dir=None, verbose=False):
         "console_errors": [e["text"] for e in h.console_errors],
         "page_errors": h.page_errors,
         "dialogs": h.dialogs,
+        "warnings": h.warnings,
     }
