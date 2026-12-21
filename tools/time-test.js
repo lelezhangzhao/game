@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+// 图字（glyphs.js）加载后 #screen 内文字被 .gx 块包裹：断言前还原 .sr-only 原文（架构 §2.10）
+const ungx = s => String(s).replace(/<span class="gx"[\s\S]*?<\/span><\/span>/g, m => { const k = m.match(/<span class="sr-only">([\s\S]*?)<\/span>/); return k ? k[1] : ''; });
 
 // 固定帧时钟 + 最小 DOM/Field/UI/Settings 桩（与 battle-test.js 同款）
 global.performance = { now: () => 0 };
@@ -25,7 +27,7 @@ global.document = { getElementById: () => rootEl };
 global.requestAnimationFrame = fn => { frame = fn; return 1; };
 global.cancelAnimationFrame = () => { frame = null; };
 const ROOT = path.join(__dirname, '..');
-for (const file of ['data', 'meta', 'state', 'battle']) {
+for (const file of ['data', 'meta', 'state', 'glyphs', 'battle']) {
   const name = path.join(ROOT, 'demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -393,13 +395,13 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
 
   // 6.1 profile 页 autoNext 开关：真实点击回调翻转设置并保存
   XY.UI.profile();
-  match(screenStub.innerHTML, /自动续关/, '我的页应展示自动续关开关');
-  ok(screenStub.innerHTML.includes('data-do="toggle:autoNext"'), '我的页应有 toggle:autoNext 按钮');
-  ok(screenStub.innerHTML.includes('>关<'), 'autoNext 默认关，按钮文案应为“关”');
+  match(ungx(screenStub.innerHTML), /自动续关/, '我的页应展示自动续关开关');
+  ok(ungx(screenStub.innerHTML).includes('data-do="toggle:autoNext"'), '我的页应有 toggle:autoNext 按钮');
+  ok(ungx(screenStub.innerHTML).includes('>关<'), 'autoNext 默认关，按钮文案应为“关”');
   screenStub.onclick({ target: { closest: () => ({ dataset: { do: 'toggle:autoNext' } }) } });
   eq(prefs2.autoNext, true, '点击自动续关开关应翻转 prefs.autoNext');
   eq(settings2.saved, 1, '翻转自动续关应保存设置');
-  ok(screenStub.innerHTML.includes('>开<'), '翻转后按钮文案应为“开”');
+  ok(ungx(screenStub.innerHTML).includes('>开<'), '翻转后按钮文案应为“开”');
   screenStub.onclick({ target: { closest: () => ({ dataset: { do: 'toggle:autoNext' } }) } });
   eq(prefs2.autoNext, false, '再次点击应翻回 false');
   eq(settings2.saved, 2);
@@ -446,9 +448,9 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
     ok(s.level > 1, '首通第 28 难经验应升级');
     ok(s.silver >= 320 + 500, '结算银两应至少 +500');
     eq(lastWrite && lastWrite.run, null, '结算存档应清除 run');
-    ok(screenStub.innerHTML.includes('第二十八难 · 已渡'), '结算页标题应为“第二十八难 · 已渡”');
-    ok(screenStub.innerHTML.includes('data-do="map"'), '结算页应有自选关卡按钮');
-    ok(screenStub.innerHTML.includes('前往下一难'), '结算页主按钮应为“前往下一难”');
+    ok(ungx(screenStub.innerHTML).includes('第二十八难 · 已渡'), '结算页标题应为“第二十八难 · 已渡”');
+    ok(ungx(screenStub.innerHTML).includes('data-do="map"'), '结算页应有自选关卡按钮');
+    ok(ungx(screenStub.innerHTML).includes('前往下一难'), '结算页主按钮应为“前往下一难”');
     match(toastStub.textContent, /等级提升/, '升级应弹出等级提升提示');
   }
 
@@ -488,9 +490,9 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
     eq(starts.length, 0, '重游旧关不应自动续行');
     eq(s.run, null, '重游旧关结算应清除 run');
     eq(s.stage, 29, '重游旧关不应推进当前难');
-    ok(screenStub.innerHTML.includes('第二十八难 · 已渡'), '重游结算标题应为“第二十八难 · 已渡”');
-    ok(screenStub.innerHTML.includes('再次挑战'), '重游结算主按钮应为“再次挑战”');
-    ok(!screenStub.innerHTML.includes('下一难'), '重游结算不应显示“下一难”');
+    ok(ungx(screenStub.innerHTML).includes('第二十八难 · 已渡'), '重游结算标题应为“第二十八难 · 已渡”');
+    ok(ungx(screenStub.innerHTML).includes('再次挑战'), '重游结算主按钮应为“再次挑战”');
+    ok(!ungx(screenStub.innerHTML).includes('下一难'), '重游结算不应显示“下一难”');
     prefs2.autoNext = false;
   }
 
@@ -501,16 +503,16 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
     starts.length = 0;
     XY.UI.end(false, 500, makeStats());
     eq(s.run.failed, true, '失败后 run.failed 应为 true');
-    ok(screenStub.innerHTML.includes('全队倒下'), '失败应进入恢复页');
-    ok(screenStub.innerHTML.includes('香火复活'), '失败恢复页主按钮应为“香火复活”');
+    ok(ungx(screenStub.innerHTML).includes('全队倒下'), '失败应进入恢复页');
+    ok(ungx(screenStub.innerHTML).includes('香火复活'), '失败恢复页主按钮应为“香火复活”');
     eq(s.cleared[28], undefined, '失败不应标记通关');
     eq(s.stage, 28, '失败不应推进当前难');
     const silverBefore = s.silver;
     screenStub.onclick({ target: { closest: () => ({ dataset: { do: 'leave' } }) } });
     eq(s.run, null, '结算回营应清除 run');
     eq(s.silver, silverBefore + 250, '失败结算应返还 50% 已获银两 (500→250)');
-    ok(screenStub.innerHTML.includes('第二十八难 · 回营'), '失败结算页标题应为“第二十八难 · 回营”');
-    ok(screenStub.innerHTML.includes('再次挑战'), '失败结算主按钮应为“再次挑战”');
+    ok(ungx(screenStub.innerHTML).includes('第二十八难 · 回营'), '失败结算页标题应为“第二十八难 · 回营”');
+    ok(ungx(screenStub.innerHTML).includes('再次挑战'), '失败结算主按钮应为“再次挑战”');
     eq(lastWrite && lastWrite.run, null, '失败结算应写档清除 run');
   }
 }
