@@ -7,43 +7,43 @@
   "shots": {
     "atlas": {
       "file": "atlas.png",
-      "sha256": "20e63415b31deb2ddd7747c7ba4b80d62232a778f6011bddf50846831ab624bc"
+      "sha256": "1ccc767e90d09700fa72f77f4bdc007a166f1125d3eb6a06e361d99c2c9b6870"
     },
     "bag": {
       "file": "bag.png",
-      "sha256": "e5cc3c85bbbcd43b5ae429f4c5225b1ee5b1d26ff6a2a054c9f8e014528f92c7"
+      "sha256": "2433a683abeb5fe8f9543f6270ef4fa5aa6314b5beb014ac812f60e7f67b5bed"
     },
     "codex": {
       "file": "codex.png",
-      "sha256": "11566d7ea5586bb98904f8436de0c547f234fb6f8ffa6beda13c60aa3b10da7f"
+      "sha256": "e4d45fee0141173541c27a57e2b7468c95caf95c2a4e024f009f40c53a1abf7b"
     },
     "dungeon": {
       "file": "dungeon.png",
-      "sha256": "6bcf6d5a3ff71b67b6e19752bcc492b49123b37977262814e3cfe9ec598e126a"
+      "sha256": "8efb4eb2f8ea0cd7060195dfbdc748cd7821d10a2beb6819ff6250214d74f691"
     },
     "gacha": {
       "file": "gacha.png",
-      "sha256": "1cb8c59c65f712c794248a1f21295ae49ffd97d460aaf9ad01e19838b518051f"
+      "sha256": "21d75cab0547c1cb1759fd8a92a6a6ac778443b64e0afd980566eb8b18a00aee"
     },
     "home": {
       "file": "home.png",
-      "sha256": "41bb9c9933e95edd4e85e78b9a12ca66e12ced54f757f512472d6f1291d05846"
+      "sha256": "a34fcbb12019e4804c15919ef5cfd368dd94babf08ce36706f6748f720b42420"
     },
     "inn": {
       "file": "inn.png",
-      "sha256": "6e1249d7830d3cc448ee593acceeae59d70d4837205fc9bb4e80175c13a3c036"
+      "sha256": "753612d98b8a57cffc3fed30ab4c10a5e35b2ca1ae4fb05b254ea1ca5a5ac866"
     },
     "profile": {
       "file": "profile.png",
-      "sha256": "7e315f1408a89c97aa35351443c5d741bc76d4a582c4d8ee91ae56089fa2ae51"
+      "sha256": "c36ad7284b01d63206c2a9fbcba77db317d7e19960e871e6e9d5b202802ba5a1"
     },
     "wardrobe": {
       "file": "wardrobe.png",
-      "sha256": "51f4cc2f6063d072a048d556c1b8ec8cc3530bff6978e6ae47bf5d74a33db614"
+      "sha256": "2f0546c1b1c98ce4a2839d536622cab317a9e4a12344100cc354f36d8352ab71"
     },
     "world": {
       "file": "world.png",
-      "sha256": "bc92eee98290482bc4b6db5fbfd1dba0dc8876551a5213ce8aff2c0efc7fa6a3"
+      "sha256": "3d4c79051194fcdd81c70fbe68ef4866a19b5aa05eead8c59bcf1157eb09eaf1"
     }
   },
   "env": {
