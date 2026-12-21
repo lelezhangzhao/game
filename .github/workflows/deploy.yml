@@ -36,6 +36,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r server/requirements.txt -r server/requirements-dev.txt
 
+      - name: Install CJK fonts for visual baselines
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-noto-cjk fonts-noto-cjk-extra fonts-noto-color-emoji \
+            fonts-arphic-ukai fonts-arphic-uming fonts-droid-fallback
+
       - name: Unified verify (full, ci profile)
         run: bash tools/verify.sh --full --profile ci
 

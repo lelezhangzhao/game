@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -94,6 +95,18 @@ def _combine_output(stdout, stderr):
             text += "\n"
         text += part
     return text
+
+
+_UNSAFE_LOG_CHARS = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def safe_log_name(item_id):
+    """将 item id 安全化为可用于日志文件名的字符串（跨平台 / CI artifact 兼容）。
+
+    例：browser:buttons → browser-buttons，node:auto-chain → node-auto-chain。
+    """
+    stem = _UNSAFE_LOG_CHARS.sub("-", str(item_id)).strip("-")
+    return stem or "item"
 
 
 def _load_matrix_or_none(repo_root):
@@ -421,7 +434,7 @@ def cmd_run(repo_root, matrix, args):
         cmd = list(item["cmd"])
         if item.get("browser") and root is not None:
             cmd.extend(["--root", str(root)])
-        log_path = logs_dir / ("%s.log" % item["id"])
+        log_path = logs_dir / ("%s.log" % safe_log_name(item["id"]))
         env = os.environ.copy()
         env["XY_VERIFY_RUN_ID"] = run_id
         env["PYTHONUNBUFFERED"] = "1"

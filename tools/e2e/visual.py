@@ -17,7 +17,19 @@ CURRENT_DIR = REPO_ROOT / ".artifacts" / "button-e2e" / "visual" / "current"
 VIEWPORT = {"width": 390, "height": 844}
 CHANNEL_TOLERANCE = 24          # 差异像素判定：任一 RGB 通道差 > 24
 MAX_DIFF_RATIO = 0.01           # 严格比较：差异像素占比 <= 1.0%
-DOWNGRADE_MAX_MEAN_DIFF = 12    # UA 不一致降级：32×32 均值色块最大通道差 <= 12
+# UA 不一致降级比较（32×32 均值色块）阈值依据，均为本机实测（基线 = Chrome 133）：
+# - CI 已安装本机同款中文字体包（fonts-noto-cjk / fonts-noto-cjk-extra / fonts-noto-color-emoji /
+#   fonts-arphic-ukai / fonts-arphic-uming / fonts-droid-fallback），字体与基线一致；
+# - 仅浏览器版本差异（Chromium 140，字体齐全）10 屏：mean_diff ≤ 0.42、max_diff ≤ 16、强差异块 0%；
+# - 基线 10 屏中最相似的不同页（profile vs codex）：mean_diff 15.14、强差异块 4.98%，
+#   其余跨页对更不相似；
+# - 错误页面（基线 home vs bag）：mean_diff 72.22、强差异块 584/1024=57.03%，max_diff 208。
+# 阈值取 mean_diff ≤ 12 且强差异块占比 ≤ 3%：高于版本差异与字体重排噪声，低于最相似跨页
+# （15.14 / 4.98%）避免漏报错页或局部回归；两项任一超出即判定失败。
+# 缺 CJK 字体的环境请先安装上述字体包；缺字体导致的重排/豆腐字可能超出阈值而失败属于预期。
+DOWNGRADE_MAX_MEAN_DIFF = 12       # UA 不一致降级：32×32 均值色块最大通道差均值 <= 12
+DOWNGRADE_OUTLIER_BLOCK_DIFF = 48  # 强差异块判定：单块最大通道差 > 48
+DOWNGRADE_MAX_OUTLIER_RATIO = 0.03  # 强差异块占比 <= 3%
 UPDATE_CMD = 'bash tools/verify.sh --update-baselines --area visual --reason "更新原因"'
 PIL_HINT = "缺少 Pillow（PIL）：无法执行视觉像素审计与基线比较，请安装：pip install pillow==11.0.0"
 
@@ -94,7 +106,13 @@ def frame_diff(a, b):
 
 
 def _mean_grid_diff_32(a, b, size=32):
-    """降级比较：两图缩到 32×32 均值色块，返回最大单通道色差与平均色差。"""
+    """降级比较：两图缩到 32×32 均值色块，返回最大/平均色差与强差异块统计。
+
+    - max_diff：所有块单块最大通道差的最大值（仅用于报告）
+    - mean_diff：所有块单块最大通道差的均值
+    - outlier_blocks / outlier_ratio：单块最大通道差 > DOWNGRADE_OUTLIER_BLOCK_DIFF 的块数与占比
+      （缺字体/渲染差异只影响少数文字局部块，真实 UI 回归会造成大面积强差异块）
+    """
     Image, _ = _pil()
     ia = Image.open(str(a)).convert("RGB")
     ib = Image.open(str(b)).convert("RGB")
@@ -105,13 +123,32 @@ def _mean_grid_diff_32(a, b, size=32):
     gb = list(ib.resize((size, size), resample).getdata())
     max_diff = 0
     total_diff = 0
+    outlier_blocks = 0
     for pa, pb in zip(ga, gb):
         d = max(abs(pa[0] - pb[0]), abs(pa[1] - pb[1]), abs(pa[2] - pb[2]))
         if d > max_diff:
             max_diff = d
+        if d > DOWNGRADE_OUTLIER_BLOCK_DIFF:
+            outlier_blocks += 1
         total_diff += d
-    mean_diff = total_diff / float(len(ga)) if ga else 0.0
-    return {"max_diff": max_diff, "mean_diff": mean_diff, "blocks": len(ga)}
+    blocks = len(ga)
+    mean_diff = total_diff / float(blocks) if blocks else 0.0
+    return {
+        "max_diff": max_diff,
+        "mean_diff": mean_diff,
+        "blocks": blocks,
+        "outlier_blocks": outlier_blocks,
+        "outlier_ratio": (outlier_blocks / float(blocks)) if blocks else 0.0,
+        "outlier_diff": DOWNGRADE_OUTLIER_BLOCK_DIFF,
+    }
+
+
+def _downgrade_pass(grid):
+    """UA 不一致降级判定：全局平均色差与强差异块占比需同时满足阈值。"""
+    return (
+        grid["mean_diff"] <= DOWNGRADE_MAX_MEAN_DIFF
+        and grid["outlier_ratio"] <= DOWNGRADE_MAX_OUTLIER_RATIO
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -534,8 +571,9 @@ def check_baseline(h, screen):
     - 截图落盘 `.artifacts/button-e2e/visual/current/<screen>.png`（390×844）；
     - `XY_UPDATE_BASELINES=1`：写入 `tools/verify/baselines/visual/<screen>.png` 并更新 manifest；
     - 普通运行：基线缺失直接失败并提示更新命令；UA 与 manifest 一致时严格比较
-      （通道差 > 24 记差异像素，占比 <= 1.0%）；UA 不同时降级 32×32 均值色差 <= 12，
-      并打印 `WARN ` 与写入 h.warnings。
+      （通道差 > 24 记差异像素，占比 <= 1.0%）；UA 不同时降级为 32×32 均值色块组合指标：
+      全局平均色差 <= DOWNGRADE_MAX_MEAN_DIFF 且强差异块（单块最大通道差 > 48）占比
+      <= DOWNGRADE_MAX_OUTLIER_RATIO，并打印 `WARN ` 与写入 h.warnings。
     """
     _pil()
     page = h.page
@@ -608,15 +646,28 @@ def check_baseline(h, screen):
         return {"screen": screen, "mode": "strict", "diff_pixels": diff["diff_pixels"], "diff_ratio": diff["diff_ratio"]}
 
     grid = _mean_grid_diff_32(current, baseline)
+    detail = (
+        "mean_diff=%.2f（阈值 ≤%d）、max_diff=%s、强差异块(>%d)=%d/%d（%.2f%%，阈值 ≤%.1f%%）、当前 UA=%r / 基线 UA=%r"
+        % (
+            grid["mean_diff"], DOWNGRADE_MAX_MEAN_DIFF, grid["max_diff"],
+            DOWNGRADE_OUTLIER_BLOCK_DIFF, grid["outlier_blocks"], grid["blocks"],
+            grid["outlier_ratio"] * 100.0, DOWNGRADE_MAX_OUTLIER_RATIO * 100.0,
+            ua, manifest_ua,
+        )
+    )
     h.expect(
-        grid["max_diff"] <= DOWNGRADE_MAX_MEAN_DIFF,
-        "视觉基线降级比较失败 [%s]：32×32 均值色块最大差 %s > %d（UA 不一致：当前 %r / 基线 %r）；若为有意 UI 改动请运行：%s"
-        % (screen, grid["max_diff"], DOWNGRADE_MAX_MEAN_DIFF, ua, manifest_ua, UPDATE_CMD),
+        _downgrade_pass(grid),
+        "视觉基线降级比较失败 [%s]：%s；若为有意 UI 改动请运行：%s" % (screen, detail, UPDATE_CMD),
     )
-    msg = (
-        "视觉基线降级比较（UA 不一致）[%s]：32×32 均值色块最大差 %s ≤ %d（平均 %.2f），尺寸 %r"
-        % (screen, grid["max_diff"], DOWNGRADE_MAX_MEAN_DIFF, grid["mean_diff"], tuple(cur_img.size))
-    )
+    msg = "视觉基线降级比较（UA 不一致）[%s]：%s，尺寸 %r" % (screen, detail, tuple(cur_img.size))
     h.warnings.append(msg)
     print("WARN " + msg)
-    return {"screen": screen, "mode": "downgrade", "max_diff": grid["max_diff"], "mean_diff": grid["mean_diff"]}
+    return {
+        "screen": screen,
+        "mode": "downgrade",
+        "max_diff": grid["max_diff"],
+        "mean_diff": grid["mean_diff"],
+        "outlier_blocks": grid["outlier_blocks"],
+        "outlier_ratio": grid["outlier_ratio"],
+        "blocks": grid["blocks"],
+    }
