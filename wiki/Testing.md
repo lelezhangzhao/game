@@ -1,16 +1,61 @@
 # 测试与质量门禁
 
-## CI 门禁（`.github/workflows/deploy.yml` → `test` job）
+## CI 门禁（统一验证入口）
 
-1. `pip install -r server/requirements.txt -r server/requirements-dev.txt`
-2. `bash tools/check-js.sh`（`demo/js/*.js` 语法检查）
-3. 15 套 node 回归：
+统一入口：`bash tools/verify.sh`（= `python3 tools/verify.py`），单一事实源 `tools/verify/matrix.json`：
+**24 项** = `syntax` + **20 套 node** + `pytest` + `smoke` + `browser:buttons`。每次修改后都跑这一套验证；
+CLI 契约、影响面选择、基线治理与排错见 `docs/verification.md`，按钮 e2e 口径见 `docs/button-e2e.md`。
+
+**模式与 profile**
+
+- `--fast`：5 项（`syntax` + `node:difficulty` / `node:time` / `node:playability` / `node:field3d`），≤60s，`pre-commit` 用。
+- `--changed`（默认）：按改动路径影响面选择；涉及 `demo/**` 必含全量按钮 e2e 与四套领域 node；受保护/未知路径强制 full。
+- `--full`：全部 24 项（CI / 发版前）。
+- `--profile apk|ci|release`：`apk` 只跑 `browser:buttons`，默认 `--root app/www`。
+
+**其它参数**：`--list`、`--explain`、`--self-test`（76 项检查）、`--item`、
+`--update-baselines --area difficulty|visual|all --reason TEXT`、`--pre-push-check`。
+
+**退出码**：`0` 通过 / `1` 项失败 / `2` 环境错误 / `3` 门禁问题（覆盖门禁 / selfcheck / pre-push 等）。
+
+**报告**：`.artifacts/verify/<run-id>/report.json`、`report.html`、
+`logs/<safe-item-id>.log`（item id 中 `:` 替换为 `-`，如 `browser-buttons.log`）；
+`.artifacts/verify/latest.json` 供 `--pre-push-check` 使用；`.artifacts/` 不入库。
+
+**钩子**：`.githooks/pre-commit` 执行 `bash tools/verify.sh --fast`；`.githooks/pre-push` 执行
+`python3 tools/verify.py --pre-push-check`（要求 `latest.json` 指向报告 `verdict=PASS`、`git_head == HEAD`、
+`dirty == false`、`mode ∈ {changed, full}`）；安装：`git config core.hooksPath .githooks`。
+
+**CI（`.github/workflows/deploy.yml` → `test` job）**：安装 `server/requirements.txt` +
+`server/requirements-dev.txt`（含 `playwright==1.55.0`、`pillow==11.0.0`）并安装 CJK 字体
+（`fonts-noto-cjk`、`fonts-noto-cjk-extra`、`fonts-noto-color-emoji`、`fonts-arphic-ukai`、`fonts-arphic-uming`、
+`fonts-droid-fallback`）后，**单步**执行 `bash tools/verify.sh --full --profile ci`（取代原逐条
+check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.artifacts/verify` 与
+`.artifacts/button-e2e`（`if: always`）。
+
+**领域（areas）**：`difficulty`（难度）、`playability`（可玩性）、`time`（时间）、`3d`（3D 效果）、
+`display`（逐元素显示）、`foundation`（基础门禁）。五领域映射摘要（详见 `docs/verification.md` 第四节）：
+
+| 领域 | 主要载体 |
+|---|---|
+| difficulty（难度） | `node:difficulty`（fast）+ `node:battle` / `level` / `dungeon` / `skill` + 战斗浏览器用例 |
+| playability（可玩性） | `node:playability`（fast）+ `node:time` / `meta` / `gacha` / `fashion` / `meta-ui` / `bag-ui` / `support` / `auto-chain` + `verify_play_core_loop` / `verify_play_corrupt_save` + 按钮覆盖门禁 |
+| time（时间） | `node:time`（fast）+ `node:meta` / `battle` + 时间相关浏览器用例 |
+| 3d（3D 效果） | `node:field3d`（fast）+ `node:effect` + `verify_3d_quality` / `battle_3d_smoke` |
+| display（逐元素显示） | `node:icon` / `meta-ui` / `fashion` / `ring` / `bag-ui` / `glyph` + `smoke` + `verify_visual_elements`（逐元素审计 + 视觉基线） |
+| foundation（基础门禁） | `syntax` + 20 套 node + `pytest` + `smoke` |
+
+## 24 项矩阵（`tools/verify/matrix.json`）
+
+### 20 套 node 回归
+
+既有 15 个脚本 + 新增 5 个（`difficulty-test.js`、`time-test.js`、`playability-test.js`、`field3d-test.js`、`glyph-test.js`）：
 
 | 脚本 | 覆盖 |
 |---|---|
 | `auto-chain-test.js` | 自动连推/续行 |
 | `battle-test.js` | 战斗规则、冷却、阵型、击杀小怪即时经验与失败回滚 |
-| `ring-test.js` | 护法圈回归（node 第 15 套）：AC-1 抖动/排序、逼近与硬墙、hitAt 节流、圈参数与形态优先级（focus ×1.3 比值判据）、第八十一难 scroll 圈伤 |
+| `ring-test.js` | 护法圈回归：AC-1 抖动/排序、逼近与硬墙、hitAt 节流、圈参数与形态优先级（focus ×1.3 比值判据）、第八十一难 scroll 圈伤 |
 | `support-test.js` | 三技与技能栏图标回归：四英雄固定本命/战技/绝技三槽、唐僧甘露/护身/普度、冷却制、每场限次与旧档兼容 |
 | `level-test.js` | 120 级经验与成长、击杀小怪经验规则 |
 | `meta-test.js` | 签到/活跃/离线/时间键 |
@@ -23,10 +68,18 @@
 | `bag-ui-test.js` | 装备页 UI 与状态层（十槽左 5 右 5 布局 / 专属七槽与公共三槽归属、公共首饰库佩戴/卸下/调配/一键最优、旧档迁移与入队继承、强化随首饰走、预设调配、掉落判重折银与奖励文案 / 槽位套装 30 套、品阶三阶、双戒共鸣、旧档回填、图录与热更） |
 | `music-test.js` | 音乐系统：23 页独立曲台账与 MP3 资源（存在/大小/总量 ≤4.6MB）、资产路径异步解码与双 deck 交叉淡化/loopEnd=loopSec/预取/失败回退、共享 AudioContext、未手势不建上下文、全场景幂等/切换、duck、挂起恢复、结算曲、URL 静音与 `?music=synth` 强制合成 |
 | `skill-test.js` | 三技回归：四英雄固定 3 技（本命/战技/绝技）、12 枚 3D 技能图标、异宝仅属性、十式书/装配退场 |
+| `difficulty-test.js` | 多养成档（normal/weak/strong）× 多 seed × 代表关难度模拟（胜负/耗时/最低血量/阵亡/战力曲线），与基线 `tools/verify/baselines/difficulty.json`（21 metrics）比较漂移带（win 不回退、elapsed ±20%、minHp ±0.15、teamPower ±8%）；189 条硬断言 + 84 条基线比较 |
+| `time-test.js` | 05:00 日/周刷新边界、重复 tick 幂等、离线 8h/月卡 12h/月卡+终身 16h 封顶与领取幂等、倍速/步长上限、自动续关节奏（189 断言） |
+| `playability-test.js` | 坏档 fuzz 46 例归一、81 难可达、解锁/奖励幂等、无 NaN/Infinity、存档 roundtrip（16261 断言；12 条 GAP WARN 非阻断） |
+| `field3d-test.js` | three 离线包与加载顺序、`info()` 诊断字段（ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、无 THREE 时安全回退 |
+| `glyph-test.js` | 图字注册表与 `XY.Glyph` 回归（14/14 用例；并行提交新增、已纳入 matrix 第 20 套） |
 
-4. `cd server && python -m pytest -q`（当前 19 passed）
-5. `bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）
-6. `python3 tools/button-e2e.py`（全按钮真实点击 e2e，53 用例 / 265 按钮覆盖门禁 / 2001 断言；复用 runner 预装 Chrome），报告与失败截图由 `actions/upload-artifact@v4` 上传 `.artifacts/button-e2e`
+### 其余 4 项
+
+- `syntax`：`bash tools/check-js.sh`（`demo/js/*.js` 语法检查）。
+- `pytest`：`cd server && python -m pytest -q`（当前 19 passed）。
+- `smoke`：`bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）；已纳入 matrix `smoke` 项，仍可单跑。
+- `browser:buttons`：全按钮真实点击 e2e（**58 用例 / 265 按钮 / 0 未覆盖 / 735 步 / 2312 断言 / 全量约 188s**；265 按钮覆盖门禁，本需求新增 4 用例 + 并行音乐 `music_routes` 1 + 原 53 个），经 `bash tools/verify.sh --full` 调度，见下节与 `docs/button-e2e.md`。
 
 ## 全按钮真实点击 e2e
 
@@ -35,7 +88,8 @@
 - 入口 `python3 tools/button-e2e.py`（`--root`/`--case`/`--list`/`--headed`）；退出码 0 通过 / 1 用例失败 / 2 环境错误 / 3 有未覆盖按钮。
 - 同源单服务器（静态 + `/xiyou/api/v1` 内存 Mock）+ 确定性时间与随机 + 每用例独立 context；390×844、`zh-CN`、`reduced_motion=reduce`。
 - 扫描 `#screen` 全部可见 `button` 并归一化 key，全量运行要求发现集合全部被真实点击；禁用按钮用 `click_disabled` 验证不可改变状态。
-- APK 构建：`app/package.json` 的 `build:android` 在 gradle 构建后自动执行 `npm run verify:buttons`（`--root www`），未通过则构建失败；CI 中该步骤失败则不会发布 Release。
+- 统一验证与新增四用例：`browser:buttons` 在 `bash tools/verify.sh --full`（`--changed` 命中 `demo/**` 时亦必选）内执行；本需求新增 4 个用例：`verify_play_core_loop`（新号核心闭环）、`verify_play_corrupt_save`（坏档恢复）、`verify_3d_quality`（3D 诊断/像素/帧差/resize/回退）、`verify_visual_elements`（10 屏逐元素显示审计 + 视觉基线；`audit_elements` 审计横向溢出 / 交互元素 bbox≥16 且可访问名非空 / 同屏按钮重叠≤25% / 文本截断 / 图片与画布 / 同源资源 2xx / WCAG 对比度（<3.0 致命、3.0–4.5 warning 写入 `h.warnings`））。视觉基线 `tools/verify/baselines/visual/`（10 屏 390×844 PNG + `manifest.json`，UA 一致严格 diff≤1.0%；UA 不同降级 32×32 块：mean≤12 且强差异块（>48）占比≤3%，打 `WARN ` 并写 `h.warnings`；依赖 CJK 字体，CI 已安装）；难度基线 `tools/verify/baselines/difficulty.json`；台账 `tools/verify/baselines/LEDGER.md`（`--update-baselines` 自动追加，含 difficulty / visual 两条 initial baseline）；更新走 `bash tools/verify.sh --update-baselines --area difficulty|visual|all --reason "..."`。e2e 报告在 `.artifacts/button-e2e/report.json`、失败截图在 `.artifacts/button-e2e/shots/`，随 verify 报告经 artifact 上传；详见 `docs/verification.md`。
+- APK 构建：`app/package.json` 的 `build:android` 末尾执行 `npm run verify:apk`（= `python3 ../tools/verify.py --full --profile apk --root www`，统一入口包装全量浏览器套件，`apk` profile 只跑 `browser:buttons`、默认 `--root app/www`），未通过则构建失败、不得发布；旧 `npm run verify:buttons` 保留可单独复跑。
 - 3D 用例 `battle_3d_smoke`：默认校验自动化 / SwiftShader 环境回退 2D；再以 `window.__xyForce3d=true` 强制进入 3D 战场，校验三画布叠层、模型与骨骼实例、3D 层尺寸、倍速与托管按钮可用、战场点按可集火选中敌人，以及关闭开关后回退 2D。
 - 音乐路由用例：`music_flow` 覆盖手势解锁/场景切换/开关持久化/暂停压低/撤退进 recovery→settleFail→营地/生命周期挂起/URL 静音；`music_routes` 逐页断言 camp/atlas/prep/team/bag/profile/cloud/inn/sign/offline/dungeon/world/gacha/wardrobe/codex 等页面专属曲生效。
 - 护法圈与新三槽用例：`battle_ring` 校验 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层、×3 日志伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示；`battle_controls` / `battle_auto_form` 对齐三槽技能文案与 dots；`battle_kill_exp` 动态等级断言（全队一致且 ≥Lv.16）；`team_skills` 校验西行队伍三槽技能卡并断言旧技能十式装配入口（`do:kit` / `do:kitpick`）已移除。
@@ -60,8 +114,8 @@
 
 ## 前端测试建议（按优先级）
 
-1. **脏存档模糊测试**：畸形 JSON（缺字段、错误类型、越界 `q`、非法 `heroes`、字符串 `silver`、`__proto__` 键、超大数组）→ 断言不抛异常、可回退 `:bak`/`fresh()`、输出满足归一化不变量。
-2. **帧循环回归**：可注入时钟模拟 ×3 速连推 10 关，断言仅 1 条活跃 rAF、无跨战斗时间跳跃、`stop/pause` 后无残留。
+1. **脏存档模糊测试**：畸形 JSON（缺字段、错误类型、越界 `q`、非法 `heroes`、字符串 `silver`、`__proto__` 键、超大数组）→ 断言不抛异常、可回退 `:bak`/`fresh()`、输出满足归一化不变量。→ **已落地**：`tools/playability-test.js`（坏档 fuzz 46 例归一）+ 浏览器用例 `verify_play_corrupt_save`（坏档恢复）已覆盖。
+2. **帧循环回归**：可注入时钟模拟 ×3 速连推 10 关，断言仅 1 条活跃 rAF、无跨战斗时间跳跃、`stop/pause` 后无残留。→ **部分已覆盖**：`tools/auto-chain-test.js` / `tools/time-test.js` 覆盖自动续关节奏、步长与倍速上限；单 rAF / 跨战斗时间跳跃 / stop/pause 残留仍未覆盖。
 3. **快照 → 归一化等价性**：配合存档版本迁移表。
 4. **抽卡统计**：固定 RNG 序列验证 60 抽必神、十连必灵、新手 10 抽、重复转灵蕴、周重置。
 5. **经济不变量**：随机 1000 次掉落/强化/一键强化，断言银两与强化符不为负、预算上限生效。
@@ -69,6 +123,8 @@
 7. **渲染转义烟测**：注入 `<img onerror>`、`"` 的存档数据，断言输出无未转义 `<`/`"`。
 
 ## 待补的 CI 检查
+
+统一验证系统已接入 CI 单步（`bash tools/verify.sh --full --profile ci`）与 APK `verify:apk`（见 `docs/verification.md`），原逐条 check-js / node / pytest / smoke / button-e2e 步骤已由统一入口取代。以下检查仍未接入：
 
 - 版本一致性校验（`XY.VERSION` vs `app/package.json` vs `build.gradle` vs `deploy/apk/index.html` vs `privacy.html`）。
 - `pack.sh` 产物冒烟（必需文件存在、无 `.env`）。
