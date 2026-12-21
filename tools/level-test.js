@@ -151,9 +151,9 @@ assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => XY.HEROES[id].third && 
 assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => XY.HEROES[id].ult.cd > 0), '所有绝技应配置冷却');
 assert.ok(['tang', 'wukong', 'bajie', 'sha'].every(id => !('rage' in XY.HEROES[id])), '角色数据不应再有 rage 字段');
 
-// 8) 全仓中文禁用字扫描：排除历史目录/第三方/二进制（门禁自身用码点构造，避免自命中）。
+// 8) 全仓中文禁用字扫描：排除历史目录/历史原型与方案文档目录/第三方/二进制（门禁自身用码点构造，避免自命中）。
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.qoder', 'results', 'dist', 'server', 'app', 'android',
-  '.trae-html-share-packages', '.tmp-check', '.artifacts', '__pycache__', 'vendor']);
+  '.trae-html-share-packages', '.tmp-check', '.artifacts', '__pycache__', 'vendor', 'xiyou-journey']);
 const SKIP_EXT = new Set(['.webp', '.png', '.jpg', '.jpeg', '.gif', '.ico', '.apk', '.zip', '.jar', '.woff', '.woff2', '.ttf', '.mp3', '.ogg']);
 const rootDir = path.join(__dirname, '..');
 const hits = [];
