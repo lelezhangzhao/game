@@ -387,7 +387,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
     <div class="sw"><div class="chipbox" style="background:#efe8d8"></div><b>旧纸</b><em>凹槽、进度底、禁用</em></div>
     <div class="sw"><div class="chipbox" style="background:#1f1b16"><span>#1F1B16</span></div><b>墨</b><em>文字、边框、敌人</em></div>
     <div class="sw"><div class="chipbox" style="background:#a8322a"><span>#A8322A</span></div><b>朱砂</b><em>唯一操作色：主按钮、集火、就绪、危险</em></div>
-    <div class="sw"><div class="chipbox" style="background:#8a6a1c"><span>#8A6A1C</span></div><b>鎏金</b><em>奖励：怒气、掉落、暴击、妖王框</em></div>
+    <div class="sw"><div class="chipbox" style="background:#8a6a1c"><span>#8A6A1C</span></div><b>鎏金</b><em>奖励：经验、掉落、暴击、妖王框</em></div>
     <div class="sw"><div class="chipbox" style="background:#3f6b52"><span>#3F6B52</span></div><b>苔绿</b><em>安全：血量健康、治疗、免伤</em></div>
     <div class="sw"><div class="chipbox" style="background:#33566f"><span>#33566F</span></div><b>石青</b><em>减速、水行、次级信息</em></div>
     <div class="sw"><div class="chipbox dark" style="background:#d6cbb4"><span>#D6CBB4</span></div><b>线</b><em>所有 1px 分隔与描边</em></div>
@@ -555,7 +555,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
       <figcaption class="cap">
         <b>A · 战斗主界面（锋矢）</b>
         <p><b>现状：</b>战斗区是一块浅色矩形，角色是圆点，底部 4 张圆角卡各塞 4 个 26px 圆环，红边框到处闪；阵型按钮是圆形白底，和技能格撞形。</p>
-        <p><b>改法：</b>战斗区换双线立轴 + 四角云纹 + 山水淡墨；双方角色统一成“圆形头像 + 卷轴血条 + 金色怒气”，头像内放人物剪影（美术到位后换成头像图），五行用右上角小印表示；技能格改铜钱环，<b>就绪=朱环实心、冷却=墨色扇形遮罩 + 秒数</b>；阵型钮保持圆形、只换色——可切=朱砂实心，冷却=纸底朱边 + 环形读秒，与技能环靠尺寸和位置区分。</p>
+        <p><b>改法：</b>战斗区换双线立轴 + 四角云纹 + 山水淡墨；双方角色统一成“圆形头像 + 卷轴血条 + 金色经验条”，头像内放人物剪影（美术到位后换成头像图），五行用右上角小印表示；技能格改铜钱环，<b>就绪=朱环实心、冷却=墨色扇形遮罩 + 秒数</b>；阵型钮保持圆形、只换色——可切=朱砂实心，冷却=纸底朱边 + 环形读秒，与技能环靠尺寸和位置区分。</p>
       </figcaption>
     </figure>
 
@@ -644,7 +644,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
         </div>
 
         <div class="m-log">
-          <em>白骨夫人 暴怒：出手更快</em>
+          <em>白骨夫人 狂暴：出手更快</em>
         </div>
 
         <div class="m-hud">
@@ -952,7 +952,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
     <div class="spec"><div class="m-seal cool"><span class="k">2</span><span class="n">龟甲</span></div><em>冷却中</em></div>
     <div class="spec"><div class="m-av"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div><em>头像</em></div>
     <div class="spec"><div class="m-av locked"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.8" r="4.5" fill="currentColor"/><path d="M7.2 6.4h9.6" stroke="#8a6a1c" stroke-width="1.6" stroke-linecap="round"/><path d="M3.4 24c.7-5.5 4-8.3 8.6-8.3s7.9 2.8 8.6 8.3z" fill="currentColor"/></svg><i>金</i></div><em>未收徒</em></div>
-    <div class="spec"><div class="m-hp" style="width:46px"><i style="width:82%"></i><u><b style="width:60%"></b></u></div><em>血条 + 怒气</em></div>
+    <div class="spec"><div class="m-hp" style="width:46px"><i style="width:82%"></i><u><b style="width:60%"></b></u></div><em>血条 + 经验条</em></div>
     <div class="spec"><div class="m-hp low" style="width:46px"><i style="width:22%"></i><u><b style="width:0"></b></u></div><em>危险</em></div>
   </div>
 
@@ -974,7 +974,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
       <tr><td rowspan="3"><b>卷轴血条</b></td><td>健康</td><td>苔绿填充，两端轴头 2×6px 线色</td><td>数值变化 180ms ease-out</td></tr>
       <tr><td>危险</td><td>&lt;40% 转朱砂，条身微微脉动（2s 循环）</td><td>只脉动，不闪白</td></tr>
       <tr><td>倒下</td><td>整卡去饱和 + 头像降到 34% 不透明</td><td>180ms</td></tr>
-      <tr><td><b>怒气</b></td><td>积累 / 满</td><td>2px 金条贴血条下沿；满时改 3px 并加内发光</td><td>满的瞬间金条扫过一道高光</td></tr>
+      <tr><td><b>经验</b></td><td>积累 / 满</td><td>2px 金条贴血条下沿；满时改 3px 并加内发光</td><td>满的瞬间金条扫过一道高光</td></tr>
       <tr><td rowspan="2"><b>按钮</b></td><td>主 / 次</td><td>主=阳文朱印（字距 .3em）；次=1px 线框、纸底</td><td>按下 y+1px，无水波纹</td></tr>
       <tr><td>禁用</td><td>整块 40% 不透明，去朱色</td><td>无</td></tr>
     </tbody>
@@ -1025,7 +1025,7 @@ tr.hi td{background:rgba(168,50,42,.045);}
   <table>
     <thead><tr><th>批次</th><th>内容</th><th>改动文件</th><th>工时</th></tr></thead>
     <tbody>
-      <tr class="hi"><td><span class="pill p0">P0</span></td><td>色板职责收敛；战斗区双线框 + 四角云纹；卷轴血条 + 金怒气；技能环三态（就绪/冷却/未佩戴）；阵型钮只换色 + 环形读秒；集火双圈 + 左上“集”字签；出发/结算两卡改版；未收徒卡虚线化</td><td class="mono">demo/css/style.css<br>demo/index.html（仅 class）<br>demo/js/ui.js（读秒文案）</td><td>约 0.5 天，排在 L1 之后</td></tr>
+      <tr class="hi"><td><span class="pill p0">P0</span></td><td>色板职责收敛；战斗区双线框 + 四角云纹；卷轴血条 + 经验条；技能环三态（就绪/冷却/未佩戴）；阵型钮只换色 + 环形读秒；集火双圈 + 左上“集”字签；出发/结算两卡改版；未收徒卡虚线化</td><td class="mono">demo/css/style.css<br>demo/index.html（仅 class）<br>demo/js/ui.js（读秒文案）</td><td>约 0.5 天，排在 L1 之后</td></tr>
       <tr><td><span class="pill p1">P1</span></td><td>山水淡墨背景（内联 SVG，一张 ~2KB）；圆形人物头像（剪影占位）+ 五行小印；妖王阶段刻线 + 闪金；伤害飘字分级（普通墨 / 暴击金 / 治疗绿 / 承伤朱）；纸纹噪点（CSS 叠加，opacity .035）</td><td class="mono">style.css<br>battle.js（draw 内）</td><td>1–1.5 天</td></tr>
       <tr><td><span class="pill p2">P2</span></td><td>变阵墨涟漪；技能环施放闪；结算盖章；妖王阶段压暗；HUD 死亡过渡；配套音效另议</td><td class="mono">style.css（keyframes）<br>battle.js（hooks 触发）</td><td>1 天，随 L1 排</td></tr>
     </tbody>

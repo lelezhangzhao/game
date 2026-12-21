@@ -382,7 +382,7 @@ flowchart LR
   </p>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>角色</th><th>定位</th><th>站位</th><th>普攻</th><th>主动技（CD）</th><th>大招（怒气）</th><th>五行</th></tr></thead>
+      <thead><tr><th>角色</th><th>定位</th><th>站位</th><th>普攻</th><th>主动技（CD）</th><th>大招（冷却）</th><th>五行</th></tr></thead>
       <tbody>
         <tr>
           <td><b>唐僧</b></td><td>辅助 / 治疗</td><td>后排中（固定）</td>
@@ -409,7 +409,7 @@ flowchart LR
           <td><b>沙悟净</b></td><td>物理群攻 / 前排</td><td>前排右</td>
           <td>降妖宝杖：横扫，系数 0.7，命中 2 目标</td>
           <td>流沙卷：把前方敌人拉近并造成 150% 伤害 + 流血（8 秒）</td>
-          <td>卷帘怒：全屏 180% 物理伤害，流血目标额外受 60%</td>
+          <td>卷帘击：全屏 180% 物理伤害，流血目标额外受 60%</td>
           <td><span class="tag">土</span></td>
         </tr>
       </tbody>
@@ -454,7 +454,7 @@ flowchart LR
       <tbody>
         <tr><td>移动</td><td>沿路点自动前进</td><td>点路标停靠、退回营地</td><td>可提前换装打下一关</td></tr>
         <tr><td>普攻 / 小技能</td><td>按 AI 优先级自动释放</td><td>可关闭，改全手动</td><td>避免技能空放</td></tr>
-        <tr><td>原生技（大招）</td><td>怒气满自动放</td><td>可切全手动，抢时机与目标</td><td>躲 Boss 爆发、卡破甲窗口</td></tr>
+        <tr><td>原生技（大招）</td><td>冷却完毕自动放</td><td>可切全手动，抢时机与目标</td><td>躲 Boss 爆发、卡破甲窗口</td></tr>
         <tr><td>技能圈（全部 4 格）</td><td><b>自动按优先级释放</b></td><td>可一键接管，改成全手动</td><td>留保命技、卡克制窗口</td></tr>
         <tr><td>法宝</td><td>自动，压到妖王波再开</td><td>可接管，提前开或留着不开</td><td>克制钥匙用完就没了</td></tr>
         <tr><td>集火</td><td>默认打最近的</td><td><b>点敌人锁定，全队集火</b></td><td>先杀治疗型精英</td></tr>
@@ -613,7 +613,7 @@ flowchart LR
     <table>
       <thead><tr><th>段</th><th>内容</th><th>时长</th><th>设计目的</th></tr></thead>
       <tbody>
-        <tr><td><b>第一段</b></td><td>3 波杂兵，两两交替出现</td><td>2 分钟</td><td>热身、攒怒气、暴露队伍短板</td></tr>
+        <tr><td><b>第一段</b></td><td>3 波杂兵，两两交替出现</td><td>2 分钟</td><td>热身、攒冷却、暴露队伍短板</td></tr>
         <tr><td><b>第二段</b></td><td>营地：回血、换装、看剧情</td><td>30 秒</td><td>提供第一段之后立刻调整的窗口</td></tr>
         <tr><td><b>第三段</b></td><td>1 精英 + 2 护卫</td><td>2 分钟</td><td>第一次需要切阵型、点集火的场合</td></tr>
         <tr><td><b>第四段</b></td><td>妖王，三阶段血条</td><td>3 分钟</td><td>机制战：破防、躲技能、开克制异宝</td></tr>
@@ -1135,7 +1135,7 @@ flowchart LR
 flowchart TB
   UI["UI 层<br/>关卡地图 / 背包 / 养成"] --> MG["战斗管理<br/>状态机 / 波次 / 结算"]
   MG --> UNIT["单位层<br/>角色 / 敌人 / 召唤物"]
-  MG --> SKILL["技能系统<br/>CD / 怒气 / 克制判定"]
+  MG --> SKILL["技能系统<br/>CD / 冷却 / 克制判定"]
   MG --> DROP["掉落系统<br/>等级筛选 / 概率 roll"]
   UNIT --> CFG["配置表 JSON"]
   SKILL --> CFG
