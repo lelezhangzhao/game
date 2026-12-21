@@ -135,6 +135,7 @@ Chrome 启动回退顺序：`XY_E2E_CHROME` / `CHROME_PATH` → Playwright `chan
 - 本套件验证浏览器中的 Web 包（同一份 `demo/` 同步为 APK 的 `app/www`），不替代真机安装、启动与人工抽查；MIUI 真机 `adb` 受 `INJECT_EVENTS` 限制无法注入点击，仍以 `install -r` + 启动 + 人工点击为准。
 - 使用 `prefers-reduced-motion: reduce` 与 390×844 视口保证稳定和速度；360px 窄屏与动效观感由既有静态测试 / 专项巡检覆盖。
 - Canvas 战斗画面像素与真实听感不在此套件断言范围：战斗用例断言战斗状态、技能冷却、按钮文案与结算数据；音乐合成通过 Mock AudioContext 断言共享上下文、场景状态机、调度节点带 stop、duck / cue / 挂起与静音种子，音色与听感仍需人工抽查。
+- **页面层级（最多跳一次）**：新增页面 / 入口 / 按钮必须遵守「主页面（底部五页签）→ 子页面最多 1 次整页跳转」：禁止子页面 → 子页面（第 2 次整页跳转），多级内容改用同页分段（`data-do="seg:<id>"`）/ 页内面板 / 抽屉浮层（规则见 `wiki/Frontend.md`「页面层级（最多跳一次）」与 `AGENTS.md` 硬约束 10）。分段 / 抽屉 / 浮层按钮必须纳入全量点击覆盖，并用 `XY.UI.navInfo()` 断言 `level <= 1`；涉及导航或界面改动须跑 `node tools/nav-test.js` 与 `python3 tools/button-e2e.py`。
 - **新增按钮必须同时扩展用例**：界面新增按钮后，全量运行会因出现未点击 key 返回退出码 3。扩展步骤：
   1. 在对应 `cases_*.py` 中用 `@case("名称", "fixture", "说明")` 新增用例，或用例内点击新按钮；
   2. 需要新存档状态时在 `tools/e2e/fixtures.py` 增加 fixture 与存档构造；

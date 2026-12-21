@@ -10,7 +10,7 @@
 ## 硬约束（违反 = 任务未完成，不得提交）
 
 1. **文档同步**：同一提交内更新受影响的 `wiki/*.md`；涉及发版/上线时同步 `strategy.md`「当前状态」段与 `xiyou-journey/deploy-plan.md` 对应小节。文档口径冲突以 `strategy.md` 第二章为准。
-2. **每次构建后逐按钮真实点击**：Web 发版或 APK 打包完成后必须全量跑 `python3 tools/button-e2e.py`（按钮发现=点击覆盖门禁，退出码 3 即失败；用例与按钮基线见 `docs/button-e2e.md`）；任何可见按钮/页面/状态改动必须同步 `tools/e2e/` 的 `fixtures.py` 与 `cases_*.py`，不允许只做静态检查或只测部分按钮。APK 构建内置 `npm run verify:buttons`（`--root www`），未通过不得发布。
+2. **每次构建后逐按钮真实点击**：Web 发版或 APK 打包完成后必须全量跑 `python3 tools/button-e2e.py`（按钮发现=点击覆盖门禁，退出码 3 即失败；用例与按钮基线见 `docs/button-e2e.md`）；任何可见按钮/页面/状态改动必须同步 `tools/e2e/` 的 `fixtures.py` 与 `cases_*.py`；新增同页分段 / 页内面板 / 抽屉浮层按钮必须同步 e2e 用例（含 `do:seg:` 点击覆盖与 `XY.UI.navInfo()` 层级断言），不允许只做静态检查或只测部分按钮。APK 构建内置 `npm run verify:buttons`（`--root www`），未通过不得发布。
 3. **提交前跑对应门禁**：`bash tools/check-js.sh`；按改动范围跑对应 `node tools/*-test.js`（14 套，清单见 `wiki/Testing.md` 与 `.github/workflows/deploy.yml`）；后端改动跑 `cd server && python -m pytest -q`（当前基线见 `wiki/Testing.md`）；跑 `bash tools/smoke.sh`；UI/构建改动跑 `python3 tools/button-e2e.py`。
 4. **提交即推送**：每个逻辑改动完成立即 commit + push `origin master`（Conventional Commits；`git add` 只列显式路径，禁止 `git add -A`；禁止 force push、禁止 `--no-verify`）。推送后核验该提交的 GitHub Actions `ci-cd` run：全绿才发布 Release 并触发服务器定时拉取自动部署；失败/取消先修复重推。改动不在 workflow `paths` 过滤内时如实标注「不触发 CI / 不涉及部署」。
 5. **存档兼容**：`demo/js/state.js` 存档结构变更必须向后兼容旧档并提供幂等迁移，补对应回归断言（如 `tools/bag-ui-test.js`、`tools/meta-test.js`、`tools/skill-test.js`）。
@@ -18,6 +18,7 @@
 7. **服务器只运行**：不在生产跑测试、不留临时脚本；发布只走 Release 拉取、`release.sh` 与健康检查回滚。
 8. **密钥红线**：`server/.env`、token、私钥、服务器凭据、真实账号密码永不入库，也不写进 wiki/日志/对话（`server/.env.example` 仅示例）。
 9. **并行会话隔离**：工作区可能混有未提交/未跟踪内容（`.qoder/repowiki`、`.tmp-check/`、`.artifacts/`、`dist/` 等运行产物不入库），只按显式路径提交自己的部分，不触碰或回退他人改动。
+10. **页面层级：最多跳一次**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）；浏览路径最多允许「主页面 → 子页面」1 次整页跳转（页签互切属主页面层，不计跳数）；禁止「子页面 → 子页面」（第 2 次整页跳转）及更深层级；多级内容一律改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层），不更换页面壳、不丢失底栏；子页面只能返回主页面或打开页内面板；对局（战斗）为全屏场景，仅允许从主页面或其分段 1 次进入，局内不得再打开其他页面；返回键 `XY.Native.onBack` 顺序为「抽屉/浮层 → 子页面 → 分段 → 主页面根（再次返回退出）」。任何新增页面/入口/按钮必须遵守本规则，并同步 `tools/nav-test.js`、`tools/e2e/` 与 [`wiki/Frontend.md`](wiki/Frontend.md)「页面层级（最多跳一次）」。
 
 ## 多智能体岗位分工（对应游戏公司岗位）
 
@@ -29,13 +30,13 @@
 | `designer` | 系统 / 数值 / 关卡 / 文案策划 | 规则、公式与常量表、波次、文案口径（只读，出设计文档） |
 | `architect` | 技术总监 / 主程 | 架构、归属矩阵、AC 映射、插入岗位（只读） |
 | `implementer` | 客户端程序（H5 主程） | `demo/js` 核心逻辑（战斗/成长/存档/玩法系统） |
-| `ui-agent` | UI 设计师 / 界面开发 | `demo/css`、`ui*.js`、`bag.js` 界面层、图标与皮肤展示、按钮 e2e 同步 |
+| `ui-agent` | UI 设计师 / 界面开发 | `demo/css`、`ui*.js`、`bag.js` 界面层、图标与皮肤展示、同页分段/抽屉样式、按钮 e2e 同步 |
 | `ta-agent` | 技术美术 TA | `field.js`/`field3d.js`/`portraits.js` 渲染与特效、3D 低模、性能与 3D→2D 降级 |
 | `audio-agent` | 音频设计师 | `audio.js`/`music.js` 与音频专项测试 |
 | `server-agent` | 服务端程序 | `server/**`（路由/模型/迁移/热更配置/pytest） |
-| `qa-agent` | QA 测试工程师 | `tools/*-test.js`、`tools/e2e/**`、`docs/button-e2e.md`（不改生产代码） |
+| `qa-agent` | QA 测试工程师 | `tools/*-test.js`、`tools/e2e/**`、`tools/nav-test.js`（页面层级守卫）、`docs/button-e2e.md`（不改生产代码） |
 | `ops-agent` | 运营发行 / Live Ops | 版本号五处同步、APK 构建上架、CI/Release/部署核验、隐私与商店合规、发版记录 |
-| `reviewer` | 独立评审（代码 / 安全） | 证据化评审与 Top5（只读） |
+| `reviewer` | 独立评审（代码 / 安全） | 证据化评审与 Top5、页面层级与隐蔽第 2 跳抽查（只读） |
 
 ## 收尾 Definition of Done（强制）
 
@@ -51,7 +52,7 @@
 ## 快速导航
 
 - 主文档与已定口径：`strategy.md`
-- 架构与运行时：`wiki/Architecture.md` · 前端：`wiki/Frontend.md` · 玩法：`wiki/Gameplay.md` · 后端：`wiki/Backend.md`
+- 架构与运行时：`wiki/Architecture.md` · 前端：`wiki/Frontend.md`（含「页面层级（最多跳一次）」）· 玩法：`wiki/Gameplay.md` · 后端：`wiki/Backend.md`
 - 测试与门禁：`wiki/Testing.md` · 全按钮 e2e：`docs/button-e2e.md`
 - 部署与发版：`wiki/Deployment.md` · `xiyou-journey/deploy-plan.md`
 - 源码：`demo/`（H5 前端真源）· `server/`（FastAPI）· `app/`（Capacitor Android 壳）· `tools/`（回归测试）· `deploy/`

@@ -72,7 +72,7 @@ state.json           当前阶段、attempts、verdict、插入岗位、产物�
 
 ## 派发子代理的固定要求
 
-- **必须显式传入**：run 目录路径、当前阶段、上游产物文件路径与必要摘要、允许改动范围（按架构归属矩阵）、输出格式、仓库硬约束（`AGENTS.md`、`strategy.md` 已定口径、`docs/button-e2e.md`、显式路径提交、密钥红线）。
+- **必须显式传入**：run 目录路径、当前阶段、上游产物文件路径与必要摘要、允许改动范围（按架构归属矩阵）、输出格式、仓库硬约束（`AGENTS.md`、`strategy.md` 已定口径、`docs/button-e2e.md`、页面层级最多跳一次规则、显式路径提交、密钥红线）。
 - **只传路径与摘要**：不把上游整份大文件粘贴进 prompt；下游只读它需要的事实。
 - **权限边界**：只读岗 `proposer`/`architect`/`designer`/`reviewer`；可写岗 `implementer`/`ui-agent`/`ta-agent`/`audio-agent`/`server-agent`/`qa-agent`（仅测试）/`ops-agent`（仅发布与合规）；主代理只写 `results/pipeline/` 产物，不直接改生产代码。
 - **类型可用性**：可派发的 `subagent_type` 来自 `.qoder/agents/*.md`；新增角色后需重启 IDE 或开新会话确认出现在 Agent 工具类型列表。当前 harness 实测 `Agent` 工具只认内置类型（`Browser`/`CodeReview`/`plan-agent`），自定义角色不能直接派发时：主代理可读取该角色 md 规格代为执行，但**验收阶段必须保留独立子代理**（优先派 `CodeReview` 对改动做证据化抽查，`review_scope=explicit_target` 并指明目标文件/commit/怀疑点），并在 `state.json` 的 `degraded` 字段如实记录；不得把退化冒充独立验收。
@@ -92,4 +92,5 @@ state.json           当前阶段、attempts、verdict、插入岗位、产物�
 - 不伪造测试、CI、部署或真机证据；未验证写「未验证」。
 - 岗位不得越界：UI 岗不改渲染与数值，TA 岗不改玩法逻辑，QA 岗不改生产代码，运营岗不改核心玩法代码。
 - 每次构建（Web 发版 / APK 打包）后必须全量逐按钮真实点击（`python3 tools/button-e2e.py`，APK 构建内置 `verify:buttons`），流水线验收必须核对该证据。
+- **页面层级：最多跳一次**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）；浏览路径最多允许「主页面 → 子页面」1 次整页跳转（页签互切属主页面层，不计跳数）；禁止「子页面 → 子页面」（第 2 次整页跳转）及更深层级；多级内容一律改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层），不更换页面壳、不丢失底栏；子页面只能返回主页面或打开页内面板；对局（战斗）为全屏场景，仅允许从主页面或其分段 1 次进入，局内不得再打开其他页面；返回键 `XY.Native.onBack` 顺序为「抽屉/浮层 → 子页面 → 分段 → 主页面根（再次返回退出）」。方案/架构/实现/验收阶段均须核对页面层级，涉及界面改动须跑 `tools/nav-test.js` 与 `python3 tools/button-e2e.py`，并同步 `wiki/Frontend.md`「页面层级（最多跳一次）」。
 - 涉及发版必须同步五处版本号与 `strategy.md`「当前状态」/`deploy-plan.md`；涉及生产部署、APK 真机按 `deploy-plan.md` 与 `app/` 构建流程执行并在验收阶段核对证据。

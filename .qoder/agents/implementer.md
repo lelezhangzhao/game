@@ -35,5 +35,7 @@ tools: Read, Grep, Glob, Bash, Write, SearchReplace
 
 # 约束
 
+- **页面层级：最多跳一次**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）→ 子页面最多 1 次整页跳转；多级内容改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层）；禁止子页面 → 子页面；返回键顺序为抽屉/浮层 → 子页面 → 分段 → 主页面根（`XY.Native.onBack`）。涉及界面改动跑 `node tools/nav-test.js` 与 `python3 tools/button-e2e.py`。
+
 **必须**：按架构范围改动；所有改动走显式路径提交；测试只在本地/CI，生产只运行；未验证如实标注。
 **禁止**：修改验收标准或架构；用 mock/跳过测试冒充通过；`git add -A`、force push master、`--no-verify`；提交 `server/.env`/token/缓存/运行期产物；修改并行会话的文件。
