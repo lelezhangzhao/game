@@ -349,7 +349,7 @@ XY.Cloud = (function () {
   function renderNotices() {
     const el = $('cloud-notices');
     if (!el) return;
-    el.innerHTML = '<h2>公告</h2>' + (!notices ? '加载中…' : notices.length ? notices.slice(0, 3).map(n => '<div class="card" data-gx-keep><b>' + esc(n.title) + '</b><p>' + esc(n.body) + '</p></div>').join('') : '暂无公告');
+    el.innerHTML = '<h2>' + XY.Glyph.render('公告') + '</h2>' + (!notices ? XY.Glyph.render('加载中…') : notices.length ? notices.slice(0, 3).map(n => '<div class="card" data-gx-keep><b>' + esc(n.title) + '</b><p>' + esc(n.body) + '</p></div>').join('') : XY.Glyph.render('暂无公告'));
   }
 
   async function loadRank(report) {
@@ -371,8 +371,8 @@ XY.Cloud = (function () {
       body.innerHTML = '<div id="cloud-save"></div>';
       renderSave();
     } else if (tab === 'rank') {
-      body.innerHTML = '<h2>第一季 · 战力榜</h2><div class="card">' + (s.auth ? button('report', '上报战力 · ' + XY.State.teamPower(), true) : '登录后可上报战力') + '</div>' +
-        (!ranks ? '加载中…' : ranks.length ? ranks.map(it => '<div class="row" data-gx-keep><span>' + esc(it.rank) + ' · ' + esc(it.username) + '</span><b>' + esc(it.value) + '</b></div>').join('') : '暂无排行');
+      body.innerHTML = '<h2>' + XY.Glyph.render('第一季 · 战力榜') + '</h2><div class="card">' + (s.auth ? button('report', '上报战力 · ' + XY.State.teamPower(), true) : XY.Glyph.render('登录后可上报战力')) + '</div>' +
+        (!ranks ? XY.Glyph.render('加载中…') : ranks.length ? ranks.map(it => '<div class="row" data-gx-keep><span>' + esc(it.rank) + ' · ' + esc(it.username) + '</span><b>' + esc(it.value) + '</b></div>').join('') : XY.Glyph.render('暂无排行'));
       bind('report', () => loadRank(true));
     } else {
       body.innerHTML = '<div class="card">' + (s.auth ? '<div class="row"><b data-gx-keep>' + esc(s.auth.username) + '</b>' + button('logout', '退出登录') + '</div><p data-gx-keep>' + status() + ' · 退出后返回游客进度</p>' :
@@ -389,7 +389,7 @@ XY.Cloud = (function () {
     back = onBack || XY.UI.home;
     tab = session.auth ? 'save' : 'account';
     $('screen').innerHTML = '<style>#cloud-body input{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:12px;border:1px solid #c9b798;border-radius:8px;background:#fffaf0;color:#173934;font:inherit}#cloud-body{overflow-wrap:anywhere}#cloud-body p{line-height:1.6;font-size:14px}#cloud-body .card{margin-bottom:12px}#cloud-tabs{display:flex;gap:8px;margin-bottom:12px}#cloud-tabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:14px}#cloud-tabs .btn-ico{width:20px;height:20px}@media(max-width:360px){#cloud-tabs button{font-size:12.5px;gap:2px;padding-inline:4px}#cloud-tabs .btn-ico{width:17px;height:17px}}</style>' +
-      '<h2>存档 · 同步</h2><div id="cloud-tabs"><button class="has-ico" data-tab="account">' + ico('profile','我') + '<span class="btn-tx">账号</span></button><button class="has-ico" data-tab="save">' + ico('cloud','云') + '<span class="btn-tx">存档</span></button><button class="has-ico" data-tab="rank">' + ico('rank','榜') + '<span class="btn-tx">排行</span></button></div><div class="panel" id="cloud-body"></div><div class="actions">' + button('back', '返回') + '</div>';
+      '<h2>' + XY.Glyph.render('存档 · 同步') + '</h2><div id="cloud-tabs"><button class="has-ico" data-tab="account">' + ico('profile','我') + '<span class="btn-tx">' + XY.Glyph.render('账号') + '</span></button><button class="has-ico" data-tab="save">' + ico('cloud','云') + '<span class="btn-tx">' + XY.Glyph.render('存档') + '</span></button><button class="has-ico" data-tab="rank">' + ico('rank','榜') + '<span class="btn-tx">' + XY.Glyph.render('排行') + '</span></button></div><div class="panel" id="cloud-body"></div><div class="actions">' + button('back', '返回') + '</div>';
     bind('back', () => back());
     document.querySelectorAll('#cloud-tabs button').forEach(b => {
       b.onclick = () => {

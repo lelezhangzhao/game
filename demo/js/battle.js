@@ -903,13 +903,13 @@ XY.Battle = (function () {
   function mount() {
     const bg = s.bg || (s.env ? 5 : (s.id-1)%9+1);
     root.innerHTML = `
-      <div class="bt-head"><strong class="bt-title"></strong><span>西行</span></div>
+      <div class="bt-head"><strong class="bt-title"></strong><span>${XY.Glyph.render('西行')}</span></div>
       <div class="bt-area" style="background-image:linear-gradient(#f4ecd329,#f4ecd34d),url('assets/bg/s${bg}.webp')">
         <div class="bt-bar"><span class="bt-name"></span><span class="bt-percent"></span><div class="bt-track"><i></i></div></div>
         <div class="bt-notice" data-gx-keep></div>
         <div class="bt-ground"></div>
         <div class="bt-focus" data-gx-keep></div>
-        <div class="bt-forms">${formNames.map(name=>`<button class="bt-form has-ico" data-do="form" data-id="${name}" aria-label="${name}阵">${uiIco(FORM_ICO[name])}<span class="btn-tx">${name}</span></button>`).join('')}</div>
+        <div class="bt-forms">${formNames.map(name=>`<button class="bt-form has-ico" data-do="form" data-id="${name}" aria-label="${name}阵">${uiIco(FORM_ICO[name])}<span class="btn-tx">${XY.Glyph.render(name)}</span></button>`).join('')}</div>
       </div>
       <div class="bt-hud">
         <div class="bt-log" data-gx-keep></div>
@@ -924,9 +924,9 @@ XY.Battle = (function () {
         }).join('')}</div>
         <div class="bt-legend" data-gx-keep>点头像手动施法 · 技能冷却完毕即可释放</div>
         <div class="bt-skills" hidden>${skillSlotNames.map((slot,i) => `<button class="bt-skill has-ico" data-do="skill" data-id="${i}" aria-label="${slot}">${uiIco(SKILL_ICO[i])}<span class="btn-tx"></span></button>`).join('')}</div>
-        <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">暂停</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">${XY.Glyph.render('× ' + s.speed)}</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
+        <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">${XY.Glyph.render('暂停')}</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">${XY.Glyph.render('× ' + s.speed)}</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
       </div>
-      <div class="bt-pause" hidden><div><strong>暂歇片刻</strong><p>撤退将按失败结算</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">撤退</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">继续西行</span></button></div></div>`;
+      <div class="bt-pause" hidden><div><strong>${XY.Glyph.render('暂歇片刻')}</strong><p>${XY.Glyph.render('撤退将按失败结算')}</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">${XY.Glyph.render('撤退')}</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">${XY.Glyph.render('继续西行')}</span></button></div></div>`;
 
     XY.HERO_ORDER.forEach(id => {
       const card = $(`[data-id="${id}"]`), h = s.team.find(u => u.id === id);
