@@ -16,7 +16,7 @@ global.window = global;
 global.document = {getElementById: () => root};
 global.requestAnimationFrame = fn => { frame = fn; return 1; };
 global.cancelAnimationFrame = () => { frame = null; };
-for (const file of ['data','state','battle']) {
+for (const file of ['data','state','glyphs','battle']) {
   const name = path.join(__dirname, '../demo/js', file+'.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), {filename:name});
 }

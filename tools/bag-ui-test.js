@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+// 图字（glyphs.js）加载后文本被 .gx 块包裹：断言前还原 .sr-only 原文（架构 §2.10）
+const ungx = s => String(s).replace(/<span class="gx"[\s\S]*?<\/span><\/span>/g, m => { const k = m.match(/<span class="sr-only">([\s\S]*?)<\/span>/); return k ? k[1] : ''; });
 
 const ROOT_DIR = path.join(__dirname, '..');
 const toasts = [];
@@ -35,7 +37,7 @@ global.document = { getElementById: id => id === 'screen' ? screen : null };
 global.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
 global.clearTimeout = id => { if (timers[id - 1]) timers[id - 1].cleared = true; };
 
-for (const file of ['data', 'balance', 'fashion', 'meta', 'state', 'portraits', 'icons', 'equip-icons', 'bag']) {
+for (const file of ['data', 'balance', 'fashion', 'meta', 'state', 'portraits', 'glyphs', 'icons', 'equip-icons', 'bag']) {
   const name = path.join(ROOT_DIR, 'demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -89,7 +91,7 @@ XY.Bag.open(() => { onBackCalls++; });
 const root = screen.firstElementChild;
 assert.ok(root, '打开行囊应渲染 .xy-bag 根节点');
 const click = (bag, disabled) => root.onclick({ target: clickEl(bag, disabled) });
-const html = () => root.innerHTML;
+const html = () => ungx(root.innerHTML);
 const heroImg = () => (html().match(/class="eq-hero"><img src="([^"]+)"/) || [])[1];
 const count = (re) => (html().match(re) || []).length;
 
@@ -1415,7 +1417,7 @@ assert.equal(onBackCalls, 1, '装备主页返回应触发 onBack');
   XY.Bag.open(() => { back2++; }, 'tang');
   const root2 = screen.firstElementChild;
   const click2 = bag => root2.onclick({ target: clickEl(bag) });
-  const html2 = () => root2.innerHTML;
+  const html2 = () => ungx(root2.innerHTML);
   const count2 = re => (html2().match(re) || []).length;
   assert.equal(root2.dataset.page, 'gear');
   assert.match(html2(), /data-bag="sets"/);
@@ -1478,7 +1480,7 @@ assert.equal(onBackCalls, 1, '装备主页返回应触发 onBack');
     clickBag('slot:relic');
   } catch (e) { err = e; }
   assert.equal(err, null, '异宝详情渲染不应抛错：' + (err && err.message));
-  assert.ok(root3 && root3.innerHTML.includes('异宝 · 仅提供属性（不提供技能）'), '异宝详情应显示「异宝 · 仅提供属性（不提供技能）」');
+  assert.ok(root3 && ungx(root3.innerHTML).includes('异宝 · 仅提供属性（不提供技能）'), '异宝详情应显示「异宝 · 仅提供属性（不提供技能）」');
   XY.Storage.read = () => null;
 }
 

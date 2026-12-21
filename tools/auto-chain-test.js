@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+// 图字（glyphs.js）加载后 #screen 内文字被 .gx 块包裹：断言前还原 .sr-only 原文（架构 §2.10）
+const ungx = s => String(s).replace(/<span class="gx"[\s\S]*?<\/span><\/span>/g, m => { const k = m.match(/<span class="sr-only">([\s\S]*?)<\/span>/); return k ? k[1] : ''; });
 
 const screen = { className:'', innerHTML:'', scrollTop:0, onclick:null, replaceChildren(){} };
 const toast = { textContent:'', hidden:true };
@@ -116,7 +118,7 @@ assert.equal(s2.cleared[1], true);
 assert.equal(s2.stage, 2, '结算后仍推进到下一难');
 assert.equal(s2.run, null, '关闭自动续关后结算清除行程');
 assert.equal(starts.length, 0, '关闭自动续关后不自动开战');
-assert.match(screen.innerHTML, /第一难 · 已渡/);
+assert.match(ungx(screen.innerHTML), /第一难 · 已渡/);
 assert.match(screen.innerHTML, /下一难/);
 assert.match(screen.innerHTML, /前往下一难/);
 assert.match(screen.innerHTML, /data-do="map"/);
@@ -134,9 +136,9 @@ assert.equal(s2.cleared[28], true);
 assert.equal(s2.stage, 29, '重游旧关不应把当前难带到别处');
 assert.equal(s2.run, null, '重游旧关不自动建立下一难行程');
 assert.equal(starts.length, 0, '重游旧关不自动开战');
-assert.match(screen.innerHTML, /第二十八难 · 已渡/);
+assert.match(ungx(screen.innerHTML), /第二十八难 · 已渡/);
 assert.match(screen.innerHTML, /再次挑战/);
 assert.match(screen.innerHTML, /自选关卡/);
-assert.ok(!/<span>下一难<\/span>/.test(screen.innerHTML), '重游旧关不显示下一难');
+assert.ok(!/<span>下一难<\/span>/.test(ungx(screen.innerHTML)), '重游旧关不显示下一难');
 
 process.stdout.write('通过自动续关与自选关卡（默认停在结算 / 开启自动下一难 / 失败停下提示 / 前五难免费续行 / 香火复活续行 / 全通结算 / 重游旧关不续行）\n', () => process.exit(0));

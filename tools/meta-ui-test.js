@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+// 图字（glyphs.js）加载后文本被 .gx 块包裹：断言前还原 .sr-only 原文（架构 §2.10）
+const ungx = s => String(s).replace(/<span class="gx"[\s\S]*?<\/span><\/span>/g, m => { const k = m.match(/<span class="sr-only">([\s\S]*?)<\/span>/); return k ? k[1] : ''; });
 const screen = { className: '', innerHTML: '', scrollTop: 0, onclick: null, replaceChildren() {}, querySelector: () => null };
 const toast = { textContent: '', hidden: true };
 global.window = global;
@@ -10,7 +12,7 @@ global.document = { getElementById: id => id === 'toast' ? toast : screen };
 global.setTimeout = () => 1;
 global.clearTimeout = () => {};
 global.navigator = {};
-for (const file of ['data', 'fashion', 'meta', 'state', 'gacha', 'dungeon', 'portraits', 'icons', 'ui', 'ui-meta']) {
+for (const file of ['data', 'fashion', 'meta', 'state', 'gacha', 'dungeon', 'portraits', 'glyphs', 'icons', 'ui', 'ui-meta']) {
   const name = path.join(__dirname, '../demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -42,15 +44,15 @@ assert.match(screen.innerHTML, /hub hub3/);
 assert.equal((screen.innerHTML.match(/class="unit/g) || []).length, 4);
 for (const [ic, glyph] of [['west', '行'], ['inn', '栈'], ['trial', '历'], ['world', '象'], ['profile', '我']]) {
   assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '首页应渲染 3D 页签图标 ' + ic);
-  assert.ok(screen.innerHTML.includes('ico3d-fb">' + glyph + '<'), '页签应保留汉字兜底 ' + glyph);
+  assert.ok(ungx(screen.innerHTML).includes('ico3d-fb">' + glyph + '<'), '页签应保留汉字兜底 ' + glyph);
 }
 // 首页三按钮改为图文牌匾：图标 + 汉字 + 兜底汉字 + 无障碍标签。
 assert.equal((screen.innerHTML.match(/class="hub-plaque"/g) || []).length, 3, '首页应有 3 枚牌匾');
 for (const [action, icon, text, glyph] of [['map', 'map', '取经图', '图'], ['bag', 'bag', '装备', '装'], ['team', 'team', '队伍', '队']]) {
   const re = new RegExp('<button class="hub-plaque" data-do="' + action + '" aria-label="' + text + '">[\\s\\S]*?assets/icons/' + icon + '\\.webp[\\s\\S]*?ico3d-fb">' + glyph + '<[\\s\\S]*?class="hub-tx">' + text + '<');
-  assert.match(screen.innerHTML, re, '牌匾 ' + text + ' 应为图标+汉字形式');
+  assert.match(ungx(screen.innerHTML), re, '牌匾 ' + text + ' 应为图标+汉字形式');
 }
-assert.match(screen.innerHTML, /data-do="prepare"[^>]*>[\s\S]*?assets\/icons\/march\.webp[\s\S]*?btn-tx">整备出发</, '首页整备出发应带 3D 图标 march');
+assert.match(ungx(screen.innerHTML), /data-do="prepare"[^>]*>[\s\S]*?assets\/icons\/march\.webp[\s\S]*?btn-tx">整备出发</, '首页整备出发应带 3D 图标 march');
 
 // 客栈 → 6 个 NPC，签到 / 活跃 / 离线可用。
 click('tab:inn');
@@ -66,8 +68,8 @@ assert.equal((screen.innerHTML.match(/class="npc[ "]/g) || []).length, 6, '客�
 click('sign');
 assert.match(screen.innerHTML, /签到/);
 assert.ok(screen.innerHTML.includes('data-do="signNow"'));
-assert.match(screen.innerHTML, /class="wide has-ico" data-do="activity">[\s\S]*?assets\/icons\/activity\.webp[\s\S]*?btn-tx">日常 · 周常活跃/, '签到页活跃入口应带图标 activity');
-assert.match(screen.innerHTML, /data-do="signNow"[^>]*>[\s\S]*?assets\/icons\/sign\.webp[\s\S]*?btn-tx">今日签到</, '签到按钮应带图标 sign');
+assert.match(ungx(screen.innerHTML), /class="wide has-ico" data-do="activity">[\s\S]*?assets\/icons\/activity\.webp[\s\S]*?btn-tx">日常 · 周常活跃/, '签到页活跃入口应带图标 activity');
+assert.match(ungx(screen.innerHTML), /data-do="signNow"[^>]*>[\s\S]*?assets\/icons\/sign\.webp[\s\S]*?btn-tx">今日签到</, '签到按钮应带图标 sign');
 click('signNow');
 assert.match(toast.textContent, /签到成功/);
 assert.ok(s.meta.sign.last, '签到应写入 last');
@@ -81,7 +83,7 @@ assert.match(screen.innerHTML, /今日活跃/);
 assert.ok(screen.innerHTML.includes('data-do="chest-30"'));
 assert.match(screen.innerHTML, /data-do="chest-30"[^>]*>[\s\S]*?assets\/icons\/claim\.webp/, '宝箱应带领取图标 claim');
 assert.match(screen.innerHTML, /data-do="weekChest"[^>]*>[\s\S]*?assets\/icons\/claim\.webp/, '周宝箱应带领取图标 claim');
-assert.match(screen.innerHTML, /data-do="claimAll"[^>]*>[\s\S]*?assets\/icons\/claim\.webp[\s\S]*?btn-tx">一键领取</, '一键领取应带图标 claim');
+assert.match(ungx(screen.innerHTML), /data-do="claimAll"[^>]*>[\s\S]*?assets\/icons\/claim\.webp[\s\S]*?btn-tx">一键领取</, '一键领取应带图标 claim');
 click('chest-30');
 assert.match(toast.textContent, /已领取/);
 assert.ok(s.meta.activity.claimed.includes(30));
@@ -94,14 +96,14 @@ assert.ok(s.meta.tickets > ticketsBefore, '100 宝箱应给寻宝令');
 click('back'); // 回签到
 assert.match(screen.innerHTML, /签到/);
 click('back'); // 回客栈
-assert.match(screen.innerHTML, /客栈 · 歇脚处/);
+assert.match(ungx(screen.innerHTML), /客栈 · 歇脚处/);
 
 // 离线收益（8 小时）。
 s.meta.offline.at = Date.now() - 8 * 3600e3;
 click('offline');
 assert.match(screen.innerHTML, /离线收益/);
 assert.ok(screen.innerHTML.includes('data-do="claim"'));
-assert.match(screen.innerHTML, /data-do="claim"[^>]*>[\s\S]*?assets\/icons\/claim\.webp[\s\S]*?btn-tx">领取离线收益</, '离线收益领取应带图标 claim');
+assert.match(ungx(screen.innerHTML), /data-do="claim"[^>]*>[\s\S]*?assets\/icons\/claim\.webp[\s\S]*?btn-tx">领取离线收益</, '离线收益领取应带图标 claim');
 click('claim');
 assert.match(toast.textContent, /领取成功/);
 assert.ok(s.meta.activity.counts.offline >= 1);
@@ -112,8 +114,8 @@ assert.match(screen.innerHTML, /五庄观/);
 assert.match(screen.innerHTML, /火焰山/);
 assert.ok(screen.innerHTML.includes('data-do="fight-garden-0"'));
 assert.ok(screen.innerHTML.includes('data-do="sweep-forge-2"'));
-assert.match(screen.innerHTML, /data-do="fight-garden-0"[^>]*>[\s\S]*?assets\/icons\/fight\.webp[\s\S]*?btn-tx">挑战</, '副本挑战应带图标 fight');
-assert.match(screen.innerHTML, /data-do="sweep-garden-0"[^>]*>[\s\S]*?assets\/icons\/sweep\.webp[\s\S]*?btn-tx">扫荡</, '副本扫荡应带图标 sweep');
+assert.match(ungx(screen.innerHTML), /data-do="fight-garden-0"[^>]*>[\s\S]*?assets\/icons\/fight\.webp[\s\S]*?btn-tx">挑战</, '副本挑战应带图标 fight');
+assert.match(ungx(screen.innerHTML), /data-do="sweep-garden-0"[^>]*>[\s\S]*?assets\/icons\/sweep\.webp[\s\S]*?btn-tx">扫荡</, '副本扫荡应带图标 sweep');
 const leftGarden = XY.Dungeon.leftOf(s, 'garden');
 click('fight-garden-0');
 assert.equal(starts.length, 1, '应开始副本战斗');
@@ -126,7 +128,7 @@ XY.UI.end(true, 0, {});
 assert.equal(s.run, null, '副本胜利后应清空 run');
 assert.match(screen.innerHTML, /历练告捷/);
 assert.match(screen.innerHTML, /首次通关/);
-assert.match(screen.innerHTML, /data-do="again"[^>]*>[\s\S]*?assets\/icons\/retry\.webp[\s\S]*?btn-tx">再次挑战</, '副本告捷再次挑战应带图标 retry');
+assert.match(ungx(screen.innerHTML), /data-do="again"[^>]*>[\s\S]*?assets\/icons\/retry\.webp[\s\S]*?btn-tx">再次挑战</, '副本告捷再次挑战应带图标 retry');
 assert.equal(XY.Dungeon.leftOf(s, 'garden'), leftGarden - 1);
 assert.equal(s.meta.activity.counts.dungeon, 4, '副本活跃每日上限 4 次');
 click('back');
@@ -167,7 +169,7 @@ s.cleared = keepCleared;
 XY.MetaUI.world();
 click('goGacha');
 assert.match(screen.innerHTML, /乾坤袋/);
-assert.match(screen.innerHTML, /data-do="pullT1"[^>]*>[\s\S]*?assets\/icons\/gacha\.webp[\s\S]*?btn-tx">寻宝令 · 单抽</, '寻宝按钮应带图标 gacha');
+assert.match(ungx(screen.innerHTML), /data-do="pullT1"[^>]*>[\s\S]*?assets\/icons\/gacha\.webp[\s\S]*?btn-tx">寻宝令 · 单抽</, '寻宝按钮应带图标 gacha');
 assert.match(screen.innerHTML, /data-do="redeem-[^"]+"[^>]*>[\s\S]*?assets\/icons\/exchange\.webp/, '灵蕴兑换应带图标 exchange');
 assert.match(screen.innerHTML, /data-do="buy-[^"]+"[^>]*>[\s\S]*?assets\/icons\/exchange\.webp/, '功德兑换应带图标 exchange');
 const ticketBeforePull = s.meta.tickets;
@@ -187,7 +189,7 @@ const glamourBefore = XY.Fashion.glamour(s);
 if (!ownedChangan) XY.Fashion.grant(s, 'tang_changan');
 XY.MetaUI.wardrobe();
 assert.ok(screen.innerHTML.includes('data-do="wear-tang_changan"'));
-assert.match(screen.innerHTML, /data-do="wear-tang_changan"[^>]*>[\s\S]*?assets\/icons\/wardrobe\.webp[\s\S]*?btn-tx">穿戴</, '穿戴按钮应带图标 wardrobe');
+assert.match(ungx(screen.innerHTML), /data-do="wear-tang_changan"[^>]*>[\s\S]*?assets\/icons\/wardrobe\.webp[\s\S]*?btn-tx">穿戴</, '穿戴按钮应带图标 wardrobe');
 click('wear-tang_changan');
 assert.match(toast.textContent, /已换上/);
 assert.equal(s.meta.wardrobe.equipped.tang, 'tang_changan');
@@ -201,7 +203,7 @@ assert.match(screen.innerHTML, /图鉴里程碑/);
 s.meta.codex.boss = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 XY.MetaUI.codex();
 assert.ok(screen.innerHTML.includes('已降服'));
-assert.match(screen.innerHTML, /data-do="codex-10"[^>]*>[\s\S]*?assets\/icons\/claim\.webp[\s\S]*?btn-tx">领取</, '图鉴里程碑领取应带图标 claim');
+assert.match(ungx(screen.innerHTML), /data-do="codex-10"[^>]*>[\s\S]*?assets\/icons\/claim\.webp[\s\S]*?btn-tx">领取</, '图鉴里程碑领取应带图标 claim');
 click('codex-10');
 assert.match(toast.textContent, /里程碑奖励/);
 assert.ok(s.meta.codex.claimed.includes(10));
