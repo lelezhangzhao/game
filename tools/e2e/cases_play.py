@@ -98,11 +98,16 @@ def verify_play_core_loop(h):
     h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "点地面后战斗仍在进行")
 
     # 暂停 → 撤退 → 结算回营
+    # 倍速 ×3 下 CI 动作耗时更长，暂停前战斗可能已推进到第 2/3 段：
+    # 暂停后（战斗冻结）读取当前段标题，撤退结算页段标题须与之保持一致。
     h.click("do:pause", settle=0.08)
     h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")
+    bt_title = inner_text(h, ".bt-title")
+    h.expect(bt_title in ("双叉岭 · 第1段", "双叉岭 · 第2段", "双叉岭 · 第3段"), "暂停时战斗段标题 %r" % (bt_title,))
+    settle_title = bt_title.replace("第1段", "第一段").replace("第2段", "第二段").replace("第3段", "第三段")
     h.click("do:quit", settle=0.08)
     h.wait_title("全队倒下")
-    h.expect_eq(inner_text(h, ".center h2"), "双叉岭 · 第一段", "撤退按失败结算")
+    h.expect_eq(inner_text(h, ".center h2"), settle_title, "撤退按失败结算")
     h.expect_eq(label_of(h, "do:play"), "免费续行", "失败页续行按钮")
     h.expect_eq(label_of(h, "do:leave"), "结算回营", "失败页结算按钮")
     h.click("do:leave", settle=0.1)

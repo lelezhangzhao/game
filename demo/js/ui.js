@@ -37,6 +37,7 @@ XY.UI = (() => {
   const bg = st => `assets/bg/s${(st.id-1)%9+1}.webp`;
   const scene = (st,badge) => `<div class="vista" style="background-image:url(${bg(st)})">${badge}</div>`;
   const center = (name,desc) => `<div class="center"><h2>${XY.Glyph.render(name)}</h2><p data-gx-keep>${desc}</p></div>`;
+  const seal = html => String(html).replace(/<span class="seal">([^<]*)<\/span>/, (m,t) => `<span class="seal">${XY.Glyph.render(t)}</span>`);
   const TAB_ITEMS = [['home','西行','行','west'],['inn','客栈','栈','inn'],['dungeon','历练','历','trial'],['world','万象','象','world'],['profile','我的','我','profile']];
   const HUB_ITEMS = [['map','取经图','图','map'],['bag','装备','装','bag'],['team','队伍','队','team']];
   const hubIco = (icon, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, 'hub-ico') : `<i class="ico3d hub-ico ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
@@ -70,7 +71,7 @@ XY.UI = (() => {
   }
   function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null) {
     enter(type,back);
-    screen.innerHTML = `<header class="mast"><h2>${XY.Glyph.render(title)}</h2>${right}</header>` +
+    screen.innerHTML = `<header class="mast"><h2>${XY.Glyph.render(title)}</h2>${seal(right)}</header>` +
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
       (tab ? tabs(tab) : '');
@@ -97,10 +98,10 @@ XY.UI = (() => {
     const st = stageAt(s.stage);
     const count = XY.STAGES.filter(x => s.cleared[x.id]).length;
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
-    const lvHTML = lv ? `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need}</small></div>` : '';
-    const body = `<div class="camp-art" style="background-position:${positions[(st.id-1)%9][0]}% center"><span class="ribbon">卷${cn(st.volume)} · ${st.volumeName}</span></div>
-      <section class="camp-body"><div><h1>${number(st)}　${st.name}</h1>
-      <p>${count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss}</p>${lvHTML}</div>
+    const lvHTML = lv ? `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${XY.Glyph.render(lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need)}</small></div>` : '';
+    const body = `<div class="camp-art" style="background-position:${positions[(st.id-1)%9][0]}% center"><span class="ribbon">${XY.Glyph.render(`卷${cn(st.volume)} · ${st.volumeName}`)}</span></div>
+      <section class="camp-body"><div><h1>${XY.Glyph.render(`${number(st)}　${st.name}`)}</h1>
+      <p>${XY.Glyph.render(count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss)}</p>${lvHTML}</div>
       ${crew()}${btn('prepare','整备出发',true)}</section>
       <nav class="hub hub3" aria-label="营地功能">${HUB_ITEMS.map(plaque).join('')}</nav>`;
     page('一路向西',body,'',{
@@ -113,14 +114,14 @@ XY.UI = (() => {
     const st = stageAt(id), vol = st.volume, start = (vol-1)*9;
     const nodes = XY.STAGES.slice(start,start+9).map((item,i) => {
       const [x,y] = positions[i];
-      return `<button data-do="select:${item.id}" class="pin ${XY.State.canChallenge(item.id)?'free':''} ${item===st?'chosen':''}" style="left:${x}%;top:${y}%"><i>${cn(i+1)}</i><span>${state().cleared[item.id]?'已渡 · ':''}${item.name}</span></button>`;
+      return `<button data-do="select:${item.id}" class="pin ${XY.State.canChallenge(item.id)?'free':''} ${item===st?'chosen':''}" style="left:${x}%;top:${y}%"><i>${XY.Glyph.render(cn(i+1))}</i><span>${XY.Glyph.render(`${state().cleared[item.id]?'已渡 · ':''}${item.name}`)}</span></button>`;
     }).join('');
     const ready = XY.State.canChallenge(id);
     const missing = st.need && !state().keys.includes(st.need);
     const source = missing && XY.STAGES.find(x=>x.key === st.need);
     const lock = missing ? `先取${st.need}` : start && !state().cleared[start] ? '请先完成上卷' : st.trial ? '须渡本卷前八难' : '请先通过上一难';
     const body = `<div class="chart"><div class="land">${nodes}</div></div>
-      <div class="place"><h2>${st.name}　/　${ready ? (state().cleared[id]?'已渡 · 可重游':'可挑战') : lock}</h2>
+      <div class="place"><h2>${XY.Glyph.render(`${st.name}　/　${ready ? (state().cleared[id]?'已渡 · 可重游':'可挑战') : lock}`)}</h2>
       ${row(st.environment?'险境':'妖王',st.boss+' · '+st.elem)}${row(source?'异宝所在':'掉落',source ? source.name : st.reward)}</div>`;
     const nav = `<div class="chapters">${btn('prev','',false,vol===1,'back','上一卷')}<select aria-label="选择卷章">${XY.VOLUMES.map((name,i)=>`<option value="${i*9+1}" ${i+1===vol?'selected':''}>卷${cn(i+1)} · ${name}</option>`).join('')}</select>${btn('next','',false,vol===9,'next','下一卷')}</div>`;
     page('取经图',body,btn('back','回营地')+btn('go',ready?(state().cleared[id]?'重温此难':'查看敌情'):source?'前往取宝':'未解锁',true,!ready&&!source),{
@@ -139,7 +140,7 @@ XY.UI = (() => {
       card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
       (st.need ? card('破法异宝',st.need+' · 已携带') : '')+
       (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st, state().heroes.length).join(' → ')+' → 妖王'))+
-      `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button class="has-ico" data-do="form:${name}" aria-pressed="${settings().formation===name}">${btnIco(FORM_ICON[name])}<span class="btn-tx">${name}</span></button>`).join('')}</div>`+
+      `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button class="has-ico" data-do="form:${name}" aria-pressed="${settings().formation===name}">${btnIco(FORM_ICON[name])}<span class="btn-tx">${XY.Glyph.render(name)}</span></button>`).join('')}</div>`+
       card(settings().formation+' · 战中可切换',{
         锋矢:'正面迎敌，攻击提高 20%，受到的伤害降低 20%。',
         雁行:'横向展开清理密集妖群，八戒法术范围扩大 40%，悟空横扫。',
@@ -161,9 +162,9 @@ XY.UI = (() => {
     const h=XY.HEROES[id], active=state().heroes.includes(id), stats=XY.State.heroStats(id);
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false, mult:1 };
     const bonus = Math.round((lv.mult - 1) * 100);
-    const summary = `<div class="team-view">${img(id)}<div><h2>${h.name} · ${h.elem}</h2><p>${h.role}</p></div></div>`;
+    const summary = `<div class="team-view">${img(id)}<div><h2>${XY.Glyph.render(h.name + ' · ' + h.elem)}</h2><p>${XY.Glyph.render(h.role)}</p></div></div>`;
     const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic)+row('暴击 / 暴伤',Math.round(stats.crit)+'% / '+Math.round(stats.critDmg)+'%')+row('攻速 / 治疗',Math.round(stats.spd)+'% / '+Math.round(stats.heal)+'%') : row('入队条件','通过第'+cn(h.unlockAt)+'难');
-    const lvBlock = `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need}</small></div>`;
+    const lvBlock = `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${XY.Glyph.render(lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need)}</small></div>`;
     const nextBreak = (XY.LEVEL.breaks || []).find(b => b > lv.level);
     const lvInfo = row('等级 / 经验','Lv.'+lv.level+(lv.maxed?' · 已满级':' · '+lv.exp+'/'+lv.need))+lvBlock+row('等级加成','生命 / 攻击 / 防御 +'+bonus+'%'+(nextBreak ? '（Lv.'+nextBreak+' 突破再 +'+Math.round((XY.LEVEL.breakStep||0)*100)+'%）' : ''));
     const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时护法圈化为佛光圈（形态 ×2.5，持续 5 秒）' : '');
@@ -256,7 +257,7 @@ XY.UI = (() => {
     const st=stageAt(run.id), failed=run.failed;
     const free = !!(failed && (run.kind || 'main') === 'main' && run.id <= 5 && !run.freeUsed);
     const refundPct = Math.round(XY.BALANCE.econ.failBack * 100);
-    const body = scene(st,`<strong>${failed?'自动西行中断':'上次离开的位置'}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?(free?'全队倒下，自动西行中断。新手护持可直接免费续行，或结算回营整备。':'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。'):'从本段开头继续，不重复发奖。')+
+    const body = scene(st,`<strong>${XY.Glyph.render(failed?'自动西行中断':'上次离开的位置')}</strong>`)+center(st.name+' · 第'+cn(run.point?.wave||1)+'段',failed?(free?'全队倒下，自动西行中断。新手护持可直接免费续行，或结算回营整备。':'全队倒下，自动西行中断。请香火复活续行，或结算回营整备。'):'从本段开头继续，不重复发奖。')+
       (failed ? row('本场已获',run.earned+' 两')+row('回营返还 '+refundPct+'%',refund(run)+' 两')+row(free?'新手护持':'剩余香火',free?'本难首次失败 · 免香火':s.incense+' 份')+card(free?'新手护持 · 免香火':'消耗一份香火',free?'前五难首次失败可直接续行本段，不消耗香火，保留之前的收益。':'全队恢复半血重新挑战本段，保留之前的收益。') : row('本地检查点',number(st))+row('出战阵型',run.formation)+card('保存的只有进度','放弃本场不消耗香火，也不会结算收益。'));
     page(failed?'全队倒下':'继续取经',body,btn('leave',failed?'结算回营':'放弃本场')+btn('play',failed?(free?'免费续行':'香火复活'):'继续前行',true,failed&&!free&&!s.incense,failed?'revive':'march'),{
       leave:()=>{
@@ -315,11 +316,11 @@ XY.UI = (() => {
     const rank = score>=85?'S':score>=65?'A':score>=40?'B':'C';
     const rows = formations.map(name=>{
       const f=forms[name];
-      return `<tr><th>${name}</th><td>${f.time.toFixed(1)}</td><td>${Math.round(f.damage)}</td><td>${f.kills}</td><td>${Math.round(f.saved)}</td></tr>`;
+      return `<tr><th>${XY.Glyph.render(name)}</th><td>${f.time.toFixed(1)}</td><td>${Math.round(f.damage)}</td><td>${f.kills}</td><td>${Math.round(f.saved)}</td></tr>`;
     });
-    return `<section class="card tactics"><h3>战术评级 · ${rank}</h3>
-      <p>用时 ${seconds.toFixed(1)} 秒 · 切阵 ${switches} 次<br>按推荐阵形作战的时间占比 ${score}%</p>
-      <table><thead><tr><th>阵形</th><th>秒</th><th>伤害</th><th>击杀</th><th>减免</th></tr></thead><tbody>${rows.join('')}</tbody></table></section>`;
+    return `<section class="card tactics"><h3>${XY.Glyph.render(`战术评级 · ${rank}`)}</h3>
+      <p>${XY.Glyph.mix([`用时 ${seconds.toFixed(1)} 秒 · 切阵 ${switches} 次`, { raw: '<br>' }, `按推荐阵形作战的时间占比 ${score}%`])}</p>
+      <table><thead><tr><th>${XY.Glyph.render('阵形')}</th><th>${XY.Glyph.render('秒')}</th><th>${XY.Glyph.render('伤害')}</th><th>${XY.Glyph.render('击杀')}</th><th>${XY.Glyph.render('减免')}</th></tr></thead><tbody>${rows.join('')}</tbody></table></section>`;
   }
   function settle(win) {
     const s=state(), run=s.run;
@@ -348,7 +349,7 @@ XY.UI = (() => {
     const saved=XY.State.save();
     const lvNow=XY.State.expInfo?XY.State.expInfo():null;
     const lvLine=lvNow?'Lv.'+lvNow.level+(leveled?' · 升级！':'')+(lvNow.maxed?' · 已满级':' · 经验 '+lvNow.exp+'/'+lvNow.need):'Lv.'+(s.level||1);
-    const body=scene(st,`<strong>${win?'已渡':'已撤回'} · ${st.name}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
+    const body=scene(st,`<strong>${XY.Glyph.render(`${win?'已渡':'已撤回'} · ${st.name}`)}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
       tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
       (next?row('下一难',next.name):'')+(win?`<div class="settle-links">${btn('back','回营地')}${btn('map','自选关卡',false,false,'map')}</div>`:btn('back','回营地'));
     XY.Music?.scene(win ? 'settleWin' : 'settleFail');

@@ -164,7 +164,7 @@ const keepCleared = s.cleared;
 s.cleared = {};
 XY.MetaUI.world();
 assert.match(screen.innerHTML, /class="world-card locked" disabled/, '未解锁万象卡应渲染锁定竖牌');
-assert.match(screen.innerHTML, /通关第9难解锁/);
+assert.match(ungx(screen.innerHTML), /通关第9难解锁/);
 s.cleared = keepCleared;
 XY.MetaUI.world();
 click('goGacha');
