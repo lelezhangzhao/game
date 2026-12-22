@@ -48,7 +48,7 @@ Nginx（makefuturable.xyz）
 5. **发布采用 Pull 模式**：CI 只发 Release 产物，服务器主动拉取并自检，无需仓库 Secrets 与 SSH 入站。
 6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 1025 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 590,404B / gzip 208,654B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
 
-## 护法圈战斗子系统（v0.4.25 工作区）
+## 护法圈战斗子系统（v0.4.25 起；v0.4.29 圈碰圈碰撞圆统一）
 
 取消单体普攻与单体技能，护法圈圈伤为唯一伤害入口；硬墙、无耐久、不可打破。配置位于 `data.js` 的 `XY.BALANCE.ring`，**不热更**（不入 `balance.js` 白名单）；旧 `skills.js` 已删除，`XY.BALANCE.skills === undefined`。
 
@@ -82,13 +82,13 @@ Nginx（makefuturable.xyz）
 ### 热更与不改清单
 
 - 热更：`XY.BALANCE.ring` 不入 `balance.js` 白名单（manifest 无法覆盖）；`XY.BALANCE.skills === undefined`。
-- 不改：`state.js`、`server/`、`field3d.js`；旧档无需迁移。
+- 不改：`state.js`（旧档无需迁移）、`server/`；`field3d.js` 仅怪物锚点改读 `p.gx/p.gy`（`p.gx ?? p.cx`、`p.gy ?? p.foot`，v0.4.29）。
 
 ### PM 裁决摘要（详见 `02-architecture.md` §10）
 
 - **R-1**：`battle.css` 三处 5 列改 `repeat(3,…)` + `style.css` 删除 `.sk-book/.sk-fix/.sk-cell` 十式书死样式。
 - **R-2**：`info().order` 按 `Math.round(foot*100)` 量化分桶，同桶 `seq` 升序；AC-1「相邻 |Δfoot|≤0.01 seq 升序」解释为同量化桶内 seq 升序。
-- **R-3**：`approach()` 分离前记录 `pinned` 触圈怪，分离后径向投影回 `lim`，不新增持久字段、不改 `ringTouch/wall/ringTick` 与测试阈值。
+- **R-3**：`approach()` 分离前记录 `wasTouch`（与 `ringTouch` 同容差、排除 scroll），分离后 `settle()` 统一 clamp 候选 → 径向投影贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp）；不新增持久字段、不改 `ringTick` 与测试阈值（v0.4.29 取代旧 `pinned`/`wall`）。
 
 ## 已知架构级问题（详见评审纪要）
 
