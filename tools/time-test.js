@@ -36,8 +36,6 @@ let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const eq = (a, b, msg) => { checks++; assert.equal(a, b, msg); };
 const match = (str, re, msg) => { checks++; assert.match(str, re, msg); };
-// dungeon.left（HEAD 为 { garden, forge } 对象，并行工作区为数字）兼容取数，不弱化断言
-const dleft = v => (typeof v === 'number' ? { garden: v, forge: v } : v);
 
 let lastWrite = null;
 function newState() {
@@ -112,8 +110,7 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   eq(JSON.stringify(s.meta), snap, '同日重复 tick 应幂等（meta 不变）');
 
   eq(s.meta.dungeon.dailyDate, String(d0), 'dungeon.dailyDate 应初始化为当日');
-  eq(dleft(s.meta.dungeon.left).garden, 2, '日常副本次数首次初始化为每日 2 次');
-  eq(dleft(s.meta.dungeon.left).forge, 2, '日常副本次数首次初始化为每日 2 次');
+  eq(s.meta.dungeon.left, 2, '日常副本次数首次初始化为每日 2 次');
 
   // 跨日：日常重置、周常保留、副本次数回落递增并封顶
   XY.Meta.tick(s, T1);
@@ -125,13 +122,11 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   eq(s.meta.week.tasks.clear15, 2, '跨日但未跨周时周常任务进度保留');
   eq(s.meta.week.tasks.dungeon6, 3, '跨日但未跨周时周常任务进度保留');
   eq(s.meta.dungeon.dailyDate, String(d0 + 1), '跨日后 dungeon.dailyDate 应更新');
-  eq(dleft(s.meta.dungeon.left).garden, 4, '次日副本次数 = min(4, 2+2) = 4');
-  eq(dleft(s.meta.dungeon.left).forge, 4, '次日副本次数 = min(4, 2+2) = 4');
+  eq(s.meta.dungeon.left, 4, '次日副本次数 = min(4, 2+2) = 4');
 
   const T2 = dayStart(d0 + 2) + 1;
   XY.Meta.tick(s, T2);
-  eq(dleft(s.meta.dungeon.left).garden, 4, '第三日副本次数应封顶 base*2 = 4');
-  eq(dleft(s.meta.dungeon.left).forge, 4, '第三日副本次数应封顶 base*2 = 4');
+  eq(s.meta.dungeon.left, 4, '第三日副本次数应封顶 base*2 = 4');
 
   // 新的一天再次登录 + 同日 tick 幂等
   eq(XY.Meta.boot(s, T1), true, '新的一天 boot 应重新记录登录');
@@ -216,10 +211,9 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   const sm = newState();
   sm.meta.membership.monthlyUntil = T + 2 * DAY;
   XY.Meta.tick(sm, T);
-  eq(dleft(sm.meta.dungeon.left).garden, 3, '月卡每日副本次数应为 3');
-  eq(dleft(sm.meta.dungeon.left).forge, 3, '月卡每日副本次数应为 3');
+  eq(sm.meta.dungeon.left, 3, '月卡每日副本次数应为 3');
   XY.Meta.tick(sm, T + DAY);
-  eq(dleft(sm.meta.dungeon.left).garden, 6, '月卡次日副本次数 = min(6, 3+3) = 6');
+  eq(sm.meta.dungeon.left, 6, '月卡次日副本次数 = min(6, 3+3) = 6');
 
   // 领取：货币增加、offline.at 重置、写档、重复领取失败、1h 后可再领
   // （重新 load 一次，保证 lastWrite 捕获的是本段状态）
