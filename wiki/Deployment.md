@@ -2,6 +2,8 @@
 
 ## CI/CD 发布链路（Pull 模式）
 
+> 分支规则：`master` 是主分支；开发在独立 feature 临时分支（`feat/<slug>`，见 `skills/feature-branch-workflow/SKILL.md`）进行，临时分支 push 不触发本流水线（`deploy.yml` 仅监听 `push: branches: [master]`），验证通过后 merge 到 `master` 再触发 CI → Release → 自动部署，随后删除临时分支。
+
 ```
 push master / workflow_dispatch
   └─ GitHub Actions ci-cd（.github/workflows/deploy.yml）

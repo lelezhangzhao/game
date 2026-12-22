@@ -15,7 +15,7 @@
 | [部署与运维](Deployment) | CI/CD 发布链路、自动部署、APK 分发、Nginx、备份 |
 | [测试与质量门禁](Testing) | tools/ 回归集、pytest、smoke、CI 门禁与缺口 |
 | [三 Agent 评审纪要（2026-12）](Review-2026-12) | 前端 / 后端 / 交付链路三份评审汇总、P0–P3 问题与修复优先级 |
-| 协作与岗位（非 Wiki 页面） | 仓库硬约束 `AGENTS.md`；串行多智能体流水线 `skills/ad-pipeline/SKILL.md`；11 张岗位角色卡 `.qoder/agents/`（见下） |
+| 协作与岗位（非 Wiki 页面） | 仓库硬约束 `AGENTS.md`；功能分支工作流 `skills/feature-branch-workflow/SKILL.md`（所有 agent 强制：feature 临时分支开发→验证→merge master→删除临时分支）；串行多智能体流水线 `skills/ad-pipeline/SKILL.md`；11 张岗位角色卡 `.qoder/agents/`（见下） |
 
 ## 多智能体岗位分工
 
@@ -57,3 +57,4 @@ cd server && .venv/bin/python -m pytest -q
 - 本 Wiki 为 `wiki/` 目录下的 Markdown，随仓库提交；改动代码后同步更新对应页面。
 - 每轮较大版本或评审后，在 `Review-YYYY-MM.md` 追加纪要，已修复项在对应条目标注日期与提交。
 - 岗位卡（`.qoder/agents/*.md`）改动属文档类，不在 CI `paths` 过滤内；同步范围含本页岗位表与 `AGENTS.md`。
+- Git 分支：`master` 为主分支，禁止直接开发/提交；每个 feature 从最新 `origin/master` 切独立临时分支（`feat/<slug>`，修复 `fix/<slug>`、文档/技能 `docs/<slug>`）开发，验证通过后 merge 回 `master` 并删除本地与远端临时分支，详见 `skills/feature-branch-workflow/SKILL.md`。

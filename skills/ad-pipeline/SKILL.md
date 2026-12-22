@@ -61,18 +61,18 @@ state.json           当前阶段、attempts、verdict、插入岗位、产物�
 
 ## 阶段状态机（严格串行，一次只派一个 Agent）
 
-1. **intake**：把用户需求原文写入 `00-requirement.md`，记录 `git status --short` 基线（并行工作区已有脏文件/未跟踪内容不得卷入），写 `state.json`。
+1. **intake**：把用户需求原文写入 `00-requirement.md`，记录 `git status --short` 基线与当前分支 / `origin/master` 基点（并行工作区已有脏文件/未跟踪内容不得卷入），写 `state.json`（含本次 feature 临时分支名 `feat/<run-slug>`）。
 2. **proposal**：派 `proposer`（方案模式），输入需求文件与相关 `strategy.md`/wiki/代码路径；保存 `01-proposal.md`。若"需要用户确认"或用户要求先看方案 → `state.stage=awaiting_user`，停下；否则进入架构。
 3. **architecture**：派 `architect`，输入 `00`、`01` 与仓库架构资料；保存 `02-architecture.md`。门禁：每条 AC 都映射到实施步骤与验证命令、给出岗位与文件归属矩阵、明确"不做什么"与插入岗位顺序。架构发现方案不可实施 → 停止并上报主代理，必要时让 proposer 修订一次方案，不连续循环。
-4. **implementation**：先派 `implementer` 完成核心逻辑（或按架构顺序先跑只读设计岗 `designer`），保存 `04-implementation.md`；再按 `02-architecture.md` 声明的岗位与顺序**串行**插入专项岗位（如 `ui-agent` → `ta-agent` → `audio-agent` → `server-agent` → `qa-agent` → `ops-agent`），每个岗位单独保存 `03-<role>-notes.md`，且只在自己归属的文件范围内改动。所有实现岗位必须以显式路径提交推送；返回 `BLOCKED` 时主代理判断回 architect 修订或停下等用户。
-5. **acceptance**：**重新独立派发** `proposer`（验收模式，不能复用方案阶段的上下文/结论），输入 `00/01/02`、全部 `03-*.md`、`04` 与提交/CI/部署证据（含统一门禁报告 `04` 的 `latest.json`/`report.json`、五领域聚合、`browser:buttons` 计数（58/58、265/265、未覆盖 0）、CI run `verify.sh --full --profile ci`、基线台账（`tools/verify/baselines/LEDGER.md`）与未验证项）；保存 `05-acceptance.md`。
+4. **implementation**：先派 `implementer` 完成核心逻辑（或按架构顺序先跑只读设计岗 `designer`），保存 `04-implementation.md`；再按 `02-architecture.md` 声明的岗位与顺序**串行**插入专项岗位（如 `ui-agent` → `ta-agent` → `audio-agent` → `server-agent` → `qa-agent` → `ops-agent`），每个岗位单独保存 `03-<role>-notes.md`，且只在自己归属的文件范围内改动。所有实现岗位必须按 `skills/feature-branch-workflow/SKILL.md` 在同 1 个 feature 临时分支 `feat/<run-slug>` 上以显式路径提交并推送该分支（首位可写岗位从最新 `origin/master` 切出；并行脏工作区用独立 `git worktree` 隔离；禁止直接提交 `master`）；返回 `BLOCKED` 时主代理判断回 architect 修订或停下等用户。
+5. **acceptance**：**重新独立派发** `proposer`（验收模式，不能复用方案阶段的上下文/结论），输入 `00/01/02`、全部 `03-*.md`、`04` 与提交/CI/部署证据（含 feature 临时分支已合并到 `master` 并删除、统一门禁报告 `04` 的 `latest.json`/`report.json`、五领域聚合、`browser:buttons` 计数（58/58、265/265、未覆盖 0）、CI run `verify.sh --full --profile ci`、基线台账（`tools/verify/baselines/LEDGER.md`）与未验证项）；保存 `05-acceptance.md`。
    - `VERDICT: PASS` → `state.stage=done`。
    - `VERDICT: FAIL` → 保存返工单到 `06-rework-<n>.md`（标注责任岗位），`attempts += 1`；若 `attempts <= 2` 回到 implementation（只改返工单范围与责任岗位），否则 `state.stage=blocked`，停下向用户报告。
 6. **done**：主代理只读复核最终 HEAD、门禁结果（统一门禁报告 `04` 的 `latest.json`/`report.json`、五领域聚合、`browser:buttons` 计数（58/58、265/265、未覆盖 0）、CI run `verify.sh --full --profile ci`、基线台账与未验证项）、CI/部署证据（不能只信子代理自述），汇总回复。
 
 ## 派发子代理的固定要求
 
-- **必须显式传入**：run 目录路径、当前阶段、上游产物文件路径与必要摘要、允许改动范围（按架构归属矩阵）、输出格式、仓库硬约束（`AGENTS.md`、`strategy.md` 已定口径、`docs/button-e2e.md`、`docs/verification.md`（统一验证入口/五领域/基线/hooks）、页面层级最多跳一次规则、显式路径提交、密钥红线）。
+- **必须显式传入**：run 目录路径、当前阶段、上游产物文件路径与必要摘要、允许改动范围（按架构归属矩阵）、输出格式、仓库硬约束（`AGENTS.md`、`strategy.md` 已定口径、`docs/button-e2e.md`、`docs/verification.md`（统一验证入口/五领域/基线/hooks）、页面层级最多跳一次规则、`skills/feature-branch-workflow/SKILL.md`（功能分支工作流，强制）、显式路径提交、密钥红线）。
 - **只传路径与摘要**：不把上游整份大文件粘贴进 prompt；下游只读它需要的事实。
 - **权限边界**：只读岗 `proposer`/`architect`/`designer`/`reviewer`；可写岗 `implementer`/`ui-agent`/`ta-agent`/`audio-agent`/`server-agent`/`qa-agent`（仅测试）/`ops-agent`（仅发布与合规）；主代理只写 `results/pipeline/` 产物，不直接改生产代码。
 - **类型可用性**：可派发的 `subagent_type` 来自 `.qoder/agents/*.md`；新增角色后需重启 IDE 或开新会话确认出现在 Agent 工具类型列表。当前 harness 实测 `Agent` 工具只认内置类型（`Browser`/`CodeReview`/`plan-agent`），自定义角色不能直接派发时：主代理可读取该角色 md 规格代为执行，但**验收阶段必须保留独立子代理**（优先派 `CodeReview` 对改动做证据化抽查，`review_scope=explicit_target` 并指明目标文件/commit/怀疑点），并在 `state.json` 的 `degraded` 字段如实记录；不得把退化冒充独立验收。
@@ -81,7 +81,7 @@ state.json           当前阶段、attempts、verdict、插入岗位、产物�
 
 ## 并行工作区与成本
 
-- 流水线可能在有未提交脏文件的工作区运行：intake 记录基线；每个写文件角色开工先 `git status --short`；提交只用显式路径，禁止 `git add -A`；不回退/覆盖他人改动（`.qoder/repowiki`、`.tmp-check/`、`.artifacts/` 等运行产物不提交）。
+- 流水线可能在有未提交脏文件的工作区运行：intake 记录基线；每个写文件角色开工先 `git status --short` 与 `git branch --show-current`；提交只用显式路径，禁止 `git add -A`；不回退/覆盖他人改动（`.qoder/repowiki`、`.tmp-check/`、`.artifacts/` 等运行产物不提交）；所有实现岗位共用本 run 的 feature 临时分支（见 `skills/feature-branch-workflow/SKILL.md`），脏工作区改用独立 `git worktree` 隔离，禁止在 `master` 直接提交。
 - 文档类小改动可不跑 L 级；用户明确是"小修/错别字"时走 XS。
 - 方案 ≤ 1 页要点；架构用编号步骤；插入岗位数量以架构归属矩阵需要为准（宁少勿多，避免上下文浪费）；返工最多 2 轮。
 - 主代理回复必须带证据：产物路径、commit、门禁退出码与用例计数、CI 核验结论、部署/APK 验证状态、验收逐条结果与未验证项。
@@ -93,4 +93,5 @@ state.json           当前阶段、attempts、verdict、插入岗位、产物�
 - 岗位不得越界：UI 岗不改渲染与数值，TA 岗不改玩法逻辑，QA 岗不改生产代码，运营岗不改核心玩法代码。
 - **统一验证门禁**：每次修改（代码/界面/配置，Web 发版或 APK 打包）后必须跑 `bash tools/verify.sh`（默认 `--changed`；提交前 `--fast`；涉及 `demo/**`、受保护/未知路径或发版前 `--full`；APK 构建内置 `npm run verify:apk` = `python3 ../tools/verify.py --full --profile apk --root www`）；全量 24 项包含 syntax + 20 套 node + pytest + smoke + `browser:buttons`（全量逐按钮真实点击：58 用例 / 265 按钮 / 0 未覆盖门禁，退出码 3 失败）；推送前 `python3 tools/verify.py --pre-push-check` 必须通过（`.artifacts/verify/latest.json`：verdict=PASS、git_head==HEAD、dirty==false、mode∈{changed,full}），本地钩子安装 `git config core.hooksPath .githooks`；流水线验收必须核对统一报告（`.artifacts/verify/latest.json` / `report.json`）与五领域（难度/可玩性/时间/3D/逐元素显示）证据、基线台账（`tools/verify/baselines/LEDGER.md`）及全量按钮 e2e 覆盖证据；不得改旧用例跳过或放宽基线阈值（详见 `docs/verification.md`）。
 - **页面层级：最多跳一次**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）；浏览路径最多允许「主页面 → 子页面」1 次整页跳转（页签互切属主页面层，不计跳数）；禁止「子页面 → 子页面」（第 2 次整页跳转）及更深层级；多级内容一律改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层），不更换页面壳、不丢失底栏；子页面只能返回主页面或打开页内面板；对局（战斗）为全屏场景，仅允许从主页面或其分段 1 次进入，局内不得再打开其他页面；返回键 `XY.Native.onBack` 顺序为「抽屉/浮层 → 子页面 → 分段 → 主页面根（再次返回退出）」。方案/架构/实现/验收阶段均须核对页面层级，涉及界面改动须跑 `tools/nav-test.js` 与 `python3 tools/button-e2e.py`，并同步 `wiki/Frontend.md`「页面层级（最多跳一次）」。
+- **功能分支工作流（所有岗位强制）**：`master` 是主分支，禁止直接开发/提交；每个 run 从最新 `origin/master` 切 1 个独立临时分支 `feat/<run-slug>` 开发（首位可写岗位切出，所有实现岗位在同一临时分支按显式路径提交并推送；临时分支 push 不触发 CI/部署），统一门禁在干净树通过后 merge 到 `master` 并 push（`--ff-only` 优先；`--no-ff` 产生的 merge commit 须重跑门禁），随后删除本地与远端临时分支；只读岗位不创建分支；并行脏工作区用独立 `git worktree` 隔离；禁止在 `master` 直接提交或把并行改动卷进分支/合并。详见 `skills/feature-branch-workflow/SKILL.md`。
 - 涉及发版必须同步五处版本号与 `strategy.md`「当前状态」/`deploy-plan.md`；涉及生产部署、APK 真机按 `deploy-plan.md` 与 `app/` 构建流程执行并在验收阶段核对证据。
