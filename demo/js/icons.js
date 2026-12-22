@@ -6,7 +6,7 @@ XY.Icon = (() => {
     'check', 'cancel', 'pause', 'speed', 'auto', 'arrow', 'wing', 'shell', 'cone', 'cloud', 'mail', 'sound', 'vibrate', 'diag', 'rank',
     'charm', 'nocharm', 'equip', 'fate', 'artifact', 'mount', 'pet', 'ult', 'next'];
   const GLYPHS = {
-    west: '行', inn: '栈', trial: '历', world: '象', profile: '我', sign: '签', offline: '土', dungeon: '眼',
+    west: '行', inn: '栈', trial: '历', world: '象', profile: '我', sign: '签', offline: '土', dungeon: '书',
     gacha: '宝', wardrobe: '衣', codex: '鉴', map: '图', bag: '装', team: '队',
     back: '返', march: '征', fight: '战', retry: '再', revive: '活', sweep: '扫', claim: '领', enhance: '强',
     preset: '套', compare: '比', activity: '勤', exchange: '兑', check: '确', cancel: '消', pause: '停', speed: '速',

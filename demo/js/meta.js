@@ -13,9 +13,7 @@ XY.Meta = (function () {
     stage:    { name: '推进主线（胜/负均计）', pts: 15, cap: 2 },
     dungeon:  { name: '完成日常副本', pts: 15, cap: 4 },
     enhance:  { name: '强化装备', pts: 10, cap: 5 },
-    gacha:    { name: '寻宝', pts: 10, cap: 5 },
-    ladder:   { name: '登天梯', pts: 15, cap: 2 },
-    weekly:   { name: '参与周常妖王', pts: 20, cap: 1 }
+    gacha:    { name: '寻宝', pts: 10, cap: 5 }
   };
   const CHESTS = [
     { id: 30, pts: 30, reward: { silver: 800, exp: 100, charms: { 10: 1 } }, label: '银两 800 + 强化符 10%×1 + 经验 100' },

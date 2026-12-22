@@ -190,7 +190,7 @@ assert.ok(screen.innerHTML.indexOf('data-diff="forge-0"') < screen.innerHTML.ind
 
 // 万象 → 寻宝：单抽扣令并展示结果与记录。
 click('tab:world');
-assert.match(screen.innerHTML, /顺风耳/);
+assert.match(screen.innerHTML, /货郎/);
 assert.match(screen.innerHTML, /<div class="world-grid">/);
 assert.equal((screen.innerHTML.match(/class="world-card/g) || []).length, 3, '万象应有 3 张卡片');
 for (const ic of ['gacha', 'wardrobe', 'codex']) {

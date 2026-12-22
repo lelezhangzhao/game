@@ -7,7 +7,7 @@
   "shots": {
     "atlas": {
       "file": "atlas.png",
-      "sha256": "13cdce58e1e8d60ec44a9698c753d0378266938d6f31482200ad50d116fa87ca"
+      "sha256": "8b160e9d7e7f6ea29fd3f24e91e5f68d8e7b109e9aa697e436494a61792693b7"
     },
     "bag": {
       "file": "bag.png",
@@ -23,7 +23,7 @@
     },
     "gacha": {
       "file": "gacha.png",
-      "sha256": "ac904be0739cdec57090c5ab451d034b1f41d43c2b53ea6c90bcf28df6d2218c"
+      "sha256": "0944e3fd7f0af9cb50c5e782f7b54bf609b22076680317a28cc2aa529cf3ad03"
     },
     "home": {
       "file": "home.png",
@@ -31,19 +31,19 @@
     },
     "inn": {
       "file": "inn.png",
-      "sha256": "c1f1d4700f824588e60dcae36ef625f4091f6a9ba777d4cff628e0b2867c2e20"
+      "sha256": "068c51d009be8815e034ee3547089bea1c695d9939e67bcee3ff6f05c5dcd92d"
     },
     "profile": {
       "file": "profile.png",
-      "sha256": "c36ad7284b01d63206c2a9fbcba77db317d7e19960e871e6e9d5b202802ba5a1"
+      "sha256": "04965e0d97a866eeb13552c1036700fd747e7e4d5e0490473a71c6a9a9ce329c"
     },
     "wardrobe": {
       "file": "wardrobe.png",
-      "sha256": "2f0546c1b1c98ce4a2839d536622cab317a9e4a12344100cc354f36d8352ab71"
+      "sha256": "fe4a7798cb7d5ada2dcbf4f7a32c47dbc0d0f13fd17b593eb5708e76dd882544"
     },
     "world": {
       "file": "world.png",
-      "sha256": "3d4c79051194fcdd81c70fbe68ef4866a19b5aa05eead8c59bcf1157eb09eaf1"
+      "sha256": "8a29784954ce29a03591374394c9bccf694267932911fc5e04744e38c98cc997"
     }
   },
   "env": {

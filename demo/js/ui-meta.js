@@ -82,8 +82,8 @@ XY.MetaUI = (function () {
     const npcs = [
       { key: 'sign', glyph: '签', icon: 'sign', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
       { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
-      { key: 'goDungeon', glyph: '眼', icon: 'dungeon', title: '千里眼', sub: '五庄观 · 火焰山', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
-      { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '顺风耳', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
+      { key: 'goDungeon', glyph: '书', icon: 'dungeon', title: '说书人', sub: '五庄观 · 火焰山', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
+      { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '货郎', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
       { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女', sub: XY.Meta.unlocked(s, 'fashion') ? ('风华值 ' + XY.Fashion.glamour(s)) : '时装外观', need: XY.Meta.FEATURES.fashion, unlocked: XY.Meta.unlocked(s, 'fashion'), dot: false },
       { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙', sub: XY.Meta.unlocked(s, 'codex') ? ('图鉴 ' + m.codex.boss.length + '/81') : '西游图鉴', need: XY.Meta.FEATURES.codex, unlocked: XY.Meta.unlocked(s, 'codex'), dot: XY.Meta.unlocked(s, 'codex') && XY.Meta.codexInfo(s).milestones.some(x => x.can) }
     ];
@@ -415,7 +415,7 @@ XY.MetaUI = (function () {
     const codexUnlocked = XY.Meta.unlocked(s, 'codex');
     const cx = XY.Meta.codexInfo(s);
     const cards = [
-      { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '顺风耳 · 寻宝', sub: '乾坤袋 · 概率公示', status: gachaUnlocked ? ('寻宝令 ' + (m.tickets || 0) + ' · 保底 ' + (XY.Gacha.NORMAL.pityMax - m.gacha.normalPity) + ' 抽') : '', need: XY.Meta.FEATURES.gacha, unlocked: gachaUnlocked, dot: gachaUnlocked && (m.tickets || 0) > 0 },
+      { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '货郎 · 寻宝', sub: '乾坤袋 · 概率公示', status: gachaUnlocked ? ('寻宝令 ' + (m.tickets || 0) + ' · 保底 ' + (XY.Gacha.NORMAL.pityMax - m.gacha.normalPity) + ' 抽') : '', need: XY.Meta.FEATURES.gacha, unlocked: gachaUnlocked, dot: gachaUnlocked && (m.tickets || 0) > 0 },
       { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女 · 时装', sub: '程序化配色 · 零战力', status: fashionUnlocked ? ('已藏 ' + XY.Fashion.ownedCount(s) + ' 套 · 风华 ' + XY.Fashion.glamour(s)) : '', need: XY.Meta.FEATURES.fashion, unlocked: fashionUnlocked, dot: false },
       { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙 · 西游图鉴', sub: '八十一难妖王录', status: codexUnlocked ? ('已入册 ' + cx.count + '/' + cx.total) : '', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked, dot: codexUnlocked && cx.milestones.some(x => x.can) }
     ];
@@ -424,7 +424,7 @@ XY.MetaUI = (function () {
       : `<button class="world-card locked" disabled>${icoTag(c.icon, c.glyph)}<span><b>${XY.Glyph.render(c.title)}</b><small>${XY.Glyph.render(`通关第${c.need}难解锁`)}</small></span></button>`
     ).join('');
     const body = strip(s) + `<div class="world-grid">${grid}</div>
-      <section class="card"><h3>${XY.Glyph.render('万象')}</h3><p data-gx-keep>顺风耳管寻宝，织女管衣裳，书中仙记妖王。主线推进到第 9 难后，万象逐步开放。</p></section>`;
+      <section class="card"><h3>${XY.Glyph.render('万象')}</h3><p data-gx-keep>货郎管寻宝，织女管衣裳，书中仙记妖王。主线推进到第 9 难后，万象逐步开放。</p></section>`;
     metaPage('万象', body, { goGacha: gacha, goWardrobe: wardrobe, goCodex: codex }, {
       tab: 'world', seal: '万象', back: XY.UI.home, scene: 'world'
     });
@@ -466,7 +466,7 @@ XY.MetaUI = (function () {
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('寻宝令')} <b>${m.tickets || 0}</b></span><span>${XY.Glyph.render('银两')} <b>${s.silver}</b></span><span>${XY.Glyph.render('保底')} <b>${XY.Glyph.render(`${left} 抽`)}</b></span></div>
       ${pulls}
       <section class="card gacha-box">
-        <h3>${XY.Glyph.render('顺风耳 · 乾坤袋')}</h3>
+        <h3>${XY.Glyph.render('货郎 · 乾坤袋')}</h3>
         <div class="gacha-btns">
           ${btn('pullT1', '寻宝令 · 单抽', true, !canT1)}
           ${btn('pullT10', '寻宝令 · 十连（9 折）', true, !canT10)}
