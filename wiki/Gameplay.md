@@ -1,6 +1,6 @@
 # 玩法与数值
 
-> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.25 工作区：护法圈 + 三槽）。
+> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.30 工作区：护法圈 + 三槽 + 视觉外廓避让）。
 
 ## 战斗
 
@@ -12,7 +12,7 @@
 - **伤害公式**：`atk_eff × coef × armor/(armor+def) × 五行克制(1.3/0.8) × 暴击`，`armor = 400 + 30×lv`，敌防 `30 + 11×lv`；`atk_eff = atk + (magic-60)×(法系 0.8 / 物理 0.32)`。暴击 `crit = min(60, 8 + 暴击)`，溢出每 1% 转 0.4% 暴伤（`critDmg ≤ 110`，乘区 `1.65 + critDmg/100`）；攻速 `spd = min(100, round(spd))`，攻击间隔 `interval/(1+spd/100)`；唐僧共享其余已入队 3 人 `35%` 治疗，甘露治疗缩放 `1 + heal/200`。
 - **敌方成长（方案 B）**：`XY.enemyAnchor(id)` / `XY.enemyDamage(id)`——首卷独立 `D1=[17,20,25,131,193,239,271,323,306]`，卷 2–9 `Dv=[516,723,1000,1350,2100,3200,3900,6600]` × `(1+0.05×卷内序)`，卷末试炼 ×1.08 HP / ×1.06 伤害；小怪 `mobHp = D×[46,58,50]×scale.hp/人数缩放`，Boss `D×(92 普通 / 120 试炼词缀)`，第 81 难经卷 `mobHp×190`。
 - **战力**：`XY.power = round(hp/10 + atk×2 + magic×1.2 + def×1.8 + mdef×1.2 + crit×22 + critDmg×6 + heal×6 + spd×10)`。
-- **3D 低模战场（v0.4.23，方案 B）**：战斗人物默认由实时 WebGL2 低模 3D 渲染——Three.js r187 离线 IIFE + 15 骨 humanoid rig 与 18 种程序化低模 SkinnedMesh（师徒四人、小妖/精英/妖王/各类特殊妖与经卷），顶点色 toon 阶梯光照 + 反壳描边；程序化待机/攻击/受击/振翅/悟空连击/经卷摆动动画。三画布叠层：2D 地面阵形与光环（under）→ 3D 角色（Three canvas）→ 2D 特效/伤害字/血条/焦点框（over），拾取与集火沿用原 2D 屏幕坐标；无 WebGL2 / 软件渲染（SwiftShader 等）/ 自动化环境自动回退 2D 图集，`?field3d=1` 强制启用、`?field3d=0` 关闭；存档与数值不变。
+- **3D 低模战场（v0.4.23，方案 B）**：战斗人物默认由实时 WebGL2 低模 3D 渲染——Three.js r187 离线 IIFE + 15 骨 humanoid rig 与 18 种程序化低模 SkinnedMesh（师徒四人、小妖/精英/妖王/各类特殊妖与经卷），顶点色 toon 阶梯光照 + 反壳描边；程序化待机/攻击/受击/振翅/悟空连击/经卷摆动动画。三画布叠层：2D 地面阵形与光环（under）→ 3D 角色（Three canvas）→ 2D 特效/伤害字/血条/焦点框（over），拾取与集火沿用原 2D 屏幕坐标；无 WebGL2 / 软件渲染（SwiftShader 等）/ 自动化环境自动回退 2D 图集，`?field3d=1` 强制启用、`?field3d=0` 关闭；存档与数值不变。v0.4.30 模型根节点回到脚底基准（`p.ax/p.ay`），并按同帧投影外廓避让护法圈外沿（`RING_VIS=1.04`、`SAFE3D=1.0`），血圈/接触弧仍留在逻辑点。
 
 ## 护法圈（v0.4.25 工作区 · 硬墙 / 无耐久 / 不可打破）
 
@@ -43,7 +43,7 @@
 
 - **单人 / 81 难特殊规则**：`solo` 仅单人出战（`s.team.length===1`，即 1–3 难无悟空前）生效 `solo=1.5`；`scroll` 仅 81 难经卷（`e.kind==='scroll'`）生效 `scroll=0.8`，经卷跳过走位 / 硬墙但仍吃圈伤，且击杀不计 `row.kills` / 击杀经验（沿用 `damageFoe` 既有逻辑，`ring-test` 断言 `kills===0, expGained===0`）；`light` 佛光圈仅单人 1–3 难（`s.team.length===1 && s.id<=3`）。
 - **走位与抖动**：怪只围圈逼近（非触圈才移动，`root>0` 不动），触圈非 boss / scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；选目标带 `+3` 滞回（`score` 含 `(e.target===h?3:0)` 并写回 `e.target`）；2 轮成对对称分离（按环度量圆碰圆：`lim=foeR(p)+foeR(q)`，`k=(lim-d)×.5/d`，跳过 flying / scroll；重合时按 `seq` 取角度最小步推开），分离前记录触圈/圈内怪 `wasTouch`，`settle()` 统一 clamp 候选 → 贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp，保切向滑开，R-3）；boss 也走 approach（被墙挡在圈边吃 tick）；`scroll` 跳过走位 / 墙但仍吃圈伤。
-- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing` + tick 圈闪相位前 0.22s + 扩圈/缩圈残影 `ghostRpx`）与 `drawFoeArc(c,u,p,t)`（血圈=怪物碰撞圆：圆心 `p.gx/p.gy`、 striker 外沿 `p.rpx`，底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；触圈怪额外走 `contactFx`（接触弧 + `spark` + 0.32s 上升沿涟漪）；字段与画布契约见 `wiki/Frontend.md`。
+- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing` + tick 圈闪相位前 0.22s + 扩圈/缩圈残影 `ghostRpx`）与 `drawFoeArc(c,u,p,t)`（血圈=怪物碰撞圆：圆心 `p.gx/p.gy`、 striker 外沿 `p.rpx`，底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；触圈怪额外走 `contactFx`（接触弧 + `spark` + 0.32s 上升沿涟漪）；2D 精灵 / 3D 模型按视觉外廓向外避让（`Rvis=1.04*Rpx`、`gap=hypot(V−C)−(Rvis+r)≥−0.5`），**贴圈时视觉身体相对血圈外移，血圈=`drawFoeArc` 逻辑点、`contactFx`/圈伤/隔圈攻/碰撞圆/走位全部不变**；`scroll` 豁免；`Field.info().foeViews` 提供 `{seq,kind,fake,x,y,r}` 契约；`Field.pick` 视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心。字段与画布契约见 `wiki/Frontend.md`。
 
 ## 三槽冷却与四阵型
 

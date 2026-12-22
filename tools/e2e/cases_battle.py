@@ -1,11 +1,15 @@
 """取经图与战斗用例：章节切换、主流程挑战、站位/阵形/技能/倍速/自动托管/暂停撤退。"""
 import json
 import re
+from pathlib import Path
 
 from .cases import (
     case, inner_text, row_text, label_of, clear_toast, has_key,
     wait_text, wait_title, btn_disabled, pick_select,
 )
+
+# 贴圈/视觉外廓截图证据目录（与 cases_3d.py 的 3d_frame_a/b.png 同目录，不入库）
+ARTIFACT_DIR = Path(__file__).resolve().parents[2] / ".artifacts" / "button-e2e" / "visual" / "current"
 
 
 def _wait_form_ready(h, name):
@@ -86,6 +90,136 @@ def _wait_ring_tangent(h, snap_key, tag, timeout=10000):
         snap is not None and snap["minAbs"] <= 2.5,
         "%s血圈贴圈：≥1 只 |dPx − (Rpx + f.r)| ≤ 2.5（快照 %r）" % (tag, snap),
     )
+
+
+def _visual_outside_js(snap_key, mode):
+    """视觉外廓不越圈（AC-1/AC-2/AC-4/AC-5）：foeViews 全部
+    gap = hypot(V−C) − (1.04*Rpx + V.r) ≥ −0.5 且 ≥1 只贴圈 |gap| ≤ 2.5（3D ≤ 3.5）；
+    foeRings 的 seq 被 foeViews 全覆盖；3D 另验同帧 Field3D.views() 与 foeViews 逐项一致
+    （|Δ| ≤ 1e-6）且投影外接盒四至 / 8 角点到圈心 ≥ 1.04*Rpx − 1.0（快照存相对 Rvis 余量）。"""
+    xtol = 3.5 if mode == "3d" else 2.5
+    is3d = "true" if mode == "3d" else "false"
+    return (
+        "() => { const i = XY.Field.info();"
+        " if (!i || !i.ring || !i.view || !(i.view.w > 0 && i.view.h > 0)"
+        " || !Array.isArray(i.foeViews) || !i.foeViews.length || !Array.isArray(i.foeRings)) return false;"
+        " const W = i.view.w, H = i.view.h, Rpx = i.ring.r * W / 100;"
+        " const Cx = i.ring.x * W / 100, Cy = i.ring.y * H / 100, Rvis = 1.04 * Rpx;"
+        " const num = x => typeof x === 'number' && Number.isFinite(x);"
+        " const fv = i.foeViews;"
+        " if (!fv.every(v => Number.isInteger(v.seq) && typeof v.kind === 'string' && typeof v.fake === 'boolean'"
+        "   && num(v.x) && num(v.y) && num(v.r) && v.r > 0)) return false;"
+        " const gaps = fv.map(v => Math.hypot(v.x - Cx, v.y - Cy) - (Rvis + v.r));"
+        " if (!gaps.every(g => num(g) && g >= -0.5)) return false;"
+        " const minGap = Math.min(...gaps), tangent = Math.min(...gaps.map(g => Math.abs(g)));"
+        " if (!(tangent <= %(xtol)s)) return false;"
+        " const seqSet = new Set(fv.map(v => v.seq));"
+        " if (!i.foeRings.every(f => seqSet.has(f.seq))) return false;"
+        " const snap = { n: fv.length, minGap, tangent, foRings: i.foeRings.length,"
+        "   fakes: fv.filter(v => v.fake).length, viewsN: 0, viewsMatch: false,"
+        "   minBox: 0, minCorner: 0, r: i.ring.r, w: W, h: H };"
+        " if (%(is3d)s) {"
+        "   const vs = XY.Field3D.views();"
+        "   if (!Array.isArray(vs) || vs.length !== fv.length) return false;"
+        "   if (!vs.every((r, k) => { const v = fv[k];"
+        "     return r.seq === v.seq && r.kind === v.kind && r.fake === v.fake"
+        "       && Math.abs(r.x - v.x) <= 1e-6 && Math.abs(r.y - v.y) <= 1e-6 && Math.abs(r.r - v.r) <= 1e-6"
+        "       && num(r.minX) && num(r.maxX) && num(r.minY) && num(r.maxY)"
+        "       && Array.isArray(r.corners) && r.corners.length === 16 && r.corners.every(num); })) return false;"
+        "   let minBox = Infinity, minCorner = Infinity;"
+        "   for (const r of vs) {"
+        "     const qx = Math.max(r.minX, Math.min(Cx, r.maxX)), qy = Math.max(r.minY, Math.min(Cy, r.maxY));"
+        "     minBox = Math.min(minBox, Math.hypot(Cx - qx, Cy - qy));"
+        "     for (let c = 0; c < 16; c += 2) minCorner = Math.min(minCorner, Math.hypot(r.corners[c] - Cx, r.corners[c + 1] - Cy));"
+        "   }"
+        "   minBox -= Rvis; minCorner -= Rvis;"
+        "   if (!(minBox >= -1.0 && minCorner >= -1.0)) return false;"
+        "   snap.viewsN = vs.length; snap.viewsMatch = true;"
+        "   snap.minBox = minBox; snap.minCorner = minCorner;"
+        " }"
+        " window[%(key)s] = snap; return true; }"
+    ) % {"xtol": xtol, "is3d": is3d, "key": json.dumps(snap_key)}
+
+
+def _wait_visual_outside(h, snap_key, tag, mode="2d", timeout=10000):
+    h.wait_js(
+        _visual_outside_js(snap_key, mode),
+        timeout=timeout,
+        label="%s视觉外廓不越圈：gap≥−0.5 且 ≥1 只贴圈（%s）" % (tag, mode),
+    )
+    snap = h.js("() => window[%s]" % json.dumps(snap_key))
+    print("    [visual] %s视觉外廓快照: %s" % (tag, json.dumps(snap, ensure_ascii=False)))
+    h.expect(
+        snap is not None and snap["minGap"] >= -0.5,
+        "%s视觉外廓：全部怪 gap = hypot(V−C) − (1.04*Rpx + r) ≥ −0.5（快照 %r）" % (tag, snap),
+    )
+    if mode == "3d":
+        h.expect(
+            snap is not None and snap["tangent"] <= 3.5,
+            "%s视觉外廓贴圈：≥1 只 |gap| ≤ 3.5（快照 %r）" % (tag, snap),
+        )
+        h.expect(
+            snap is not None and snap["viewsN"] == snap["n"] and snap["viewsMatch"] is True,
+            "%s视觉外廓同帧：Field3D.views() 与 foeViews 项数/seq/kind/fake/x/y/r 一致（快照 %r）" % (tag, snap),
+        )
+        h.expect(
+            snap is not None and snap["minBox"] >= -1.0 and snap["minCorner"] >= -1.0,
+            "%s投影外廓：外接盒四至/8 角点到圈心 ≥ 1.04*Rpx−1.0（余量快照 %r）" % (tag, snap),
+        )
+    else:
+        h.expect(
+            snap is not None and snap["tangent"] <= 2.5,
+            "%s视觉外廓贴圈：≥1 只 |gap| ≤ 2.5（快照 %r）" % (tag, snap),
+        )
+        h.expect(
+            snap is not None and snap["n"] >= snap["foRings"],
+            "%s视觉外廓覆盖：foeViews 项数 ≥ foeRings（快照 %r）" % (tag, snap),
+        )
+
+
+def _save_ground_shot(h, name):
+    """贴圈帧 .bt-ground 截图证据（.artifacts/button-e2e/visual/current/，不入库）。"""
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    p = ARTIFACT_DIR / name
+    h.page.locator(".bt-ground").screenshot(path=str(p))
+    size = p.stat().st_size if p.is_file() else 0
+    h.expect(p.is_file() and size > 0, "贴圈截图已保存：%s（%d 字节）" % (p.name, size))
+    print("    [visual] 贴圈截图 %s %d bytes" % (p, size))
+    return p
+
+
+def _pick_visual_center(h):
+    """按 foeViews 视觉中心真实派发 click 选取集火目标（AC-2/AC-9）：
+    同目标连点会反选（battle.js focus===e ? null : e），多目标时轮转索引并避开上次目标；
+    甘露/幻影无伤等 status 2.6 游戏秒与下一波 s.delay 期间点击被忽略，靠多轮重试覆盖。"""
+    return h.js("""async () => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const g = document.querySelector('.bt-ground');
+      const legend = () => { const el = document.querySelector('.bt-legend'); return el ? el.textContent.trim() : ''; };
+      let idx = 0, last = -1;
+      for (let round = 0; round < 40; round++) {
+        const i = XY.Field.info();
+        const inView = (i && i.view && Array.isArray(i.foeViews))
+          ? i.foeViews.filter(v => v.x >= 0 && v.x <= i.view.w && v.y >= 0 && v.y <= i.view.h) : [];
+        const real = inView.filter(v => !v.fake);
+        const pool = real.length ? real : inView;
+        if (pool.length) {
+          let k = idx % pool.length;
+          if (pool.length > 1 && pool[k].seq === last) { idx++; k = idx % pool.length; }
+          const v = pool[k];
+          if (pool.length > 1) idx++;
+          last = v.seq;
+          const r = g.getBoundingClientRect();
+          g.dispatchEvent(new MouseEvent('click', {bubbles: true,
+            clientX: r.left + v.x * r.width / i.view.w,
+            clientY: r.top + v.y * r.height / i.view.h}));
+          if (legend().startsWith('集火·')) return legend();
+        }
+        await wait(100);
+        if (legend().startsWith('集火·')) return legend();
+      }
+      return legend();
+    }""")
 
 
 @case("atlas_nav", "fresh", "取经图章节前后切换、关卡选择、解锁状态与战前入口")
@@ -504,6 +638,10 @@ def battle_3d_smoke(h):
     h.expect_eq(label_of(h, "do:speed"), "× 2", "3D 下倍速按钮可用")
     # 3D 下血圈=碰撞圆外切（AC-1/AC-10）：用 XY.Field.info() 的 foeRings，条件等待至稳定贴圈帧
     _wait_ring_tangent(h, "__ringSnap3d", "3D ", timeout=12000)
+    # 3D 视觉外廓：同帧 Field3D.views() 投影外接盒/角点不越 1.04*Rpx；贴圈截图 + glError
+    _wait_visual_outside(h, "__viewSnap3d", "3D ", "3d")
+    _save_ground_shot(h, "ring_3d_tangent.png")
+    h.expect_eq(h.js("() => XY.Field3D.info().glError"), 0, "3D 外廓帧 glError 为 0")
     h.click("do:mode", settle=0.05)
     h.expect_eq(label_of(h, "do:mode"), "自动", "3D 下自动托管按钮可用")
     # 3D 层不拦截指针：在战场右侧网格点按，直到经 2D 拾取选中敌人并出现集火文案
@@ -523,6 +661,9 @@ def battle_3d_smoke(h):
       return '';
     }""")
     h.expect_in("集火·", picked, "3D 下点敌人可集火选中")
+    # 3D 下视觉中心点击同样可集火（拾取走 2D 并集，视觉中心纳入）
+    picked_vis = _pick_visual_center(h)
+    h.expect_in("集火·", picked_vis, "3D 视觉中心点击可集火选中")
     h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")
 
 
@@ -554,6 +695,9 @@ def battle_ring(h):
 
     # 血圈=碰撞圆外切（AC-1）：条件等待至稳定贴圈帧（全部外切 + 至少 1 只贴圈）
     _wait_ring_tangent(h, "__ringSnap", "", timeout=10000)
+    # 视觉外廓不越圈（AC-1/AC-2）：1.04*Rpx 视觉半径 + 贴圈帧截图留证
+    _wait_visual_outside(h, "__viewSnap", "", "2d")
+    _save_ground_shot(h, "ring_2d_tangent.png")
 
     h.wait_js(
         "() => { const el = document.querySelector('.bt-log'); return !!el && /伤 [1-9]/.test(el.textContent); }",
@@ -571,3 +715,6 @@ def battle_ring(h):
         timeout=4000,
         label="甘露后护法圈扩大（0.25s 坡道走满 r>=41.59）且 legend 提示",
     )
+    # 视觉外廓整合（AC-2）：点 foeViews 视觉中心（而非逻辑点/血圈）即可集火
+    picked = _pick_visual_center(h)
+    h.expect_in("集火·", picked, "2D 视觉中心点击可集火选中")

@@ -973,6 +973,258 @@ function testCapacity() {
   console.log(`  容量：cap(32/41.6/45)=31/39/42；normal 稳定帧最小配对 ${minStablePair.toFixed(4)}（≥7.15）；100 怪×60 帧 ${ms.toFixed(1)}ms，全部 ringDist≥lim−1e-6 且有限`);
 }
 
+/* ── 12) 视觉外廓避让与 foeViews 契约（AC-1/AC-2/AC-4/AC-5） ── */
+function testVisualViews() {
+  const K2D = { normal:.44, armor:.44, resist:.44, hexer:.44, breaker:.44, assassin:.47, bone:.47, ranged:.42, flying:.52, elite:.52, boss:.52, healer:.54, summoner:.54, tang:.54, wukong:.51, bajie:.57, sha:.59, scroll:.40 };
+  const K_UNKNOWN = 0.71, RING_VIS = 1.04;
+  // 桩画布无 getBoundingClientRect（Field.pick 需要）：临时包装 createElement 补动态 rect（读 node 当前尺寸），finally 恢复。
+  const realCreate = document.createElement;
+  document.createElement = (...args) => {
+    const c = realCreate(...args);
+    if (c && typeof c.getBoundingClientRect !== 'function') {
+      c.getBoundingClientRect = () => ({ left: 0, top: 0, right: node.clientWidth, bottom: node.clientHeight, width: node.clientWidth, height: node.clientHeight });
+    }
+    return c;
+  };
+  try {
+    const geomOf = inf => {
+      const W = inf.view.w, H = inf.view.h;
+      return { W, H, Cx: inf.ring.x * W / 100, Cy: inf.ring.y * H / 100, Rpx: inf.ring.r * W / 100, Rvis: RING_VIS * inf.ring.r * W / 100 };
+    };
+    const gapOf = (v, g) => Math.hypot(v.x - g.Cx, v.y - g.Cy) - (g.Rvis + v.r);
+    const checkViews = (inf, label) => {
+      assert.ok(Array.isArray(inf.foeViews), `${label} foeViews 应为数组`);
+      for (const v of inf.foeViews) {
+        assert.deepEqual(Object.keys(v).sort(), ['fake', 'kind', 'r', 'seq', 'x', 'y'], `${label} foeViews 项字段应为 {seq,kind,fake,x,y,r}`);
+        assert.ok(Number.isInteger(v.seq) && typeof v.kind === 'string' && typeof v.fake === 'boolean', `${label} foeViews seq/kind/fake 类型应正确`);
+        assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.r) && v.r > 0, `${label} foeViews x/y/r 应有限且 r>0`);
+      }
+    };
+    const kinds = ['normal', 'elite', 'boss', 'flying'];
+
+    // ①②③ schema/覆盖 + gap + r 表：4 kind 贴圈 + fake + clone(portrait tang) + 未知 rawKind(portrait dragon) + scroll(圈心)
+    setupNormal();
+    const inf0 = XY.Field.info();
+    const c0 = { x: inf0.ring.x, y: inf0.ring.y };
+    const asp0 = battle.aspect, R0 = inf0.ring.r, W0 = inf0.view.w, H0 = inf0.view.h;
+    const foes = kinds.map((kind, i) => {
+      const lim = R0 + XY.foeR(kind), a = 0.3 + i * 1.6;
+      return mkFoe(c0.x + Math.cos(a) * (lim - 0.5), c0.y + Math.sin(a) * (lim - 0.5) / asp0, 1e9, { root: 1e9, kind });
+    });
+    const kFake = mkFoe(20, 20, 1e9, { root: 1e9, fake: true });
+    const kClone = mkFoe(c0.x + R0 + XY.foeR('normal') - 0.5, c0.y, 1e9, { root: 1e9, kind: 'normal', portrait: 'tang' });
+    const kUnknown = mkFoe(c0.x, c0.y - (R0 + XY.foeR('normal') - 0.5) / asp0, 1e9, { root: 1e9, kind: 'normal', portrait: 'dragon' });
+    const kScroll = mkFoe(c0.x, c0.y, 1e9, { root: 1e9, kind: 'scroll' });
+    battle.foes = [...foes, kFake, kClone, kUnknown, kScroll];
+    step(3);
+    const inf = XY.Field.info();
+    checkViews(inf, '主场景');
+    assert.equal(inf.foeViews.length, 7, `主场景 foeViews 应 7 项（scroll 不入），实际 ${inf.foeViews.length}`);
+    assert.equal(inf.foeRings.length, 7, `主场景 foeRings 应 7 项（含 scroll、不含 fake），实际 ${inf.foeRings.length}`);
+    const g = geomOf(inf);
+    const vBy = new Map(inf.foeViews.map(v => [v.seq, v]));
+    const rBy = new Map(inf.foeRings.map(f => [f.seq, f]));
+    for (let i = 0; i < foes.length; i++) {
+      const e = foes[i], v = vBy.get(e.seq);
+      assert.ok(v, `${kinds[i]} 应入 foeViews（seq=${e.seq}）`);
+      assert.equal(v.kind, kinds[i], `${kinds[i]} foeViews.kind 应为 ${kinds[i]}`);
+      assert.equal(v.fake, false, `${kinds[i]} foeViews.fake 应为 false`);
+    }
+    const vFake = vBy.get(kFake.seq);
+    assert.ok(vFake, 'fake 应入 foeViews');
+    assert.equal(vFake.kind, 'normal', 'fake foeViews.kind 应为 normal');
+    assert.equal(vFake.fake, true, 'fake foeViews.fake 应为 true');
+    const vClone = vBy.get(kClone.seq);
+    assert.ok(vClone, 'clone 应入 foeViews');
+    assert.equal(vClone.kind, 'tang', 'clone（portrait:tang）foeViews.kind 应为 tang');
+    assert.equal(vClone.fake, false, 'clone foeViews.fake 应为 false');
+    const vUnknown = vBy.get(kUnknown.seq);
+    assert.ok(vUnknown, '未知 rawKind 应入 foeViews');
+    assert.equal(vUnknown.kind, 'normal', '未知 rawKind foeViews.kind 应回退 normal');
+    assert.equal(vUnknown.fake, false, '未知 rawKind foeViews.fake 应为 false');
+    assert.ok(!vBy.has(kScroll.seq), 'scroll 不应入 foeViews');
+    assert.ok(rBy.has(kScroll.seq), 'foeRings 应仍含 scroll');
+    assert.ok(!rBy.has(kFake.seq), 'foeRings 不应含 fake');
+    let minGapMain = Infinity;
+    for (const v of inf.foeViews) {
+      const gap = gapOf(v, g);
+      assert.ok(Number.isFinite(gap) && gap >= -0.5, `主场景 seq=${v.seq} gap=${gap} 应有限且 ≥ −0.5（Rvis=${g.Rvis}）`);
+      minGapMain = Math.min(minGapMain, gap);
+    }
+    const size = Math.min(W0 * .207, H0 * .154, 127);
+    const scale = Math.min(.76, 3.8 / Math.sqrt(battle.foes.length));
+    const rSpecs = [
+      [foes[0], K2D.normal, scale, 'normal'],
+      [foes[1], K2D.elite, scale * 1.4, 'elite'],
+      [foes[2], K2D.boss, 1.32, 'boss'],
+      [foes[3], K2D.flying, scale, 'flying'],
+      [kFake, K2D.normal, scale, 'fake'],
+      [kClone, K2D.tang, scale, 'clone'],
+      [kUnknown, K_UNKNOWN, scale, 'unknown'],
+    ];
+    for (const [e, k, factor, name] of rSpecs) {
+      const d = size * factor, v = vBy.get(e.seq);
+      assert.ok(v.r >= (k + 0.15) * d - 1e-9, `${name} r=${v.r} 应 ≥ (K2D+0.15)*d=${(k + 0.15) * d}`);
+      assert.ok(v.r <= 0.9 * d, `${name} r=${v.r} 应 ≤ 0.9*d=${0.9 * d}`);
+    }
+    assert.ok(vUnknown.r >= 0.86 * size * scale - 1e-9, `未知 rawKind r=${vUnknown.r} 应 ≥ 0.86*d=${0.86 * size * scale}`);
+
+    // ① bone：临时 battle.copies=true → rawKind=bone（K2D.bone 0.47、factor 1.32），用完恢复
+    setupNormal();
+    const hadCopies = Object.prototype.hasOwnProperty.call(battle, 'copies');
+    const oldCopies = battle.copies;
+    let boneView;
+    try {
+      battle.copies = true;
+      const infB0 = XY.Field.info();
+      const cB = { x: infB0.ring.x, y: infB0.ring.y };
+      const limB = infB0.ring.r + XY.foeR('normal');
+      const bone = mkFoe(cB.x + limB - 0.5, cB.y, 1e9, { root: 1e9, kind: 'normal' });
+      battle.foes = [bone];
+      XY.Field.draw(battle);
+      const infB = XY.Field.info();
+      checkViews(infB, 'bone 场景');
+      assert.equal(infB.foeViews.length, 1, `bone 场景 foeViews 应 1 项，实际 ${infB.foeViews.length}`);
+      boneView = infB.foeViews[0];
+      assert.equal(boneView.seq, bone.seq, 'bone foeViews.seq 应一致');
+      assert.equal(boneView.kind, 'bone', 'copies 时 foeViews.kind 应为 bone');
+      assert.equal(boneView.fake, false, 'bone foeViews.fake 应为 false');
+      const gB = geomOf(infB);
+      const gapB = gapOf(boneView, gB);
+      assert.ok(Number.isFinite(gapB) && gapB >= -0.5, `bone gap=${gapB} 应有限且 ≥ −0.5`);
+      const dB = Math.min(infB.view.w * .207, infB.view.h * .154, 127) * 1.32;
+      assert.ok(boneView.r >= (K2D.bone + 0.15) * dB - 1e-9, `bone r=${boneView.r} 应 ≥ 0.62*d=${0.62 * dB}`);
+      assert.ok(boneView.r <= 0.9 * dB, `bone r=${boneView.r} 应 ≤ 0.9*d=${0.9 * dB}`);
+    } finally {
+      if (hadCopies) battle.copies = oldCopies; else delete battle.copies;
+    }
+
+    // ④ scroll：不入 foeViews、不 push（圈心拾取命中 scroll，圆环外探针不再命中）
+    setupNormal();
+    const infS0 = XY.Field.info();
+    const cS = { x: infS0.ring.x, y: infS0.ring.y };
+    const kScroll2 = mkFoe(cS.x, cS.y, 1e9, { root: 1e9, kind: 'scroll' });
+    battle.foes = [kScroll2];
+    XY.Field.draw(battle);
+    const infS = XY.Field.info();
+    checkViews(infS, 'scroll 场景');
+    const gS = geomOf(infS);
+    assert.equal(infS.foeViews.length, 0, `scroll 场景 foeViews 应为空，实际 ${infS.foeViews.length}`);
+    assert.equal(infS.foeRings.length, 1, 'scroll 场景 foeRings 应含 scroll（1 项）');
+    const sr = infS.foeRings[0];
+    assert.equal(sr.seq, kScroll2.seq, 'foeRings 项应为 scroll');
+    assert.ok(Math.abs(sr.x - gS.Cx) <= 1e-9 && Math.abs(sr.y - gS.Cy) <= 1e-9, `scroll 不应被 push（foeRings 应位于圈心 ${gS.Cx},${gS.Cy}，实际 ${sr.x},${sr.y}）`);
+    assert.equal(XY.Field.pick({ clientX: gS.Cx, clientY: gS.Cy }, battle), kScroll2, '圈心拾取应命中 scroll');
+    const dS = Math.min(gS.W * .207, gS.H * .154, 127);
+    let probes = 0;
+    for (let k = 0; k < 32; k++) {
+      for (const f of [0.55, 0.65, 0.75, 0.86]) {
+        const rad = gS.Rvis + f * dS, a = k * Math.PI * 2 / 32;
+        const px = gS.Cx + Math.cos(a) * rad, py = gS.Cy + Math.sin(a) * rad;
+        const hit = XY.Field.pick({ clientX: px, clientY: py }, battle);
+        probes++;
+        assert.notEqual(hit, kScroll2, `scroll 外廓探针 k=${k} f=${f} 不应命中未 push 的 scroll`);
+      }
+    }
+
+    // ⑤ 短画布 390×372（finally 恢复 400×712）：有限/无 NaN/gap≥−0.5，不断言在画布内
+    const oldW = node.clientWidth, oldH = node.clientHeight;
+    let shortStat;
+    try {
+      node.clientWidth = 390; node.clientHeight = 372;
+      setupNormal();
+      const infC0 = XY.Field.info();
+      const cC = { x: infC0.ring.x, y: infC0.ring.y };
+      const aspC = battle.aspect, R0C = infC0.ring.r;
+      const foesC = kinds.map((kind, i) => {
+        const lim = R0C + XY.foeR(kind), a = 0.3 + i * 1.6;
+        return mkFoe(cC.x + Math.cos(a) * (lim - 0.5), cC.y + Math.sin(a) * (lim - 0.5) / aspC, 1e9, { root: 1e9, kind });
+      });
+      const bossBottom = mkFoe(cC.x, cC.y + (R0C + XY.foeR('boss') - 0.5) / aspC, 1e9, { root: 1e9, kind: 'boss' });
+      battle.foes = [...foesC, bossBottom];
+      step(3);
+      const infC = XY.Field.info();
+      checkViews(infC, '短画布');
+      const gC = geomOf(infC);
+      assert.equal(infC.foeViews.length, 5, `短画布 foeViews 应 5 项，实际 ${infC.foeViews.length}`);
+      let minGapC = Infinity, outCanvas = 0;
+      for (const v of infC.foeViews) {
+        const gap = gapOf(v, gC);
+        assert.ok(Number.isFinite(gap) && gap >= -0.5, `短画布 seq=${v.seq} gap=${gap} 应有限且 ≥ −0.5`);
+        minGapC = Math.min(minGapC, gap);
+        if (v.y + v.r > infC.view.h || v.y - v.r < 0 || v.x + v.r > infC.view.w || v.x - v.r < 0) outCanvas++;
+      }
+      shortStat = { n: infC.foeViews.length, minGap: minGapC, outCanvas };
+    } finally {
+      node.clientWidth = oldW; node.clientHeight = oldH;
+    }
+
+    // ⑥ jitter 场景 14 normal 300 帧：按 seq 配对逐帧视觉中心位移 ≤2.5px、len 14、每帧 gap≥−0.5、无 NaN
+    setupNormal();
+    const infJ0 = XY.Field.info();
+    const cJ = { x: infJ0.ring.x, y: infJ0.ring.y };
+    const aspJ = battle.aspect, limJ = infJ0.ring.r + XY.foeR('normal');
+    const foesJ = [];
+    for (let i = 0; i < 10; i++) {
+      const a = i * Math.PI * 2 / 10;
+      foesJ.push(mkFoe(cJ.x + Math.cos(a) * limJ, cJ.y + Math.sin(a) * limJ / aspJ, 1e9));
+    }
+    for (let i = 0; i < 4; i++) {
+      const dx = (i - 1.5) * 0.3;
+      foesJ.push(mkFoe(cJ.x + dx, cJ.y - Math.sqrt(limJ * limJ - dx * dx) / aspJ, 1e9));
+    }
+    battle.foes = foesJ;
+    step(30);
+    let prevJ = null, maxMove = 0, maxMoveAt = '', jitGapMin = Infinity;
+    for (let k = 1; k <= 300; k++) {
+      step(1);
+      const infJ = XY.Field.info();
+      assert.equal(infJ.foeViews.length, 14, `jitter 第 ${k} 帧 foeViews 应 14 项（实际 ${infJ.foeViews.length}）`);
+      checkViews(infJ, `jitter 第 ${k} 帧`);
+      const gJ = geomOf(infJ), cur = new Map();
+      for (const v of infJ.foeViews) {
+        assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y), `jitter 第 ${k} 帧 seq=${v.seq} 视觉中心应有限（无 NaN）`);
+        const gap = gapOf(v, gJ);
+        assert.ok(Number.isFinite(gap) && gap >= -0.5, `jitter 第 ${k} 帧 seq=${v.seq} gap=${gap} 应 ≥ −0.5`);
+        jitGapMin = Math.min(jitGapMin, gap);
+        cur.set(v.seq, { x: v.x, y: v.y });
+        if (prevJ) {
+          const pv = prevJ.get(v.seq);
+          assert.ok(pv, `jitter 第 ${k} 帧 seq=${v.seq} 应能与上帧配对`);
+          const mv = Math.hypot(v.x - pv.x, v.y - pv.y);
+          if (mv > maxMove) { maxMove = mv; maxMoveAt = `seq=${v.seq}@k=${k}`; }
+          assert.ok(mv <= 2.5, `jitter 第 ${k} 帧 seq=${v.seq} 视觉中心位移 ${mv.toFixed(4)} 应 ≤ 2.5px`);
+        }
+      }
+      prevJ = cur;
+    }
+
+    // ⑦ 确定性：连续两次 draw 的 JSON.stringify(foeViews/foeRings/order) 相等
+    setupNormal();
+    const infD0 = XY.Field.info();
+    const cD = { x: infD0.ring.x, y: infD0.ring.y };
+    const limD = infD0.ring.r + XY.foeR('normal');
+    battle.foes = [mkFoe(cD.x + limD - 0.5, cD.y, 1e9, { root: 1e9 }), mkFoe(20, 20, 1e9, { root: 1e9, fake: true })];
+    step(3);
+    const snapOf = () => {
+      const i = XY.Field.info();
+      return { views: JSON.stringify(i.foeViews), rings: JSON.stringify(i.foeRings), order: JSON.stringify(i.order) };
+    };
+    XY.Field.draw(battle);
+    const s1 = snapOf();
+    XY.Field.draw(battle);
+    const s2 = snapOf();
+    assert.equal(s2.views, s1.views, '连续两次 draw 的 foeViews 应一致');
+    assert.equal(s2.rings, s1.rings, '连续两次 draw 的 foeRings 应一致');
+    assert.equal(s2.order, s1.order, '连续两次 draw 的 order 应一致');
+    assert.ok(JSON.parse(s1.views).length >= 1, '确定性场景 foeViews 应 ≥1 项');
+
+    console.log(`  视觉外廓：主场景 foeViews=7/foeRings=7 minGap=${minGapMain.toExponential(2)} r表 7 项通过；bone r=${boneView.r.toFixed(2)}；scroll 0 入且 ${probes} 探针 0 命中；短画布 n=${shortStat.n} minGap=${shortStat.minGap.toExponential(2)} 出画 ${shortStat.outCanvas}；jitter 14×300 帧 maxMove=${maxMove.toFixed(4)}px @${maxMoveAt} minGap=${jitGapMin.toExponential(2)}；两次 draw foeViews/foeRings/order 一致`);
+  } finally {
+    document.createElement = realCreate;
+  }
+}
+
 testJitter();
 testHardWall();
 testHitThrottle();
@@ -984,5 +1236,6 @@ testRampExpire();
 testShortCanvas();
 testCadence();
 testCapacity();
+testVisualViews();
 XY.Battle.stop();
-console.log('ring-test OK: 抖动/硬墙/圈伤/节流/参数/贴圈/分离/坡道到期/短画布/节拍/容量 全通过');
+console.log('ring-test OK: 抖动/硬墙/圈伤/节流/参数/贴圈/分离/坡道到期/短画布/节拍/容量/视觉外廓 全通过');

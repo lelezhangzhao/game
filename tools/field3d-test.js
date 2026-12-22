@@ -38,14 +38,24 @@ for (const field of [
 ]) {
   assert.ok(new RegExp('\\b' + field + '\\s*[,:]').test(infoBlock), 'info() 应返回字段 ' + field);
 }
+assert.ok(!/\bplan\s*:/.test(infoBlock), 'info() 1200 窗内不应出现 plan:（plan/views 在 info: 之前的 return 顶层）');
+assert.ok(!/\bviews\s*:/.test(infoBlock), 'info() 1200 窗内不应出现 views:');
 assert.ok(field3dSrc.includes('getError'), 'info().glError 应读取 WebGL getError()');
 assert.ok(field3dSrc.includes('perfNow'), 'field3d.js 应使用 perfNow 计时 frameMs');
 assert.match(field3dSrc, /!active\s*\)\s*return null/, 'info() 非 active 时应返回 null');
 assert.ok(field3dSrc.includes('pixelWidth: canvas ? canvas.width : 0'), 'pixelWidth 应读取 canvas.width');
 assert.ok(field3dSrc.includes('pixelHeight: canvas ? canvas.height : 0'), 'pixelHeight 应读取 canvas.height');
-// 单位逻辑点统一走 gx/gy（碰撞圆圆心），旧字段 cx/foot 保留回退
-assert.match(field3dSrc, /p\.gx\s*\?\?\s*p\.cx/, 'field3d.js 应取 p.gx ?? p.cx 作为单位横坐标');
-assert.match(field3dSrc, /p\.gy\s*\?\?\s*p\.foot/, 'field3d.js 应取 p.gy ?? p.foot 作为单位纵坐标');
+// 视觉外廓（v0.4.30）：脚点锚点 ax/ay 优先（旧 gx/gy → cx/foot 保留回退）与投影外廓/规划契约标识
+assert.match(field3dSrc, /p\.ax\s*\?\?\s*p\.gx\s*\?\?\s*p\.cx/, 'field3d.js 应取 p.ax ?? p.gx ?? p.cx 作为单位横坐标');
+assert.match(field3dSrc, /p\.ay\s*\?\?\s*p\.gy\s*\?\?\s*p\.foot/, 'field3d.js 应取 p.ay ?? p.gy ?? p.foot 作为单位纵坐标');
+assert.ok(field3dSrc.includes('RING_VIS'), 'field3d.js 应含 RING_VIS');
+assert.match(field3dSrc, /RING_VIS\s*=\s*1\.04/, 'field3d.js 应定义 RING_VIS=1.04');
+for (const key of ['SAFE3D', 'BOB', 'PAD_T', 'PAD_B', 'PAD_H', 'UNKNOWN3D', 'rayToWorld', 'frameAt', 'hoverOf', 'boundsOf', 'measure', 'plan', 'views']) {
+  assert.ok(field3dSrc.includes(key), 'field3d.js 应含视觉外廓标识 ' + key);
+}
+assert.match(field3dSrc, /return\s*\{[\s\S]{0,160}plan\s*,\s*views[\s\S]{0,30}info:\s*\(\)\s*=>/, 'Field3D return 应含 plan, views 且位于 info: 之前');
+assert.ok(field3dSrc.includes('{enabled:()=>false,mount:()=>false,resize(){},draw(){},stop(){},plan:()=>false,views:()=>[],info:()=>null}'), '无 THREE stub 应含 plan:()=>false,views:()=>[]');
+assert.ok(!/XY\.Field(?!3D)/.test(field3dSrc), 'field3d.js 不应反向引用 XY.Field（仅导出 XY.Field3D）');
 
 // 3) index 加载顺序：three -> field3d -> field（field.js 依赖 XY.Field3D）
 const iThree = indexSrc.indexOf('vendor/three/three.min.js');
@@ -58,6 +68,15 @@ assert.ok(i3d < iField, 'index 应先加载 field3d 再加载 field');
 for (const call of ['XY.Field3D.enabled()', 'XY.Field3D.mount(host)', 'XY.Field3D.draw(s,units,size)', 'XY.Field3D.stop()']) {
   assert.ok(fieldSrc.includes(call), 'field.js 应接入 ' + call);
 }
+// 同帧数据流顺序：planVisuals → Field3D.plan → Field3D.views → Field3D.draw（逐字字面量）
+const vPlanVisuals = fieldSrc.indexOf('planVisuals(');
+const vPlan3d = fieldSrc.indexOf('XY.Field3D.plan(units,s)');
+const vViews = fieldSrc.indexOf('XY.Field3D.views()');
+const vDraw = fieldSrc.indexOf('XY.Field3D.draw(s,units,size)');
+assert.ok(vPlanVisuals >= 0 && vPlan3d >= 0 && vViews >= 0 && vDraw >= 0, 'field.js 应含 planVisuals( / XY.Field3D.plan(units,s) / XY.Field3D.views() / XY.Field3D.draw(s,units,size)');
+assert.ok(vPlanVisuals < vPlan3d, 'field.js 应先 planVisuals( 再 XY.Field3D.plan(units,s)');
+assert.ok(vPlan3d < vViews, 'field.js 应先 XY.Field3D.plan(units,s) 再 XY.Field3D.views()');
+assert.ok(vViews < vDraw, 'field.js 应先 XY.Field3D.views() 再 XY.Field3D.draw(s,units,size)');
 
 // 4) 无 THREE 回退：加载 field3d.js 后全部接口安全且 enabled/mount 为 false、info 为 null
 global.window = global;
@@ -76,7 +95,7 @@ vm.runInThisContext(field3dSrc, { filename: 'demo/js/field3d.js' });
 
 const F = XY.Field3D;
 assert.ok(F && typeof F === 'object', '应导出 XY.Field3D');
-for (const fn of ['enabled', 'mount', 'resize', 'draw', 'stop', 'info']) {
+for (const fn of ['enabled', 'mount', 'resize', 'draw', 'stop', 'info', 'plan', 'views']) {
   assert.equal(typeof F[fn], 'function', 'XY.Field3D.' + fn + ' 应为函数');
 }
 assert.equal(F.enabled(), false, '无 THREE 时默认 enabled() 应为 false');
@@ -91,6 +110,8 @@ assert.equal(F.mount({ appendChild: el => appended.push(el), clientWidth: 390, c
 assert.equal(appended.length, 0, '无 THREE 时 mount 不应挂载任何节点');
 assert.equal(F.info(), null, '无 THREE 时 info() 应为 null');
 assert.doesNotThrow(() => F.draw({}, [], 10), '无 THREE 时 draw 应安全');
+assert.equal(F.plan([], {}), false, '无 THREE 时 plan 应返回 false');
+assert.deepEqual(F.views(), [], '无 THREE 时 views 应返回 []');
 // 假 unit 无 gx/gy（旧字段 cx/foot 回退）仍安全
 assert.doesNotThrow(() => F.draw({ t: 0 }, [{ u: 'u1', cx: 1, foot: 2, d: 3, dir: 1, kind: 'normal' }], 10), '无 THREE 时 draw 带无 gx/gy 单位应安全');
 assert.doesNotThrow(() => F.resize(100, 100, 1), '无 THREE 时 resize 应安全');
@@ -98,4 +119,4 @@ assert.doesNotThrow(() => F.resize(0, 0, 2), '无 THREE 时 resize 零尺寸应�
 assert.doesNotThrow(() => F.stop(), '无 THREE 时 stop 应安全');
 assert.equal(F.info(), null, '无 THREE 时 stop 后 info 仍应为 null');
 
-console.log('通过 3D 表现层静态与回退契约：three 离线包存在、无 Math.random、r187 特性关键字齐全、info() 全字段、gx/gy 坐标回退、index 顺序正确、无 THREE 全接口安全降级');
+console.log('通过 3D 表现层静态与回退契约：three 离线包存在、无 Math.random、r187 特性关键字齐全、info() 全字段、p.ax/p.ay 脚点锚点回退、RING_VIS/SAFE3D/boundsOf/measure/plan/views 标识、return plan/views 在 info 前、无 XY.Field 反向引用、field.js 同帧数据流顺序、index 顺序正确、无 THREE 全接口安全降级（plan/views 安全）');

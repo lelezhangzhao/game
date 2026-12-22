@@ -48,7 +48,7 @@ Nginx（makefuturable.xyz）
 5. **发布采用 Pull 模式**：CI 只发 Release 产物，服务器主动拉取并自检，无需仓库 Secrets 与 SSH 入站。
 6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 993 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 570,955B / gzip 201,910B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
 
-## 护法圈战斗子系统（v0.4.25 起；v0.4.29 圈碰圈碰撞圆统一）
+## 护法圈战斗子系统（v0.4.25 起；v0.4.29 圈碰圈碰撞圆统一；v0.4.30 2D/3D 视觉外廓避让）
 
 取消单体普攻与单体技能，护法圈圈伤为唯一伤害入口；硬墙、无耐久、不可打破。配置位于 `data.js` 的 `XY.BALANCE.ring`，**不热更**（不入 `balance.js` 白名单）；旧 `skills.js` 已删除，`XY.BALANCE.skills === undefined`。
 
@@ -75,14 +75,21 @@ Nginx（makefuturable.xyz）
 
 ### field.js 契约
 
-- `XY.Field.info()` 新字段（图集未就绪返回 `null`）：`mode / renderer / over / canvas / ring / view / foeRings / order`（定义见 `wiki/Frontend.md`）；`ringLayer` 绘制护法圈地面层（含 tick 闪与扩圈残影）、`drawFoeArc` 绘制敌方碰撞圆血圈、`contactFx` 绘制接触反馈；`s.aspect = height/width` 每帧写入；`place/seq` 与 `Math.round(foot*100)` 量化分桶 + `seq` 升序（R-2）；`lastOrder` 暴露 `order`；`stop()` 清理 `view/under/over` canvas 与 `lastOrder`。
+- `XY.Field.info()` 新字段（图集未就绪返回 `null`）：`mode / renderer / over / canvas / ring / view / foeRings / foeViews / order`（定义见 `wiki/Frontend.md`）；`ringLayer` 绘制护法圈地面层（含 tick 闪与扩圈残影）、`drawFoeArc` 绘制敌方碰撞圆血圈、`contactFx` 绘制接触反馈；`s.aspect = height/width` 每帧写入；`place/seq` 与 `Math.round(foot*100)` 量化分桶 + `seq` 升序（R-2）；`lastOrder` 暴露 `order`；`planVisuals(units,s)`（v0.4.30）按视觉外廓避让（`RING_VIS=1.04`、`K2D` 表、`K_UNKNOWN=0.71`）写 `p.vx/vy/vr/cx/cy/sx/sy` 并生成 `foeViews`；`pick` 为视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心三点并集；`lastViews` 暴露 `foeViews`；`stop()`/`mount()` 清理/初始化 `view/under/over` canvas、`lastOrder` 与 `lastViews`。
 - 画布数：3D = 3（under + Three + over/view）、2D PIXI = 2（`renderer.view` + over 2D）、2D 回退 = 1。
-- 约束：`field3d.js` 仅怪物锚点改读 `p.gx/p.gy`（v0.4.29）；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处；图集 86 帧 / cols 10 / rows 9 / 1920×1728（含 `spike`）。
+- 约束：`field3d.js` v0.4.30 改脚点锚点 `p.ax/p.ay` + `boundsOf/measure/plan/views` 投影外廓（v0.4.29「仅怪物锚点改读 `p.gx/p.gy`」已由 v0.4.30 取代，链式回退保留）；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处；图集 86 帧 / cols 10 / rows 9 / 1920×1728（含 `spike`）。
 
 ### 热更与不改清单
 
 - 热更：`XY.BALANCE.ring` 不入 `balance.js` 白名单（manifest 无法覆盖）；`XY.BALANCE.skills === undefined`。
-- 不改：`state.js`（旧档无需迁移）、`server/`；`field3d.js` 仅怪物锚点改读 `p.gx/p.gy`（`p.gx ?? p.cx`、`p.gy ?? p.foot`，v0.4.29）。
+- 不改：`state.js`（旧档无需迁移）、`server/`、热更白名单；`battle.js` 零改（本需求）；`field3d.js` v0.4.30 为脚点锚点 `p.ax/p.ay` + 同帧投影外廓（`Field.draw` 内 `plan` 早于 `draw`）。
+
+### v0.4.30 护法圈渲染避让（2D/3D 视觉外廓）
+
+- 公共口径：`RING_VIS=1.04`（`field.js`/`field3d.js` 同值定义，不跨文件引用）；`Rpx=ring.r*W/100`、`Rvis=1.04*Rpx`；不变量 `gap=hypot(V−C)−(Rvis+r) ≥ −0.5`（2D 精确等式 `push=max(0,Rvis+r2d−dist)`；3D 带 `SAFE3D=1.0` 余量，≤4 轮 + 收尾）。`ringOn=!!(s.ringC&&s.ringR!=null)`，无环时 2D 输出逐字节一致。
+- 2D：`planVisuals(units,s)` 为每个非友军非 `scroll` 单位算 `r2d=max((K2D(rawKind)+0.15)*d, shadowR)`（`K2D` 表与 `K_UNKNOWN=0.71` 见 `wiki/Frontend.md`），沿 `V0−C` 径向 push（`dist≤1e-6` 用 `seqAngle(seq)`，无随机），写 `p.cx/cy`（含 swing）与 `p.sx/sy`（落影）；`foeViews` 仅 `!ally && u.kind!=='scroll'`（含 fake/bone/镜像）。
+- 3D：`p.ax=p.gx, p.ay=p.foot` 脚点锚点；`boundsOf(kind)`（Map 缓存）+ `measure(kind,ax,ay,d)` 投影 8 角点得 AABB（`minX/maxX/minY/maxY/corners[16]`）、中心 `(mx,my)` 与 `r=max(cornerR,shadowR3)`；`plan(units,s)` 对 `A=(gx,foot)` 径向 push `Rvis+m.r+SAFE3D−dist`；`views()` 返回 `lastPlan`（`{seq,kind,fake,x,y,r,minX,maxX,minY,maxY,corners}`）；`Field.draw` 同帧 `planVisuals → Field3D.plan → views → foeViews → Field3D.draw` 单向；`Field3D` 不引用 `XY.Field`；无 THREE stub 增 `plan:()=>false, views:()=>[]`。
+- 留逻辑点口径：**贴圈时视觉身体相对血圈外移，血圈（`drawFoeArc`）/接触弧（`contactFx`）/`foeRings` 留在逻辑点 `p.gx/p.gy/p.rpx`**；逻辑碰撞圆、圈伤、隔圈攻、走位判定、排序 `foot`/`order` 全部不变。`Field.pick` 命中并集（视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心）。
 
 ### PM 裁决摘要（详见 `02-architecture.md` §10）
 
