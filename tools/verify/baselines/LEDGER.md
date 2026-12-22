@@ -9,3 +9,4 @@
 | 2026-12-22 | difficulty | 护法圈圈碰圈重标定（r=3.6/5.04/6.0，分离 r_p+r_q，扩圈 0.25s）；21 项整体重写（工具行为），超限项 weak:27:15 0.382→0.230、触底项 weak:51:15 0.130→0.097，其余 19 项为带内小幅重采样；weak:27:15 20/30-seed 分布 .288→.296（notes：short_sha=d61ebc4 为运行 --update-baselines 时 HEAD，实际入库提交为其后代 commit） | designer | d61ebc4 |
 | 2026-12-22 | visual | 减字 P1：客栈去导语、签到7格、离线大数字/公式折叠、历练说明折叠与奖励图标、装备品阶色边形状、五行色与技能卡精简 | zhaozhang | 74c14f4 |
 | 2026-12-22 | visual | 减字 P2：图鉴 9×9 点阵、寻宝规则收进概率公示、动效与阶段文案精简 | zhaozhang | c124d88 |
+| 2026-12-22 | visual | 首页 mast 替换为品牌 LOGO（run 20261221-1540-logo-click） | qa-agent | 6c3f17c |

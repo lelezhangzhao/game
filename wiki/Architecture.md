@@ -11,7 +11,7 @@
 | `server/` | FastAPI 后端：账号、云存档、排行榜、公告、数值热更 |
 | `deploy/` | 服务器初始化、发布、APK 安装页、数据库备份、nginx/systemd 配置 |
 | `dist/` | 本地构建产物：APK、发布包（gitignore） |
-| `tools/` | 本地与 CI 回归：20 套 node 测试（含 `ring-test.js`、`glyph-test.js` 等，统一入口 `tools/verify.sh` / `tools/verify/matrix.json`）、静态检查、headless 冒烟 |
+| `tools/` | 本地与 CI 回归：21 套 node 测试（含 `ring-test.js`、`glyph-test.js`、`brand-test.js` 等，统一入口 `tools/verify.sh` / `tools/verify/matrix.json`）、静态检查、headless 冒烟 |
 | `docs/` | 合规与运营：隐私政策、上架清单、路线图、性能基线 |
 | `wiki/` | 本 Wiki |
 

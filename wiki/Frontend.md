@@ -42,7 +42,7 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（86 帧含 `spike`；`佛/斗/沙/定` 4 字经 `XY.Glyph.fieldPath` 绘制）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`、敌方弧形血圈 `drawFoeArc`、特效/命中拾取、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
-| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
+| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级；首页 mast LOGO 与「关于 · 一路向西」页内面板（brand）；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（副本说明折叠 + 奖励图标×数量，胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex）；历练扫荡原地结果条 + `metaPage` 同视图保滚动/折叠记忆 + `claimAll` 空态禁用 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含自动续关与旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
 
@@ -50,7 +50,7 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 
 **规则（硬约束）**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）；浏览路径最多允许「主页面 → 子页面」1 次整页跳转（页签互切属主页面层，不计跳数）；禁止「子页面 → 子页面」（第 2 次整页跳转）及更深层级；多级内容一律改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层），不更换页面壳、不丢失底栏；子页面只能返回主页面或打开页内面板；对局（战斗）为全屏场景，仅允许从主页面或其分段 1 次进入，局内不得再打开其他页面；返回键 `XY.Native.onBack` 顺序为「抽屉/浮层 → 子页面 → 分段 → 主页面根（再次返回退出）」。
 
-**0 级主页面（底部五页签）**：西行 `ui.js:home()` · 客栈 `ui-meta.js:inn()` · 历练 `ui-meta.js:dungeonTab()` · 万象 `ui-meta.js:world()` · 我的 `ui.js:profile()`。
+**0 级主页面（底部五页签）**：西行 `ui.js:home()` · 客栈 `ui-meta.js:inn()` · 历练 `ui-meta.js:dungeonTab()` · 万象 `ui-meta.js:world()` · 我的 `ui.js:profile()`。西行首页 mast LOGO → 同页页内面板 `ui.js:about()`（0 次整页跳转，`#screen.camp` 壳内 `#brand-sheet`，返回键 → `home()`）；`XY.UI.navInfo()` 待 `single-hop-nav` 落地接入（页内面板 depth=1，锚点 `#brand-sheet[role="region"]` 与 `XY.UI.back()` 返回 `true`）。
 
 **1 级子页面（仅这些）**：装备（`bag.js` `XY.Bag.open`，从西行体系 1 跳进入、返回来源分段）· 云端与存档（`cloud.js` `XY.Cloud.open`，从「我的」1 跳进入）· 对局（战斗全屏 `ui.js:play()`，从西行战前分段或历练 1 跳进入）。装备内部 6 面板与云端内部 3 页签属同页分段/面板，不是额外跳转。
 
@@ -119,6 +119,7 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 - **接线**：`battle.js` 的 `text(sel,value)` 分流——选择器匹配 `/bt-(log|notice|focus|legend|percent)|bt-lv/` 写 `node.textContent`，其余走 `XY.Glyph.setText`（`__gxText` 守卫，值未变不重排 path）；技能槽动态 label 也走 `setText`；HUD 映射 `bajie:'戒 · 法攻'`、`sha:'净 · 防御'`。`icons.js` / `skill-icons.js` / `portraits.js` 单字兜底经 `XY.Glyph.render`（`icons.js` 为局部 `gx()`）。
 - **战场图字**：`field.js` 用 `XY.Glyph.fieldPath(ch,size,y)` 取 `XY.Glyphs.field` 预变换字形（`佛:88:4` / `斗:56:4` / `沙:88:4` / `定:88:4`）写入 Canvas 图集，缺载/缺字时 `glyph()` 直接跳过，不走 `fillText/strokeText`。
 - **测试门禁**：`tools/glyph-test.js` 14/14；e2e 每步 `window.__xyE2EScanCJK` 扫描 `#screen` 可见 CJK（跳过 `.sr-only` / `[data-gx-keep]` / 隐藏节点，降级时跳过），`fresh_nav` 含 `?gx=0` 6 条断言；用例读数统一用 `window.__xyE2EText`（详见 `docs/button-e2e.md`）。
+- **首页 mast（`brand=true`）**：mast 不走 `Glyph.render`（`h2.mast-brand[data-gx-keep]` 内保留 `button.mast-logo[data-do="about"][aria-label="一路向西 · 打开"]` + `img.mast-logo-img[src="assets/brand/logo.webp"]` + `.sr-only[aria-hidden="true"]` 纯文本），`.sr-only` 仍 `style.css` 唯一 1 处不重定义。
 
 ## 元页交互反馈与状态保持（2026-12-22）
 
@@ -126,3 +127,15 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 - **展示层聚合**：`aggRewards(list)` 仅用于 `.dw-result` 文案 `sweepText(d, df, rewards, left)`（`上次扫荡 · <short>·<难度>：<聚合奖励>　今日剩余 N 次`），同名 `名称 ×N` 按首次出现合并计数，不修改 `dungeon.js` 原始 `rewards`，`dungeonWin` 奖励行不聚合。
 - **`metaPage` 保滚动/折叠记忆**：签名仍为 `metaPage(title, body, actions, opts)`；`.panel.meta-panel` 输出 `data-view="${seal}"`，`document.getElementById('screen')` 判空、无查询能力（node 桩）直接返回模板默认渲染。仅同视图重绘（`prevView != null && nextView === prevView`）时恢复 `details.fold` 的 `open[]`，且 `opts.keepScroll === true` 时恢复 `.panel.scrollTop`（兼容恢复 `root.scrollTop`，`#screen.meta` 非滚动容器为 no-op）；先恢复 fold 再恢复 scrollTop。`keepScroll: true` 传入签到/活跃/离线/历练/寻宝/时装/图鉴 7 处；客栈、万象、告捷、挫折、锁态分支不传。首次进入/跨视图/离开再回/reload 均用模板默认。
 - **`claimAll` 空态禁用**：`activityPage` 按 `canClaim = info.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can` 设置 footer `btn('claimAll', '一键领取', true, !canClaim)`；`claimAll` 内 `if (!r.claimed) return toast('暂无可领取奖励')` 防御保留。
+
+## 首页品牌 LOGO（2026-12-22）
+
+### 首页 LOGO 与「关于 · 一路向西」页内面板（2026-12-22，run 20261221-1540-logo-click）
+
+- **资产**：`demo/assets/brand/logo.webp`（384×384 RGBA WebP q80 method 6，28,806 B，sha256 `61f2e2de61816a4fc9e8cdfa91520ccb59815ff966ca2789e0a3e6249c5861b2`，由 `tools/brand-build.py` 从 `app/assets/logo.png` 构建、`--check` 校验）；`demo/assets/brand/` 仅此 1 文件。
+- **mast DOM**：`home()` 走 `page(..., brand=true)`：`h2.mast-brand[data-gx-keep]`（不 `Glyph.render`）内 `button.mast-logo[data-do="about"][aria-label="一路向西 · 打开"][type="button"]` + `img.mast-logo-img[src="assets/brand/logo.webp"][alt="一路向西"][width=40][height=40]` + `onerror="this.parentNode.classList.add('is-fallback');this.remove()"` + `.sr-only[aria-hidden="true"]`；`h2.textContent.trim()==='一路向西'` 兼容 95 处 `wait_title`；LOGO 40px / ≤360px 36px / `prefers-reduced-motion` 关过渡与缩放。
+- **page/home/about**：`page(title, body, footer, actions, back, type, right, tab, brand=false)` 第 9 参 `brand`；`home()` 第 5 参 `back=null`、actions 加 `about:about`；`about()` 调 `page('一路向西', body, btn('close','收起',true), {about, close:home, site, privacy}, home, 'camp', '<span class="seal">西行</span>', 'home', true)`（同 `camp` 壳页内面板 `#brand-sheet[role="region"][aria-label="一路向西"]`，`back=home`，底栏 5 tab 高亮「西行」，不切歌）。
+- **外链**：`openExternal(url)` 用 `window.open(url, '_blank')`（不带 `noopener`，成功 `w.opener=null` 并返回 true；falsy/抛错才 `toast('请用浏览器访问：' + url)`）；`SITE_URL='https://makefuturable.xyz/xiyou-dl/'`、`PRIVACY_URL='https://makefuturable.xyz/xiyou/privacy.html'`。
+- **面板内容**：`#brand-sheet` 含 hero 图（176×176）、motto（`Glyph.render('八十一难 · 一路向西')`）、版本行 `v${XY.VERSION} · 单机离线可玩`（`data-gx-keep`）、`<details class="fold" open><summary>更新记录</summary>` + 3 条 `BRAND_LOG`（`0.4.29 护法圈与怪圈一致` / `0.4.28 全界面图字化` / `0.4.27 全页面独立配乐`，首条 === `XY.VERSION`，未来 bump 需同步）、`do:site`/`do:privacy` 整行按钮、落款 `feedback@makefuturable.xyz`（`data-gx-keep`）、`do:close`。
+- **图字归类**：mast 不走 `Glyph.render`；`.brand-ver`/`ul.brand-log>li`/`.brand-foot` 走 `data-gx-keep`；motto/summary/链接/close 走 `Glyph.render`/`btn()`。`s.run` 时 `home()` 走 `recovery()`，不渲染 `.mast-logo` 与 `do:about`。
+- **约束**：不新增导出、不新增 JS/CSS 文件、不改 `demo/index.html`；`style.css` 末尾 append 品牌段（`.mast-brand/.mast-logo/.mast-logo-img/.is-fallback/.brand-*` 与 700px/360px/reduced-motion 媒体查询，不重定义 `.sr-only`）。

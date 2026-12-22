@@ -4,6 +4,13 @@ XY.UI = (() => {
   const settings = () => XY.Settings.get();
   const stageAt = id => XY.STAGES[id - 1];
   const formations = ['锋矢','雁行','龟甲','锥形'];
+  const SITE_URL = 'https://makefuturable.xyz/xiyou-dl/';
+  const PRIVACY_URL = 'https://makefuturable.xyz/xiyou/privacy.html';
+  const BRAND_LOG = [
+    { v: '0.4.29', log: '护法圈与怪圈一致' },
+    { v: '0.4.28', log: '全界面图字化' },
+    { v: '0.4.27', log: '全页面独立配乐' }
+  ];
   const digits = '零一二三四五六七八九';
   const cn = n => n < 10 ? digits[n] : (n >= 20 ? digits[Math.floor(n/10)] : '') + '十' + (digits[n%10] && n%10 ? digits[n%10] : '');
   const number = st => `第${cn(st.id)}难`;
@@ -69,9 +76,12 @@ XY.UI = (() => {
     screen.replaceChildren();
     screen.scrollTop = 0;
   }
-  function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null) {
+  function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null,brand=false) {
     enter(type,back);
-    screen.innerHTML = `<header class="mast"><h2>${XY.Glyph.render(title)}</h2>${seal(right)}</header>` +
+    const head = brand
+      ? `<h2 class="mast-brand" data-gx-keep><button type="button" class="mast-logo" data-do="about" aria-label="一路向西 · 打开"><img class="mast-logo-img" src="assets/brand/logo.webp" alt="一路向西" width="40" height="40" draggable="false" onerror="this.parentNode.classList.add('is-fallback');this.remove()"><span class="sr-only" aria-hidden="true">一路向西</span></button></h2>`
+      : `<h2>${XY.Glyph.render(title)}</h2>`;
+    screen.innerHTML = `<header class="mast">${head}${seal(right)}</header>` +
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
       (tab ? tabs(tab) : '');
@@ -84,6 +94,29 @@ XY.UI = (() => {
       if (act === 'back') { if (back) back(); return; }
       actions?.[act]?.(arg);
     };
+  }
+  function openExternal(url) {
+    let w = null;
+    try { w = window.open(url, '_blank'); } catch (e) { w = null; }
+    if (w) { try { w.opener = null; } catch (e) {} return true; }
+    toast('请用浏览器访问：' + url);
+    return false;
+  }
+  function about() {
+    const version = XY.VERSION || '0.4.0';
+    const log = BRAND_LOG.map(x => `<li data-gx-keep><b>v${x.v}</b> · ${x.log}</li>`).join('');
+    const body = `<div class="panel brand-panel"><section id="brand-sheet" class="brand-sheet" role="region" aria-label="一路向西">` +
+      `<div class="brand-hero"><img class="brand-hero-img" src="assets/brand/logo.webp" alt="一路向西" width="176" height="176" draggable="false">` +
+      `<p class="brand-motto">${XY.Glyph.render('八十一难 · 一路向西')}</p>` +
+      `<p class="brand-ver" data-gx-keep>v${version} · 单机离线可玩</p></div>` +
+      `<details class="fold" open><summary>${XY.Glyph.render('更新记录')}</summary><ul class="brand-log">${log}</ul></details>` +
+      `<div class="brand-links">${btn('site', '下载与公告')}${btn('privacy', '信息保护')}</div>` +
+      `<p class="brand-foot" data-gx-keep>制作 makefuturable.xyz · 反馈 feedback@makefuturable.xyz · © 2026 一路向西</p>` +
+      `</section></div>`;
+    page('一路向西', body, btn('close', '收起', true), {
+      about: about, close: home,
+      site: () => openExternal(SITE_URL), privacy: () => openExternal(PRIVACY_URL)
+    }, home, 'camp', '<span class="seal">西行</span>', 'home', true);
   }
   function crew(selected) {
     return '<div class="crew">'+XY.HERO_ORDER.map(id => {
@@ -105,8 +138,8 @@ XY.UI = (() => {
       ${crew()}${btn('prepare','整备出发',true)}</section>
       <nav class="hub hub3" aria-label="营地功能">${HUB_ITEMS.map(plaque).join('')}</nav>`;
     page('一路向西',body,'',{
-      prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team
-    },null,'camp','<span class="seal">西行</span>','home');
+      prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team,about:about
+    },null,'camp','<span class="seal">西行</span>','home',true);
   }
   const positions = [[9,31],[21,54],[32,30],[48,34],[60,56],[69,29],[48,74],[79,66],[93,50]];
   function atlas(id) {

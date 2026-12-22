@@ -97,6 +97,8 @@ grep -q 'data-text="装备"' "$DOM_FILE" || fail "首页营地按钮未改为「
 grep -q 'btn-ico' "$DOM_FILE" || fail "按钮未渲染 3D 图标圆徽"
 grep -q 'assets/icons/march.webp' "$DOM_FILE" || fail "首页整备出发未渲染 march 图标"
 grep -q 'data-text="整备出发"' "$DOM_FILE" || fail "首页整备出发未保留文字"
+grep -q 'assets/brand/logo.webp' "$DOM_FILE" || fail "首页 mast 未使用品牌 LOGO 资源"
+grep -q 'mast-logo' "$DOM_FILE" || fail "首页 mast 未渲染 LOGO 按钮"
 
 echo "PASS: title 含「一路向西」，class=\"unit\" 元素 ${UNIT_COUNT} 个，"
 echo "PASS: 无 Uncaught/ReferenceError，demo/js/*.js 全部 ${JS_COUNT} 个返回 200，"

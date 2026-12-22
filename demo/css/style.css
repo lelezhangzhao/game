@@ -61,3 +61,26 @@ h1,h2,h3,p{margin:0}h2{font-size:21px}small,.note{color:var(--muted);font-size:1
 .gx{display:inline}
 .gx-svg{display:inline-block;height:1em;width:auto;vertical-align:-0.121em;fill:currentColor;pointer-events:none;overflow:visible}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+/* 首页 LOGO 与「关于 · 一路向西」页内面板（run 20261221-1540-logo-click） */
+.mast-brand{display:flex;align-items:center;margin:0;line-height:1}
+.mast-logo{min-width:44px;min-height:44px;padding:0;border:0;background:none;display:inline-grid;place-items:center;cursor:pointer;border-radius:10px}
+.mast-logo-img{display:block;width:40px;height:40px;border-radius:10px;object-fit:contain;box-shadow:0 1px 4px #172f2926;transition:transform .12s,filter .12s}
+.mast-logo:active:not(:disabled){transform:none;filter:none}
+.mast-logo:active:not(:disabled) .mast-logo-img{transform:scale(.94);filter:brightness(.94)}
+.mast-logo.is-fallback::before{content:"一路向西";font-weight:700;font-size:17px;letter-spacing:.04em;color:var(--ink);white-space:nowrap}
+.mast-logo:focus-visible,.brand-sheet button:focus-visible,.brand-sheet summary:focus-visible,#screen.camp .actions>button:focus-visible{outline:2px solid #cf953f;outline-offset:2px}
+.brand-panel{padding-top:14px}
+.brand-sheet{display:grid;gap:12px}
+.brand-sheet .fold{margin:0}
+.brand-hero{display:grid;justify-items:center;gap:6px;text-align:center;background:#fffaf0;border-radius:11px;padding:16px 14px}
+.brand-hero-img{width:176px;height:176px;border-radius:22px;object-fit:contain;box-shadow:0 3px 10px #172f2926}
+.brand-motto{font-size:16px;font-weight:700;letter-spacing:.08em;color:var(--ink)}
+.brand-ver{font-size:13px;color:var(--muted)}
+.brand-log{margin:0;padding:0 0 0 18px;display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.brand-log b{color:var(--jade)}
+.brand-links{display:grid;gap:10px}
+.brand-links>button{width:100%;min-height:44px;background:#eae1c9;color:var(--jade);text-align:left;padding-left:16px;font-size:15px}
+.brand-foot{font-size:12px;line-height:1.6;color:var(--muted);text-align:center;word-break:break-all}
+@media(max-height:700px){.mast-brand{margin-block:-3px}.brand-hero{padding:12px}.brand-hero-img{width:132px;height:132px;border-radius:16px}}
+@media(max-width:360px){.mast-logo-img{width:36px;height:36px;border-radius:9px}.brand-hero-img{width:120px;height:120px;border-radius:14px}}
+@media(prefers-reduced-motion:reduce){.mast-logo,.mast-logo-img{transition:none}.mast-logo:active:not(:disabled) .mast-logo-img{transform:none}}
