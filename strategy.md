@@ -252,3 +252,5 @@
 - 远程仓库：`git@github.com:lelezhangzhao/game.git`（origin / master），**每次修改提交后立即 push**。
 - 已用 git 管理，`git log` 可查每次修改；`.zip` 分享包与临时文件不入库。
 - 文档有冲突时，**以本文件的第二章（已定口径）为准**，HTML 会跟着改。
+
+**当前状态（v0.4.32 界面排版遮挡修复 APK 发版并装机 · 2026-12-22）**：承接 `dd34206`（取经图 `.pin > span` 单框两行修复、底部页签/装备页/云存档页/360 小屏通配 span 污染修复与视觉基线刷新）；用户指出截图是 APP 页面 → 补发 APK：六处版本同步（`data.js` `XY.VERSION='0.4.32'`、`app/package.json`、`app/package-lock.json` 两处、`build.gradle` versionCode 44 / versionName 0.4.32（gitignored）、`deploy/apk/index.html`）；`BRAND_LOG` 新增首条 `0.4.32 界面排版修复`（6 条），`brand-test` 42/42（163 断言）、`cases_brand` 日志 6 条；`CI=true npm run build:android` 内嵌 `verify:apk` run `20261222-180006-3311460` 1/1 PASS（258.66s、exit 0、warnings 11；72 用例 / 283 按钮 / 0 未覆盖 / 833 步 / 3056 断言）；APK 11,572,616 B / SHA-256 `77ffbb4d25a9add0e09ccc10fe4e33727a5e3d0dc264e584d3099b11b9ebb05f`（versionCode 44 / 0.4.32，含四项修复文件）；`dist/xiyou-0.4.32.apk` 已上传 `/var/www/xiyou-dl/` 并更新下载页（公网 200、SHA 一致）；真机 Redmi 9435294a `install -r` Success（versionCode 44 / versionName 0.4.32 / 18:06:46，已启动，pid 17607）。CI 与自动部署结果待 push 后回填。
