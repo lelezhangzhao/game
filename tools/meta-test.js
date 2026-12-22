@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 global.window = global;
-for (const file of ['data', 'meta', 'state']) {
+for (const file of ['data', 'meta', 'state', 'dungeon']) {
   const name = path.join(__dirname, '../demo/js', file + '.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
 }
@@ -188,28 +188,29 @@ const smallOff = XY.Meta.claimOffline(sCap, BASE);
 assert.equal(smallOff.ok, true);
 assert.equal(sCap.meta.activity.counts.offline, 1, '领取离线收益计入每日活跃');
 
-// 6) 副本次数：初始 2 次 / 未用累积至 2 天（4 次）/ 月卡 3 次上限 6。
+// 6) 副本次数：单数字 left · 初始 2 次 / 未用累积至 2 天（4 次）/ 月卡 3 次上限 6。
 s = newState();
 s.cleared[9] = true;
 s.cleared[27] = true;
 XY.Meta.tick(s, BASE);
-assert.equal(s.meta.dungeon.left.garden, 2);
-assert.equal(s.meta.dungeon.left.forge, 2);
-s.meta.dungeon.left.garden = 0;
+assert.equal(s.meta.dungeon.left, 2, '首次日切初始化为每日 2 次');
+assert.equal(typeof s.meta.dungeon.left, 'number', 'left 应为单一数字（不再分裂为 garden/forge）');
+s.meta.dungeon.left = 0;
 XY.Meta.tick(s, BASE + DAY);
-assert.equal(s.meta.dungeon.left.garden, 2, '用完次日恢复 2 次');
-assert.equal(s.meta.dungeon.left.forge, 4, '未用次数累积至 4 次');
+assert.equal(s.meta.dungeon.left, 2, '用完次日恢复 2 次');
 XY.Meta.tick(s, BASE + 2 * DAY);
-assert.equal(s.meta.dungeon.left.garden, 4);
-assert.equal(s.meta.dungeon.left.forge, 4, '累积上限为 2 天');
-s.meta.membership.monthlyUntil = BASE + 10 * DAY;
-s.meta.dungeon.left.garden = 0;
+assert.equal(s.meta.dungeon.left, 4, '未用次数累积至 4 次');
 XY.Meta.tick(s, BASE + 3 * DAY);
-assert.equal(s.meta.dungeon.left.garden, 3, '月卡每日 3 次');
-assert.equal(XY.Meta.dailyRuns(s, BASE + 3 * DAY), 3);
-s.meta.dungeon.left.garden = 6;
+assert.equal(s.meta.dungeon.left, 4, '累积上限为 2 天（min(base*2, cur+base)）');
+s.meta.membership.monthlyUntil = BASE + 10 * DAY;
+s.meta.dungeon.left = 0;
 XY.Meta.tick(s, BASE + 4 * DAY);
-assert.equal(s.meta.dungeon.left.garden, 6, '月卡累积上限 6 次');
+assert.equal(s.meta.dungeon.left, 3, '月卡每日 3 次');
+assert.equal(XY.Meta.dailyRuns(s, BASE + 4 * DAY), 3);
+s.meta.dungeon.left = 5;
+XY.Meta.tick(s, BASE + 5 * DAY);
+assert.equal(s.meta.dungeon.left, 6, '月卡累积上限 6 次');
+assert.equal(XY.Meta.dailyRuns(newState(), BASE), 2, '无月卡每日 2 次');
 
 // 7) 解锁与红点。
 s = newState();
@@ -220,4 +221,124 @@ assert.equal(XY.Meta.unlocked(s, 'offline'), true);
 assert.equal(XY.Meta.unlocked(s, 'codex'), false);
 assert.equal(XY.Meta.hasRedDot(s, BASE), true, '可签到/可领离线应有红点');
 
-console.log('通过 meta 回归（v2 迁移 / 签到 7 日 / 活跃周常 / 离线与权益 / 副本次数重置 / 红点）');
+// 8) 日常副本单副本 12 档迁移：freshMeta / migrateDungeon 幂等 / ensure 与 tick 双路径。
+const freshM = XY.Meta.freshMeta();
+assert.equal(freshM.dungeon.tierV, 2, '新档 dungeon.tierV 应为 2');
+assert.equal(freshM.dungeon.left, 0, '新档 dungeon.left 应为数字 0');
+assert.deepEqual(freshM.dungeon.cleared, {}, '新档 dungeon.cleared 应为空对象');
+
+const LEGACY_KEYS = ['garden:0', 'garden:1', 'garden:2', 'forge:0', 'forge:1', 'forge:2'];
+function legacyMetaFixture() {
+  const cleared = { 'x:9': true };
+  LEGACY_KEYS.forEach(k => { cleared[k] = true; });
+  return {
+    v: 2,
+    dungeon: {
+      left: { garden: 1, forge: 4 }, cleared,
+      dailyDate: '', weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {}
+    }
+  };
+}
+
+// 8.1 ensure 路径：旧 left 对象 + 旧 cleared 6 键（garden:2 与 forge:0 同键 OR）+ 非法键丢弃。
+const rawMeta = legacyMetaFixture();
+const em = XY.Meta.ensure(rawMeta);
+assert.equal(em.dungeon.tierV, 2, 'ensure 迁移后 tierV=2');
+assert.equal(em.dungeon.left, 4, '旧 left 对象合并为 max(garden, forge)=4');
+assert.equal(typeof em.dungeon.left, 'number', 'ensure 迁移后 left 为数字');
+assert.deepEqual(em.dungeon.cleared, { 'daily:0': true, 'daily:1': true, 'daily:2': true, 'daily:3': true, 'daily:4': true }, '旧 6 键映射到 daily:0..4（同键 OR）且非法键 x:9 丢弃');
+assert.equal('tierV' in rawMeta.dungeon, false, 'ensure 不应在入参原对象上写 tierV（raw.dungeon.tierV == null 标记路径）');
+assert.deepEqual(rawMeta.dungeon.left, { garden: 1, forge: 4 }, 'ensure 不应改写入参 left 对象');
+const em2 = XY.Meta.ensure(JSON.parse(JSON.stringify(em)));
+assert.deepEqual(em2.dungeon, em.dungeon, 'ensure 二次调用幂等（深度相等）');
+
+// 8.2 migrateDungeon 直接调用：映射 / 同键 OR / keep 边界 / 幂等。
+const dm = { dungeon: { tierV: 1, left: { garden: 1, forge: 4 }, cleared: { 'garden:2': true, 'forge:0': true, 'forge:2': true, 'daily:11': true, 'x:9': true } } };
+assert.equal(XY.Meta.migrateDungeon(dm), dm.dungeon, 'migrateDungeon 返回 m.dungeon');
+assert.equal(dm.dungeon.tierV, 2);
+assert.equal(dm.dungeon.left, 4);
+assert.deepEqual(dm.dungeon.cleared, { 'daily:2': true, 'daily:4': true, 'daily:11': true }, 'garden:2 与 forge:0 同键 OR → daily:2；daily:11 保留、x:9 丢弃');
+const dmSnap = JSON.parse(JSON.stringify(dm));
+XY.Meta.migrateDungeon(dm);
+assert.deepEqual(dm, dmSnap, 'migrateDungeon 二次调用深度相等（幂等）');
+
+const dmNorm = { dungeon: { tierV: 2, left: 2.7, cleared: { 'daily:0': true, 'daily:9': true, 'daily:11': true, 'daily:12': true, 'garden:1': true, 'daily:0x': true } } };
+XY.Meta.migrateDungeon(dmNorm);
+assert.equal(dmNorm.dungeon.left, 2, 'tierV=2 分支 left 取整');
+assert.equal(dmNorm.dungeon.tierV, 2);
+assert.deepEqual(dmNorm.dungeon.cleared, { 'daily:0': true, 'daily:9': true, 'daily:11': true }, 'tierV=2 分支仅保留 daily:0..11 键');
+const dmNorm2 = JSON.parse(JSON.stringify(dmNorm));
+XY.Meta.migrateDungeon(dmNorm);
+assert.deepEqual(dmNorm, dmNorm2, 'tierV=2 分支二次调用幂等');
+
+const dmBadLeft = { dungeon: { tierV: 2, left: 'x', cleared: { 'daily:0': true } } };
+XY.Meta.migrateDungeon(dmBadLeft);
+assert.equal(dmBadLeft.dungeon.left, 0, 'tierV=2 分支非法 left 归 0');
+const dmFrac = { dungeon: { tierV: 1, left: 3.9, cleared: {} } };
+XY.Meta.migrateDungeon(dmFrac);
+assert.equal(dmFrac.dungeon.left, 3, '旧档数字 left 取整');
+assert.equal(XY.Meta.migrateDungeon(null), null, 'migrateDungeon(null) 返回 null');
+assert.equal(XY.Meta.migrateDungeon({}), null, '无 dungeon 返回 null');
+assert.equal(XY.Meta.migrateDungeon({ dungeon: null }), null, 'dungeon=null 返回 null');
+
+// 8.3 tick 路径：绕过 ensure 直接 tick 旧结构也应迁移。
+const legacyTick = { meta: { dungeon: { left: { garden: 1, forge: 4 }, cleared: { 'garden:2': true, 'forge:0': true, 'x:9': true }, dailyDate: XY.Meta.today(BASE) } } };
+XY.Meta.tick(legacyTick, BASE);
+assert.equal(legacyTick.meta.dungeon.tierV, 2, 'tick 路径也应迁移 tierV=2');
+assert.equal(legacyTick.meta.dungeon.left, 4, 'tick 路径同日不重置：保留 max(garden, forge)=4');
+assert.deepEqual(legacyTick.meta.dungeon.cleared, { 'daily:2': true }, 'tick 路径迁移 cleared 并丢弃非法键');
+const legacyTick2 = { meta: { dungeon: { left: { garden: 1, forge: 2 }, cleared: { 'forge:2': true } } } };
+XY.Meta.tick(legacyTick2, BASE);
+assert.equal(legacyTick2.meta.dungeon.tierV, 2, 'tick 路径（无 dailyDate）也迁移 tierV=2');
+assert.equal(legacyTick2.meta.dungeon.left, 2, '首次日切（无 dailyDate）初始化为 base=2');
+assert.deepEqual(legacyTick2.meta.dungeon.cleared, { 'daily:4': true }, 'tick 路径 forge:2 → daily:4');
+
+// 9) 进行中容错：load 时 migrateRun 迁移与 run 校验（AC-5）。
+function loadRaw(raw) {
+  XY.Storage = { read: () => raw, write: () => true };
+  return XY.State.load();
+}
+function baseRaw(level, cleared) {
+  return {
+    stage: 1, maxStage: 1, level, exp: 0, cleared, keys: [],
+    meta: { v: 2, dungeon: { tierV: 2, left: 2, cleared: {}, dailyDate: '', weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {} } }
+  };
+}
+function dungeonRun(dungeon, diff) {
+  return { kind: 'dungeon', dungeon, diff, formation: '锋矢', point: null, failed: false };
+}
+
+// 9.1 旧档 forge 2 run：迁移为 daily 4 并保留；meta 旧结构同步迁移。
+const rawLegacy = baseRaw(50, { 9: true, 27: true });
+rawLegacy.meta = { v: 2, dungeon: { tierV: 1, left: { garden: 1, forge: 2 }, cleared: { 'garden:0': true, 'forge:2': true }, dailyDate: '', weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {} } };
+rawLegacy.run = dungeonRun('forge', 2);
+const lr = loadRaw(rawLegacy);
+assert.equal(lr.meta.dungeon.tierV, 2, 'load 应迁移 meta.dungeon.tierV=2');
+assert.equal(lr.meta.dungeon.left, 2, '旧 left 对象迁移为 max(1,2)=2');
+assert.deepEqual(lr.meta.dungeon.cleared, { 'daily:0': true, 'daily:4': true }, '旧 cleared 键映射到 daily');
+assert.ok(lr.run, '旧档 forge 2 run 迁移后应保留');
+assert.equal(lr.run.dungeon, 'daily', 'forge run 迁移为 daily');
+assert.equal(lr.run.diff, 4, 'forge 2 → daily 4');
+
+// 9.2 旧档 garden 0 run 但未解锁入口（cleared 无 9/27）→ 清空 run。
+const rawLocked = baseRaw(50, {});
+rawLocked.run = dungeonRun('garden', 0);
+assert.equal(loadRaw(rawLocked).run, null, '未解锁总入口时副本 run 应清空');
+
+// 9.3 新档 daily：diff 11 @ Lv.120 保留 / diff 12 越界清空 / 等级不足清空 / 仅通 27 难保留。
+const rawHigh = baseRaw(120, { 9: true });
+rawHigh.run = dungeonRun('daily', 11);
+const lrHigh = loadRaw(rawHigh);
+assert.ok(lrHigh.run, 'daily 11 + Lv.120 应保留 run');
+assert.equal(lrHigh.run.diff, 11);
+const rawBadDiff = baseRaw(120, { 9: true });
+rawBadDiff.run = dungeonRun('daily', 12);
+assert.equal(loadRaw(rawBadDiff).run, null, 'diff 12 越界应清空 run');
+const rawLow = baseRaw(20, { 9: true });
+rawLow.run = dungeonRun('daily', 4);
+assert.equal(loadRaw(rawLow).run, null, '等级低于档位门槛应清空 run');
+const rawAlt = baseRaw(50, { 27: true });
+rawAlt.run = dungeonRun('daily', 4);
+assert.ok(loadRaw(rawAlt).run, '仅通 27 难也应保留 run（unlockAlt）');
+
+console.log('通过 meta 回归（v2 迁移 / 签到 7 日 / 活跃周常 / 离线与权益 / 副本单数字次数重置 / 副本单副本 12 档迁移与 run 容错 / 红点）');

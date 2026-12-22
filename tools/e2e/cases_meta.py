@@ -24,7 +24,8 @@ def _result_info(h):
     return h.js(
         "() => { const els = document.querySelectorAll('#screen .dw-result'); const el = els[0];"
         " const prev = el ? el.previousElementSibling : null;"
-        " return { count: els.length, prevDiff: prev && prev.dataset ? prev.dataset.diff : null,"
+        " return { count: els.length, prevTier: prev && prev.dataset ? prev.dataset.tier : null,"
+        " prevCls: prev ? prev.className : null,"
         " role: el ? el.getAttribute('role') : null, ariaLive: el ? el.getAttribute('aria-live') : null,"
         " keep: el ? el.hasAttribute('data-gx-keep') : false }; }"
     )
@@ -35,14 +36,54 @@ def _expect_no_toast(h, label):
     h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, label + "：#toast.hidden 为 true")
 
 
-def _expect_result_strip(h, text, prev_diff, label):
+def _expect_result_strip(h, text, prev_tier, label):
     info = _result_info(h)
     h.expect_eq(info["count"], 1, label + "：全页唯一 .dw-result")
-    h.expect_eq(info["prevDiff"], prev_diff, label + "：结果条紧邻 " + prev_diff + " 行")
+    h.expect_eq(info["prevTier"], str(prev_tier), label + "：结果条紧邻第 " + str(prev_tier + 1) + " 档行")
+    h.expect_eq(info["prevCls"], "diff-row", label + "：结果条前一项为 .diff-row")
     h.expect_eq(info["role"], "status", label + "：role=status")
     h.expect_eq(info["ariaLive"], "polite", label + "：aria-live=polite")
     h.expect_eq(info["keep"], True, label + "：data-gx-keep")
     h.expect_eq(h.text(".dw-result"), text, label + "：行内结果文案")
+
+
+def _row_raw(h, label):
+    """读取 row(label, value) 右侧值原始 textContent（不依赖 innerText 对图字块的排版）。"""
+    return h.js(
+        "(lbl) => { const rows = Array.from(document.querySelectorAll('#screen .row'));"
+        " const row = rows.find(r => { const s = r.querySelector('span'); return s && s.textContent.trim() === lbl; });"
+        " const b = row && row.querySelector('b'); return b ? b.textContent.trim() : null; }",
+        label,
+    )
+
+
+def _row_label(h, tier):
+    return h.js(
+        "(t) => { const b = document.querySelector('#screen .diff-row[data-tier=\"' + t + '\"] b');"
+        " return b ? b.textContent.trim() : null; }",
+        tier,
+    )
+
+
+def _row_cleared(h, tier):
+    return h.js(
+        "(t) => { const s = document.querySelector('#screen .diff-row[data-tier=\"' + t + '\"] small');"
+        " return !!s && s.textContent.includes('已首通'); }",
+        tier,
+    )
+
+
+def _active_seg(h):
+    return h.js(
+        "() => { const b = document.querySelector('#screen .tier-seg button.seg.on');"
+        " return b ? { key: 'do:' + b.getAttribute('data-do'), pressed: b.getAttribute('aria-pressed') } : null; }"
+    )
+
+
+def _tiers(h):
+    return h.js(
+        "() => Array.from(document.querySelectorAll('#screen .diff-row')).map(r => Number(r.dataset.tier))"
+    )
 
 
 def _fold_states(h):
@@ -137,12 +178,15 @@ def _strip_layout_check(h):
     )
 
 
-def _dungeon_fail_page(h, name, diff):
-    diff_name = ["凡", "灵", "仙"][diff]
+def _dungeon_fail_page(h, name, idx):
     h.wait_title("副本中断")
-    h.expect_eq(inner_text(h, ".center h2"), "%s · %s难度" % (name, diff_name), "副本中断标题")
-    h.expect_eq(inner_text(h, ".center p"), "挑战失败，次数未扣除。", "副本失败说明")
-    h.expect_in("无惩罚重来", inner_text(h, "#screen .card"), "无惩罚提示")
+    h.expect_eq(h.text(".center h2"), "%s · 第%d档 · Lv.%d" % (name, idx + 1, (idx + 1) * 10), "副本中断标题")
+    h.expect_eq(h.text(".center p"), "挑战失败，次数未扣除。", "副本失败说明")
+    card = h.text("#screen .card")
+    h.expect_in("无惩罚重来", card, "无惩罚提示")
+    h.expect_in("副本只在通关时消耗次数。可重新挑战，或返回历练页换一档。", card, "无惩罚说明")
+    h.expect_eq(label_of(h, "do:back"), "返回历练", "副本中断返回按钮")
+    h.expect_eq(label_of(h, "do:retry"), "重新挑战", "副本中断重新挑战按钮")
 
 
 @case("inn_rich_sign_offline", "rich", "客栈 NPC 入口、签到、离线收益与各玩法页跳转")
@@ -153,7 +197,7 @@ def inn_rich_sign_offline(h):
     subs = _texts(h, ".npc-grid .npc small")
     h.expect_eq(
         subs,
-        ["签到 · 日常周常", "离线收益", "五庄观 · 火焰山", "乾坤袋 · 寻宝", "风华值 170", "图鉴 27/81"],
+        ["签到 · 日常周常", "离线收益", "十二档 · 每十级一档", "乾坤袋 · 寻宝", "风华值 170", "图鉴 27/81"],
         "客栈 NPC 副标题",
     )
     h.expect_eq(h.js("() => Array.from(document.querySelectorAll('.npc-grid .npc')).every(b => !b.disabled)"), True, "客栈 NPC 均已解锁")
@@ -842,57 +886,74 @@ def codex81(h):
     h.wait_title("一路向西")
 
 
-@case("dungeon_sweep", "rich", "历练页副本扫荡原地结果条（无 toast/唯一/紧邻/无障碍/聚合）与次数、奖励、活动记录")
+@case("dungeon_sweep", "rich", "历练页扫荡原地结果条（无 toast/唯一/紧邻第N档行/无障碍/聚合）与次数、奖励、首通解锁与用尽禁用")
 def dungeon_sweep(h):
     h.wait_title("一路向西")
     h.click("do:tab:dungeon", settle=0.1)
     h.wait_title("历练")
     h.expect_eq(meta_active(h), "tab:dungeon", "历练页签高亮")
     h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-card.locked').length"), 0, "无锁定副本")
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 2 次"], "初始副本次数")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-card[data-dungeon=\"daily\"]').length"), 1, "单一日常副本卡")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "初始副本次数")
+    h.expect_eq(_texts(h, ".tier-seg button"), ["第1至4档", "第5至8档", "第9至12档"], "三段分段文案")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.15 默认第 1 段")
+    h.expect_eq(_tiers(h), [0, 1, 2, 3], "第 1 段渲染第 1-4 档")
+    h.expect_eq(_row_label(h, 0), "第1档 · Lv.10", "第 1 档标题")
+    h.expect_eq(_row_cleared(h, 0), True, "第 1 档已首通")
+    h.expect_eq(_row_cleared(h, 1), False, "第 2 档未首通")
     h.set_random(0.99)
 
-    h.click("do:sweep-garden-0", settle=0.1)
-    _expect_no_toast(h, "果园扫荡")
+    h.click("do:sweep-0", settle=0.1)
+    _expect_no_toast(h, "第1档扫荡")
     _expect_result_strip(
         h,
-        "上次扫荡 · 人参果园·凡：银两 +4000、经验 +200　今日剩余 1 次",
-        "garden-0",
-        "果园扫荡",
+        "上次扫荡 · 第1档：银两 +4000、强化符 20% ×1、功德 +10、经验 +200　今日剩余 1 次",
+        0,
+        "第1档扫荡",
     )
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(s["silver"], 54000, "果园扫荡银两")
-    h.expect_eq(s["level"], 15, "果园扫荡等级")
-    h.expect_eq(s["exp"], 200, "果园扫荡经验")
-    h.expect_eq(d["left"]["garden"], 1, "果园剩余次数")
-    h.expect_eq(s["meta"]["activity"]["pts"], 80, "果园扫荡活跃度")
-    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 1, "果园扫荡活跃计数")
-    h.expect_eq(_texts(h, ".dw-card .badge")[0], "今日剩余 1 次", "果园次数徽章")
+    h.expect_eq(s["silver"], 54000, "第1档扫荡银两")
+    h.expect_eq(s["level"], 15, "第1档扫荡等级")
+    h.expect_eq(s["exp"], 200, "第1档扫荡经验")
+    h.expect_eq(s["meta"]["merit"], 510, "第1档扫荡功德")
+    h.expect_eq(s["charms"]["20"], 1, "第1档扫荡强化符")
+    h.expect_eq(d["left"], 1, "第1档扫荡剩余次数")
+    h.expect_eq(d["tierV"], 2, "副本方案版本")
+    h.expect_eq(s["meta"]["activity"]["pts"], 80, "第1档扫荡活跃度")
+    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 1, "第1档扫荡活跃计数")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "第1档扫荡后次数徽章")
+    h.expect(h.js("() => !!document.querySelector('#screen .dw-card[data-dungeon=daily] .badge .gx')"), "副本次数徽章走图字化（.gx）")
+    h.expect_eq(btn_disabled(h, "do:sweep-0"), False, "第 1 档仍可再扫")
+    h.expect_eq(btn_disabled(h, "do:fight-0"), False, "第 1 档仍可挑战")
+    for key in ("do:fight-1", "do:sweep-1", "do:fight-2", "do:sweep-2", "do:fight-3", "do:sweep-3"):
+        h.expect_eq(btn_disabled(h, key), True, key + " 等级未到禁用")
 
-    h.click("do:sweep-forge-0", settle=0.1)
-    _expect_no_toast(h, "炼器坊扫荡")
+    h.click("do:sweep-0", settle=0.1)
+    _expect_no_toast(h, "第1档再扫荡")
     _expect_result_strip(
         h,
-        "上次扫荡 · 炼器坊·凡：强化符 20% ×2、功德 +40、经验 +300　今日剩余 1 次",
-        "forge-0",
-        "炼器坊扫荡",
+        "上次扫荡 · 第1档：银两 +4000、强化符 20% ×1、功德 +10、经验 +200　今日剩余 0 次",
+        0,
+        "第1档再扫荡",
     )
-    h.expect_not_in("强化符 20% ×1、强化符 20% ×1", h.text(".dw-result"), "同名强化符已聚合")
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(s["meta"]["merit"], 540, "炼器坊扫荡功德")
-    h.expect_eq(s["charms"]["20"], 2, "炼器坊扫荡强化符")
-    h.expect_eq(s["level"], 16, "炼器坊扫荡等级")
-    h.expect_eq(s["exp"], 171, "炼器坊扫荡经验")
-    h.expect_eq(d["left"]["garden"], 1, "果园次数不变")
-    h.expect_eq(d["left"]["forge"], 1, "炼器坊剩余次数")
-    h.expect_eq(s["meta"]["activity"]["pts"], 95, "炼器坊扫荡活跃度")
-    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 2, "炼器坊扫荡活跃计数")
-    h.expect_eq(_texts(h, ".dw-card .badge")[1], "今日剩余 1 次", "炼器坊次数徽章")
+    h.expect_eq(s["silver"], 58000, "再扫荡银两")
+    h.expect_eq(s["level"], 16, "再扫荡升级")
+    h.expect_eq(s["exp"], 71, "再扫荡经验")
+    h.expect_eq(s["meta"]["merit"], 520, "再扫荡功德")
+    h.expect_eq(s["charms"]["20"], 2, "再扫荡强化符")
+    h.expect_eq(d["left"], 0, "再扫荡次数归零")
+    h.expect_eq(s["meta"]["activity"]["pts"], 95, "再扫荡活跃度")
+    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 2, "再扫荡活跃计数")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 0 次"], "次数用尽徽章")
+    for key in ("do:fight-0", "do:sweep-0", "do:fight-1", "do:sweep-1",
+                "do:fight-2", "do:sweep-2", "do:fight-3", "do:sweep-3"):
+        h.expect_eq(btn_disabled(h, key), True, key + " 次数用尽禁用")
     clear_toast(h)
-    for key in ("do:sweep-garden-1", "do:sweep-garden-2", "do:sweep-forge-1", "do:sweep-forge-2"):
-        h.click_disabled(key, check_state=True)
+    h.click_disabled("do:fight-0", check_state=True)
+    h.click_disabled("do:sweep-0", check_state=True)
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
@@ -904,7 +965,9 @@ def dungeon_sweep_keep(h):
     h.click("do:tab:dungeon", settle=0.1)
     h.wait_title("历练")
     h.set_random(0.99)
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 2 次"], "初始副本次数")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "初始副本次数")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "Lv.120 默认第 3 段")
+    h.expect_eq(_tiers(h), [8, 9, 10, 11], "第 3 段渲染第 9-12 档")
 
     # 滚到底并等两帧，确保 Playwright 点击不触发 scrollIntoView
     h.js("() => { const p = document.querySelector('#screen .panel'); p.scrollTop = p.scrollHeight - p.clientHeight; }")
@@ -912,25 +975,25 @@ def dungeon_sweep_keep(h):
     scroll_info = h.js(
         """() => {
           const p = document.querySelector('#screen .panel');
-          const b = document.querySelector('#screen [data-do="sweep-forge-2"]');
+          const b = document.querySelector('#screen [data-do="sweep-9"]');
           if (!p || !b) return { scrollTop: -1, inView: false };
           const r = b.getBoundingClientRect();
           const inView = r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
-          window.__swKeep = { panel: p, btn: b, row: document.querySelector('#screen .diff-row[data-diff="forge-2"]'),
+          window.__swKeep = { panel: p, btn: b, row: document.querySelector('#screen .diff-row[data-tier="9"]'),
             panelTop: p.scrollTop,
             btnRect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } };
           return { scrollTop: p.scrollTop, inView };
         }"""
     )
     h.expect(scroll_info["scrollTop"] > 0, "390x640 历练页可滚动: %r" % scroll_info)
-    h.expect(scroll_info["inView"], "滚动后 sweep-forge-2 应完整在视口内: %r" % scroll_info)
+    h.expect(scroll_info["inView"], "滚动后 sweep-9 应完整在视口内: %r" % scroll_info)
 
-    h.click("do:sweep-forge-2", settle=0.1)
+    h.click("do:sweep-9", settle=0.1)
 
     keep = h.js(
         """() => {
-          const b = document.querySelector('#screen [data-do="sweep-forge-2"]');
-          const row = document.querySelector('#screen .diff-row[data-diff="forge-2"]');
+          const b = document.querySelector('#screen [data-do="sweep-9"]');
+          const row = document.querySelector('#screen .diff-row[data-tier="9"]');
           const panel = document.querySelector('#screen .panel');
           const k = window.__swKeep;
           const r = b ? b.getBoundingClientRect() : null;
@@ -946,7 +1009,7 @@ def dungeon_sweep_keep(h):
           };
         }"""
     )
-    h.expect_eq(keep["btnSame"], True, "被点 sweep-forge-2 节点引用不变")
+    h.expect_eq(keep["btnSame"], True, "被点 sweep-9 节点引用不变")
     h.expect_eq(keep["btnConnected"], True, "被点按钮仍挂载")
     h.expect_eq(keep["rowSame"], True, "被扫 .diff-row 节点引用不变")
     h.expect_eq(keep["rowConnected"], True, "被扫行仍挂载")
@@ -960,27 +1023,27 @@ def dungeon_sweep_keep(h):
 
     _expect_result_strip(
         h,
-        "上次扫荡 · 炼器坊·仙：强化符 20% ×4、功德 +140、经验 +1200　今日剩余 1 次",
-        "forge-2",
-        "炼器坊仙扫荡",
+        "上次扫荡 · 第10档：银两 +57000、强化符 20% ×7、功德 +260、经验 +2250　今日剩余 1 次",
+        9,
+        "第10档扫荡",
     )
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 1 次"], "扫荡后副本次数徽章")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "扫荡后副本次数徽章")
     h.expect(
-        h.js("() => !!document.querySelector('#screen .dw-card[data-dungeon=forge] .badge .gx')"),
-        "炼器坊徽章走图字化（.gx）",
+        h.js("() => !!document.querySelector('#screen .dw-card[data-dungeon=daily] .badge .gx')"),
+        "副本次数徽章走图字化（.gx）",
     )
 
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(d["left"]["forge"], 1, "炼器坊剩余次数")
-    h.expect_eq(d["left"]["garden"], 2, "果园次数不变")
-    h.expect_eq(s["meta"]["merit"], 640, "扫荡功德")
-    h.expect_eq(s["charms"]["20"], 4, "扫荡强化符 20%")
-    h.expect_eq(s["level"], 18, "扫荡后等级")
-    h.expect_eq(s["exp"], 137, "扫荡后经验")
+    h.expect_eq(d["left"], 1, "第10档扫荡剩余次数")
+    h.expect_eq(d["tierV"], 2, "副本方案版本")
+    h.expect_eq(s["meta"]["merit"], 760, "扫荡功德")
+    h.expect_eq(s["charms"]["20"], 7, "扫荡强化符 20%")
+    h.expect_eq(s["level"], 120, "扫荡后等级保持满级")
+    h.expect_eq(s["exp"], 0, "满级经验不再累积")
+    h.expect_eq(s["silver"], 107000, "扫荡银两")
     h.expect_eq(s["meta"]["activity"]["pts"], 80, "扫荡活跃度")
     h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 1, "扫荡活跃计数")
-    h.expect_eq(s["silver"], 50000, "扫荡不改银两")
 
     h.expect(keep["beforeTop"] > 0, "滚动基线应大于 0: %r" % keep["beforeTop"])
     h.expect(
@@ -997,7 +1060,8 @@ def dungeon_sweep_keep(h):
     h.expect(layout["docOverflow"] <= 0.5, "文档无横向溢出: %r" % layout["docOverflow"])
     h.expect(layout["stripOverflow"] <= 1, "结果条自身无横向溢出: %r" % layout["stripOverflow"])
 
-    h.expect_eq(btn_disabled(h, "do:sweep-forge-1"), False, "同卡另一档仍可扫")
+    h.expect_eq(btn_disabled(h, "do:sweep-10"), False, "同卡另一档仍可扫")
+    h.expect_eq(btn_disabled(h, "do:sweep-8"), False, "同卡低档仍可扫")
 
     h.click("do:tab:inn", settle=0.1)
     h.wait_title("客栈")
@@ -1005,11 +1069,12 @@ def dungeon_sweep_keep(h):
     h.wait_title("历练")
     _expect_result_strip(
         h,
-        "上次扫荡 · 炼器坊·仙：强化符 20% ×4、功德 +140、经验 +1200　今日剩余 1 次",
-        "forge-2",
+        "上次扫荡 · 第10档：银两 +57000、强化符 20% ×7、功德 +260、经验 +2250　今日剩余 1 次",
+        9,
         "切页签回历练",
     )
-    h.expect_eq(_texts(h, ".dw-card .badge")[1], "今日剩余 1 次", "切页签回后炼器坊徽章")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "切页签回后副本次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "切页签回仍第 3 段")
 
     # 刷新：lastSweep 仅内存 → 结果条消失；存档状态保留（必须用 page.reload，h.reload 会清 localStorage）
     h.page.reload()
@@ -1022,55 +1087,57 @@ def dungeon_sweep_keep(h):
     h.click("do:tab:dungeon", settle=0.1)
     h.wait_title("历练")
     h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-result').length"), 0, "刷新后结果条消失")
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 1 次"], "刷新后副本次数保留")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "刷新后副本次数保留")
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(d["left"]["forge"], 1, "刷新后炼器坊剩余次数")
-    h.expect_eq(s["meta"]["merit"], 640, "刷新后功德保留")
-    h.expect_eq(s["charms"]["20"], 4, "刷新后强化符保留")
-    h.expect_eq(s["level"], 18, "刷新后等级保留")
-    h.expect_eq(s["exp"], 137, "刷新后经验保留")
+    h.expect_eq(d["left"], 1, "刷新后剩余次数保留")
+    h.expect_eq(s["meta"]["merit"], 760, "刷新后功德保留")
+    h.expect_eq(s["charms"]["20"], 7, "刷新后强化符保留")
+    h.expect_eq(s["level"], 120, "刷新后等级保留")
+    h.expect_eq(s["exp"], 0, "刷新后经验保留")
+    h.expect_eq(s["silver"], 107000, "刷新后银两保留")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
 
-@case("dungeon_sweep_chain", "sweep_all", "连点扫荡不吞：两次后耗尽禁用", timeout=20000)
+@case("dungeon_sweep_chain", "sweep_all", "连点扫荡不吞：两次后耗尽禁用与同卡全禁用", timeout=20000)
 def dungeon_sweep_chain(h):
     h.wait_title("一路向西")
     h.click("do:tab:dungeon", settle=0.1)
     h.wait_title("历练")
     h.set_random(0.99)
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "Lv.120 默认第 3 段")
     h.js(
         "() => { window.__swChain = { panel: document.querySelector('#screen .panel'),"
-        " btn: document.querySelector('#screen [data-do=\"sweep-forge-2\"]') }; }"
+        " btn: document.querySelector('#screen [data-do=\"sweep-10\"]') }; }"
     )
 
-    h.click("do:sweep-forge-2", settle=0.08)
-    h.click("do:sweep-forge-2", settle=0.08)
+    h.click("do:sweep-10", settle=0.08)
+    h.click("do:sweep-10", settle=0.08)
 
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(d["left"]["forge"], 0, "两次扫荡后炼器坊次数归零")
-    h.expect_eq(d["left"]["garden"], 2, "果园次数不变")
-    h.expect_eq(s["meta"]["merit"], 780, "两次扫荡功德")
-    h.expect_eq(s["charms"]["20"], 8, "两次扫荡强化符 20%")
-    h.expect_eq(s["level"], 21, "两次扫荡后等级")
-    h.expect_eq(s["exp"], 37, "两次扫荡后经验")
+    h.expect_eq(d["left"], 0, "两次扫荡后次数归零")
+    h.expect_eq(d["tierV"], 2, "副本方案版本")
+    h.expect_eq(s["meta"]["merit"], 1100, "两次扫荡功德")
+    h.expect_eq(s["charms"]["20"], 16, "两次扫荡强化符 20%")
+    h.expect_eq(s["level"], 120, "两次扫荡后等级保持满级")
+    h.expect_eq(s["exp"], 0, "满级经验不再累积")
     h.expect_eq(s["meta"]["activity"]["pts"], 95, "两次扫荡活跃度")
     h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 2, "两次扫荡活跃计数")
-    h.expect_eq(s["silver"], 50000, "两次扫荡不改银两")
+    h.expect_eq(s["silver"], 186000, "两次扫荡银两")
 
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 0 次"], "耗尽后副本次数徽章")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 0 次"], "耗尽后副本次数徽章")
     _expect_result_strip(
         h,
-        "上次扫荡 · 炼器坊·仙：强化符 20% ×4、功德 +140、经验 +1200　今日剩余 0 次",
-        "forge-2",
+        "上次扫荡 · 第11档：银两 +68000、强化符 20% ×8、功德 +300、经验 +2500　今日剩余 0 次",
+        10,
         "连点后结果条",
     )
 
     keep = h.js(
         """() => {
-          const b = document.querySelector('#screen [data-do="sweep-forge-2"]');
+          const b = document.querySelector('#screen [data-do="sweep-10"]');
           const panel = document.querySelector('#screen .panel');
           return {
             btnSame: b === window.__swChain.btn,
@@ -1080,60 +1147,66 @@ def dungeon_sweep_chain(h):
           };
         }"""
     )
-    h.expect_eq(keep["btnSame"], True, "连点后 sweep-forge-2 节点引用不变")
-    h.expect_eq(keep["btnConnected"], True, "连点后 sweep-forge-2 仍挂载")
-    h.expect_eq(keep["btnDisabled"], True, "耗尽后 sweep-forge-2 disabled")
+    h.expect_eq(keep["btnSame"], True, "连点后 sweep-10 节点引用不变")
+    h.expect_eq(keep["btnConnected"], True, "连点后 sweep-10 仍挂载")
+    h.expect_eq(keep["btnDisabled"], True, "耗尽后 sweep-10 disabled")
     h.expect_eq(keep["panelSame"], True, "连点后 .panel 未重建")
 
-    for key in ("do:fight-forge-0", "do:fight-forge-1", "do:fight-forge-2",
-                "do:sweep-forge-0", "do:sweep-forge-1", "do:sweep-forge-2"):
-        h.expect_eq(btn_disabled(h, key), True, key + " 耗尽禁用")
-    h.expect_eq(btn_disabled(h, "do:sweep-garden-0"), False, "果园扫荡不受影响")
-    h.expect_eq(btn_disabled(h, "do:fight-garden-0"), False, "果园挑战不受影响")
+    for tier in (8, 9, 10, 11):
+        h.expect_eq(btn_disabled(h, "do:fight-%d" % tier), True, "fight-%d 耗尽禁用" % tier)
+        h.expect_eq(btn_disabled(h, "do:sweep-%d" % tier), True, "sweep-%d 耗尽禁用" % tier)
 
     h.expect_eq(h.toast_now(), "", "连点扫荡不 toast")
     h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "连点扫荡 #toast.hidden")
 
-    h.click_disabled("do:sweep-forge-2", check_state=True)
+    h.click_disabled("do:sweep-10", check_state=True)
+    h.click_disabled("do:fight-10", check_state=True)
 
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
 
-@case("dungeon_fight_loop", "rich", "六档副本挑战进入战斗、暂停撤退、重试与返回", timeout=40000)
+@case("dungeon_fight_loop", "dungeon_high", "十二档副本挑战进入战斗、暂停撤退、重试与返回保留段", timeout=50000)
 def dungeon_fight_loop(h):
     h.wait_title("一路向西")
     h.click("do:tab:dungeon", settle=0.1)
     h.wait_title("历练")
-    combos = [("garden", 0), ("garden", 1), ("garden", 2), ("forge", 0), ("forge", 1), ("forge", 2)]
-    for idx, (did, diff) in enumerate(combos):
-        name = "五庄观 · 人参果园" if did == "garden" else "火焰山 · 炼器坊"
-        h.click("do:fight-%s-%d" % (did, diff), settle=0.08)
-        wait_text(h, ".bt-title", name + " · 第1段")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "Lv.120 默认第 3 段")
+    combos = [(0, 0), (4, 1), (8, 2), (11, 2)]
+    for idx, (tier, seg) in enumerate(combos):
+        if (_active_seg(h) or {}).get("key") != "do:tier-seg-%d" % seg:
+            h.click("do:tier-seg-%d" % seg, settle=0.1)
+            h.wait_title("历练")
+        h.expect_eq(_active_seg(h), {"key": "do:tier-seg-%d" % seg, "pressed": "true"}, "当前第 %d 段" % (seg + 1))
+        h.expect_eq(_tiers(h), [seg * 4 + k for k in range(4)], "第 %d 段渲染档位" % (seg + 1))
+        h.click("do:fight-%d" % tier, settle=0.08)
+        wait_text(h, ".bt-title", "说书人 · 历练 · 第1段")
         h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "副本战斗已开始")
         run = h.state()["run"]
         h.expect_eq(run["kind"], "dungeon", "副本行程类型")
-        h.expect_eq(run["dungeon"], did, "副本行程副本")
-        h.expect_eq(run["diff"], diff, "副本行程难度")
+        h.expect_eq(run["dungeon"], "daily", "副本行程副本")
+        h.expect_eq(run["diff"], tier, "副本行程档位")
         h.expect_eq(run["failed"], False, "副本行程失败标记")
         _pause_quit(h, "副本中断")
-        _dungeon_fail_page(h, name, diff)
+        _dungeon_fail_page(h, "说书人 · 历练", tier)
         h.expect_eq(h.state()["run"], None, "副本失败后清除行程")
         if idx == 0:
             h.click("do:retry", settle=0.08)
-            wait_text(h, ".bt-title", name + " · 第1段")
+            wait_text(h, ".bt-title", "说书人 · 历练 · 第1段")
             run = h.state()["run"]
             h.expect_eq(run["kind"], "dungeon", "重试行程类型")
-            h.expect_eq(run["dungeon"], did, "重试副本")
-            h.expect_eq(run["diff"], diff, "重试难度")
+            h.expect_eq(run["dungeon"], "daily", "重试副本")
+            h.expect_eq(run["diff"], tier, "重试档位")
             h.expect_eq(run["failed"], False, "重试失败标记")
             _pause_quit(h, "副本中断")
-            h.expect_in("无惩罚重来", inner_text(h, "#screen .card"), "重试后再失败")
+            _dungeon_fail_page(h, "说书人 · 历练", tier)
+            h.expect_eq(h.state()["run"], None, "重试后再失败清除行程")
         h.click("do:back", settle=0.08)
         h.wait_title("历练")
+        h.expect_eq(_active_seg(h), {"key": "do:tier-seg-%d" % seg, "pressed": "true"}, "返回历练保留第 %d 段" % (seg + 1))
     s = h.state()
-    h.expect_eq(s["meta"]["dungeon"]["left"]["garden"], 2, "失败不扣果园次数")
-    h.expect_eq(s["meta"]["dungeon"]["left"]["forge"], 2, "失败不扣炼器坊次数")
+    h.expect_eq(s["meta"]["dungeon"]["left"], 2, "失败不扣次数")
+    h.expect_eq(s["meta"]["dungeon"]["cleared"].get("daily:0"), True, "首通记录不变")
     h.expect_eq(s["run"], None, "最终行程为空")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
@@ -1142,50 +1215,65 @@ def dungeon_fight_loop(h):
 @case("dungeon_win_first_again", "dungeon_win", "副本首次通关结算、再次挑战与扫荡解锁", timeout=20000)
 def dungeon_win_first_again(h):
     h.wait_title("继续历练")
-    h.expect_eq(inner_text(h, ".center h2"), "五庄观 · 人参果园 · 凡难度", "续行副本标题")
-    h.expect_eq(inner_text(h, ".center p"), "从上一段继续，不重复计次。", "续行副本说明")
-    h.expect_in("检查点已保存", inner_text(h, ".card"), "续行检查点提示")
+    h.expect_eq(h.text(".center h2"), "说书人 · 历练 · 第1档 · Lv.10", "续行副本标题")
+    h.expect_eq(h.text(".center p"), "从上一段继续，不重复计次。", "续行副本说明")
+    card = h.text("#screen .card")
+    h.expect_in("检查点已保存", card, "续行检查点提示")
+    h.expect_in("继续可接着当前段打；放弃不扣次数。", card, "续行说明")
+    h.expect_eq(label_of(h, "do:leave"), "放弃副本", "续行页放弃按钮")
+    h.expect_eq(label_of(h, "do:play"), "继续挑战", "续行页继续按钮")
     h.click("do:play", settle=0.08)
-    wait_text(h, ".bt-title", "五庄观 · 人参果园 · 第1段")
+    wait_text(h, ".bt-title", "说书人 · 历练 · 第1段")
     h.set_random(0.99)
     h.js("() => XY.UI.end(true, 0, {})")
     h.wait_title("历练告捷")
-    h.expect_eq(inner_text(h, ".center h2"), "五庄观 · 人参果园 · 凡难度", "通关副本标题")
-    h.expect_eq(inner_text(h, ".center p"), "首次通关！已解锁该难度扫荡。", "首次通关说明")
-    h.expect_eq(row_text(h, "获得奖励"), "银两 +4000、经验 +200", "副本奖励")
-    h.expect_eq(row_text(h, "当前等级"), "Lv.15", "副本结算等级")
-    h.expect_eq(row_text(h, "今日剩余次数"), "1 次", "副本次数扣除")
-    h.expect_eq(row_text(h, "通关标记"), "首次通关", "通关标记")
+    h.expect_eq(h.text(".center h2"), "说书人 · 历练 · 第1档 · Lv.10", "通关副本标题")
+    h.expect_eq(h.text(".center p"), "首次通关！已解锁该档扫荡。", "首次通关说明")
+    h.expect_eq(
+        _row_raw(h, "获得奖励"),
+        "银两 +4000、强化符 20% ×1、功德 +10、经验 +200、公共戒指 · 良 · 镇妖戒 · 唐已戴、"
+        "公共戒指 · 良 · 镇妖戒 折银 +140、公共戒指 · 良 · 镇妖戒 折银 +140、公共戒指 · 良 · 镇妖戒 折银 +140",
+        "副本奖励",
+    )
+    h.expect_eq(_row_raw(h, "当前等级"), "Lv.15", "副本结算等级")
+    h.expect_eq(_row_raw(h, "今日剩余次数"), "1 次", "副本次数扣除")
+    h.expect_eq(_row_raw(h, "通关标记"), "首次通关", "通关标记")
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(d["left"]["garden"], 1, "果园剩余次数")
-    h.expect_eq(d["cleared"].get("garden:0"), True, "果园凡难度已通")
-    h.expect_eq(s["silver"], 54000, "通关银两")
+    h.expect_eq(d["left"], 1, "剩余次数")
+    h.expect_eq(d["cleared"].get("daily:0"), True, "第 1 档已通")
+    h.expect_eq(sorted(d["cleared"].keys()), ["daily:0"], "仅第 1 档首通")
+    h.expect_eq(s["silver"], 54420, "通关银两（含装备折银）")
     h.expect_eq(s["level"], 15, "通关等级")
     h.expect_eq(s["exp"], 200, "通关经验")
+    h.expect_eq(s["meta"]["merit"], 510, "通关功德")
+    h.expect_eq(s["charms"]["20"], 1, "通关强化符")
     h.expect_eq(s["meta"]["activity"]["pts"], 80, "通关活跃度")
     h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 1, "通关活跃计数")
     h.expect_eq(s["run"], None, "通关清除行程")
 
     h.click("do:again", settle=0.08)
-    wait_text(h, ".bt-title", "五庄观 · 人参果园 · 第1段")
+    wait_text(h, ".bt-title", "说书人 · 历练 · 第1段")
     run = h.state()["run"]
     h.expect_eq(run["kind"], "dungeon", "再次挑战行程类型")
-    h.expect_eq(run["dungeon"], "garden", "再次挑战副本")
-    h.expect_eq(run["diff"], 0, "再次挑战难度")
+    h.expect_eq(run["dungeon"], "daily", "再次挑战副本")
+    h.expect_eq(run["diff"], 0, "再次挑战档位")
     h.expect_eq(run["failed"], False, "再次挑战失败标记")
-    h.expect_eq(h.state()["meta"]["dungeon"]["left"]["garden"], 1, "再次挑战不扣次数")
+    h.expect_eq(h.state()["meta"]["dungeon"]["left"], 1, "再次挑战不扣次数")
     _pause_quit(h, "副本中断")
+    _dungeon_fail_page(h, "说书人 · 历练", 0)
     h.expect_eq(h.state()["run"], None, "再次挑战撤退清除行程")
-    h.expect_eq(h.state()["meta"]["dungeon"]["left"]["garden"], 1, "撤退不扣次数")
+    h.expect_eq(h.state()["meta"]["dungeon"]["left"], 1, "撤退不扣次数")
     h.click("do:back", settle=0.08)
     h.wait_title("历练")
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次", "今日剩余 2 次"], "返回后副本次数")
-    h.expect_eq(btn_disabled(h, "do:sweep-garden-0"), False, "果园凡难度可扫荡")
-    h.expect_eq(btn_disabled(h, "do:sweep-garden-1"), True, "果园灵难度未首通")
-    h.expect_eq(btn_disabled(h, "do:sweep-garden-2"), True, "果园仙难度未首通")
-    h.expect_eq(btn_disabled(h, "do:sweep-forge-0"), True, "炼器坊未首通")
-    h.expect_eq(btn_disabled(h, "do:fight-garden-0"), False, "果园仍可挑战")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "返回后副本次数")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.15 默认第 1 段")
+    h.expect_eq(_tiers(h), [0, 1, 2, 3], "第 1 段渲染第 1-4 档")
+    h.expect_eq(_row_cleared(h, 0), True, "第 1 档已首通")
+    h.expect_eq(btn_disabled(h, "do:sweep-0"), False, "第 1 档可扫荡")
+    h.expect_eq(btn_disabled(h, "do:fight-0"), False, "第 1 档仍可挑战")
+    for key in ("do:fight-1", "do:sweep-1", "do:fight-2", "do:sweep-2", "do:fight-3", "do:sweep-3"):
+        h.expect_eq(btn_disabled(h, key), True, key + " 等级未到禁用")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
@@ -1194,22 +1282,24 @@ def dungeon_win_first_again(h):
 def dungeon_win_last_back(h):
     h.wait_title("继续历练")
     h.click("do:play", settle=0.08)
-    wait_text(h, ".bt-title", "五庄观 · 人参果园 · 第1段")
+    wait_text(h, ".bt-title", "说书人 · 历练 · 第1段")
     h.set_random(0.99)
     h.js("() => XY.UI.end(true, 0, {})")
     h.wait_title("历练告捷")
-    h.expect_eq(inner_text(h, ".center h2"), "五庄观 · 人参果园 · 凡难度", "通关副本标题")
-    h.expect_eq(inner_text(h, ".center p"), "历练完成，奖励已入行囊。", "重复通关说明")
-    h.expect_eq(row_text(h, "获得奖励"), "银两 +4000、经验 +200", "副本奖励")
-    h.expect_eq(row_text(h, "当前等级"), "Lv.15", "副本结算等级")
-    h.expect_eq(row_text(h, "今日剩余次数"), "0 次", "副本次数用尽")
-    h.expect_eq(row_text(h, "通关标记"), "已通", "重复通关标记")
+    h.expect_eq(h.text(".center h2"), "说书人 · 历练 · 第1档 · Lv.10", "通关副本标题")
+    h.expect_eq(h.text(".center p"), "历练完成，奖励已入行囊。", "重复通关说明")
+    h.expect_eq(_row_raw(h, "获得奖励"), "银两 +4000、强化符 20% ×1、功德 +10、经验 +200", "副本奖励")
+    h.expect_eq(_row_raw(h, "当前等级"), "Lv.15", "副本结算等级")
+    h.expect_eq(_row_raw(h, "今日剩余次数"), "0 次", "副本次数用尽")
+    h.expect_eq(_row_raw(h, "通关标记"), "已通", "重复通关标记")
     s = h.state()
     d = s["meta"]["dungeon"]
-    h.expect_eq(d["left"]["garden"], 0, "果园剩余次数")
+    h.expect_eq(d["left"], 0, "剩余次数归零")
     h.expect_eq(s["silver"], 54000, "通关银两")
     h.expect_eq(s["level"], 15, "通关等级")
     h.expect_eq(s["exp"], 200, "通关经验")
+    h.expect_eq(s["meta"]["merit"], 510, "通关功德")
+    h.expect_eq(s["charms"]["20"], 1, "通关强化符")
     h.expect_eq(s["meta"]["activity"]["pts"], 80, "通关活跃度")
     h.expect_eq(s["run"], None, "通关清除行程")
     h.expect_eq(label_of(h, "do:again"), "今日次数已尽", "次数用尽按钮文案")
@@ -1218,10 +1308,11 @@ def dungeon_win_last_back(h):
     h.click_disabled("do:again", check_state=True)
     h.click("do:back", settle=0.08)
     h.wait_title("历练")
-    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 0 次", "今日剩余 2 次"], "返回后副本次数")
-    for key in ("do:fight-garden-0", "do:fight-garden-1", "do:fight-garden-2",
-                "do:sweep-garden-0", "do:sweep-garden-1", "do:sweep-garden-2"):
-        h.expect_eq(btn_disabled(h, key), True, key + " 次数用尽禁用")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 0 次"], "返回后副本次数")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.15 默认第 1 段")
+    for tier in (0, 1, 2, 3):
+        h.expect_eq(btn_disabled(h, "do:fight-%d" % tier), True, "fight-%d 次数用尽禁用" % tier)
+        h.expect_eq(btn_disabled(h, "do:sweep-%d" % tier), True, "sweep-%d 次数用尽禁用" % tier)
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
@@ -1229,17 +1320,21 @@ def dungeon_win_last_back(h):
 @case("recovery_dungeon_continue_leave", "dungeon_continue", "副本续行页放弃副本返回历练")
 def recovery_dungeon_continue_leave(h):
     h.wait_title("继续历练")
-    h.expect_eq(inner_text(h, ".center h2"), "五庄观 · 人参果园 · 凡难度", "续行副本标题")
-    h.expect_eq(inner_text(h, ".center p"), "从上一段继续，不重复计次。", "续行副本说明")
-    h.expect_in("检查点已保存", inner_text(h, ".card"), "续行提示")
+    h.expect_eq(h.text(".center h2"), "说书人 · 历练 · 第1档 · Lv.10", "续行副本标题")
+    h.expect_eq(h.text(".center p"), "从上一段继续，不重复计次。", "续行副本说明")
+    card = h.text("#screen .card")
+    h.expect_in("检查点已保存", card, "续行提示")
+    h.expect_in("继续可接着当前段打；放弃不扣次数。", card, "续行说明")
     h.expect_eq(label_of(h, "do:leave"), "放弃副本", "放弃副本按钮")
     h.expect_eq(label_of(h, "do:play"), "继续挑战", "继续挑战按钮")
     h.click("do:leave", settle=0.1)
     h.wait_title("历练")
     s = h.state()
     h.expect_eq(s["run"], None, "放弃后清除行程")
-    h.expect_eq(s["meta"]["dungeon"]["left"]["garden"], 2, "放弃不扣果园次数")
-    h.expect_eq(s["meta"]["dungeon"]["left"]["forge"], 2, "放弃不扣炼器坊次数")
+    h.expect_eq(s["meta"]["dungeon"]["left"], 2, "放弃不扣次数")
+    h.expect_eq(sorted(s["meta"]["dungeon"]["cleared"].keys()), ["daily:0"], "首通记录保持")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "返回历练后次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.15 默认第 1 段")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
@@ -1247,24 +1342,30 @@ def recovery_dungeon_continue_leave(h):
 @case("recovery_dungeon_failed_retry", "dungeon_failed", "副本失败页重新挑战、撤退与返回历练", timeout=20000)
 def recovery_dungeon_failed_retry(h):
     h.wait_title("副本中断")
-    h.expect_eq(inner_text(h, ".center h2"), "五庄观 · 人参果园 · 凡难度", "副本中断标题")
-    h.expect_eq(inner_text(h, ".center p"), "副本挑战失败，不扣次数。", "副本失败说明")
-    h.expect_in("无惩罚重来", inner_text(h, "#screen .card"), "无惩罚提示")
+    h.expect_eq(h.text(".center h2"), "说书人 · 历练 · 第1档 · Lv.10", "副本中断标题")
+    h.expect_eq(h.text(".center p"), "副本挑战失败，不扣次数。", "副本失败说明")
+    card = h.text("#screen .card")
+    h.expect_in("无惩罚重来", card, "无惩罚提示")
+    h.expect_in("次数只在通关时扣除，可放心重新挑战。", card, "无惩罚说明")
     h.expect_eq(label_of(h, "do:leave"), "返回历练", "返回历练按钮")
     h.expect_eq(label_of(h, "do:play"), "重新挑战", "重新挑战按钮")
     h.click("do:play", settle=0.08)
-    wait_text(h, ".bt-title", "五庄观 · 人参果园 · 第1段")
+    wait_text(h, ".bt-title", "说书人 · 历练 · 第1段")
     run = h.state()["run"]
     h.expect_eq(run["kind"], "dungeon", "重新挑战行程类型")
-    h.expect_eq(run["dungeon"], "garden", "重新挑战副本")
-    h.expect_eq(run["diff"], 0, "重新挑战难度")
+    h.expect_eq(run["dungeon"], "daily", "重新挑战副本")
+    h.expect_eq(run["diff"], 0, "重新挑战档位")
     h.expect_eq(run["failed"], False, "重新挑战失败标记")
-    h.expect_eq(h.state()["meta"]["dungeon"]["left"]["garden"], 2, "重新挑战不扣次数")
+    h.expect_eq(h.state()["meta"]["dungeon"]["left"], 2, "重新挑战不扣次数")
     _pause_quit(h, "副本中断")
+    _dungeon_fail_page(h, "说书人 · 历练", 0)
     h.expect_eq(h.state()["run"], None, "再次失败清除行程")
-    h.expect_eq(h.state()["meta"]["dungeon"]["left"]["garden"], 2, "再次失败不扣次数")
+    h.expect_eq(h.state()["meta"]["dungeon"]["left"], 2, "再次失败不扣次数")
     h.click("do:back", settle=0.08)
     h.wait_title("历练")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "返回历练后次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.15 默认第 1 段")
+    h.expect_eq(h.state()["meta"]["dungeon"]["left"], 2, "返回后次数不变")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
@@ -1272,10 +1373,258 @@ def recovery_dungeon_failed_retry(h):
 @case("recovery_dungeon_failed_leave", "dungeon_failed", "副本失败页直接返回历练")
 def recovery_dungeon_failed_leave(h):
     h.wait_title("副本中断")
+    h.expect_eq(h.text(".center h2"), "说书人 · 历练 · 第1档 · Lv.10", "副本中断标题")
+    h.expect_eq(h.text(".center p"), "副本挑战失败，不扣次数。", "副本失败说明")
+    card = h.text("#screen .card")
+    h.expect_in("无惩罚重来", card, "无惩罚提示")
+    h.expect_eq(label_of(h, "do:leave"), "返回历练", "返回历练按钮")
+    h.expect_eq(label_of(h, "do:play"), "重新挑战", "重新挑战按钮")
     h.click("do:leave", settle=0.1)
     h.wait_title("历练")
     s = h.state()
     h.expect_eq(s["run"], None, "返回历练清除行程")
-    h.expect_eq(s["meta"]["dungeon"]["left"]["garden"], 2, "返回历练不扣次数")
+    h.expect_eq(s["meta"]["dungeon"]["left"], 2, "返回历练不扣次数")
+    h.expect_eq(sorted(s["meta"]["dungeon"]["cleared"].keys()), ["daily:0"], "首通记录保持")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "返回历练后次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.15 默认第 1 段")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("dungeon_segments_back", "dungeon_high", "历练三段分段切换与返回键：非默认段→默认段→首页", timeout=30000)
+def dungeon_segments_back(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(
+        h.js("() => document.querySelectorAll('#screen .panel.meta-panel[data-view=\"历练\"]').length"),
+        1,
+        "历练页单面板",
+    )
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .tabbar').length"), 1, "底部单一页签栏")
+    h.expect_eq(
+        h.js("() => { const b = document.querySelector('#screen .tabbar button.on'); return b ? b.dataset.do : null; }"),
+        "tab:dungeon",
+        "历练页签高亮",
+    )
+    h.expect_eq(_texts(h, ".tier-seg button"), ["第1至4档", "第5至8档", "第9至12档"], "三段分段文案")
+    h.expect_eq(
+        h.js("() => Array.from(document.querySelectorAll('#screen .tier-seg button')).map(b => b.getAttribute('aria-pressed'))"),
+        ["false", "false", "true"],
+        "Lv.120 三段 aria-pressed",
+    )
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "Lv.120 默认第 3 段")
+    h.expect_eq(_tiers(h), [8, 9, 10, 11], "第 3 段渲染第 9-12 档")
+
+    h.click("do:tier-seg-1", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-1", "pressed": "true"}, "切到第 2 段")
+    h.expect_eq(_tiers(h), [4, 5, 6, 7], "第 2 段渲染第 5-8 档")
+    for tier in (4, 5, 6, 7):
+        h.expect_eq(_row_label(h, tier), "第%d档 · Lv.%d" % (tier + 1, (tier + 1) * 10), "第 %d 档标题" % (tier + 1))
+    h.expect_eq(h.js("() => XY.Native.onBack()"), "handled", "返回键由 Native.onBack 处理")
+    h.wait_title("历练")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "非默认段返回默认第 3 段")
+    h.expect_eq(_tiers(h), [8, 9, 10, 11], "返回默认段渲染第 9-12 档")
+
+    h.click("do:tier-seg-0", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "切到第 1 段")
+    h.expect_eq(_tiers(h), [0, 1, 2, 3], "第 1 段渲染第 1-4 档")
+    for tier in (0, 1, 2, 3):
+        h.expect_eq(_row_label(h, tier), "第%d档 · Lv.%d" % (tier + 1, (tier + 1) * 10), "第 %d 档标题" % (tier + 1))
+    h.expect_eq(h.js("() => XY.Native.onBack()"), "handled", "返回键由 Native.onBack 处理（非默认段）")
+    h.wait_title("历练")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "非默认段返回默认第 3 段")
+    h.expect_eq(h.js("() => XY.Native.onBack()"), "handled", "默认段再按返回回首页")
+    h.wait_title("一路向西")
+    h.expect_eq(meta_active(h), "tab:home", "回到首页页签")
+
+
+@case("dungeon_migrate", "dungeon_legacy", "旧档迁移：left 对象取最大、旧六键映射 daily:0..4、丢弃非法键且幂等", timeout=30000)
+def dungeon_migrate(h):
+    h.wait_title("一路向西")
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["tierV"], 2, "旧档加载即迁移 tierV=2")
+    h.expect_eq(d["left"], 4, "left 对象合并取 max(garden=1, forge=4)")
+    h.expect_eq(
+        sorted(d["cleared"].keys()),
+        ["daily:0", "daily:1", "daily:2", "daily:3", "daily:4"],
+        "旧六键映射为 daily:0..4（x:9 丢弃）",
+    )
+    h.expect_eq(s["level"], 50, "等级保持")
+    h.expect_eq(sorted(s["cleared"].keys()), ["27", "9"], "已渡难数保持 9/27")
+
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-card.locked').length"), 0, "已渡第 9 难解锁历练")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 4 次"], "迁移后次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-1", "pressed": "true"}, "Lv.50 默认第 2 段")
+    h.expect_eq(_tiers(h), [4, 5, 6, 7], "第 2 段渲染第 5-8 档")
+    h.expect_eq(_row_label(h, 4), "第5档 · Lv.50", "第 5 档标题")
+    h.expect_eq(_row_cleared(h, 4), True, "第 5 档已首通（forge:1 迁移）")
+    for tier in (5, 6, 7):
+        h.expect_eq(_row_cleared(h, tier), False, "第 %d 档未首通" % (tier + 1))
+    h.expect_eq(btn_disabled(h, "do:fight-4"), False, "第 5 档可挑战")
+    h.expect_eq(btn_disabled(h, "do:sweep-4"), False, "第 5 档可扫荡")
+    for tier in (5, 6, 7):
+        h.expect_eq(btn_disabled(h, "do:fight-%d" % tier), True, "fight-%d 等级未到禁用" % tier)
+        h.expect_eq(btn_disabled(h, "do:sweep-%d" % tier), True, "sweep-%d 等级未到禁用" % tier)
+
+    h.click("do:tier-seg-0", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "切到第 1 段")
+    h.expect_eq(_tiers(h), [0, 1, 2, 3], "第 1 段渲染第 1-4 档")
+    for tier in (0, 1, 2, 3):
+        h.expect_eq(_row_cleared(h, tier), True, "第 %d 档已首通（garden 迁移）" % (tier + 1))
+        h.expect_eq(btn_disabled(h, "do:fight-%d" % tier), False, "fight-%d 可挑战" % tier)
+        h.expect_eq(btn_disabled(h, "do:sweep-%d" % tier), False, "sweep-%d 可扫荡" % tier)
+
+    # 刷新后幂等：不重复迁移、不丢次数
+    h.page.reload()
+    h.wait_js(
+        "() => !!(window.XY && XY.State && XY.State.get && XY.State.get() && document.getElementById('screen') && document.getElementById('screen').children.length)",
+        timeout=8000,
+        label="重载初始化",
+    )
+    h.wait_title("一路向西")
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["tierV"], 2, "重载后仍 tierV=2")
+    h.expect_eq(d["left"], 4, "重载后次数仍 4")
+    h.expect_eq(
+        sorted(d["cleared"].keys()),
+        ["daily:0", "daily:1", "daily:2", "daily:3", "daily:4"],
+        "重载后 cleared 仍仅 daily:0..4",
+    )
+    h.expect_eq(s["level"], 50, "重载后等级保持")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 4 次"], "重载后次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-1", "pressed": "true"}, "重载后默认第 2 段")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("dungeon_unlock_alt", "dungeon_legacy_forge27", "第 27 难解锁（unlockAlt）与旧档 forge:0→daily:2 迁移、第 3 档解锁可扫", timeout=30000)
+def dungeon_unlock_alt(h):
+    h.wait_title("一路向西")
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["tierV"], 2, "旧档加载即迁移 tierV=2")
+    h.expect_eq(d["left"], 2, "left 对象合并取 max(garden=0, forge=2)")
+    h.expect_eq(sorted(d["cleared"].keys()), ["daily:0", "daily:2"], "garden:0→daily:0、forge:0→daily:2")
+    h.expect_eq(s["level"], 30, "等级保持")
+    h.expect_eq(sorted(s["cleared"].keys()), ["27"], "仅已渡第 27 难")
+
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(
+        h.js("() => document.querySelectorAll('#screen .dw-card.locked').length"),
+        0,
+        "已渡第 27 难解锁历练（unlockAlt）",
+    )
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "迁移后次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-0", "pressed": "true"}, "Lv.30 默认第 1 段")
+    h.expect_eq(_tiers(h), [0, 1, 2, 3], "第 1 段渲染第 1-4 档")
+    h.expect_eq(_row_label(h, 2), "第3档 · Lv.30", "第 3 档标题")
+    h.expect_eq(_row_cleared(h, 0), True, "第 1 档已首通")
+    h.expect_eq(_row_cleared(h, 1), False, "第 2 档未首通")
+    h.expect_eq(_row_cleared(h, 2), True, "第 3 档已首通（forge:0 迁移）")
+    h.expect_eq(_row_cleared(h, 3), False, "第 4 档未首通")
+    h.expect_eq(btn_disabled(h, "do:fight-0"), False, "第 1 档可挑战")
+    h.expect_eq(btn_disabled(h, "do:sweep-0"), False, "第 1 档可扫荡")
+    h.expect_eq(btn_disabled(h, "do:fight-1"), False, "第 2 档可挑战")
+    h.expect_eq(btn_disabled(h, "do:sweep-1"), True, "第 2 档未首通不可扫荡")
+    h.expect_eq(btn_disabled(h, "do:fight-2"), False, "第 3 档可挑战（Lv.30 解锁）")
+    h.expect_eq(btn_disabled(h, "do:sweep-2"), False, "第 3 档可扫荡（tierLocked=false）")
+    h.expect_eq(btn_disabled(h, "do:fight-3"), True, "第 4 档等级未到禁用")
+    h.expect_eq(btn_disabled(h, "do:sweep-3"), True, "第 4 档等级未到禁用")
+    clear_toast(h)
+    h.click_disabled("do:sweep-1", check_state=True)
+    h.click_disabled("do:fight-3", check_state=True)
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("dungeon_max_zero_all_disabled", "dungeon_max_zero", "满级 12 档全首通但次数为 0：24 个挑战/扫荡键全禁用且点击无变化", timeout=40000)
+def dungeon_max_zero_all_disabled(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 0 次"], "次数用尽徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "Lv.120 默认第 3 段")
+    clear_toast(h)
+    for i, seg in enumerate((2, 0, 1)):
+        if i:
+            h.click("do:tier-seg-%d" % seg, settle=0.1)
+            h.wait_title("历练")
+        h.expect_eq(_active_seg(h), {"key": "do:tier-seg-%d" % seg, "pressed": "true"}, "第 %d 段激活" % (seg + 1))
+        tiers = [seg * 4 + k for k in range(4)]
+        h.expect_eq(_tiers(h), tiers, "第 %d 段渲染档位" % (seg + 1))
+        for tier in tiers:
+            h.expect_eq(_row_cleared(h, tier), True, "第 %d 档已首通" % (tier + 1))
+            h.expect_eq(btn_disabled(h, "do:fight-%d" % tier), True, "fight-%d 次数用尽禁用" % tier)
+            h.expect_eq(btn_disabled(h, "do:sweep-%d" % tier), True, "sweep-%d 次数用尽禁用" % tier)
+            h.click_disabled("do:fight-%d" % tier, check_state=True)
+            h.click_disabled("do:sweep-%d" % tier, check_state=True)
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["left"], 0, "次数保持为 0")
+    h.expect_eq(sorted(d["cleared"].keys()), sorted("daily:%d" % i for i in range(12)), "12 档全首通保留")
+    h.expect_eq(h.toast_now(), "", "禁用点击不 toast")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("dungeon_high_segments", "dungeon_high", "满级全首通三段切换：24 键可用、扫描结果条切段与切页签保留", timeout=30000)
+def dungeon_high_segments(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次"], "初始次数徽章")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "Lv.120 默认第 3 段")
+    for i, seg in enumerate((0, 1, 2)):
+        if (_active_seg(h) or {}).get("key") != "do:tier-seg-%d" % seg:
+            h.click("do:tier-seg-%d" % seg, settle=0.1)
+            h.wait_title("历练")
+        h.expect_eq(_active_seg(h), {"key": "do:tier-seg-%d" % seg, "pressed": "true"}, "第 %d 段激活" % (seg + 1))
+        tiers = [seg * 4 + k for k in range(4)]
+        h.expect_eq(_tiers(h), tiers, "第 %d 段渲染档位" % (seg + 1))
+        for tier in tiers:
+            h.expect_eq(_row_label(h, tier), "第%d档 · Lv.%d" % (tier + 1, (tier + 1) * 10), "第 %d 档标题" % (tier + 1))
+            h.expect_eq(_row_cleared(h, tier), True, "第 %d 档已首通" % (tier + 1))
+            h.expect_eq(btn_disabled(h, "do:fight-%d" % tier), False, "fight-%d 可挑战" % tier)
+            h.expect_eq(btn_disabled(h, "do:sweep-%d" % tier), False, "sweep-%d 可扫荡" % tier)
+
+    h.set_random(0.99)
+    h.click("do:sweep-8", settle=0.1)
+    strip = "上次扫荡 · 第9档：银两 +48000、强化符 20% ×6、功德 +230、经验 +2000　今日剩余 1 次"
+    _expect_result_strip(h, strip, 8, "第9档扫荡")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "扫荡后次数徽章")
+    s = h.state()
+    h.expect_eq(s["silver"], 98000, "第9档扫荡银两")
+    h.expect_eq(s["meta"]["merit"], 730, "第9档扫荡功德")
+    h.expect_eq(s["charms"]["20"], 6, "第9档扫荡强化符 20%")
+    h.expect_eq(s["meta"]["dungeon"]["left"], 1, "第9档扫荡剩余次数")
+    h.expect_eq(s["meta"]["activity"]["pts"], 80, "第9档扫荡活跃度")
+    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 1, "第9档扫荡活跃计数")
+
+    h.click("do:tier-seg-0", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-result').length"), 0, "切到第 1 段无结果条")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "切段后次数徽章保持")
+    h.click("do:tier-seg-2", settle=0.1)
+    h.wait_title("历练")
+    _expect_result_strip(h, strip, 8, "切回第 3 段结果条恢复")
+
+    h.click("do:tab:inn", settle=0.1)
+    h.wait_title("客栈")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "切页签回保留第 3 段")
+    _expect_result_strip(h, strip, 8, "切页签回结果条保留")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "切页签回次数徽章")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")

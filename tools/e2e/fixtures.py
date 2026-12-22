@@ -44,7 +44,7 @@ def fresh_meta():
         "week": {"id": "", "pts": 0, "tasks": {}, "claimed": []},
         "offline": {"at": 0},
         "dungeon": {
-            "dailyDate": "", "left": {}, "cleared": {}, "weekId": "", "weekCleared": {},
+            "dailyDate": "", "left": 0, "cleared": {}, "tierV": 2, "weekId": "", "weekCleared": {},
             "ladderBest": 0, "ladderClaimed": [], "ngRound": 1, "ngCleared": {},
         },
         "gacha": {
@@ -105,8 +105,8 @@ def rich_meta():
     }
     m["offline"] = {"at": FIXED_MS - 9 * 3600 * 1000}
     m["dungeon"] = {
-        "dailyDate": DAY, "left": {"garden": 2, "forge": 2},
-        "cleared": {"garden:0": True, "forge:0": True},
+        "dailyDate": DAY, "left": 2,
+        "cleared": {"daily:0": True}, "tierV": 2,
         "weekId": WEEK, "weekCleared": {}, "ladderBest": 0, "ladderClaimed": [],
         "ngRound": 1, "ngCleared": {},
     }
@@ -233,14 +233,14 @@ def rich_week_state():
 
 
 def sweep_all_state():
-    """rich 的全首通变体：六档均已首通（扫荡均可用），今日次数重置为 2/2。"""
+    """rich 的满级全首通变体：Lv.120、12 档均已首通（扫荡均可用），今日次数重置为 2。"""
     s = rich_state()
+    s["level"] = 120
+    s["exp"] = 0
     m = s["meta"]["dungeon"]
-    m["cleared"] = {
-        "garden:0": True, "garden:1": True, "garden:2": True,
-        "forge:0": True, "forge:1": True, "forge:2": True,
-    }
-    m["left"] = {"garden": 2, "forge": 2}
+    m["cleared"] = {("daily:%d" % i): True for i in range(12)}
+    m["left"] = 2
+    m["tierV"] = 2
     return s
 
 
@@ -277,7 +277,7 @@ def main_run(stage_id, formation="锋矢", failed=False, free_used=False, earned
     }
 
 
-def dungeon_run(dungeon="garden", diff=0, formation="锋矢", failed=False, free_used=False):
+def dungeon_run(dungeon="daily", diff=0, formation="锋矢", failed=False, free_used=False):
     return {
         "kind": "dungeon", "dungeon": dungeon, "diff": diff, "formation": formation,
         "failed": failed, "freeUsed": free_used,
@@ -349,28 +349,88 @@ def run_continue_state():
 def dungeon_win_state():
     s = rich_state()
     s["meta"]["dungeon"]["cleared"] = {}
-    s["meta"]["dungeon"]["left"] = {"garden": 2, "forge": 2}
-    s["run"] = dungeon_run("garden", 0, failed=False)
+    s["meta"]["dungeon"]["left"] = 2
+    s["meta"]["dungeon"]["tierV"] = 2
+    s["run"] = dungeon_run("daily", 0, failed=False)
     return s
 
 
 def dungeon_last_state():
     s = rich_state()
-    s["meta"]["dungeon"]["left"] = {"garden": 1, "forge": 2}
-    s["meta"]["dungeon"]["cleared"] = {"garden:0": True, "forge:0": True}
-    s["run"] = dungeon_run("garden", 0, failed=False)
+    s["meta"]["dungeon"]["left"] = 1
+    s["meta"]["dungeon"]["cleared"] = {"daily:0": True}
+    s["run"] = dungeon_run("daily", 0, failed=False)
     return s
 
 
 def dungeon_continue_state():
     s = rich_state()
-    s["run"] = dungeon_run("garden", 0, failed=False)
+    s["run"] = dungeon_run("daily", 0, failed=False)
     return s
 
 
 def dungeon_failed_state():
     s = rich_state()
-    s["run"] = dungeon_run("garden", 0, failed=True)
+    s["run"] = dungeon_run("daily", 0, failed=True)
+    return s
+
+
+def dungeon_high_state():
+    """Lv.120 全 12 档已首通、今日 2 次：24 个挑战/扫荡键全部可用，默认段 2（第9至12档）。"""
+    s = rich_state()
+    s["level"] = 120
+    s["exp"] = 0
+    m = s["meta"]["dungeon"]
+    m.update({
+        "dailyDate": DAY, "left": 2, "tierV": 2,
+        "cleared": {("daily:%d" % i): True for i in range(12)},
+    })
+    return s
+
+
+def dungeon_max_zero_state():
+    """Lv.120 全 12 档已首通但今日次数为 0：24 个挑战/扫荡键全部禁用。"""
+    s = dungeon_high_state()
+    s["meta"]["dungeon"]["left"] = 0
+    return s
+
+
+def dungeon_legacy_state():
+    """旧档（无 tierV）：left 对象 garden:1/forge:4、旧 6 键首通 + 非法 x:9，Lv.50、已渡 9/27。
+    迁移后 left=max(1,4)=4、cleared=daily:0..4（garden:2 与 forge:0 同键 OR、x:9 丢弃）。
+    dailyDate 保持 DAY，避免 tick 把迁移后的 left 当成跨日重置为 2。"""
+    s = rich_state()
+    s["level"] = 50
+    s["exp"] = 0
+    s["cleared"] = {"9": True, "27": True}
+    s["meta"]["dungeon"] = {
+        "dailyDate": DAY,
+        "left": {"garden": 1, "forge": 4},
+        "cleared": {
+            "garden:0": True, "garden:1": True, "garden:2": True,
+            "forge:0": True, "forge:1": True, "forge:2": True,
+            "x:9": True,
+        },
+        "weekId": WEEK, "weekCleared": {}, "ladderBest": 0, "ladderClaimed": [],
+        "ngRound": 1, "ngCleared": {},
+    }
+    return s
+
+
+def dungeon_legacy_forge27_state():
+    """旧档（无 tierV）：仅渡第 27 难（unlockAlt 解锁）、旧 garden:0+forge:0 首通 → daily:0/2，Lv.30。
+    补入 forge:0 以便同时验证 forge:0→daily:2 迁移与第 3 档（Lv.30）tierLocked=false（sweep-2 可用）。"""
+    s = rich_state()
+    s["level"] = 30
+    s["exp"] = 0
+    s["cleared"] = {"27": True}
+    s["meta"]["dungeon"] = {
+        "dailyDate": DAY,
+        "left": {"garden": 0, "forge": 2},
+        "cleared": {"garden:0": True, "forge:0": True},
+        "weekId": WEEK, "weekCleared": {}, "ladderBest": 0, "ladderClaimed": [],
+        "ngRound": 1, "ngCleared": {},
+    }
     return s
 
 
@@ -664,6 +724,26 @@ def _dungeon_continue():
 @fixture("dungeon_failed")
 def _dungeon_failed():
     return {"storage": _state_storage(dungeon_failed_state()), "mock": None}
+
+
+@fixture("dungeon_high")
+def _dungeon_high():
+    return {"storage": _state_storage(dungeon_high_state()), "mock": None}
+
+
+@fixture("dungeon_max_zero")
+def _dungeon_max_zero():
+    return {"storage": _state_storage(dungeon_max_zero_state()), "mock": None}
+
+
+@fixture("dungeon_legacy")
+def _dungeon_legacy():
+    return {"storage": _state_storage(dungeon_legacy_state()), "mock": None}
+
+
+@fixture("dungeon_legacy_forge27")
+def _dungeon_legacy_forge27():
+    return {"storage": _state_storage(dungeon_legacy_forge27_state()), "mock": None}
 
 
 @fixture("cloud_import")

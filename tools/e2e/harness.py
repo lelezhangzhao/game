@@ -250,6 +250,8 @@ def flow_of(key):
             return "activity"
         if head.startswith(("fight", "sweep")):
             return "dungeon"
+        if head.startswith("tier-seg"):
+            return "dungeon"
         if head.startswith(("pull", "redeem", "buy")):
             return "gacha"
         if head.startswith("wear"):

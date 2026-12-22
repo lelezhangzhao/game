@@ -110,10 +110,14 @@ def fresh_nav(h):
     h.click("do:tab:dungeon", settle=0.08)
     h.wait_title("历练")
     h.expect_eq(meta_active(h), "tab:dungeon", "历练页签高亮")
-    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-card.locked').length"), 2, "历练锁定卡片数")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-card.locked').length"), 1, "历练锁定卡片数")
     body = inner_text(h, "#screen")
-    h.expect_in("通关第9难解锁", body, "人参果园解锁提示")
-    h.expect_in("通关第27难解锁", body, "炼器坊解锁提示")
+    h.expect_in("通关第9难解锁", body, "历练解锁提示")
+    h.expect_in("十二档挑战：Lv.10 - Lv.120", body, "历练档位范围提示")
+    h.expect_eq(
+        h.js("() => document.querySelectorAll('#screen .tier-seg, #screen [data-do^=\"fight-\"], #screen [data-do^=\"sweep-\"]').length"),
+        0, "锁卡不渲染分段与挑战/扫荡按钮",
+    )
 
     h.click("do:tab:profile", settle=0.08)
     h.wait_title("我的 · 行者")
@@ -262,9 +266,9 @@ def legacy_settings_migrate(h):
     h.page.reload()
     h.wait_title("一路向西")
     h.expect_eq(h.settings()["auto"], False, "v2 设置不再重复迁移")
+    h.expect("autoNext" not in h.settings(), "重载后设置仍无 autoNext")
     h.expect_eq(h.stored_settings()["auto"], False, "v2 手动关闭持久化保持")
     h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "v2 设置启动不再提示恢复")
-    h.expect("autoNext" not in h.settings(), "重载后设置仍无 autoNext")
 
 
 @case("legacy_auto_next_ignored", "run_stage28_auto_next_off", "旧 v2 设置残留 autoNext:false 被忽略：设置不含 autoNext，第二十八难通关仍自动前往第二十九难")

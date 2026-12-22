@@ -327,11 +327,13 @@ XY.UI = (() => {
   function recoveryDungeon(s, run) {
     const def = XY.Dungeon && XY.Dungeon.get(run.dungeon);
     const name = def ? def.name : '副本';
-    const diffName = def && def.diffs[run.diff] ? def.diffs[run.diff].name : '';
+    const idx = XY.Dungeon && XY.Dungeon.tierIndex ? XY.Dungeon.tierIndex(run.diff) : -1;
+    const tier = def && idx >= 0 ? def.diffs[idx] : null;
     const failed = run.failed;
     XY.Music?.scene(failed ? 'dungeonFail' : 'recovery');
-    const leave = () => { s.run = null; XY.State.save(); if (XY.MetaUI) XY.MetaUI.tab('dungeon'); else home(); };
-    const body = center(name + ' · ' + diffName + '难度', failed ? '副本挑战失败，不扣次数。' : '从上一段继续，不重复计次。') +
+    const leave = () => { s.run = null; XY.State.save(); if (XY.MetaUI && XY.MetaUI.dungeonTab) XY.MetaUI.dungeonTab(); else if (XY.MetaUI) XY.MetaUI.tab('dungeon'); else home(); };
+    const title = name + (tier ? ' · 第' + (idx + 1) + '档 · Lv.' + tier.lv : (def && def.diffs[run.diff] ? ' · ' + def.diffs[run.diff].name : ''));
+    const body = center(title, failed ? '副本挑战失败，不扣次数。' : '从上一段继续，不重复计次。') +
       card(failed ? '无惩罚重来' : '检查点已保存', failed ? '次数只在通关时扣除，可放心重新挑战。' : '继续可接着当前段打；放弃不扣次数。');
     page(failed ? '副本中断' : '继续历练', body, btn('leave', failed ? '返回历练' : '放弃副本') + btn('play', failed ? '重新挑战' : '继续挑战', true, false, failed ? 'retry' : 'march'), {
       leave,
