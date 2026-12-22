@@ -56,12 +56,47 @@ XY.Meta = (function () {
       activity: { date: '', pts: 0, claimed: [], counts: {} },
       week: { id: '', pts: 0, tasks: {}, claimed: [] },
       offline: { at: 0 },
-      dungeon: { dailyDate: '', left: {}, cleared: {}, weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {} },
+      dungeon: { dailyDate: '', left: 0, cleared: {}, tierV: 2, weekId: '', weekCleared: {}, ladderBest: 0, ladderClaimed: [], ngRound: 1, ngCleared: {} },
       gacha: { normalPity: 0, limitedPity: 0, limitedSeason: '', guaranteed: '', history: [], normalPulls: 0, newbieGot: false, meritWeek: { id: '', ticket: 0 } },
       wardrobe: { owned: [], equipped: { tang: '', wukong: '', bajie: '', sha: '', mount: '', pet: '', trail: '', frame: '', title: '' }, titles: [], frames: [], trial: null },
       codex: { boss: [], seen: [], achievements: [], claimed: [] },
       membership: { monthlyUntil: 0, lifetime: false, pass: { season: '', level: 0, exp: 0, paid: false } }
     };
+  }
+
+  /* 日常副本存档迁移：旧 garden/forge 键映射为 daily 0..11，left 对象合并为单一数字；tierV=2 后仅做归一（幂等） */
+  function migrateDungeon(m) {
+    if (!m || typeof m !== 'object') return null;
+    const d = m.dungeon;
+    if (!d || typeof d !== 'object') return null;
+    const LEGACY = {
+      'garden:0': 'daily:0', 'garden:1': 'daily:1', 'garden:2': 'daily:2',
+      'forge:0': 'daily:2', 'forge:1': 'daily:3', 'forge:2': 'daily:4'
+    };
+    const keep = k => /^daily:(\d|1[01])$/.test(k);
+    const old = (d.cleared && typeof d.cleared === 'object') ? d.cleared : {};
+    if (d.tierV !== 2) {
+      const c = {};
+      Object.keys(old).forEach(k => {
+        if (!old[k]) return;
+        if (keep(k)) { c[k] = true; return; }
+        const nk = LEGACY[k];
+        if (nk) c[nk] = true;
+      });
+      d.cleared = c;
+      if (d.left && typeof d.left === 'object') {
+        const g = Number.isFinite(Number(d.left.garden)) ? Number(d.left.garden) : 0;
+        const f = Number.isFinite(Number(d.left.forge)) ? Number(d.left.forge) : 0;
+        d.left = Math.max(g, f);
+      } else d.left = Number.isFinite(Number(d.left)) ? Math.max(0, Math.floor(Number(d.left))) : 0;
+      d.tierV = 2;
+      return d;
+    }
+    const c2 = {};
+    Object.keys(old).forEach(k => { if (old[k] && keep(k)) c2[k] = true; });
+    d.cleared = c2;
+    d.left = Number.isFinite(Number(d.left)) ? Math.max(0, Math.floor(Number(d.left))) : 0;
+    return d;
   }
 
   function arr(x) { return Array.isArray(x) ? x : []; }
@@ -77,10 +112,12 @@ XY.Meta = (function () {
     m.week.claimed = arr(m.week.claimed);
     m.week.tasks = Object.assign({}, m.week.tasks || {});
     m.dungeon.cleared = Object.assign({}, m.dungeon.cleared || {});
-    m.dungeon.left = Object.assign({}, m.dungeon.left || {});
     m.dungeon.weekCleared = Object.assign({}, m.dungeon.weekCleared || {});
     m.dungeon.ladderClaimed = arr(m.dungeon.ladderClaimed);
     m.dungeon.ngCleared = Object.assign({}, m.dungeon.ngCleared || {});
+    /* 旧档无 tierV：保留缺失标记给 migrateDungeon 判定，避免被 freshMeta 默认值顶掉；left 保留原对象给迁移合并 */
+    if (raw.dungeon && typeof raw.dungeon === 'object' && raw.dungeon.tierV == null) m.dungeon.tierV = raw.dungeon.tierV;
+    migrateDungeon(m);
     m.gacha.history = arr(m.gacha.history).slice(0, 50);
     m.gacha.meritWeek = Object.assign({ id: '', ticket: 0 }, m.gacha.meritWeek || {});
     m.gacha.normalPity = Math.max(0, Math.min(59, Math.floor(m.gacha.normalPity) || 0));
@@ -133,22 +170,19 @@ XY.Meta = (function () {
     if (!m.activity) m.activity = freshMeta().activity;
     if (!m.week) m.week = freshMeta().week;
     if (!m.dungeon) m.dungeon = freshMeta().dungeon;
+    migrateDungeon(m);
     if (m.activity.date !== day) m.activity = { date: day, pts: 0, claimed: [], counts: {} };
     if (m.week.id !== wk) m.week = { id: wk, pts: 0, tasks: {}, claimed: [] };
     if (m.dungeon.dailyDate !== day) {
       const base = dailyRuns(s, now);
-      if (!m.dungeon.dailyDate) {
-        m.dungeon.left = { garden: base, forge: base };
-      } else {
-        ['garden', 'forge'].forEach(id => {
-          const cur = Number.isFinite(m.dungeon.left[id]) ? m.dungeon.left[id] : base;
-          m.dungeon.left[id] = Math.min(base * 2, cur + base);
-        });
+      if (!m.dungeon.dailyDate) m.dungeon.left = base;
+      else {
+        const cur = Number.isFinite(m.dungeon.left) ? m.dungeon.left : base;
+        m.dungeon.left = Math.min(base * 2, cur + base);
       }
       m.dungeon.dailyDate = day;
     }
-    if (!m.dungeon.left.garden && m.dungeon.left.garden !== 0) m.dungeon.left.garden = dailyRuns(s, now);
-    if (!m.dungeon.left.forge && m.dungeon.left.forge !== 0) m.dungeon.left.forge = dailyRuns(s, now);
+    if (!Number.isFinite(m.dungeon.left)) m.dungeon.left = dailyRuns(s, now);
   }
 
   /* ---------- 奖励发放 ---------- */
@@ -409,7 +443,7 @@ XY.Meta = (function () {
 
   return {
     FEATURES, NAMES, ACTIONS, CHESTS, SIGN_DAYS, WEEKLY, WEEK_CHEST, CODEX_MILESTONES,
-    dayKey, today, weekKey, freshMeta, ensure, unlocked, unlockNeed, hasProgress,
+    dayKey, today, weekKey, freshMeta, ensure, migrateDungeon, unlocked, unlockNeed, hasProgress,
     tick, record, boot, grant, save,
     monthlyActive, lifetime, offlineCap, membershipInfo, dailyRuns,
     signInfo, sign,

@@ -575,7 +575,7 @@ XY.State = (function () {
       sign: { day: 1, last: '' },
       activity: { date: '', pts: 0, claimed: [], counts: {} },
       week: { id: '', pts: 0, tasks: {}, claimed: [] },
-      offline: { at: 0 }, dungeon: { dailyDate: '', left: {}, cleared: {} },
+      offline: { at: 0 }, dungeon: { dailyDate: '', left: 0, cleared: {}, tierV: 2 },
       gacha: { normalPity: 0, history: [] },
       wardrobe: { owned: [], equipped: {}, titles: [], frames: [] },
       codex: { boss: [], seen: [], achievements: [], claimed: [] },
@@ -651,12 +651,16 @@ XY.State = (function () {
     });
     refreshProgress();
     if (!available(S.stage) || (legacy && S.stage === 9 && S.cleared[9])) S.stage = nextStage();
+    if (S.run && XY.Dungeon && XY.Dungeon.migrateRun) XY.Dungeon.migrateRun(S.run);
     const run = S.run;
     if (run && run.kind === 'dungeon') {
       const d = XY.Dungeon && XY.Dungeon.get ? XY.Dungeon.get(run.dungeon) : null;
-      if (!d || !Number.isInteger(run.diff) || !d.diffs[run.diff] ||
-          !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean' ||
-          (run.point && ![1,2,3].includes(run.point.wave))) S.run = null;
+      const idx = XY.Dungeon && XY.Dungeon.tierIndex ? XY.Dungeon.tierIndex(run.diff) : -1;
+      const tier = d && idx >= 0 ? d.diffs[idx] : null;
+      if (!d || !tier || !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean' ||
+          (run.point && ![1,2,3].includes(run.point.wave)) ||
+          (XY.Dungeon.lockedBy && XY.Dungeon.lockedBy(S)) ||
+          (S.level || 1) < tier.lv) S.run = null;
     } else if (run && (!Number.isInteger(run.id) || !canChallenge(run.id) || ![1,2,3].includes(run.point?.wave) ||
         !['锋矢','雁行','龟甲','锥形'].includes(run.formation) || typeof run.failed !== 'boolean')) S.run = null;
     if (S.run && S.run.point) S.run.point.formation = S.run.formation;
@@ -690,63 +694,86 @@ XY.State = (function () {
   }
 
   /* ---------- 装备 ---------- */
-  function pickWeighted(list) {
+  function pickWeighted(list, rng) {
     var total = 0, i;
     for (i = 0; i < list.length; i++) total += list[i].w;
-    var r = Math.random() * total;
+    var r = (rng || Math.random)() * total;
     for (i = 0; i < list.length; i++) { r -= list[i].w; if (r <= 0) return list[i].id; }
     return list[0].id;
   }
 
-  function qualityFor(lv) {
-    var volume = Math.ceil(lv / 9);
+  function qualityFor(lv, rng) {
+    var volume = Math.min(9, Math.max(1, Math.ceil((Number(lv) || 0) / 9)));
     var top = [1, 1, 2, 3, 3, 4, 4, 5, 5][volume - 1];
     var chance = [15, 55, 25, 15, 45, 15, 45, 10, 35][volume - 1];
-    return Math.random() * 100 < chance ? top : top - 1;
+    return (rng || Math.random)() * 100 < chance ? top : top - 1;
+  }
+
+  /* 6 项品质权重：总权重<=0 → 0；其余耗 1 次 rng */
+  function rollQualityWeights(weights, rng) {
+    if (!Array.isArray(weights)) return 0;
+    var total = 0, i, last = 0;
+    for (i = 0; i < weights.length; i++) {
+      var w = Number(weights[i]) || 0;
+      if (w > 0) { total += w; last = i; }
+    }
+    if (total <= 0) return 0;
+    var r = (rng || Math.random)() * total, acc = 0;
+    for (i = 0; i < weights.length; i++) {
+      var w2 = Number(weights[i]) || 0;
+      if (w2 <= 0) continue;
+      acc += w2;
+      if (r < acc) return i;
+    }
+    return last;
   }
 
   var units = { hp: 120, def: 14, atk: 24, magic: 18, spd: 2, crit: 2, heal: 8 };
-  function rollAffixes(q, legacy) {
+  function rollAffixes(q, legacy, rng) {
+    var r = rng || Math.random;
     var pool = Object.keys(units), out = {};
     for (var i = 0; i < XY.QUALITY[q].lines; i++) {
-      var key = pool.splice(legacy ? 0 : Math.floor(Math.random() * pool.length), 1)[0];
-      out[key] = Math.round(units[key] * (legacy ? 0.4 : 0.2 + Math.random() * 0.4) * 10) / 10;
+      var key = pool.splice(legacy ? 0 : Math.floor(r() * pool.length), 1)[0];
+      out[key] = Math.round(units[key] * (legacy ? 0.4 : 0.2 + r() * 0.4) * 10) / 10;
     }
     return out;
   }
 
-  function makeGear(lv, heroId) {
+  function makeGear(lv, heroId, opts) {
+    opts = opts && typeof opts === 'object' ? opts : {};
+    var rng = opts.rng || Math.random;
     var choices = XY.DROP_SLOTS.map(function (id) { return { id: id, w: XY.DROP_WEIGHTS[id] || 1 }; });
-    var sid = pickWeighted(choices);
+    var sid = pickWeighted(choices, rng);
     var idx = XY.DROP_SLOTS.indexOf(sid);
     var hid = (heroId && XY.HEROES[heroId]) ? heroId : ((S.heroes && S.heroes[0]) || XY.HERO_ORDER[0]);
     var shared = isShared(sid), group = shared ? sharedGroup(sid) : null;
-    var q = qualityFor(lv), school = pickWeighted(XY.schoolWeights(lv));
-    var volume = Math.floor((lv - 1) / 9);
+    var q = Array.isArray(opts.weights) ? rollQualityWeights(opts.weights, rng) : qualityFor(lv, rng);
+    var school = pickWeighted(XY.schoolWeights(lv), rng);
+    var volume = Math.min(8, Math.max(0, Math.floor((lv - 1) / 9)));
     var pool = shared ? XY.ITEM_NAMES[group] : XY.ITEM_NAMES[sid];
-    var theme = sid !== 'weapon' && Math.random() < 0.3;
+    var theme = sid !== 'weapon' && rng() < 0.3;
     var name;
     if (sid === 'weapon') name = XY.HERO_WEAPON[hid];
     else if (theme) name = XY.STAGES[volume * 9 + idx].prize;
-    else name = pool[Math.floor(Math.random() * pool.length)];
+    else name = pool[Math.floor(rng() * pool.length)];
     var item = {
-      uid: S.uid++, slot: shared ? group : sid, q: q, school: school, affixes: rollAffixes(q),
+      uid: S.uid++, slot: shared ? group : sid, q: q, school: school, affixes: rollAffixes(q, false, rng),
       name: name, set: theme ? XY.SETS[volume].id : school, from: lv
     };
     if (shared) item.lv = 0;
     else item.owner = hid;
     var ssPool = slotSetPool(shared ? group : sid);
-    if (ssPool) item.slotSet = ssPool[Math.floor(Math.random() * ssPool.length)];
+    if (ssPool) item.slotSet = ssPool[Math.floor(rng() * ssPool.length)];
     return item;
   }
 
   /* 掉落：每位已入队英雄各一件；专属入个人槽，公共首饰入全队池并自动择人佩戴；重复或低档 → 折银 */
-  function drop(stageLv, defer) {
+  function drop(stageLv, defer, opts) {
     var ids = XY.HERO_ORDER.filter(function (id) { return S.heroes.indexOf(id) >= 0; });
     if (!ids.length) ids = [XY.HERO_ORDER[0]];
     var grants = [], main = null;
     ids.forEach(function (hid) {
-      var item = makeGear(stageLv, hid);
+      var item = makeGear(stageLv, hid, opts);
       var res;
       if (isShared(item.slot)) {
         var group = sharedGroup(item.slot);
@@ -786,6 +813,24 @@ XY.State = (function () {
     main.grants = grants;
     if (!defer) save();
     return main;
+  }
+
+  /* 掉落文案：主线与副本共用同一套行格式 */
+  function lootLines(loot) {
+    if (!loot) return [];
+    var rows = (loot.grants && loot.grants.length) ? loot.grants : [loot];
+    var out = [];
+    rows.forEach(function (g) {
+      if (!g) return;
+      var prefix = g.shared
+        ? (sharedGroup(g.item.slot) === 'neck' ? '公共项链' : '公共戒指')
+        : XY.HEROES[g.hero].name;
+      var line = prefix + ' · ' + XY.QUALITY[g.item.q].name + ' · ' + g.item.name;
+      if (g.silver) line += ' 折银 +' + g.silver;
+      else if (g.shared && g.wearHero) line += ' · ' + XY.HEROES[g.wearHero].short + '已戴';
+      out.push(line);
+    });
+    return out;
   }
 
   /* 强化符掉落 */
@@ -1284,17 +1329,8 @@ XY.State = (function () {
       if (stage.relic || stage.mount || stage.pet || stage.key) result.push('获得 ' + (stage.key || stage.prize));
       if (stage.trial) { S.incense++; result.push('香火 +1'); }
     }
-    var loot = drop(stage.lv, true), item = loot.item;
-    var grantRows = (loot.grants && loot.grants.length) ? loot.grants : [loot];
-    grantRows.forEach(function (g) {
-      var prefix = g.shared
-        ? (sharedGroup(g.item.slot) === 'neck' ? '公共项链' : '公共戒指')
-        : XY.HEROES[g.hero].name;
-      var line = prefix + ' · ' + XY.QUALITY[g.item.q].name + ' · ' + g.item.name;
-      if (g.silver) line += ' 折银 +' + g.silver;
-      else if (g.shared && g.wearHero) line += ' · ' + XY.HEROES[g.wearHero].short + '已戴';
-      result.push(line);
-    });
+    var loot = drop(stage.lv, true);
+    lootLines(loot).forEach(function (l) { result.push(l); });
     if (Math.random() < 0.35) result.push('强化符 ' + dropCharm(true) + '% ×1');
     clearStage(stage.id, true);
     if (XY.Meta && XY.Meta.onStageClear && XY.Meta.onStageClear(S, stage)) result.push('西游图鉴 · ' + stage.boss + ' 入册');
@@ -1309,6 +1345,7 @@ XY.State = (function () {
     KEY: KEY,
     load: load, save: save, reset: reset, get: get, isEmpty: isEmpty,
     makeGear: makeGear, drop: drop, dropCharm: dropCharm, qualityFor: qualityFor,
+    rollQualityWeights: rollQualityWeights, lootLines: lootLines,
     gearStats: gearStats, heroGearStats: heroGearStats, heroGear: gearOf,
     heroStats: heroStats, teamPower: teamPower,
     expNeed: expNeed, expInfo: expInfo, addExp: addExp,
