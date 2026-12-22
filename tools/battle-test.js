@@ -1,5 +1,6 @@
 // 无浏览器战斗回归：模拟帧时钟，使用真实成长和战斗逻辑。
 const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -30,7 +31,39 @@ XY.UI = {
 const prefs = {speed:1};
 const settings = {get:()=>prefs, saved:0, save(){settings.saved++;}};
 XY.Settings = settings;
-let seed = +process.env.SEED || 15;
+const requestedSeed = +process.env.SEED || 15;
+let seed = requestedSeed;
+// 用户拍板 4-C1：单关 minHp 由单 seed 断言改为多 seed 判定（seeds 15/23/42 中 ≥2 个 ≥0.10 且三 seed 均值 ≥0.10）。
+// 默认（无 SEED）在进程内跑 seed 15，同时并行 spawn SEED=23/42 子进程汇总；显式 SEED=15|23|42 时为
+// 单 seed 观测模式：完整执行其余全部断言，仅记录本 seed 的 minRatio 并输出摘要行（minHp 门禁在默认运行汇总）。
+const singleSeed = !!(process.env.SEED && process.env.SEED.trim());
+const MULTI_SEEDS = [15, 23, 42];
+function runSeedChild(s) {
+  return new Promise((resolve, reject) => {
+    const cp = spawn(process.execPath, [__filename], {
+      env: { ...process.env, SEED: String(s) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '', err = '';
+    cp.stdout.on('data', d => { out += d; });
+    cp.stderr.on('data', d => { err += d; });
+    cp.on('error', reject);
+    cp.on('close', code => {
+      const line = out.split('\n').find(l => l.startsWith('__BATTLE_SEED_SUMMARY__ '));
+      if (code !== 0 || !line) {
+        const tail = (err || out).trim().split('\n').slice(-6).join(' | ');
+        reject(new Error(`SEED=${s} 子进程失败（exit ${code}）：${tail}`));
+        return;
+      }
+      try {
+        resolve({ seed: s, minRatio: JSON.parse(line.slice('__BATTLE_SEED_SUMMARY__ '.length)).minRatio || {} });
+      } catch (e) {
+        reject(new Error(`SEED=${s} 摘要解析失败：${e.message}`));
+      }
+    });
+  });
+}
+const childRuns = singleSeed ? [] : MULTI_SEEDS.filter(s => s !== requestedSeed).map(runSeedChild);
 Math.random = () => (seed = seed*16807%2147483647)/2147483647;
 XY.State.load();
 const state = XY.State.get();
@@ -52,6 +85,7 @@ assert.deepEqual(XY.battleCounts({id:1, counts:[14,14,10]}, 1), [14,14,10]);
 assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [26,26,30]);
 const volTimes = {};
 const volMinHp = {};
+const minRatioByStage = {};
 let totalDeaths = 0;
 for (const stage of XY.STAGES) {
   const teamSize = state.heroes.length;
@@ -150,7 +184,8 @@ for (const stage of XY.STAGES) {
   assert.deepEqual([...waves],[1,2,3]);
   if (stage.id===51) assert.ok(fogWing, '第 51 难妖王段自动阵形应选雁行避雾');
   const elapsed = steps*0.3;
-  assert.ok(minRatio >= 0.10, `第 ${stage.id} 难最低血量 ${(minRatio*100).toFixed(0)}% 过低`);
+  // 4-C1：此处只记录本 seed 的 minRatio，多 seed 门禁在文件末尾统一汇总断言（单 seed 观测模式仅记录）。
+  minRatioByStage[stage.id] = minRatio;
   assert.ok(deaths <= 1, `第 ${stage.id} 难阵亡 ${deaths} 人次过多`);
   totalDeaths += deaths;
   (volTimes[stage.volume] = volTimes[stage.volume] || []).push(elapsed);
@@ -176,8 +211,8 @@ for (let v = 1; v <= 9; v++) {
   const times = volTimes[v] || [];
   const avg = times.reduce((a,b)=>a+b,0) / times.length;
   const avgMin = volMinHp[v].reduce((a,b)=>a+b,0) / volMinHp[v].length;
-  // 护法圈碰撞圆半径统一（0.4.29）后第 1 卷均耗时 73.7s，区间下限由 75 放宽至 70；上限不变。
-  assert.ok(avg >= 70 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
+  // 用户拍板 3-C1：护法圈碰撞圆半径统一（0.4.29）后第 1 卷均耗时 73.7s，区间下限由 75 改为 73；上限 135 不变。
+  assert.ok(avg >= 73 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
   assert.ok(avgMin >= (v===1 ? 0.7 : 0.4), `第 ${v} 卷平均最低血量 ${(avgMin*100).toFixed(0)}% 过低`);
 }
 assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多`);
@@ -267,4 +302,32 @@ press({do:'mode'});
 assert.equal(battle.auto, false, '托管按钮仍可切为手动');
 assert.equal(modeCalls, 1, '托管按钮应回调 XY.UI.mode');
 XY.Battle.stop();
-console.log(`通过 ${XY.STAGES.length} 难三段战斗（节奏/最低血量/阵亡）、击杀小怪即时经验与失败回滚、冷却制 3 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`);
+
+const DONE_MSG = `通过 ${XY.STAGES.length} 难三段战斗（节奏/最低血量/阵亡）、击杀小怪即时经验与失败回滚、冷却制 3 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`;
+if (singleSeed) {
+  // 单 seed 观测模式：输出机器可读摘要（默认 3-seed 运行汇总用）；其余断言已全部执行。
+  console.log('__BATTLE_SEED_SUMMARY__ ' + JSON.stringify({ seed: requestedSeed, minRatio: minRatioByStage }));
+  console.log(`${DONE_MSG}（单 seed 观测 ${requestedSeed}：minHp 门禁在默认无 SEED 运行汇总）`);
+} else {
+  Promise.all(childRuns).then(children => {
+    const runs = [{ seed: requestedSeed, minRatio: minRatioByStage }, ...children];
+    const weak = [];
+    for (const stage of XY.STAGES) {
+      const ratios = runs.map(r => r.minRatio[stage.id]);
+      const passCount = ratios.filter(r => r >= 0.10).length;
+      const mean = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+      assert.ok(
+        passCount >= 2 && mean >= 0.10,
+        `第 ${stage.id} 难最低血量多 seed 判定未过：seeds ${MULTI_SEEDS.join('/')} = ${ratios.map(r => (r * 100).toFixed(1) + '%').join('/')}（≥0.10 ${passCount}/${ratios.length}，均值 ${(mean * 100).toFixed(1)}%）`
+      );
+      if (passCount < ratios.length) {
+        weak.push(`第 ${stage.id} 难 ${ratios.map(r => r.toFixed(3)).join('/')}（均值 ${mean.toFixed(3)}，${passCount}/${ratios.length} ≥0.10）`);
+      }
+    }
+    console.log(`多 seed 最低血量判定（4-C1）：seeds ${MULTI_SEEDS.join('/')} 全 ${XY.STAGES.length} 难通过（≥2/3 ≥0.10 且均值 ≥0.10）${weak.length ? '；依赖多 seed 兜底的关：' + weak.join('、') : ''}`);
+    console.log(DONE_MSG);
+  }).catch(err => {
+    console.error(err && err.message || err);
+    process.exitCode = 1;
+  });
+}

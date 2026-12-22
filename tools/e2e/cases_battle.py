@@ -54,6 +54,40 @@ def _endless_wave(h):
     h.js("() => { const es = XY.BALANCE.enemyScale; es.hp = 60; es.atk = 0; XY.battleCounts = () => [4, 4, 4]; }")
 
 
+def _ring_tangent_js(snap_key):
+    """血圈=碰撞圆外切（AC-1）：全部 dPx ≥ Rpx+f.r−0.5 且 ≥1 只贴圈 |dPx−(Rpx+f.r)|≤2.5。
+    foeRings 已是屏幕 px（gx=x*W/100、gy=y*H/100、rpx=foeR*W/100），
+    dPx = hypot(f.x−Cx, f.y−Cy) ≡ ringDist*W/100，故不对 y 差二次乘 view.h/view.w。"""
+    return (
+        "() => { const i = XY.Field.info();"
+        " if (!i || !i.ring || !i.view || !(i.view.w > 0 && i.view.h > 0) || !i.foeRings || !i.foeRings.length) return false;"
+        " const Rpx = i.ring.r * i.view.w / 100, Cx = i.ring.x * i.view.w / 100, Cy = i.ring.y * i.view.h / 100;"
+        " const rows = i.foeRings.map(f => { const d = Math.hypot(f.x - Cx, f.y - Cy), lim = Rpx + f.r;"
+        "   return { gap: d - lim, abs: Math.abs(d - lim) }; });"
+        " if (!rows.every(r => r.gap >= -0.5) || !rows.some(r => r.abs <= 2.5)) return false;"
+        " window[%s] = { n: rows.length, minGap: Math.min(...rows.map(r => r.gap)),"
+        "   minAbs: Math.min(...rows.map(r => r.abs)), r: i.ring.r, w: i.view.w, h: i.view.h };"
+        " return true; }" % json.dumps(snap_key)
+    )
+
+
+def _wait_ring_tangent(h, snap_key, tag, timeout=10000):
+    h.wait_js(
+        _ring_tangent_js(snap_key),
+        timeout=timeout,
+        label="%s血圈外切：全部 dPx≥Rpx+f.r−0.5 且 ≥1 只贴圈" % tag,
+    )
+    snap = h.js("() => window[%s]" % json.dumps(snap_key))
+    h.expect(
+        snap is not None and snap["minGap"] >= -0.5,
+        "%s血圈外切：全部怪 dPx ≥ Rpx + f.r − 0.5（快照 %r）" % (tag, snap),
+    )
+    h.expect(
+        snap is not None and snap["minAbs"] <= 2.5,
+        "%s血圈贴圈：≥1 只 |dPx − (Rpx + f.r)| ≤ 2.5（快照 %r）" % (tag, snap),
+    )
+
+
 @case("atlas_nav", "fresh", "取经图章节前后切换、关卡选择、解锁状态与战前入口")
 def atlas_nav(h):
     h.wait_title("一路向西")
@@ -447,7 +481,7 @@ def battle_auto_form(h):
     h.expect_eq(_form_active(h), away, "手动托管冷却结束后不自动切阵")
 
 
-@case("battle_3d_smoke", "battle_full", "WebGL2 低模 3D 战场挂载、骨骼角色渲染、点选集火与 2D 回退开关", timeout=25000)
+@case("battle_3d_smoke", "battle_full", "WebGL2 低模 3D 战场挂载、骨骼角色渲染、3D 血圈外切、点选集火与 2D 回退开关", timeout=25000)
 def battle_3d_smoke(h):
     h.wait_title("一路向西")
     # 自动化/SwiftShader 环境默认关闭 3D，保持全部既有 2D 断言与 50 用例基线。
@@ -462,12 +496,14 @@ def battle_3d_smoke(h):
         label="3D 战场已启用",
     )
     h.expect_eq(h.js("() => document.querySelectorAll('.bt-ground canvas').length"), 3, "3D 三画布叠层")
-    h.expect_eq(h.js("() => XY.Field3D.info().units > 0"), True, "3D 角色骨骼实例已生成")
+    h.expect_eq(h.js("() => XY.Field3D.info().units >= 1"), True, "3D 角色骨骼实例已生成")
     h.expect_eq(h.js("() => XY.Field3D.info().models >= 4"), True, "低模角色模型已按种类缓存")
     h.expect_eq(h.js("() => XY.Field3D.info().width > 0 && XY.Field3D.info().height > 0"), True, "3D 层随战场尺寸初始化")
     # 托管与倍速仍由 2D 上层 HUD 正常驱动
     h.click("do:speed", settle=0.05)
     h.expect_eq(label_of(h, "do:speed"), "× 2", "3D 下倍速按钮可用")
+    # 3D 下血圈=碰撞圆外切（AC-1/AC-10）：用 XY.Field.info() 的 foeRings，条件等待至稳定贴圈帧
+    _wait_ring_tangent(h, "__ringSnap3d", "3D ", timeout=12000)
     h.click("do:mode", settle=0.05)
     h.expect_eq(label_of(h, "do:mode"), "自动", "3D 下自动托管按钮可用")
     # 3D 层不拦截指针：在战场右侧网格点按，直到经 2D 拾取选中敌人并出现集火文案
@@ -490,7 +526,7 @@ def battle_3d_smoke(h):
     h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")
 
 
-@case("battle_ring", "battle_full", "护法圈：Field.info 圈参数/画布叠层、日志伤害、甘露扩圈与 legend 提示", timeout=15000)
+@case("battle_ring", "battle_full", "护法圈：Field.info 圈参数/画布叠层、血圈外切、日志伤害、甘露扩圈与 legend 提示", timeout=15000)
 def battle_ring(h):
     h.wait_title("一路向西")
     h.click("do:prepare", settle=0.1)
@@ -498,8 +534,10 @@ def battle_ring(h):
     h.click("do:enter", settle=0.1)
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.wait_js(
-        "() => { const i = XY.Field.info(); return !!i && !!i.ring && i.ring.r >= 32 && i.ring.x > 0 && i.ring.y > 0; }",
-        label="护法圈 info 初始可用",
+        "() => { const i = XY.Field.info();"
+        " return !!i && !!i.ring && i.ring.r >= 32 && i.ring.x > 0 && i.ring.y > 0"
+        " && !!i.view && i.view.w > 0 && i.view.h > 0 && !!i.foeRings && i.foeRings.length >= 1; }",
+        label="护法圈 info 初始可用（view.w/h>0、foeRings≥1）",
     )
     info = h.js(
         "() => { const i = XY.Field.info(); return { over: i.over, mode: i.mode, renderer: !!i.renderer, canvas: i.canvas }; }"
@@ -514,6 +552,9 @@ def battle_ring(h):
     h.click("do:speed", settle=0.05)
     h.expect_eq(label_of(h, "do:speed"), "× 3", "三倍速")
 
+    # 血圈=碰撞圆外切（AC-1）：条件等待至稳定贴圈帧（全部外切 + 至少 1 只贴圈）
+    _wait_ring_tangent(h, "__ringSnap", "", timeout=10000)
+
     h.wait_js(
         "() => { const el = document.querySelector('.bt-log'); return !!el && /伤害 [1-9]/.test(el.textContent); }",
         timeout=8000,
@@ -526,7 +567,7 @@ def battle_ring(h):
     h.click("do:skill@0", settle=0.02)
     h.wait_js(
         "() => { const i = XY.Field.info(); const l = document.querySelector('.bt-legend');"
-        " return !!i && !!i.ring && i.ring.r > 32.5 && !!l && l.textContent.includes('唐僧 · 甘露'); }",
+        " return !!i && !!i.ring && i.ring.r >= 41.59 && !!l && l.textContent.includes('唐僧 · 甘露'); }",
         timeout=4000,
-        label="甘露后护法圈扩大且 legend 提示",
+        label="甘露后护法圈扩大（0.25s 坡道走满 r>=41.59）且 legend 提示",
     )

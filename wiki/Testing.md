@@ -56,8 +56,8 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 | 脚本 | 覆盖 |
 |---|---|
 | `auto-chain-test.js` | 自动连推/续行 |
-| `battle-test.js` | 战斗规则、冷却、阵型、击杀小怪即时经验与失败回滚 |
-| `ring-test.js` | 护法圈回归：AC-1 抖动/排序、逼近与硬墙、hitAt 节流、圈参数与形态优先级（focus ×1.3 比值判据）、第八十一难 scroll 圈伤 |
+| `battle-test.js` | 战斗规则、冷却、阵型、击杀小怪即时经验与失败回滚；卷均耗时下界 73（3-C1：`avg>=73 && avg<=135`），单关 minHp 多 seed 判定（4-C1：默认无 SEED 时 seeds 15/23/42 中 ≥2 个 ≥0.10 且三 seed 均值 ≥0.10；`SEED=15|23|42` 单 seed 为观测模式，minHp 门禁在默认无 SEED 运行汇总） |
+| `ring-test.js` | 护法圈回归：AC-1 抖动/排序与贴圈（`foeLim=foeR(kind)·W/100`，稳定帧逐怪 `ringDist≥lim−1e-6`、触圈 `|ringDist−lim|≤0.05`、`info().foeRings` 与 `r/dPx` 一致）、逼近与硬墙（`ring.next` 恰 +0.5s、隔圈攻 2.0s 节拍、wasTouch 吸附）、hitAt 节流、圈参数与 AC-4 甘露坡道（0.25s smoothstep：step1 r≈32.467、step7≈41.480、step8 起 `|r−41.6|≤1e-6`、到期 r=32 不回吸、`expandRate=0` 首帧 41.6）、形态优先级（focus ×1.3 比值判据）、AC-3 分离（重合 2 轮→`r_p+r_q`、14 怪 300 帧、flying/scroll 豁免）、AC-5 短画布（360×247 甘露 / 390×372 boss / 合成角固定点）、AC-6/7 隔圈攻与 scroll（坐标恒 (68,51)、×0.8 圈伤）、AC-8 容量（`cap=31/39/42`、normal 最小配对 ≥7.15、100 怪×60 帧全 `ringDist≥lim−1e-6` 且有限） |
 | `support-test.js` | 三技与技能栏图标回归：四英雄固定本命/战技/绝技三槽、唐僧甘露/护身/普度、冷却制、每场限次与旧档兼容 |
 | `level-test.js` | 120 级经验与成长、击杀小怪经验规则 |
 | `meta-test.js` | 签到/活跃/离线/时间键 |
@@ -66,14 +66,14 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 | `fashion-test.js` | 时装归属/试穿 |
 | `meta-ui-test.js` | 客栈系 UI 渲染 |
 | `icon-test.js` | 图标注册表与兜底 |
-| `effect-test.js` | 战斗特效与 3D 角色层静态约束（three 离线包与加载顺序、field3d 无随机数 / SkinnedMesh+toon+描边、无 THREE 时安全降级） |
+| `effect-test.js` | 战斗特效与 3D 角色层静态约束（three 离线包与加载顺序、field3d 无随机数 / SkinnedMesh+toon+描边、无 THREE 时安全降级）；field 静态断言含 `foeRings`/`gx`/`foeR`，保持 86 帧 / Path2D 2 / field 0 random / battle 6 random、两次运行一致，scene 无 ringC/无 data.js 安全 |
 | `bag-ui-test.js` | 装备页 UI 与状态层（十槽左 5 右 5 布局 / 专属七槽与公共三槽归属、公共首饰库佩戴/卸下/调配/一键最优、旧档迁移与入队继承、强化随首饰走、预设调配、掉落判重折银与奖励文案 / 槽位套装 30 套、品阶三阶、双戒共鸣、旧档回填、图录与热更） |
 | `music-test.js` | 音乐系统：23 页独立曲台账与 MP3 资源（存在/大小/总量 ≤4.6MB）、资产路径异步解码与双 deck 交叉淡化/loopEnd=loopSec/预取/失败回退、共享 AudioContext、未手势不建上下文、全场景幂等/切换、duck、挂起恢复、结算曲、URL 静音与 `?music=synth` 强制合成 |
 | `skill-test.js` | 三技回归：四英雄固定 3 技（本命/战技/绝技）、12 枚 3D 技能图标、异宝仅属性、十式书/装配退场 |
-| `difficulty-test.js` | 多养成档（normal/weak/strong）× 多 seed × 代表关难度模拟（胜负/耗时/最低血量/阵亡/战力曲线），与基线 `tools/verify/baselines/difficulty.json`（21 metrics）比较漂移带（win 不回退、elapsed ±20%、minHp ±0.15、teamPower ±8%）；189 条硬断言 + 84 条基线比较 |
+| `difficulty-test.js` | 多养成档（normal/weak/strong）× 多 seed × 代表关难度模拟（胜负/耗时/最低血量/阵亡/战力曲线），与基线 `tools/verify/baselines/difficulty.json`（21 metrics）比较漂移带（win 不回退、elapsed ±20%、minHp ±0.15、teamPower ±8%）；189 条硬断言 + 84 条基线比较；S4 护法圈圈碰圈后按 designer 路线 B 重标定 21 项（weak:27:15 minHp 0.382→0.230、weak:51:15 0.130→0.097，其余带内重采样，teamPower 21/21 不变；LEDGER owner=designer） |
 | `time-test.js` | 05:00 日/周刷新边界、重复 tick 幂等、离线 8h/月卡 12h/月卡+终身 16h 封顶与领取幂等、倍速/步长上限、自动续关节奏（189 断言） |
 | `playability-test.js` | 坏档 fuzz 46 例归一、81 难可达、解锁/奖励幂等、无 NaN/Infinity、存档 roundtrip（16261 断言；12 条 GAP WARN 非阻断） |
-| `field3d-test.js` | three 离线包与加载顺序、`info()` 诊断字段（ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、无 THREE 时安全回退 |
+| `field3d-test.js` | three 离线包与加载顺序、`info()` 诊断字段（ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、gx/gy 坐标回退（`p.gx ?? p.cx`、`p.gy ?? p.foot`，假 unit 无 gx/gy 仍安全）、无 THREE 时安全回退 |
 | `glyph-test.js` | 图字注册表与 `XY.Glyph` 回归（14/14 用例；已纳入 matrix node 套件第 16/20 套）；第 2 条同时子进程执行 `python3 tools/glyphs-build.py --check`（嵌套模板感知字符提取，1025 字；raw 590,404B / Node gzip(level 9) 208,654B；`--check` 输出 `gzip=209342` 为 Python `gzip.compress(mtime=0)` 口径，两口径均 ≤260KB 预算） |
 
 ### 其余 4 项
@@ -81,7 +81,7 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 - `syntax`：`bash tools/check-js.sh`（`demo/js/*.js` 语法检查）。
 - `pytest`：`cd server && python -m pytest -q`（当前 19 passed）。
 - `smoke`：`bash tools/smoke.sh`（python http.server + headless Chrome DOM 断言，`set -uo pipefail` 并显式检查退出码）；已纳入 matrix `smoke` 项，仍可单跑。
-- `browser:buttons`：全按钮真实点击 e2e（S9 全量实测终值，2026-12-21：**58 用例全过 / 265 按钮 / 0 未覆盖 / 735 步 / 2319 断言 / 全量 175.7s（verify 内 `browser:buttons` 189.02s）/ 退出码 0**；S9 接入每步可见 CJK 扫描并为 `fresh_nav` 增 6 条 `?gx=0` 降级断言（59→65；`verify_play_core_loop` K4 起 60 断言），断言数 S8 2313 → 2319；S9 首轮被 `battle.js:908` `.bt-percent`（普通关卡 `击杀 N/M`）未图字化拦截（当时 44/58、按钮 243/261、未覆盖 18、596 步、1903 断言、exit 1），ui-agent 加 `data-gx-keep`（battle keep 4→5，属设计 C1 保留边界；主战场 `N%` 仍走图字/文本分流）后复跑通过；265 按钮覆盖门禁，本需求新增 4 用例 + 并行音乐 `music_routes` 1 + 原 53 个），经 `bash tools/verify.sh --full --profile ci`（CI）调度，见下节与 `docs/button-e2e.md`。
+- `browser:buttons`：全按钮真实点击 e2e（S4 护法圈圈碰圈后全量实测，2026-12-22，HEAD `7f7aca0`：**58 用例全过 / 265 按钮 / 0 未覆盖 / 735 步 / 2325 断言 / 全量 193.1s（193067ms）/ 退出码 0**；S4 新增 6 条断言：`battle_ring` 步骤 6 断言 14→17、`battle_3d_smoke` 步骤 4 断言 14→17（强制 3D 后 AC-1 外切 + `Field3D.info().units>=1`），用例 / 按钮 / 步数不变；S9 接入每步可见 CJK 扫描并为 `fresh_nav` 增 6 条 `?gx=0` 降级断言（59→65；`verify_play_core_loop` K4 起 60 断言），断言数 S8 2313 → 2319；S9 首轮被 `battle.js:908` `.bt-percent`（普通关卡 `击杀 N/M`）未图字化拦截（当时 44/58、按钮 243/261、未覆盖 18、596 步、1903 断言、exit 1），ui-agent 加 `data-gx-keep`（battle keep 4→5，属设计 C1 保留边界；主战场 `N%` 仍走图字/文本分流）后复跑通过；265 按钮覆盖门禁，本需求新增 4 用例 + 并行音乐 `music_routes` 1 + 原 53 个），经 `bash tools/verify.sh --full --profile ci`（CI）调度，见下节与 `docs/button-e2e.md`。
 
 ## 全按钮真实点击 e2e
 
@@ -94,7 +94,7 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 - APK 构建：`app/package.json` 的 `build:android` 末尾执行 `npm run verify:apk`（= `python3 ../tools/verify.py --full --profile apk --root www`，统一入口包装全量浏览器套件，`apk` profile 只跑 `browser:buttons`、默认 `--root app/www`），未通过则构建失败、不得发布；旧 `npm run verify:buttons` 保留可单独复跑。
 - 3D 用例 `battle_3d_smoke`：默认校验自动化 / SwiftShader 环境回退 2D；再以 `window.__xyForce3d=true` 强制进入 3D 战场，校验三画布叠层、模型与骨骼实例、3D 层尺寸、倍速与托管按钮可用、战场点按可集火选中敌人，以及关闭开关后回退 2D。
 - 音乐路由用例：`music_flow` 覆盖手势解锁/场景切换/开关持久化/暂停压低/撤退进 recovery→settleFail→营地/生命周期挂起/URL 静音；`music_routes` 逐页断言 camp/atlas/prep/team/bag/profile/cloud/inn/sign/offline/dungeon/world/gacha/wardrobe/codex 等页面专属曲生效。
-- 护法圈与新三槽用例：`battle_ring` 校验 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层、×3 日志伤害、唐僧甘露后圈扩大（r>32.5）且 legend 提示；`battle_controls` / `battle_auto_form` 对齐三槽技能文案与 dots；`battle_kill_exp` 动态等级断言（全队一致且 ≥Lv.16）；`team_skills` 校验西行队伍三槽技能卡并断言旧技能十式装配入口（`do:kit` / `do:kitpick`）已移除。
+- 护法圈与新三槽用例：`battle_ring` 校验 `XY.Field.info()` 圈参数（r≥32、圆心可见）与画布叠层、×3 日志伤害、唐僧甘露后圈扩大（r≥41.59，0.25s 坡道走满）且 legend 提示「唐僧 · 甘露」；并校验 AC-1 外切：view.w/h>0、`foeRings.length≥1`，`Rpx=i.ring.r*view.w/100`、`Cx=i.ring.x*view.w/100`、`Cy=i.ring.y*view.h/100`、`dPx=hypot(f.x−Cx, f.y−Cy)`（`foeRings` 的 x/y 已是像素，等于 `ringDist*W/100`），全部 `dPx ≥ Rpx+f.r−0.5` 且 ≥1 只 `|dPx−(Rpx+f.r)|≤2.5`；`battle_3d_smoke` 强制 3D 后做同名外切校验并断言 `XY.Field3D.info().units≥1`；`battle_controls` / `battle_auto_form` 对齐三槽技能文案与 dots；`battle_kill_exp` 动态等级断言（全队一致且 ≥Lv.16）；`team_skills` 校验西行队伍三槽技能卡并断言旧技能十式装配入口（`do:kit` / `do:kitpick`）已移除。
 - 图字化（方案 B）门禁：`node:glyph`（matrix 第 16/20 套，14/14）+ 全按钮 e2e 每步 `window.__xyE2EScanCJK()` 可见 CJK 扫描（`#screen` 内 `SHOW_TEXT` TreeWalker；跳过 `.sr-only` / `[data-gx-keep]` / `[hidden]` / `script`/`style`/`option`/`textarea`/`input` / `display:none` / `visibility:hidden` / `getClientRects().length===0`；剩余文本命中 CJK 即 `AssertionError` 并列出节点与总数；`XY.Glyph.enabled()===false`（`?gx=0` / `xy_glyph_off=1`）时跳过）+ `fresh_nav` 的 `?gx=0` 页面级降级断言（`XY.Glyph.enabled()===false`、`#screen .gx` 为 0、首屏原文文本，回 `/` 恢复图字）+ `.gx` 原文语义读取统一经 `window.__xyE2EText`（临时 `.gx .sr-only{position:static!important}`，避免 `innerText` 在每个 `.gx` 边界插入换行）。S9 扫描曾拦截唯一生产遗漏 `demo/js/battle.js:908` 的 `.bt-percent`（普通关卡 `击杀 N/M`），已加 `data-gx-keep`（battle keep 4→5，设计 C1 保留边界；主战场百分比 `N%` 仍走图字/文本分流）。
 
 ## 后端测试现状（`server/tests/`）

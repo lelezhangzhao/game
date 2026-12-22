@@ -43,6 +43,9 @@ assert.ok(field3dSrc.includes('perfNow'), 'field3d.js 应使用 perfNow 计时 f
 assert.match(field3dSrc, /!active\s*\)\s*return null/, 'info() 非 active 时应返回 null');
 assert.ok(field3dSrc.includes('pixelWidth: canvas ? canvas.width : 0'), 'pixelWidth 应读取 canvas.width');
 assert.ok(field3dSrc.includes('pixelHeight: canvas ? canvas.height : 0'), 'pixelHeight 应读取 canvas.height');
+// 单位逻辑点统一走 gx/gy（碰撞圆圆心），旧字段 cx/foot 保留回退
+assert.match(field3dSrc, /p\.gx\s*\?\?\s*p\.cx/, 'field3d.js 应取 p.gx ?? p.cx 作为单位横坐标');
+assert.match(field3dSrc, /p\.gy\s*\?\?\s*p\.foot/, 'field3d.js 应取 p.gy ?? p.foot 作为单位纵坐标');
 
 // 3) index 加载顺序：three -> field3d -> field（field.js 依赖 XY.Field3D）
 const iThree = indexSrc.indexOf('vendor/three/three.min.js');
@@ -88,10 +91,11 @@ assert.equal(F.mount({ appendChild: el => appended.push(el), clientWidth: 390, c
 assert.equal(appended.length, 0, '无 THREE 时 mount 不应挂载任何节点');
 assert.equal(F.info(), null, '无 THREE 时 info() 应为 null');
 assert.doesNotThrow(() => F.draw({}, [], 10), '无 THREE 时 draw 应安全');
-assert.doesNotThrow(() => F.draw({ t: 0 }, [{ u: 'u1', cx: 1, foot: 2, d: 3, dir: 1, kind: 'normal' }], 10), '无 THREE 时 draw 带单位应安全');
+// 假 unit 无 gx/gy（旧字段 cx/foot 回退）仍安全
+assert.doesNotThrow(() => F.draw({ t: 0 }, [{ u: 'u1', cx: 1, foot: 2, d: 3, dir: 1, kind: 'normal' }], 10), '无 THREE 时 draw 带无 gx/gy 单位应安全');
 assert.doesNotThrow(() => F.resize(100, 100, 1), '无 THREE 时 resize 应安全');
 assert.doesNotThrow(() => F.resize(0, 0, 2), '无 THREE 时 resize 零尺寸应安全');
 assert.doesNotThrow(() => F.stop(), '无 THREE 时 stop 应安全');
 assert.equal(F.info(), null, '无 THREE 时 stop 后 info 仍应为 null');
 
-console.log('通过 3D 表现层静态与回退契约：three 离线包存在、无 Math.random、r187 特性关键字齐全、info() 全字段、index 顺序正确、无 THREE 全接口安全降级');
+console.log('通过 3D 表现层静态与回退契约：three 离线包存在、无 Math.random、r187 特性关键字齐全、info() 全字段、gx/gy 坐标回退、index 顺序正确、无 THREE 全接口安全降级');

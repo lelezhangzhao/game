@@ -32,6 +32,10 @@ assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不应使用 Math.random');
 assert.equal((battleSrc.match(/Math\.random/g) || []).length, 6, 'battle.js 不应新增 Math.random');
 assert.ok(!/rage/i.test(battleSrc), 'battle.js 不应出现 rage 字样');
 assert.equal((fieldSrc.match(/new Path2D/g) || []).length, 2, 'Path2D 只允许在 paint 中创建');
+// 护法圈：field.info() 暴露 foeRings（血圈=碰撞圆），圆心 gx/gy 与半径 foeR 同源
+for (const key of ['foeRings', 'gx', 'foeR']) {
+  assert.ok(fieldSrc.includes(key), 'field.js 应含 ' + key + '（foeR 同源 / info().foeRings 暴露 p.gx）');
+}
 // 方案 B：Three.js r187 离线低模 3D 层与 2D 回退
 assert.ok(fs.existsSync(path.join(ROOT, 'demo/vendor/three/three.min.js')), '缺少离线 Three.js 包');
 assert.ok(fs.existsSync(path.join(ROOT, 'demo/vendor/three/LICENSE')), '缺少 Three.js LICENSE');
@@ -119,6 +123,13 @@ assert.equal(info.rows, 9);
 assert.equal(info.width, 1920);
 assert.equal(info.height, 1728);
 assert.ok(info.width <= 2048 && info.height <= 2048, '图集尺寸需在 2048 内');
+// scene 无 ringC/ringR、未加载 data.js（XY.foeR 回退本地 3.6）：ring 为 null、view/foeRings 契约成立
+assert.deepEqual(info.view, { w: 375, h: 667 }, 'info().view 应为容器逻辑尺寸');
+assert.equal(info.ring, null, 'scene 无 ringC/ringR 时 info().ring 应为 null');
+assert.equal(info.foeRings.length, 1, 'foeRings 应含 1 只非 fake 怪');
+assert.equal(info.foeRings[0].x, 300, 'foeRings.x 应为像素坐标 80*375/100');
+assert.ok(Math.abs(info.foeRings[0].y - 320.16) <= 1e-9, 'foeRings.y 应为像素坐标 48*667/100');
+assert.ok(Math.abs(info.foeRings[0].r - 13.5) <= 1e-9, '无 data.js 时 foeR 回退 3.6 → r=3.6*375/100');
 const keys = new Set(info.keys);
 for (const [k, pose] of [['tang', 0], ['wukong', 2], ['sha', 1], ['normal', 0], ['boss', 2], ['scroll', 2]]) {
   assert.ok(keys.has(k + pose), '角色帧缺 ' + k + pose);
@@ -130,6 +141,15 @@ for (const k of ['dash', 'buddha', 'jingu', 'wukong2', 'fo', 'glyphDing']) asser
 const literal = [...new Set([...fieldSrc.matchAll(/blit\('([a-zA-Z0-9]+)'/g)].map(m => m[1]))];
 assert.ok(literal.length >= 25);
 for (const k of literal) assert.ok(keys.has(k), 'blit 引用了未定义帧 ' + k);
+// 两次绘制一致（确定性）：同一 scene 重绘，drawImage 次数/排序/外切信息完全一致
+counter.draw = 0; XY.Field.draw(scene);
+const draw1 = counter.draw;
+const order1 = JSON.stringify(XY.Field.info().order);
+const rings1 = JSON.stringify(XY.Field.info().foeRings);
+counter.draw = 0; XY.Field.draw(scene);
+assert.equal(counter.draw, draw1, '两次绘制应产生相同 drawImage 次数');
+assert.equal(JSON.stringify(XY.Field.info().order), order1, '两次绘制排序应一致');
+assert.equal(JSON.stringify(XY.Field.info().foeRings), rings1, '两次绘制外切信息应一致');
 
 // 4) 逐特效渲染：每个特效在其生命周期内都应真实产出 drawImage
 const variants = [
@@ -177,4 +197,4 @@ XY.Field.draw(scene);
 XY.Field.stop();
 assert.equal(XY.Field.info(), null, 'stop 后应清空图集信息');
 
-console.log('通过技能特效回归：86 帧图集无裁切，20 新帧 + 17 专属特效 + 7 旧特效全部可绘制');
+console.log('通过技能特效回归：86 帧图集无裁切，20 新帧 + 17 专属特效 + 7 旧特效全部可绘制；info().foeRings/view/ring 契约与两次绘制一致');
