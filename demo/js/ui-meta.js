@@ -3,6 +3,8 @@ XY.MetaUI = (function () {
   const state = XY.State.get;
   const { btn, row, img, toast, page } = XY.UI;
   let lastPull = null;
+  // 仅内存：最近一次扫荡（不写存档；初始 null 不渲染结果条，保 dungeon 视觉基线）
+  let lastSweep = null; // { id: 'garden'|'forge', diffIndex: 0|1|2, rewards: string[] }
 
   function icoTag(icon, glyph, cls) {
     return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, cls) : `<i class="ico3d${cls ? ' ' + cls : ''} ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
@@ -32,12 +34,39 @@ XY.MetaUI = (function () {
   }
   function metaPage(title, body, actions, opts) {
     opts = opts || {};
+    // 记录重建前状态（必须用 document.getElementById('screen')；浏览器全局 screen 是 window.screen）
+    const root = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+      ? document.getElementById('screen') : null;
+    const canQuery = !!(root && typeof root.querySelector === 'function');
+    const prevPanel = canQuery ? root.querySelector('.panel') : null;
+    const prevView = prevPanel && prevPanel.dataset ? prevPanel.dataset.view : null;
+    const prevTop = prevPanel && typeof prevPanel.scrollTop === 'number' ? prevPanel.scrollTop : 0;
+    const prevRootTop = root && typeof root.scrollTop === 'number' ? root.scrollTop : 0;
+    const prevFolds = (root && typeof root.querySelectorAll === 'function')
+      ? Array.prototype.map.call(root.querySelectorAll('details.fold'), d => !!d.open) : null;
+
     if (XY.Music && XY.Music.scene) {
       const sc = opts.scene || (opts.tab === 'inn' ? 'inn' : opts.tab === 'dungeon' ? 'dungeon' : opts.tab === 'world' ? 'world' : 'inn');
       XY.Music.scene(sc);
     }
-    page(title, `<div class="panel meta-panel">${body}</div>`, opts.footer || '', actions || {},
-      opts.back || XY.UI.home, 'meta', `<span class="seal">${opts.seal || '客栈'}</span>`, opts.tab || null);
+    const seal = opts.seal || '客栈';
+    page(title, `<div class="panel meta-panel" data-view="${seal}">${body}</div>`, opts.footer || '', actions || {},
+      opts.back || XY.UI.home, 'meta', `<span class="seal">${seal}</span>`, opts.tab || null);
+
+    if (!canQuery) return; // node 桩等无查询能力环境：模板默认渲染
+    const nextPanel = root.querySelector('.panel');
+    const nextView = nextPanel && nextPanel.dataset ? nextPanel.dataset.view : null;
+    if (!nextPanel || prevView == null || nextView !== prevView) return; // 仅同视图重绘恢复
+
+    // 先恢复 <details> 展开态，再恢复 scrollTop（折叠会改变内容高度，先折叠后滚动才不会被钳制）
+    if (prevFolds && typeof root.querySelectorAll === 'function') {
+      const nextFolds = root.querySelectorAll('details.fold');
+      Array.prototype.forEach.call(nextFolds, (d, i) => { if (i < prevFolds.length) d.open = prevFolds[i]; });
+    }
+    if (opts.keepScroll) {
+      if (typeof nextPanel.scrollTop === 'number') nextPanel.scrollTop = prevTop;
+      if (root && typeof root.scrollTop === 'number') root.scrollTop = prevRootTop;
+    }
   }
 
   /* ---------- 客栈 ---------- */
@@ -115,7 +144,7 @@ XY.MetaUI = (function () {
         toast('签到成功 · ' + r.rewards.join('、'));
       }
     }, {
-      back: inn, tab: 'inn', seal: '签到', scene: 'sign',
+      back: inn, tab: 'inn', seal: '签到', scene: 'sign', keepScroll: true,
       footer: btn('back', '返回客栈') + btn('signNow', info.can ? '今日签到' : '今日已签', true, !info.can)
     });
   }
@@ -125,6 +154,7 @@ XY.MetaUI = (function () {
     const s = state();
     const info = XY.Meta.activityInfo(s);
     const week = XY.Meta.weekInfo(s);
+    const canClaim = info.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can;
     const pct = v => Math.max(0, Math.min(100, v)) + '%';
     const chests = info.chests.map(c => `<button class="chest${c.claimed ? ' done' : c.can ? ' can' : ''}" data-do="chest-${c.id}" ${c.can ? '' : 'disabled'}>
       ${btnIco('claim', '领')}<b>${XY.Glyph.mix([{ raw: XY.Glyph.mark(c.pts) }, ' 宝箱'])}</b><small data-gx-keep>${c.label}</small><span>${XY.Glyph.render(c.claimed ? '已领' : c.can ? '领取' : '未达')}</span></button>`).join('');
@@ -176,8 +206,8 @@ XY.MetaUI = (function () {
       };
     });
     metaPage('活跃', body, actions, {
-      back: signPage, tab: 'inn', seal: '活跃', scene: 'activity',
-      footer: btn('back', '返回签到') + btn('claimAll', '一键领取', true)
+      back: signPage, tab: 'inn', seal: '活跃', scene: 'activity', keepScroll: true,
+      footer: btn('back', '返回签到') + btn('claimAll', '一键领取', true, !canClaim)
     });
   }
 
@@ -208,13 +238,76 @@ XY.MetaUI = (function () {
         toast('领取成功 · ' + r.rewards.join('、'));
       }
     }, {
-      back: inn, tab: 'inn', seal: '土地', scene: 'offline',
+      back: inn, tab: 'inn', seal: '土地', scene: 'offline', keepScroll: true,
       footer: btn('back', '返回客栈') + btn('claim', info.unlocked ? ((info.ready || info.incense) ? '领取离线收益' : '尚在累积') : '未解锁', true,
         !info.unlocked || (!info.ready && !info.incense))
     });
   }
 
   /* ---------- 历练 ---------- */
+  // 展示层聚合：同名「名称 ×N」条目按首次出现位置合并计数；其余原样、顺序不变。不改 dungeon.js 原始 rewards。
+  function aggRewards(list) {
+    const items = [], pos = {};
+    (list || []).forEach(raw => {
+      const s = String(raw);
+      const m = /^(.*) ×(\d+)$/.exec(s);
+      if (!m) { items.push(s); return; }
+      const name = m[1], n = parseInt(m[2], 10);
+      if (pos[name] == null) { pos[name] = items.length; items.push([name, n]); }
+      else items[pos[name]][1] += n;
+    });
+    return items.map(x => Array.isArray(x) ? x[0] + ' ×' + x[1] : x).join('、');
+  }
+  function sweepText(d, df, rewards, left) {
+    return '上次扫荡 · ' + d.short + '·' + df.name + '：' + aggRewards(rewards) + '　今日剩余 ' + left + ' 次';
+  }
+  // 扫荡成功后的原地局部更新：不重建 .panel、不替换按钮节点。
+  // 返回 false 时调用方回退 dungeonTab()（node 桩 / 结构异常）。
+  function patchSweepCard(d, df, r) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return false;
+    const root = typeof document.getElementById === 'function' ? document.getElementById('screen') : null;
+    if (!root || typeof root.querySelector !== 'function') return false;
+    const card = root.querySelector('.dw-card[data-dungeon="' + d.id + '"]');
+    if (!card) return false;
+    const row = card.querySelector('.diff-row[data-diff="' + d.id + '-' + df.index + '"]');
+    if (!row) return false;
+    const canInsert = typeof row.insertAdjacentElement === 'function' ||
+      (row.parentNode && typeof row.parentNode.insertBefore === 'function');
+    if (!canInsert) return false;
+
+    // 滚动锚定：插入/移除结果条可能触发浏览器 scroll anchoring
+    const panel = root.querySelector('.panel');
+    const top = panel && typeof panel.scrollTop === 'number' ? panel.scrollTop : null;
+    const rootTop = typeof root.scrollTop === 'number' ? root.scrollTop : null;
+
+    const strip = document.createElement('p');
+    strip.className = 'dw-result';
+    strip.setAttribute('role', 'status');
+    strip.setAttribute('aria-live', 'polite');
+    strip.setAttribute('data-gx-keep', '');
+    strip.textContent = sweepText(d, df, r.rewards, r.left);
+
+    const badge = card.querySelector('header .badge');
+    const badgeHtml = (badge && XY.Glyph && XY.Glyph.render) ? XY.Glyph.render('今日剩余 ' + r.left + ' 次') : null;
+
+    if (typeof root.querySelectorAll === 'function') {
+      Array.prototype.forEach.call(root.querySelectorAll('.dw-result'), el => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      });
+    }
+    if (typeof row.insertAdjacentElement === 'function') row.insertAdjacentElement('afterend', strip);
+    else row.parentNode.insertBefore(strip, row.nextSibling);
+
+    if (badge && badgeHtml != null) badge.innerHTML = badgeHtml;
+    if (r.left <= 0 && typeof card.querySelectorAll === 'function') {
+      Array.prototype.forEach.call(card.querySelectorAll('[data-do^="fight-"],[data-do^="sweep-"]'), b => {
+        b.disabled = true;
+      });
+    }
+    if (panel && top != null) panel.scrollTop = top;
+    if (rootTop != null) root.scrollTop = rootTop;
+    return true;
+  }
   function dungeonRewards(d, df) {
     const out = [];
     if (df.silver) out.push(icoTag('exchange', '银', 'mini-ico') + XY.Glyph.mark(String(df.silver)));
@@ -239,21 +332,27 @@ XY.MetaUI = (function () {
         actions['sweep-' + key] = () => {
           const r = XY.Dungeon.sweep(s, d.id, df.index);
           if (!r.ok) return toast(r.msg);
-          dungeonTab();
-          toast('扫荡完成 · ' + r.rewards.join('、'));
+          lastSweep = { id: d.id, diffIndex: df.index, rewards: r.rewards };
+          let patched = false;
+          try { patched = patchSweepCard(d, df, r); } catch (e) { patched = false; }
+          if (!patched) dungeonTab();
         };
-        return `<div class="diff-row">
+        const showRes = lastSweep && lastSweep.id === d.id && lastSweep.diffIndex === df.index;
+        const res = showRes
+          ? `<p class="dw-result" role="status" aria-live="polite" data-gx-keep>${sweepText(d, df, lastSweep.rewards, d.left)}</p>`
+          : '';
+        return `<div class="diff-row" data-diff="${key}">
           <div><b>${XY.Glyph.render(`${df.name}难度 · Lv.${df.lv}`)}</b><small>${dungeonRewards(d, df)}${df.cleared ? ` · ${XY.Glyph.render('已首通')}` : ''}</small></div>
           <button class="has-ico" data-do="fight-${key}" ${d.left > 0 ? '' : 'disabled'}>${btnIco('fight', '战')}<span class="btn-tx">${XY.Glyph.render('挑战')}</span></button>
           <button class="has-ico" data-do="sweep-${key}" ${df.cleared && d.left > 0 ? '' : 'disabled'}>${btnIco('sweep', '扫')}<span class="btn-tx">${XY.Glyph.render('扫荡')}</span></button>
-        </div>`;
+        </div>${res}`;
       }).join('');
-      return `<section class="dw-card"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render(`今日剩余 ${d.left} 次`)}</span></header>
+      return `<section class="dw-card" data-dungeon="${d.id}"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render(`今日剩余 ${d.left} 次`)}</span></header>
         <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details>${rows}</section>`;
     }).join('');
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('日常副本')}</span><span>${XY.Glyph.render('每日 2 次 · 可累积 2 天')}</span></div>
       ${cards}`;
-    metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home, scene: 'dungeon' });
+    metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home, scene: 'dungeon', keepScroll: true });
   }
 
   function dungeonWin() {
@@ -413,7 +512,7 @@ XY.MetaUI = (function () {
         toast('兑换成功 · ' + r.rewards.join('、'));
       };
     });
-    metaPage('寻宝', body, actions, { back: world, tab: 'world', seal: '寻宝', scene: 'gacha' });
+    metaPage('寻宝', body, actions, { back: world, tab: 'world', seal: '寻宝', scene: 'gacha', keepScroll: true });
   }
 
   /* ---------- 时装 ---------- */
@@ -460,7 +559,7 @@ XY.MetaUI = (function () {
       ${trial ? `<section class="card"><h3>${XY.Glyph.render('体验时装')}</h3><p data-gx-keep>${trial.name} 试用中，至 ${fmtTime(trial.until)} 失效。装备永久时装后以永久时装为准。</p></section>` : ''}
       ${heroCards}
       <section class="fit-card"><div class="fit-head"><div><h3>${XY.Glyph.render('坐骑 · 宠物皮肤')}</h3><p data-gx-keep>只计风华，不改战斗数值</p></div></div>${skins}</section>`;
-    metaPage('时装', body, actions, { back: world, tab: 'world', seal: '时装', scene: 'wardrobe' });
+    metaPage('时装', body, actions, { back: world, tab: 'world', seal: '时装', scene: 'wardrobe', keepScroll: true });
   }
 
   /* ---------- 西游图鉴 ---------- */
@@ -510,7 +609,7 @@ XY.MetaUI = (function () {
         toast('里程碑奖励：' + r.rewards.join('、'));
       };
     });
-    metaPage('西游图鉴', body, actions, { back: world, tab: 'world', seal: '图鉴', scene: 'codex' });
+    metaPage('西游图鉴', body, actions, { back: world, tab: 'world', seal: '图鉴', scene: 'codex', keepScroll: true });
   }
 
   /* ---------- 页签入口 ---------- */
