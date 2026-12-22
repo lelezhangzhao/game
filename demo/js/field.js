@@ -16,10 +16,23 @@ XY.Field = (function () {
   };
   let host, view, atlas, ctx, renderer, stage, observer, state, width, height, ratio;
   let mode3d, under, uctx, layer, over, octx;
-  let frames, pool, used, targets, lastOrder;
+  let frames, pool, used, targets, lastOrder, lastViews = [];
   const clamp = x => Math.min(1,Math.max(0,x));
   // 怪物半径（屏宽 %）：与 battle 同源读 XY.foeR；无 data.js（effect-test 等）时本地回退同值。
   const foeR = k => (typeof XY.foeR === 'function') ? XY.foeR(k) : (k === 'elite' ? 5.04 : k === 'boss' ? 6.0 : 3.6);
+  // 视觉外廓避让（v0.4.30）：Rvis=1.04*Rpx；K2D 为图集裁剪包络系数，表外未知取裁剪框对角上界。
+  const RING_VIS = 1.04, K_UNKNOWN = 0.71;
+  const K2D = {
+    normal:.44, armor:.44, resist:.44, hexer:.44, breaker:.44,
+    assassin:.47, bone:.47, ranged:.42, flying:.52, elite:.52, boss:.52,
+    healer:.54, summoner:.54, tang:.54, wukong:.51, bajie:.57, sha:.59, scroll:.40
+  };
+  const SEQ_DIR = [0, 0];
+  function seqAngle(seq) {
+    const k = Math.abs(Math.floor(seq)) % 16, a = (k + .5) * TAU / 16;
+    SEQ_DIR[0] = Math.cos(a); SEQ_DIR[1] = Math.sin(a);
+    return SEQ_DIR;
+  }
   let ghostRpx = 0;
   const touchFx = new Map();
 
@@ -326,7 +339,7 @@ XY.Field = (function () {
   let base;
   function mount(container,s) {
     stop();
-    host=container; pool=[]; targets=[]; layer=null;
+    host=container; pool=[]; targets=[]; layer=null; lastViews=[];
     paint();
     ratio=Math.min(window.devicePixelRatio||1,2);
     const P=window.PIXI;
@@ -377,7 +390,7 @@ XY.Field = (function () {
     if(mode3d && window.XY && XY.Field3D) XY.Field3D.stop();
     under?.remove(); over?.remove();
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
-    under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null;
+    under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null; lastViews=[];
     width=height=0; ghostRpx=0; touchFx.clear();
   }
 
@@ -808,9 +821,39 @@ XY.Field = (function () {
     }
   }
 
+  // 视觉外廓避让（2D）：图集裁剪包络 r2d 与护法圈径向避让（Rvis=1.04*Rpx），写 vx/vy/vr、跟随点与 2D foeViews。
+  function planVisuals(units, s) {
+    const ringOn = !!(s.ringC && s.ringR != null);
+    const Cx = ringOn ? s.ringC.x * width / 100 : 0, Cy = ringOn ? s.ringC.y * height / 100 : 0;
+    const Rvis = ringOn ? RING_VIS * (s.ringR * width / 100) : 0;
+    const views = [];
+    for (const p of units) {
+      const u = p.u, d = p.d, k = Object.prototype.hasOwnProperty.call(K2D, p.rawKind) ? K2D[p.rawKind] : K_UNKNOWN;
+      const ws = Math.min(d * .87, p.rpx * 1.9), hs = Math.min(d * .29, p.rpx * .55);
+      const shadowR = u.fake ? 0 : Math.hypot(ws / 2, d * (.34 + p.lift) + hs / 2);
+      const r2d = Math.max((k + .15) * d, shadowR);
+      const V0x = p.gx, V0y = p.gy - d * p.lift;
+      let vx = V0x, vy = V0y;
+      if (ringOn && !p.ally && u.kind !== 'scroll') {
+        const dx = V0x - Cx, dy = V0y - Cy, dist = Math.hypot(dx, dy);
+        let ux, uy;
+        if (dist > 1e-6 && isFinite(dist)) { ux = dx / dist; uy = dy / dist; }
+        else { const a = seqAngle(p.seq); ux = a[0]; uy = a[1]; }
+        const push = Math.max(0, Rvis + r2d - dist);
+        vx = V0x + ux * push; vy = V0y + uy * push;
+      }
+      p.vx = vx; p.vy = vy; p.vr = r2d;
+      p.cx = vx + p.wx; p.cy = vy;
+      p.sx = p.ally ? p.x : vx;
+      p.sy = p.ally ? p.foot : vy + d * (.34 + p.lift);
+      if (!p.ally && u.kind !== 'scroll') views.push({ seq: p.seq, kind: p.kind, fake: !!u.fake, x: vx, y: vy, r: r2d });
+    }
+    lastViews = views;
+  }
+
   function draw(s) {
     if (!host || !s) return;
-    state=s; targets.length=0; used=0;
+    state=s; targets.length=0; used=0; lastViews=[];
     if (width!==host.clientWidth || height!==host.clientHeight) {
       width=host.clientWidth; height=host.clientHeight;
       if (renderer) {
@@ -834,19 +877,35 @@ XY.Field = (function () {
       if (!(u.hp>0)) return;
       let x=u.x,y=u.y;
       const copy=!ally && s.copies;
-      const kind=ally?u.id:copy?'bone':u.portrait||u.kind;
+      const rawKind=ally?u.id:copy?'bone':u.portrait||u.kind;
       const scale=Math.min(.76,3.8/Math.sqrt(s.foes.length));
-      const factor=ally?1:copy||kind==='boss'?1.32:kind==='elite'?scale*1.4:kind==='scroll'?1:scale;
+      const factor=ally?1:copy||rawKind==='boss'?1.32:rawKind==='elite'?scale*1.4:rawKind==='scroll'?1:scale;
       const seq=Number.isFinite(u.seq)?u.seq:(ally?-4+i:1000+i);
       const d=size*factor, dir=ally?1:-1, wave=Math.sin(t*4+seq*2.43);
       const hit=clamp((u.hitUntil-t)/.18)||0, attack=clamp((u.attackUntil-t)/.24)||0;
-      const lift=kind==='flying'?.16+.05*wave:.018*wave;
+      const lift=rawKind==='flying'?.16+.05*wave:.018*wave;
       x=x*width/100; y=y*height/100;
       const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
-      units.push({u,ally,seq,kind:dyes[kind]?kind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,gx,gy,rpx,lw,
-        cx:gx+d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08),cy:gy-d*lift});
+      const swing=d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08);
+      units.push({u,ally,seq,rawKind,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
+        cx:gx+swing,cy:gy-d*lift});
     }
     s.team.forEach((u,i)=>place(u,i,true)); s.foes.forEach((u,i)=>place(u,i,false));
+    planVisuals(units, s);
+    if (mode3d && window.XY && XY.Field3D && typeof XY.Field3D.plan === 'function' && XY.Field3D.plan(units,s)) {
+      const recs = XY.Field3D.views();
+      const bySeq = new Map();
+      for (const p of units) if (!p.ally && p.u.kind !== 'scroll') bySeq.set(p.seq, p);
+      for (const rec of recs) {
+        const p = bySeq.get(rec.seq);
+        if (!p) continue;
+        p.vx = rec.x; p.vy = rec.y; p.vr = rec.r;
+        p.cx = rec.x; p.cy = rec.y;
+        p.sx = p.ax; p.sy = p.ay;
+      }
+      lastViews = recs.map(({seq,kind,fake,x,y,r})=>({seq,kind,fake,x,y,r}));
+      for (const p of units) if (p.ally) { p.cx = p.vx; p.cy = p.vy; }
+    }
     formation(units.filter(p=>p.ally),s,size,flash);
     ringLayer(s,t,width,height);
     units.sort((a,b)=>{
@@ -893,8 +952,8 @@ XY.Field = (function () {
     }
     for(const p of units) {
       if(p.u.fake) continue;
-      if(p.ally) blit('shadow',p.x,p.foot,p.d*.87,p.d*.29,.56);
-      else blit('shadow',p.x,p.foot,Math.min(p.d*.87,p.rpx*1.9),Math.min(p.d*.29,p.rpx*.55),.56);
+      if(p.ally) blit('shadow',p.sx,p.sy,p.d*.87,p.d*.29,.56);
+      else blit('shadow',p.sx,p.sy,Math.min(p.d*.87,p.rpx*1.9),Math.min(p.d*.29,p.rpx*.55),.56);
     }
     layer='over';
     for(const p of units) {
@@ -960,8 +1019,10 @@ XY.Field = (function () {
     const r=view.getBoundingClientRect(), pt=event.changedTouches?.[0]||event.touches?.[0]||event;
     const x=(pt.clientX-r.left)*width/r.width, y=(pt.clientY-r.top)*height/r.height;
     let best=1,result=null;
-    for(const {u,cx,cy,d} of targets) {
-      const score=((x-cx)/Math.max(13,d*.34))**2+((y-cy)/Math.max(15,d*.46))**2;
+    for(const {u,cx,cy,d,gx,gy,px,py} of targets) {
+      const rx=Math.max(13,d*.34), ry=Math.max(15,d*.46);
+      const at=(qx,qy)=>((x-qx)/rx)**2+((y-qy)/ry)**2;
+      const score=Math.min(at(cx,cy),at(px,py),at(gx,gy));
       if(score<=best && u.hp>0 && s.foes.includes(u)) { best=score; result=u; }
     }
     return result;
@@ -973,6 +1034,7 @@ XY.Field = (function () {
     ring:state&&state.ringC&&state.ringR?{x:state.ringC.x,y:state.ringC.y,r:state.ringR,form:(state.ring&&state.ring.form)||null}:null,
     view:width&&height?{w:width,h:height}:null,
     foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>({seq:p.seq,x:p.gx,y:p.gy,r:p.rpx})),
+    foeViews:lastViews || [],
     order:lastOrder||[]
   }:null};
 })();

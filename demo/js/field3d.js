@@ -5,7 +5,7 @@
 XY.Field3D = (function () {
   'use strict';
   const T = window.THREE;
-  if (!T) return {enabled:()=>false,mount:()=>false,resize(){},draw(){},stop(){},info:()=>null};
+  if (!T) return {enabled:()=>false,mount:()=>false,resize(){},draw(){},stop(){},plan:()=>false,views:()=>[],info:()=>null};
 
   // 与 field.js 的 dyes 调色板保持一致：主色 / 副色 / 肤色或点缀。
   const PAL = {
@@ -21,6 +21,15 @@ XY.Field3D = (function () {
   };
   const INK = '#33203a', GOLD = '#ffc75a', LIGHT = '#fff3bb';
   const MODEL_H = 1.85;
+  // 视觉外廓避让（v0.4.30）：护法圈可视外沿系数、模型包络余量、上下/水平 padding 与表外保守包络。
+  const RING_VIS = 1.04, BOB = 0.018, PAD_T = 0.30, PAD_B = 0.12, PAD_H = 0.20, SAFE3D = 1.0;
+  const UNKNOWN3D = { top: 2.80, bot: -0.45, half: 1.30 };
+  const SEQ_DIR = [0, 0];
+  function seqAngle(seq) {
+    const k = Math.abs(Math.floor(seq)) % 16, a = (k + 0.5) * Math.PI * 2 / 16;
+    SEQ_DIR[0] = Math.cos(a); SEQ_DIR[1] = Math.sin(a);
+    return SEQ_DIR;
+  }
   // 15 骨共用 humanoid rig（与方案 B 的 ≤22 骨约束一致）。
   const BONE_DEFS = [
     ['root', null, 0, 0, 0],
@@ -46,6 +55,8 @@ XY.Field3D = (function () {
   let canvas, renderer, scene, camera, host, width = 0, height = 0, ratio = 1;
   let gradient, outlineMat, probed = null, active = false, serial = 0;
   const models = new Map(), pools = new Map(), actors = new Map();
+  const bounds = new Map(), planPool = [];
+  let lastPlan = [], planN = 0;
   let raycaster, tmp = {}, frameMs = 0;
 
   function perfNow() {
@@ -384,14 +395,120 @@ XY.Field3D = (function () {
     raycaster = new T.Raycaster();
     tmp.ndc = new T.Vector2();
     tmp.v = new T.Vector3();
+    tmp.fr = { foot: new T.Vector3(), top: new T.Vector3(), scale: 1 };
+    tmp.corner = new T.Vector3();
+    tmp.a = { x: 0, y: 0 };
+    tmp.m = { mx: 0, my: 0, r: 0, cornerR: 0, shadowR3: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, fake: false, rpx: 0, corners: new Array(16).fill(0) };
   }
 
-  function screenToWorld(sx, sy, z) {
+  // 屏幕点反投影到世界平面 z（不 clone，写入 out）。
+  function rayToWorld(sx, sy, z, out) {
     tmp.ndc.set((sx / width) * 2 - 1, 1 - (sy / height) * 2);
     raycaster.setFromCamera(tmp.ndc, camera);
     const o = raycaster.ray.origin, d = raycaster.ray.direction;
     const k = (z - o.z) / (d.z || -1e-6);
-    return tmp.v.copy(o).addScaledVector(d, k).clone();
+    return out.copy(o).addScaledVector(d, k);
+  }
+
+  // 由屏幕锚点 (ax,ay) 与屏幕身高 d 求模型脚点世界坐标与缩放（与旧 draw 锚点逐式一致；写入 out、返回 out）。
+  function frameAt(ax, ay, d, out) {
+    const planeZ = (ay / height - 0.5) * 2.2;
+    rayToWorld(ax, ay, planeZ, out.foot);
+    rayToWorld(ax, ay - d * 0.98, planeZ, out.top);
+    out.scale = Math.max(0.02, (out.top.y - out.foot.y) / MODEL_H);
+    return out;
+  }
+
+  function hoverOf(kind) {
+    return kind === 'flying' ? 0.14 : kind === 'scroll' ? 0.32 : kind === 'bone' ? 0.05 : 0;
+  }
+
+  // 模型静态外廓（扫描 hull 顶点，已含 1.055 缩放 + 0.022 法线外扩）：每 kind 只扫一次并缓存。
+  function boundsOf(kind) {
+    let b = bounds.get(kind);
+    if (b) return b;
+    if (!Object.prototype.hasOwnProperty.call(PAL, kind)) {
+      bounds.set(kind, UNKNOWN3D);
+      return UNKNOWN3D;
+    }
+    const P = getModel(kind).hull && getModel(kind).hull.attributes && getModel(kind).hull.attributes.position;
+    if (!P) { bounds.set(kind, UNKNOWN3D); return UNKNOWN3D; }
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const hover = hoverOf(kind);
+    b = {
+      top: maxY + PAD_T + (hover + BOB) * MODEL_H,
+      bot: minY - PAD_B + (hover - BOB) * MODEL_H,
+      half: Math.max(-minX, maxX, -minZ, maxZ) + PAD_H
+    };
+    bounds.set(kind, b);
+    return b;
+  }
+
+  // rpx 兜底：优先 p.rpx（field.js place 写入），缺失时读 XY.BATTLE_FOES[kind].r，再缺为 0（确定性）。
+  function rpxOf(p) {
+    if (p && typeof p.rpx === 'number' && isFinite(p.rpx)) return p.rpx;
+    try {
+      const foes = XY && XY.BATTLE_FOES;
+      const kind = (p && p.u && p.u.kind) || (p && p.kind);
+      if (foes && Object.prototype.hasOwnProperty.call(foes, kind) && foes[kind] && typeof foes[kind].r === 'number' && isFinite(foes[kind].r)) return foes[kind].r * width / 100;
+    } catch (_) {}
+    return 0;
+  }
+
+  // 投影外廓测量：世界 AABB 8 角点（index = ix*4+iy*2+iz，ix→−/+x、iy→bot/top、iz→−/+z）投影到屏幕，写 outRec。
+  function measure(kind, ax, ay, d, outRec) {
+    const fr = frameAt(ax, ay, d, tmp.fr);
+    const foot = fr.foot, sc = fr.scale;
+    const b = boundsOf(kind);
+    const x0 = foot.x - b.half * sc, x1 = foot.x + b.half * sc;
+    const y0 = foot.y + b.bot * sc, y1 = foot.y + b.top * sc;
+    const z0 = foot.z - b.half * sc, z1 = foot.z + b.half * sc;
+    const cs = outRec.corners;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let ix = 0; ix < 2; ix++) {
+      const px = ix ? x1 : x0;
+      for (let iy = 0; iy < 2; iy++) {
+        const py = iy ? y1 : y0;
+        for (let iz = 0; iz < 2; iz++) {
+          const pz = iz ? z1 : z0;
+          tmp.corner.set(px, py, pz).project(camera);
+          const sx = (tmp.corner.x + 1) * 0.5 * width;
+          const sy = (1 - tmp.corner.y) * 0.5 * height;
+          const c = ix * 4 + iy * 2 + iz;
+          cs[c * 2] = sx; cs[c * 2 + 1] = sy;
+          if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
+          if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+        }
+      }
+    }
+    const mx = (minX + maxX) * 0.5, my = (minY + maxY) * 0.5;
+    let cornerR = 0;
+    for (let c = 0; c < 8; c++) {
+      const rr = Math.hypot(cs[c * 2] - mx, cs[c * 2 + 1] - my);
+      if (rr > cornerR) cornerR = rr;
+    }
+    const ws = Math.min(d * 0.87, outRec.rpx * 1.9);
+    const hs = Math.min(d * 0.29, outRec.rpx * 0.55);
+    const shadowR3 = outRec.fake ? 0 : Math.hypot(Math.abs(ax - mx) + ws / 2, Math.abs(ay - my) + hs / 2);
+    outRec.minX = minX; outRec.maxX = maxX; outRec.minY = minY; outRec.maxY = maxY;
+    outRec.mx = mx; outRec.my = my; outRec.cornerR = cornerR; outRec.shadowR3 = shadowR3;
+    outRec.r = Math.max(cornerR, shadowR3);
+    return outRec;
+  }
+
+  function planRec(i) {
+    let rec = planPool[i];
+    if (!rec) {
+      rec = { seq: 0, kind: '', fake: false, x: 0, y: 0, r: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, corners: new Array(16).fill(0) };
+      planPool[i] = rec;
+    }
+    return rec;
   }
 
   function mount(container) {
@@ -411,12 +528,16 @@ XY.Field3D = (function () {
       frameMs = 0;
       active = true;
       models.clear();
+      bounds.clear();
+      lastPlan = [];
       return true;
     } catch (_) {
       try { renderer?.dispose(); } catch (_) {}
       canvas?.remove();
       renderer = scene = camera = canvas = host = null;
       active = false;
+      bounds.clear();
+      lastPlan = [];
       return false;
     }
   }
@@ -476,13 +597,11 @@ XY.Field3D = (function () {
       let a = actors.get(p.u);
       if (!a) { a = acquire(p.kind); actors.set(p.u, a); }
       live.add(p.u);
-      const ax = p.gx ?? p.cx, ay = p.gy ?? p.foot;
-      const planeZ = (ay / height - 0.5) * 2.2;
-      const foot = screenToWorld(ax, ay, planeZ);
-      const top = screenToWorld(ax, ay - p.d * 0.98, planeZ);
-      const scale = Math.max(0.02, (top.y - foot.y) / MODEL_H);
-      const hover = p.kind === 'flying' ? 0.14 : p.kind === 'scroll' ? 0.32 : p.kind === 'bone' ? 0.05 : 0;
-      const bob = 0.018 * Math.sin(s.t * 3.1 + a.seed) + hover;
+      const ax = p.ax ?? p.gx ?? p.cx, ay = p.ay ?? p.gy ?? p.foot;
+      const fr = frameAt(ax, ay, p.d, tmp.fr);
+      const foot = fr.foot, scale = fr.scale;
+      const hover = hoverOf(p.kind);
+      const bob = BOB * Math.sin(s.t * 3.1 + a.seed) + hover;
       a.root.position.set(foot.x, foot.y + bob * MODEL_H * scale, foot.z);
       a.root.scale.setScalar(scale);
       const dir = p.dir > 0 ? 1 : -1;
@@ -509,6 +628,62 @@ XY.Field3D = (function () {
     renderer = scene = camera = canvas = host = null;
     gradient = outlineMat = null;
     width = height = 0; active = false; frameMs = 0;
+    bounds.clear();
+    lastPlan = [];
+  }
+
+  // 同帧预规划（每个非友军非 scroll 单位）：脚点锚点 A=(gx,foot) → 外廓测量 → 护法圈径向避让（最多 4 轮 + 收尾）。
+  function plan(units, s) {
+    if (!active || !renderer || !camera || !width || !height || !units) { lastPlan.length = 0; return false; }
+    camera.updateMatrixWorld();
+    lastPlan.length = 0;
+    planN = 0;
+    const ringOn = !!(s && s.ringC && s.ringR != null);
+    const Cx = ringOn ? s.ringC.x * width / 100 : 0, Cy = ringOn ? s.ringC.y * height / 100 : 0;
+    const Rvis = ringOn ? RING_VIS * (s.ringR * width / 100) : 0;
+    for (const p of units) {
+      if (!p) continue;
+      p.ax = p.gx ?? p.cx;
+      p.ay = p.foot ?? p.ay;
+    }
+    for (const p of units) {
+      if (!p || p.ally || p.u.kind === 'scroll') continue;
+      const A = tmp.a;
+      A.x = p.gx; A.y = p.foot;
+      const fake = !!p.u.fake;
+      tmp.m.fake = fake;
+      tmp.m.rpx = rpxOf(p);
+      let m = measure(p.kind, A.x, A.y, p.d, tmp.m);
+      if (ringOn) {
+        let ux = 0, uy = 0, push = 0;
+        for (let round = 0; round < 4; round++) {
+          const dx = m.mx - Cx, dy = m.my - Cy, dist = Math.hypot(dx, dy);
+          if (dist > 1e-6 && isFinite(dist)) { ux = dx / dist; uy = dy / dist; }
+          else { const a = seqAngle(p.seq); ux = a[0]; uy = a[1]; }
+          push = Rvis + m.r + SAFE3D - dist;
+          if (push <= 1e-4) break;
+          A.x += ux * push; A.y += uy * push;
+          m = measure(p.kind, A.x, A.y, p.d, tmp.m);
+        }
+        if (push > 1e-4) {
+          A.x += ux * push; A.y += uy * push;
+          m = measure(p.kind, A.x, A.y, p.d, tmp.m);
+        }
+      }
+      p.ax = A.x; p.ay = A.y;
+      const rec = planRec(planN++);
+      rec.seq = p.seq; rec.kind = p.kind; rec.fake = fake;
+      rec.x = m.mx; rec.y = m.my; rec.r = m.r;
+      rec.minX = m.minX; rec.maxX = m.maxX; rec.minY = m.minY; rec.maxY = m.maxY;
+      const cs = rec.corners, ms = m.corners;
+      for (let i = 0; i < 16; i++) cs[i] = ms[i];
+      lastPlan.push(rec);
+    }
+    return true;
+  }
+
+  function views() {
+    return lastPlan || [];
   }
 
   function readGlError() {
@@ -519,7 +694,7 @@ XY.Field3D = (function () {
   }
 
   return {
-    enabled, mount, resize, draw, stop,
+    enabled, mount, resize, draw, stop, plan, views,
     info: () => {
       if (!active) return null;
       const rInfo = (renderer && renderer.info) || {};
