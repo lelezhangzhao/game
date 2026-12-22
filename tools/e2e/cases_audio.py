@@ -85,7 +85,7 @@ def music_flow(h):
     # URL 静音是启动种子：本地已存 music=true，仍应以 ?music=0&sound=0 启动且不被启动 setOn 覆盖。
     h.page.goto(h.base_url + "/__blank")
     h.page.evaluate(
-        "() => { try { localStorage.clear(); localStorage.setItem('xy_settings_v1', JSON.stringify({v:2, sound:true, music:true, vibrate:true, auto:true, autoNext:false, formation:'锋矢', speed:1})); } catch (e) {} }"
+        "() => { try { localStorage.clear(); localStorage.setItem('xy_settings_v1', JSON.stringify({v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1})); } catch (e) {} }"
     )
     h.page.goto(h.base_url + "/?music=0&sound=0")
     h.page.wait_for_function("() => !!(window.XY && XY.UI && document.getElementById('screen') && document.getElementById('screen').children.length)")

@@ -178,15 +178,16 @@ def profile_prefs(h):
     for needle in ["已渡 0 难", "战力", "Lv.1", "经验 0/50", "银两 320", "香火 3", "功德 0", "灵蕴 0", "寻宝令 0", "限定券 0", "风华值 0", "本机存档"]:
         h.expect_in(needle, card, "手记")
 
-    # 自动续关默认关闭：点击开启/关闭并持久化。
-    h.expect_eq(h.settings()["autoNext"], False, "自动续关默认关闭")
-    h.expect_eq(label_of(h, "do:toggle:autoNext"), "关", "自动续关默认标签")
-    h.click("do:toggle:autoNext", settle=0.05)
-    h.expect_eq(label_of(h, "do:toggle:autoNext"), "开", "自动续关开启")
-    _settings_persisted(h, "autoNext", True, "自动续关")
-    h.click("do:toggle:autoNext", settle=0.05)
-    h.expect_eq(label_of(h, "do:toggle:autoNext"), "关", "自动续关关闭")
-    _settings_persisted(h, "autoNext", False, "自动续关")
+    # 自动续关开关已移除：设置对象无 autoNext，我的页仅 4 个开关（自动/音乐/音效/振动）。
+    h.expect("autoNext" not in h.settings(), "设置不应再有 autoNext")
+    keys = h.scan(strict_labels=False)
+    h.expect(not any(k == "do:toggle:autoNext" for k in keys), "我的页不应再有 toggle:autoNext")
+    toggles = sorted(k for k in keys if k.startswith("do:toggle:"))
+    h.expect_eq(
+        toggles,
+        ["do:toggle:auto", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"],
+        "我的页开关数量应为 4",
+    )
 
     for key, on, off, field in [
         ("do:toggle:auto", "自动", "手动", "auto"),
@@ -236,23 +237,23 @@ def profile_prefs(h):
     h.wait_title("一路向西")
 
 
-@case("legacy_settings_migrate", "legacy_auto_off", "旧版点选头像误关自动托管一次性迁移：恢复自动施法、写入 v2、自动续关默认关且手动关闭后不再重置")
+@case("legacy_settings_migrate", "legacy_auto_off", "旧版点选头像误关自动托管一次性迁移：恢复自动施法、写入 v2、设置无 autoNext 且手动关闭后不再重置")
 def legacy_settings_migrate(h):
     h.wait_title("一路向西")
     h.expect_toast("已恢复自动施法 · 可在「我的」切换")
     st = h.settings()
     h.expect_eq(st["auto"], True, "旧档恢复自动托管")
-    h.expect_eq(st["autoNext"], False, "旧档自动续关默认关")
+    h.expect("autoNext" not in st, "设置不应再有 autoNext")
     h.expect_eq(st["v"], 2, "设置迁移版本")
     stored = h.stored_settings()
     h.expect_eq(stored["auto"], True, "迁移恢复自动托管持久化")
     h.expect_eq(stored["v"], 2, "迁移版本持久化")
-    h.expect_eq(stored["autoNext"], False, "迁移后自动续关默认关持久化")
+    h.expect("autoNext" not in stored, "迁移后设置不应写入 autoNext")
 
     h.click("do:tab:profile", settle=0.08)
     h.wait_title("我的 · 行者")
     h.expect_eq(label_of(h, "do:toggle:auto"), "自动", "我的页显示自动")
-    h.expect_eq(label_of(h, "do:toggle:autoNext"), "关", "我的页显示自动续关关")
+    h.expect(not has_key(h, "do:toggle:autoNext"), "我的页不应再有 toggle:autoNext")
     h.click("do:toggle:auto", settle=0.05)
     h.expect_eq(label_of(h, "do:toggle:auto"), "手动", "手动切换生效")
     h.expect_eq(h.stored_settings()["auto"], False, "手动关闭持久化")
@@ -263,3 +264,31 @@ def legacy_settings_migrate(h):
     h.expect_eq(h.settings()["auto"], False, "v2 设置不再重复迁移")
     h.expect_eq(h.stored_settings()["auto"], False, "v2 手动关闭持久化保持")
     h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "v2 设置启动不再提示恢复")
+    h.expect("autoNext" not in h.settings(), "重载后设置仍无 autoNext")
+
+
+@case("legacy_auto_next_ignored", "run_stage28_auto_next_off", "旧 v2 设置残留 autoNext:false 被忽略：设置不含 autoNext，第二十八难通关仍自动前往第二十九难")
+def legacy_auto_next_ignored(h):
+    h.expect("autoNext" not in h.settings(), "旧档残留 autoNext 不应进入设置对象")
+    h.wait_title("继续取经")
+    h.set_random(0)
+    h.js("() => XY.UI.end(true, 300, {})")
+    wait_text(h, ".bt-title", "子母河 · 第1段")
+    h.expect_toast("第二十八难 已渡 · 升至 Lv.17 · 自动前往 第二十九难 子母河")
+
+    s = h.state()
+    h.expect_eq(s["stage"], 29, "推进到第二十九难")
+    h.expect_eq(s["silver"], 50300, "本场银两入账")
+    h.expect_eq(s["level"], 17, "通关升级")
+    h.expect_eq(s["exp"], 241, "升级后经验")
+    h.expect_eq(s["cleared"].get("28"), True, "第二十八难已渡")
+    h.expect_eq(s["charms"]["5"], 3, "强化符翻倍入账")
+    h.expect_eq(s["run"]["kind"], "main", "自动续行行程类型")
+    h.expect_eq(s["run"]["id"], 29, "自动续行关卡")
+    h.expect_eq(s["run"]["failed"], False, "自动续行未失败")
+    h.expect_eq(s["run"]["freeUsed"], False, "自动续行不占护持")
+    h.expect_eq(s["run"]["point"]["wave"], 1, "自动续行从第一段开始")
+    h.expect("mode" not in s["run"], "主线自动续行不应写入 mode 键")
+    head = s["heroGear"]["tang"]["slots"]["head"]
+    h.expect(any(it.get("name") == "凤翅金冠" and it.get("q") == 3 for it in head["items"]), "头槽掉落仙品凤翅金冠")
+    h.expect_eq(head["items"][head["equipped"]].get("name"), "凤翅金冠", "高品质装备自动穿上")

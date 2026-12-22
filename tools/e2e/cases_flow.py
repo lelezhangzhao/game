@@ -1,7 +1,7 @@
 """续行与结算用例：失败复活/回营、继续取经/放弃、通关结算与自动续行。"""
 from .cases import (
     case, inner_text, row_text, label_of, clear_toast,
-    wait_text, wait_title, row_map, btn_disabled,
+    wait_text, wait_title, row_map, btn_disabled, has_key,
 )
 
 
@@ -199,6 +199,8 @@ def settle_win(h):
     h.expect_eq(row_text(h, "等级"), "Lv.21 · 升级！ · 经验 45/490", "等级行")
     h.expect_eq(row_text(h, "现有银两"), "50500", "现有银两")
     h.expect("下一难" not in row_map(h), "全集通关不应有下一难")
+    labels = [b["label"] for b in h.js("() => window.__xyE2EScan(false)")["buttons"]]
+    h.expect(all("前往下一难" not in l for l in labels), "结算页不应出现前往下一难按钮: %r" % (labels,))
     h.expect_eq(label_of(h, "do:next"), "再次挑战", "再次挑战按钮")
     h.expect_eq(label_of(h, "do:map"), "自选关卡", "自选关卡按钮")
     h.expect_eq(label_of(h, "do:back"), "回营地", "回营地按钮")
@@ -228,40 +230,9 @@ def settle_win(h):
     h.expect_in("九九归真 · 可重游旧地", inner_text(h, "#screen .camp-body p"), "首页全集通关文案")
 
 
-@case("settle_choose_next", "run_stage28_choose", "关闭自动续关时通关停在结算页：预告下一难并前往下一难")
-def settle_choose_next(h):
-    h.wait_title("继续取经")
-    h.set_random(0)
-    h.js("() => XY.UI.end(true, 300, {})")
-    h.wait_title("第二十八难 · 已渡")
-    h.expect_eq(h.js("() => XY.Battle.isBattling()"), False, "关闭自动续关不自动开战")
-    h.expect_eq(inner_text(h, ".center h2"), "照妖路上又一程", "通关副标题")
-    h.expect_eq(row_text(h, "下一难"), "子母河", "下一难预告")
-    h.expect_eq(label_of(h, "do:next"), "前往下一难", "前往下一难按钮")
-    h.expect_eq(label_of(h, "do:map"), "自选关卡", "自选关卡按钮")
-    h.expect_eq(label_of(h, "do:back"), "回营地", "回营地按钮")
-    h.expect_eq(label_of(h, "do:bag"), "查看装备", "查看装备按钮")
-    s = h.state()
-    h.expect_eq(s["run"], None, "结算清除行程")
-    h.expect_eq(s["stage"], 29, "推进到第二十九难")
-    h.expect_eq(s["cleared"].get("28"), True, "第二十八难已渡")
-    h.expect_eq(s["level"], 17, "通关升级")
-    h.expect_eq(s["exp"], 241, "升级后经验")
-    h.expect_eq(s["silver"], 50300, "本场银两入账")
-    h.click("do:next", settle=0.1)
-    h.wait_title("子母河 · 战前")
-    h.click("do:back", settle=0.1)
-    h.wait_title("一路向西")
-    h.expect_in("二十八难已渡", inner_text(h, "#screen .camp-body p"), "首页进度")
-    h.expect_in("子母河", inner_text(h, "#screen h1"), "首页下一难")
-
-
-@case("settle_choose_map", "run_stage28_choose", "结算页自选关卡：取经图默认下一难、已渡关卡可重游并进入战前")
+@case("settle_choose_map", "stage28_replay", "首页取经图选已渡关卡重游：重温此难 → 战前 → 进入 farm 模式战斗")
 def settle_choose_map(h):
-    h.wait_title("继续取经")
-    h.set_random(0)
-    h.js("() => XY.UI.end(true, 300, {})")
-    h.wait_title("第二十八难 · 已渡")
+    h.wait_title("一路向西")
     h.click("do:map", settle=0.1)
     h.wait_title("取经图")
     place = inner_text(h, ".place h2")
@@ -279,6 +250,7 @@ def settle_choose_map(h):
     run = h.state()["run"]
     h.expect_eq(run["kind"], "main", "重游行程类型")
     h.expect_eq(run["id"], 28, "重游已渡关卡")
+    h.expect_eq(run["mode"], "farm", "取经图重游应为 farm 模式")
 
 
 @case("settle_auto_continue", "run_stage28", "第二十八难通关后自动续行第二十九难，再撤退回营")
@@ -301,6 +273,8 @@ def settle_auto_continue(h):
     h.expect_eq(s["run"]["failed"], False, "自动续行未失败")
     h.expect_eq(s["run"]["freeUsed"], False, "自动续行不占护持")
     h.expect_eq(s["run"]["point"]["wave"], 1, "自动续行从第一段开始")
+    h.expect("mode" not in s["run"], "主线自动续行不应写入 mode 键")
+    h.expect_eq(s["run"].get("mode"), None, "主线自动续行 run 不含 mode")
     head = s["heroGear"]["tang"]["slots"]["head"]
     h.expect(any(it.get("name") == "凤翅金冠" and it.get("q") == 3 for it in head["items"]), "头槽掉落仙品凤翅金冠")
     h.expect_eq(head["items"][head["equipped"]].get("name"), "凤翅金冠", "高品质装备自动穿上")
@@ -327,3 +301,102 @@ def settle_auto_continue(h):
     h.wait_title("子母河 · 战前")
     h.click("do:back", settle=0.1)
     h.wait_title("一路向西")
+
+
+@case("settle_fresh_auto", "fresh_run1", "新档第一难通关自动前往第二难：升级/经验/银两入账，我的页无自动续关开关")
+def settle_fresh_auto(h):
+    h.wait_title("继续取经")
+    h.set_random(0)
+    h.js("() => XY.UI.end(true, 80, {})")
+    wait_text(h, ".bt-title", "两界山 · 第1段")
+    h.expect_toast("第一难 已渡 · 升至 Lv.3 · 自动前往 第二难 两界山")
+
+    s = h.state()
+    h.expect_eq(s["cleared"].get("1"), True, "第一难已渡")
+    h.expect_eq(s["stage"], 2, "推进到第二难")
+    h.expect_eq(s["run"]["kind"], "main", "自动续行行程类型")
+    h.expect_eq(s["run"]["id"], 2, "自动前往第二难")
+    h.expect_eq(s["run"]["failed"], False, "自动前往未失败")
+    h.expect_eq(s["run"]["freeUsed"], False, "自动前往不占护持")
+    h.expect_eq(s["run"]["point"]["wave"], 1, "自动前往从第一段开始")
+    h.expect("mode" not in s["run"], "主线自动续行不应写入 mode 键")
+    h.expect_eq(s["run"].get("mode"), None, "主线自动续行 run 不含 mode")
+    h.expect_eq(s["level"], 3, "通关升级")
+    h.expect_eq(s["exp"], 53, "升级后经验")
+    h.expect_eq(s["silver"], 400, "本场银两入账")
+
+    # 战斗中途停战切到我的页：校验自动续关开关已移除。
+    h.js("() => { XY.Battle.stop(); XY.UI.profile(); }")
+    h.wait_title("我的 · 行者")
+    h.expect(not has_key(h, "do:toggle:autoNext"), "我的页不应再有 toggle:autoNext")
+    h.expect("autoNext" not in h.settings(), "设置不应再有 autoNext")
+    toggles = sorted(k for k in h.scan(strict_labels=False) if k.startswith("do:toggle:"))
+    h.expect_eq(toggles, ["do:toggle:auto", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"], "我的页开关数量应为 4")
+
+
+@case("settle_replay_repeat", "stage28_replay", "选关重游第二十八难通关后自动重打同关（farm）：升级经验与 toast")
+def settle_replay_repeat(h):
+    h.wait_title("一路向西")
+    h.click("do:map", settle=0.1)
+    h.wait_title("取经图")
+    h.click("do:select:28", settle=0.08)
+    wait_text(h, ".place h2", "西梁女国")
+    h.click("do:go", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+
+    h.set_random(0)
+    h.js("() => XY.UI.end(true, 300, {})")
+    h.wait_js(
+        "() => { const st = XY.State.get(); const run = st && st.run;"
+        " const t = document.querySelector('.bt-title');"
+        " return !!(run && run.id === 28 && run.mode === 'farm' && XY.Battle.isBattling()"
+        " && t && (t.textContent || '').includes('西梁女国 · 第1段') && st.level === 16 && st.exp === 225); }",
+        label="farm 自动重打第二十八难",
+    )
+    h.expect_toast("第二十八难 已渡 · 升至 Lv.16 · 自动重打 第二十八难 西梁女国")
+
+    s = h.state()
+    h.expect_eq(s["run"]["kind"], "main", "重打行程类型")
+    h.expect_eq(s["run"]["id"], 28, "farm 重打同关")
+    h.expect_eq(s["run"]["mode"], "farm", "farm 模式保持")
+    h.expect_eq(s["run"]["failed"], False, "重打未失败")
+    h.expect_eq(s["stage"], 29, "关卡停在第二十九难")
+    h.expect_eq(s["cleared"].get("28"), True, "第二十八难已渡")
+    h.expect_eq(s["level"], 16, "重游升级")
+    h.expect_eq(s["exp"], 225, "重游后经验")
+    h.expect_eq(s["silver"], 50300, "本场银两入账")
+
+
+@case("settle_next_locked", "run_next_locked", "下一难不可挑战时停在结算页：无下一难/前往下一难，取经图展示须渡本卷前八难")
+def settle_next_locked(h):
+    h.wait_title("继续取经")
+    h.set_random(0)
+    h.js("() => XY.UI.end(true, 300, {})")
+    h.wait_title("第十七难 · 已渡")
+    h.expect_toast("等级提升 · Lv.16")
+    h.expect_eq(h.js("() => XY.Battle.isBattling()"), False, "下一难不可挑战不自动开战")
+    h.expect_eq(inner_text(h, ".center h2"), "照妖路上又一程", "通关副标题")
+    h.expect("下一难" not in row_map(h), "不可挑战时结算不应有下一难行")
+    labels = [b["label"] for b in h.js("() => window.__xyE2EScan(false)")["buttons"]]
+    h.expect(all("前往下一难" not in l for l in labels), "结算页不应出现前往下一难按钮: %r" % (labels,))
+    h.expect_eq(label_of(h, "do:next"), "再次挑战", "再次挑战按钮")
+    h.expect_eq(label_of(h, "do:map"), "自选关卡", "自选关卡按钮")
+    h.expect_eq(label_of(h, "do:back"), "回营地", "回营地按钮")
+    h.expect_eq(label_of(h, "do:bag"), "查看装备", "查看装备按钮")
+
+    s = h.state()
+    h.expect_eq(s["run"], None, "结算清除行程")
+    h.expect_eq(s["cleared"].get("17"), True, "第十七难已渡")
+    h.expect_eq(s["level"], 16, "通关升级")
+    h.expect_eq(s["exp"], 41, "升级后经验")
+    h.expect_eq(s["silver"], 50300, "本场银两入账")
+
+    h.click("do:map", settle=0.1)
+    h.wait_title("取经图")
+    place = inner_text(h, ".place h2")
+    h.expect_in("火云洞", place, "自选关卡落在下一难")
+    h.expect_in("须渡本卷前八难", place, "卷末试炼锁因")
+    h.expect_eq(label_of(h, "do:go"), "未解锁", "不可挑战时前往按钮文案")
+    h.expect_eq(btn_disabled(h, "do:go"), True, "不可挑战时前往按钮禁用")

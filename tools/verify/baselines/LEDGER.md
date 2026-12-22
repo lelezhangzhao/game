@@ -11,3 +11,4 @@
 | 2026-12-22 | visual | 减字 P2：图鉴 9×9 点阵、寻宝规则收进概率公示、动效与阶段文案精简 | zhaozhang | c124d88 |
 | 2026-12-22 | visual | 首页 mast 替换为品牌 LOGO（run 20261221-1540-logo-click） | qa-agent | 6c3f17c |
 | 2026-12-22 | visual | 客栈/万象 NPC 改名：千里眼→说书人、顺风耳→货郎（文字对齐实际功能） | zhaozhang | 0b10d50 |
+| 2026-12-22 | visual | 我的页移除自动续关开关（run 20261222-1448-auto-stage-chain） | qa-agent | 41da8bf |

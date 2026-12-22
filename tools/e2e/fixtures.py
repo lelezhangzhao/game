@@ -16,7 +16,7 @@ SHARED_SLOTS = ["neck", "ring", "ring2"]
 HERO_IDS = ["tang", "wukong", "bajie", "sha"]
 
 DEFAULT_SETTINGS = {
-    "v": 2, "sound": True, "music": True, "vibrate": True, "auto": True, "autoNext": False,
+    "v": 2, "sound": True, "music": True, "vibrate": True, "auto": True,
     "formation": "锋矢", "speed": 1,
 }
 
@@ -288,6 +288,32 @@ def dungeon_run(dungeon="garden", diff=0, formation="锋矢", failed=False, free
 def run_stage28_state():
     s = rich_state()
     s["run"] = main_run(28)
+    return s
+
+
+def fresh_run1_state():
+    """新档第一难行程（本场已获 80 两）。"""
+    s = fresh_state()
+    s["run"] = main_run(1, earned=80)
+    return s
+
+
+def stage28_replay_state():
+    """已渡 1..28，当前停在第二十九难，无行程：取经图选 28 重游走 farm 模式。"""
+    s = rich_state()
+    s["cleared"] = {str(i): True for i in range(1, 29)}
+    s["stage"] = 29
+    s["maxStage"] = 29
+    s["run"] = None
+    return s
+
+
+def run_next_locked_state():
+    """第十七难行程、已渡 1..17 缺 14：通关后下一难 18 为卷末试炼且未渡前八难，不可挑战。"""
+    s = rich_state()
+    s["cleared"] = {str(i): True for i in range(1, 18) if i != 14}
+    s["stage"] = 18
+    s["run"] = main_run(17, earned=300)
     return s
 
 
@@ -575,15 +601,37 @@ def _run_failed_nocus():
     return {"storage": _state_storage(run_failed_rich_state(0)), "mock": None}
 
 
+@fixture("fresh_run1")
+def _fresh_run1():
+    return {"storage": _state_storage(fresh_run1_state()), "mock": None}
+
+
+@fixture("stage28_replay")
+def _stage28_replay():
+    return {"storage": _state_storage(stage28_replay_state()), "mock": None}
+
+
+@fixture("run_next_locked")
+def _run_next_locked():
+    return {"storage": _state_storage(run_next_locked_state()), "mock": None}
+
+
 @fixture("run_stage28")
 def _run_stage28():
-    # 开启自动续关：第二十八难通关后直接进入第二十九难。
-    return {"storage": _state_storage(run_stage28_state(), _settings({"autoNext": True})), "mock": None}
+    # 双模式：主线无 autoNext 开关，第二十八难通关后自动前往可挑战的第二十九难。
+    return {"storage": _state_storage(run_stage28_state()), "mock": None}
 
 
-@fixture("run_stage28_choose")
-def _run_stage28_choose():
-    return {"storage": _state_storage(run_stage28_state(), _settings({})), "mock": None}
+@fixture("run_stage28_auto_next_off")
+def _run_stage28_auto_next_off():
+    # 旧 v2 设置残留 autoNext:false：应被忽略，不进入设置对象，通关仍按双模式自动续关。
+    legacy = compact({
+        "v": 2, "sound": True, "music": True, "vibrate": True, "auto": True,
+        "autoNext": False, "formation": "锋矢", "speed": 1,
+    })
+    storage = _state_storage(run_stage28_state())
+    storage["xy_settings_v1"] = legacy
+    return {"storage": storage, "mock": None}
 
 
 @fixture("legacy_auto_off")

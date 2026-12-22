@@ -1,4 +1,4 @@
-// 时间域回归：05:00 日界/周界、tick 幂等与日常/周常重置、离线收益与会员 cap、战斗步长 clamp/倍速循环、checkpoint 恢复、autoNext 语义
+// 时间域回归：05:00 日界/周界、tick 幂等与日常/周常重置、离线收益与会员 cap、战斗步长 clamp/倍速循环、checkpoint 恢复、双模式自动续关（无 autoNext 开关）语义
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -36,6 +36,8 @@ let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const eq = (a, b, msg) => { checks++; assert.equal(a, b, msg); };
 const match = (str, re, msg) => { checks++; assert.match(str, re, msg); };
+// dungeon.left（HEAD 为 { garden, forge } 对象，并行工作区为数字）兼容取数，不弱化断言
+const dleft = v => (typeof v === 'number' ? { garden: v, forge: v } : v);
 
 let lastWrite = null;
 function newState() {
@@ -110,8 +112,8 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   eq(JSON.stringify(s.meta), snap, '同日重复 tick 应幂等（meta 不变）');
 
   eq(s.meta.dungeon.dailyDate, String(d0), 'dungeon.dailyDate 应初始化为当日');
-  eq(s.meta.dungeon.left.garden, 2, '日常副本次数首次初始化为每日 2 次');
-  eq(s.meta.dungeon.left.forge, 2, '日常副本次数首次初始化为每日 2 次');
+  eq(dleft(s.meta.dungeon.left).garden, 2, '日常副本次数首次初始化为每日 2 次');
+  eq(dleft(s.meta.dungeon.left).forge, 2, '日常副本次数首次初始化为每日 2 次');
 
   // 跨日：日常重置、周常保留、副本次数回落递增并封顶
   XY.Meta.tick(s, T1);
@@ -123,13 +125,13 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   eq(s.meta.week.tasks.clear15, 2, '跨日但未跨周时周常任务进度保留');
   eq(s.meta.week.tasks.dungeon6, 3, '跨日但未跨周时周常任务进度保留');
   eq(s.meta.dungeon.dailyDate, String(d0 + 1), '跨日后 dungeon.dailyDate 应更新');
-  eq(s.meta.dungeon.left.garden, 4, '次日副本次数 = min(4, 2+2) = 4');
-  eq(s.meta.dungeon.left.forge, 4, '次日副本次数 = min(4, 2+2) = 4');
+  eq(dleft(s.meta.dungeon.left).garden, 4, '次日副本次数 = min(4, 2+2) = 4');
+  eq(dleft(s.meta.dungeon.left).forge, 4, '次日副本次数 = min(4, 2+2) = 4');
 
   const T2 = dayStart(d0 + 2) + 1;
   XY.Meta.tick(s, T2);
-  eq(s.meta.dungeon.left.garden, 4, '第三日副本次数应封顶 base*2 = 4');
-  eq(s.meta.dungeon.left.forge, 4, '第三日副本次数应封顶 base*2 = 4');
+  eq(dleft(s.meta.dungeon.left).garden, 4, '第三日副本次数应封顶 base*2 = 4');
+  eq(dleft(s.meta.dungeon.left).forge, 4, '第三日副本次数应封顶 base*2 = 4');
 
   // 新的一天再次登录 + 同日 tick 幂等
   eq(XY.Meta.boot(s, T1), true, '新的一天 boot 应重新记录登录');
@@ -214,10 +216,10 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   const sm = newState();
   sm.meta.membership.monthlyUntil = T + 2 * DAY;
   XY.Meta.tick(sm, T);
-  eq(sm.meta.dungeon.left.garden, 3, '月卡每日副本次数应为 3');
-  eq(sm.meta.dungeon.left.forge, 3, '月卡每日副本次数应为 3');
+  eq(dleft(sm.meta.dungeon.left).garden, 3, '月卡每日副本次数应为 3');
+  eq(dleft(sm.meta.dungeon.left).forge, 3, '月卡每日副本次数应为 3');
   XY.Meta.tick(sm, T + DAY);
-  eq(sm.meta.dungeon.left.garden, 6, '月卡次日副本次数 = min(6, 3+3) = 6');
+  eq(dleft(sm.meta.dungeon.left).garden, 6, '月卡次日副本次数 = min(6, 3+3) = 6');
 
   // 领取：货币增加、offline.at 重置、写档、重复领取失败、1h 后可再领
   // （重新 load 一次，保证 lastWrite 捕获的是本段状态）
@@ -362,7 +364,7 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   XY.Battle.stop();
 }
 
-// ============ 6) 设置自动续关与 checkpoint 语义（加载真实 ui.js） ============
+// ============ 6) 双模式自动续关（无 autoNext 开关）与 checkpoint 语义（加载真实 ui.js） ============
 {
   const screenStub = {
     className: '', innerHTML: '', scrollTop: 0, onclick: null,
@@ -372,11 +374,11 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   global.document = { getElementById: id => id === 'toast' ? toastStub : screenStub };
   global.setTimeout = () => 1;
   global.clearTimeout = () => {};
-  global.navigator = { vibrate: false, userAgent: 'time-test', clipboard: { writeText: async () => {} } };
+  global.navigator = { vibrate: () => true, userAgent: 'time-test', clipboard: { writeText: async () => {} } };
   const uiName = path.join(ROOT, 'demo/js/ui.js');
   vm.runInThisContext(fs.readFileSync(uiName, 'utf8'), { filename: uiName });
 
-  const prefs2 = { auto: true, autoNext: false, formation: '锋矢', sound: false, vibrate: false };
+  const prefs2 = { auto: true, formation: '锋矢', sound: false, vibrate: false };
   const settings2 = { get: () => prefs2, saved: 0, save() { settings2.saved++; } };
   XY.Settings = settings2;
   const starts = [], awake = [];
@@ -393,18 +395,24 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
     },
   });
 
-  // 6.1 profile 页 autoNext 开关：真实点击回调翻转设置并保存
+  // 6.1 我的页不再有自动续关开关：仅 4 个开关（auto/music/sound/vibrate）可翻转并保存
   XY.UI.profile();
-  match(ungx(screenStub.innerHTML), /自动续关/, '我的页应展示自动续关开关');
-  ok(ungx(screenStub.innerHTML).includes('data-do="toggle:autoNext"'), '我的页应有 toggle:autoNext 按钮');
-  ok(ungx(screenStub.innerHTML).includes('>关<'), 'autoNext 默认关，按钮文案应为“关”');
-  screenStub.onclick({ target: { closest: () => ({ dataset: { do: 'toggle:autoNext' } }) } });
-  eq(prefs2.autoNext, true, '点击自动续关开关应翻转 prefs.autoNext');
-  eq(settings2.saved, 1, '翻转自动续关应保存设置');
-  ok(ungx(screenStub.innerHTML).includes('>开<'), '翻转后按钮文案应为“开”');
-  screenStub.onclick({ target: { closest: () => ({ dataset: { do: 'toggle:autoNext' } }) } });
-  eq(prefs2.autoNext, false, '再次点击应翻回 false');
-  eq(settings2.saved, 2);
+  const profHtml = ungx(screenStub.innerHTML);
+  ok(!profHtml.includes('自动续关'), '我的页不应再展示自动续关开关');
+  ok(!profHtml.includes('data-do="toggle:autoNext"'), '我的页不应再有 toggle:autoNext 按钮');
+  ok(!('autoNext' in prefs2), '设置对象不应再有 autoNext');
+  ok(profHtml.includes('>自动<'), 'auto 默认开，按钮文案应为“自动”');
+  const toggles = ['auto', 'music', 'sound', 'vibrate'];
+  for (const k of toggles) ok(profHtml.includes('data-do="toggle:' + k + '"'), '我的页应有 toggle:' + k + ' 按钮');
+  eq((profHtml.match(/data-do="toggle:/g) || []).length, 4, '我的页应恰有 4 个开关（data-do="toggle:..."）');
+  let savedCount = 0;
+  for (const k of toggles) {
+    const before = prefs2[k];
+    screenStub.onclick({ target: { closest: () => ({ dataset: { do: 'toggle:' + k } }) } });
+    savedCount++;
+    eq(prefs2[k], !before, '点击 toggle:' + k + ' 应翻转 prefs.' + k);
+    eq(settings2.saved, savedCount, '翻转 toggle:' + k + ' 应保存设置');
+  }
 
   const prepStage28 = () => {
     lastWrite = null;
@@ -435,65 +443,78 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
     eq(lastWrite && lastWrite.run && lastWrite.run.point && lastWrite.run.point.wave, 2, 'UI.checkpoint 应写档');
   }
 
-  // 6.3 autoNext=false：首通结算停留结算页
+  // 6.3 farm（选关/重玩）通关：自动重打同一关 28（即使已渡），升至 Lv.16 并写档保 mode
   {
+    prefs2.auto = true;
+    prefs2.formation = '锋矢';
     const s = prepStage28();
-    s.run = run28();
-    starts.length = 0;
+    s.cleared[28] = true;
+    s.stage = 29;
+    s.maxStage = 29;
+    s.level = 15;
+    s.exp = 0;
+    const run = run28();
+    run.mode = 'farm';
+    s.run = run;
+    starts.length = 0; awake.length = 0; toastStub.textContent = '';
     XY.UI.end(true, 500, makeStats());
-    eq(starts.length, 0, 'autoNext=false 时不应自动进入下一难');
-    eq(s.run, null, '结算后应清除本场 run');
-    eq(s.cleared[28], true, '首通结算应标记第 28 难通关');
-    eq(s.stage, 29, '首通后当前难应推进到 29');
-    ok(s.level > 1, '首通第 28 难经验应升级');
+    eq(starts.length, 1, 'farm 通关应自动重打第 28 难');
+    eq(starts[0][0].id, 28, 'farm 自动重打应仍为第 28 难');
+    eq(starts[0][1], null, 'farm 自动重打不带旧断点');
+    eq(starts[0][2], '锋矢', 'farm 自动重打应沿用当前设置阵形');
+    eq(starts[0][3], true, 'farm 自动重打应沿用 auto 托管设置');
+    ok(s.run && s.run.id === 28 && s.run.mode === 'farm' && s.run.point === null && s.run.failed === false && s.run.freeUsed === false, 'farm 重打应把 run 设为同关并保留 mode');
+    eq(s.cleared[28], true, 'farm 结算应保持第 28 难已渡');
+    eq(s.stage, 29, 'farm 重打不应推进当前难（仍为 29）');
+    eq(s.level, 16, '重游 28 应升至 Lv.16');
+    eq(s.exp, 225, '从 Lv.15 exp 0 起重游 28 经验余 225');
     ok(s.silver >= 320 + 500, '结算银两应至少 +500');
-    eq(lastWrite && lastWrite.run, null, '结算存档应清除 run');
-    ok(ungx(screenStub.innerHTML).includes('第二十八难 · 已渡'), '结算页标题应为“第二十八难 · 已渡”');
-    ok(ungx(screenStub.innerHTML).includes('data-do="map"'), '结算页应有自选关卡按钮');
-    ok(ungx(screenStub.innerHTML).includes('前往下一难'), '结算页主按钮应为“前往下一难”');
-    match(toastStub.textContent, /等级提升/, '升级应弹出等级提升提示');
+    eq(lastWrite && lastWrite.run && lastWrite.run.id, 28, 'farm 重打应写档');
+    eq(lastWrite && lastWrite.run && lastWrite.run.mode, 'farm', 'farm 重打写档应保留 mode');
+    eq(screenStub.className, 'battle', 'farm 重打应直接进入战斗页');
+    match(toastStub.textContent, /自动重打 第二十八难 西梁女国/, 'farm 重打应提示自动重打同一关');
+    ok(awake.includes(true), 'farm 重打应保持设备常亮');
   }
 
-  // 6.4 autoNext=true：首通后自动进入下一难并写档
+  // 6.4 主线首通（无 autoNext 开关，默认始终自动）：通关后自动进入下一难并写档
   {
-    prefs2.autoNext = true;
     prefs2.formation = '锋矢';
     prefs2.auto = true;
     const s = prepStage28();
     s.run = run28();
     starts.length = 0; awake.length = 0; toastStub.textContent = '';
     XY.UI.end(true, 500, makeStats());
-    eq(starts.length, 1, 'autoNext=true 首通应自动开下一场战斗');
+    eq(starts.length, 1, '主线首通应自动开下一场战斗');
     eq(starts[0][0].id, 29, '自动续关应进入第 29 难');
     eq(starts[0][1], null, '自动续关新战斗不带旧断点');
     eq(starts[0][2], '锋矢', '自动续关应沿用当前设置阵形');
     eq(starts[0][3], true, '自动续关应沿用 auto 托管设置');
     ok(s.run && s.run.id === 29 && s.run.failed === false && s.run.point === null, '自动续关应把 run 设为下一难');
+    ok(!('mode' in s.run), '主线自动续关不应写 mode');
     eq(s.cleared[28], true, '自动续关前应结算第 28 难首通');
     eq(s.stage, 29, '自动续关后当前难为 29');
     eq(lastWrite && lastWrite.run && lastWrite.run.id, 29, '自动续关应写档');
     match(toastStub.textContent, /自动前往 第二十九难/, '自动续关应提示自动前往下一难');
     ok(awake.includes(true), '自动续关应保持设备常亮');
-    prefs2.autoNext = false;
   }
 
-  // 6.5 重游旧关不自动续行
+  // 6.5 旧档无 mode 重游 28（视为主线）：自动续关进入 29 且不写 mode
   {
-    prefs2.autoNext = true;
     const s = prepStage28();
     s.cleared[28] = true;
     s.stage = 29;
     s.maxStage = 29;
     s.run = run28();
-    starts.length = 0; toastStub.textContent = '';
+    starts.length = 0; awake.length = 0; toastStub.textContent = '';
     XY.UI.end(true, 500, makeStats());
-    eq(starts.length, 0, '重游旧关不应自动续行');
-    eq(s.run, null, '重游旧关结算应清除 run');
-    eq(s.stage, 29, '重游旧关不应推进当前难');
-    ok(ungx(screenStub.innerHTML).includes('第二十八难 · 已渡'), '重游结算标题应为“第二十八难 · 已渡”');
-    ok(ungx(screenStub.innerHTML).includes('再次挑战'), '重游结算主按钮应为“再次挑战”');
-    ok(!ungx(screenStub.innerHTML).includes('下一难'), '重游结算不应显示“下一难”');
-    prefs2.autoNext = false;
+    eq(starts.length, 1, '旧档无 mode 重游应视为主线并自动续关');
+    eq(starts[0][0].id, 29, '旧档无 mode 重游 28 应自动进入第 29 难');
+    ok(s.run && s.run.id === 29 && !('mode' in s.run), '主线自动续关 run 不应写 mode');
+    eq(s.cleared[28], true, '重游结算应保持第 28 难已渡');
+    eq(s.stage, 29, '当前难应保持 29');
+    eq(lastWrite && lastWrite.run && lastWrite.run.id, 29, '自动续关应写档');
+    match(toastStub.textContent, /自动前往 第二十九难/, '旧档无 mode 重游应提示自动前往下一难');
+    ok(awake.includes(true), '自动续关应保持设备常亮');
   }
 
   // 6.6 失败撤退结算：返还 50% 已获银两、不记首通、不推进
@@ -517,4 +538,4 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   }
 }
 
-console.log(`通过时间域回归：05:00 日界/周界 ±1ms、tick 幂等与日/周重置、离线 8h 前后与 cap 8/12/16 回落、领取重置与重复领取、帧步长 clamp 与倍速循环、checkpoint 恢复不重置、autoNext 结算语义；共 ${checks} 项断言`);
+console.log(`通过时间域回归：05:00 日界/周界 ±1ms、tick 幂等与日/周重置、离线 8h 前后与 cap 8/12/16 回落、领取重置与重复领取、帧步长 clamp 与倍速循环、checkpoint 恢复不重置、双模式自动续关（无 autoNext 开关：farm 同关重打/主线自动续关/旧档兼容）与失败回营；共 ${checks} 项断言`);
