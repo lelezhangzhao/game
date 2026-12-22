@@ -264,21 +264,29 @@ def validate_glb(path):
 
 # ---------------------------------------------------------------- 离屏渲染
 _VS = '''#version 330
-in vec3 pos,n,col;out vec3 N,C;
-void main(){gl_Position=vec4(pos,1);N=n;C=col;}'''
+in vec3 pos,n,col;out vec3 N,C,P;
+void main(){gl_Position=vec4(pos,1);N=n;C=col;P=pos;}'''
 
 _FS = '''#version 330
-in vec3 N,C;out vec4 color;
+in vec3 N,C,P;out vec4 color;
 void main(){
   vec3 n=normalize(N);
-  vec3 l=normalize(vec3(-.56,.8,.62));
-  float d=max(0.,dot(l,n));
+  vec3 key=normalize(vec3(-.56,.8,.62));
+  vec3 fill=normalize(vec3(.72,.28,.52));
+  vec3 back=normalize(vec3(.3,.62,-.85));
+  float wr=pow(dot(n,key)*.5+.5,1.35);            // 软包裹漫反射（PVC 手办感）
+  float df=max(0.,dot(n,fill))*.34;               // 冷补光
   float gold=step(.8,C.r)*step(C.b,.39)*step(.5,C.g);
-  float sp=pow(max(0.,dot(n,normalize(l+vec3(0,0,1)))),32.);
-  float rim=pow(1.-max(0.,n.z),3.);
-  vec3 c=C*(vec3(.59,.56,.62)+vec3(.56,.55,.49)*d+.1*n.y)+sp*(.14+.4*gold)
-         +rim*vec3(.28,.22,.16)
-         +pow(max(dot(n,normalize(vec3(.8,.5,-.22))),0.),3.)*vec3(.68,.43,.25);
+  float sp=pow(max(0.,dot(n,normalize(key+vec3(0,0,1)))),48.)*(.2+.8*gold);
+  float rim=pow(1.-max(0.,n.z),2.6);
+  float sss=pow(max(0.,dot(n,-key))*.6,2.)*.22;   // 透光暗示
+  float g=clamp(P.y*.5+.5,0.,1.);                 // 纵向渐变
+  vec3 base=C*mix(vec3(.84,.8,.92),vec3(1.08,1.04,.95),g);
+  vec3 c=base*(vec3(.30,.29,.38)+vec3(.64,.60,.52)*wr+vec3(.16,.20,.30)*df)
+        +vec3(.95,.8,.58)*sp
+        +rim*vec3(.32,.25,.19)
+        +sss*vec3(.5,.22,.12)
+        +pow(max(0.,dot(n,back)),3.)*vec3(.38,.24,.13);
   color=vec4(c,1.);
 }'''
 
@@ -399,6 +407,8 @@ def render_character(model, name, outdir, scale=0.86, views=True):
     if main.width > fw or main.height > fw:
         main.thumbnail((fw, fw), Image.Resampling.LANCZOS)
     canvas.alpha_composite(main, ((900 - main.width) // 2, int((900 - main.height) * 0.86)))
+    fy = int((900 - main.height) * 0.86) + main.height
+    canvas = _ground(canvas, 450, fy - 4, int(main.width * 0.62) + 60)
     out = outdir / (name + '.png')
     canvas.save(out)
     if views:
@@ -421,6 +431,17 @@ def _shadow(img, cx, cy, w, h):
         d.ellipse((cx - w * f / 2, cy - h * f / 2, cx + w * f / 2, cy + h * f / 2),
                   fill=(120, 92, 66, int(10 + (1 - f) * 16)))
     return Image.alpha_composite(img.convert('RGBA'), ov).convert('RGB')
+
+
+def _ground(canvas, cx, fy, w):
+    """角色脚底柔和接地投影（保持 RGBA 透明底，画在角色下层）。"""
+    ov = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for i in range(8, 0, -1):
+        f = i / 8.0
+        d.ellipse((cx - w * f / 2, fy - 10 * f, cx + w * f / 2, fy + 6 * f),
+                  fill=(92, 66, 44, int(16 + (1 - f) * 22)))
+    return Image.alpha_composite(ov, canvas)
 
 
 def make_sheet(items, title, out_path, subtitle='', width=1640, card_h=600):
