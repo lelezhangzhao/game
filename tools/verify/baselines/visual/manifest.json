@@ -7,19 +7,19 @@
   "shots": {
     "atlas": {
       "file": "atlas.png",
-      "sha256": "1ccc767e90d09700fa72f77f4bdc007a166f1125d3eb6a06e361d99c2c9b6870"
+      "sha256": "13cdce58e1e8d60ec44a9698c753d0378266938d6f31482200ad50d116fa87ca"
     },
     "bag": {
       "file": "bag.png",
-      "sha256": "2433a683abeb5fe8f9543f6270ef4fa5aa6314b5beb014ac812f60e7f67b5bed"
+      "sha256": "8ccc777d27e14671ff90fa89fbdba69e83a7ce951428f8444fca42da5cf3c9c7"
     },
     "codex": {
       "file": "codex.png",
-      "sha256": "e4d45fee0141173541c27a57e2b7468c95caf95c2a4e024f009f40c53a1abf7b"
+      "sha256": "b35e1a1eb7b4f89bed63aa14029ab36092d7325cba09246d46110f355dcba333"
     },
     "dungeon": {
       "file": "dungeon.png",
-      "sha256": "8efb4eb2f8ea0cd7060195dfbdc748cd7821d10a2beb6819ff6250214d74f691"
+      "sha256": "38b4550263d3884674187e701ec4c219c413bd17d7850c330eae284aa76b17a4"
     },
     "gacha": {
       "file": "gacha.png",
@@ -31,11 +31,11 @@
     },
     "inn": {
       "file": "inn.png",
-      "sha256": "753612d98b8a57cffc3fed30ab4c10a5e35b2ca1ae4fb05b254ea1ca5a5ac866"
+      "sha256": "6b9b4b8e5f37b553507df101c7f3a898598c1feeaf5527bcf0d88062f2c4490e"
     },
     "profile": {
       "file": "profile.png",
-      "sha256": "c36ad7284b01d63206c2a9fbcba77db317d7e19960e871e6e9d5b202802ba5a1"
+      "sha256": "b416691807bc242454df2f9ecd5f24d2b4a86e8370b9386f4c36379e61242c7c"
     },
     "wardrobe": {
       "file": "wardrobe.png",

@@ -208,6 +208,16 @@
 .xy-bag .eq-set-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;padding:6px 0;border-top:1px dashed #d8c8a64d}
 .xy-bag .eq-set-row strong{font-size:13.5px;font-weight:600;color:#6b6a5a}
 .xy-bag .eq-set-row strong em{font-style:normal;font-size:11px;color:#9b9380;margin-left:6px}
+
+/* 减字 P1：装备品阶色边 + 形状（凡圆 / 良方 / 灵菱 / 仙转方 / 神宝 / 圣六边） */
+.xy-bag .eq-slot:not(.empty)::after{content:'';position:absolute;z-index:2;left:-3px;bottom:-3px;width:10px;height:10px;background:var(--q);border:1.5px solid #fffdf5;box-shadow:0 1px 2px #0f0d0b44;pointer-events:none}
+.xy-bag .eq-slot.q0:not(.empty)::after{border-radius:50%}
+.xy-bag .eq-slot.q1:not(.empty)::after{border-radius:2px}
+.xy-bag .eq-slot.q2:not(.empty)::after{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.xy-bag .eq-slot.q3:not(.empty)::after{border-radius:2px;transform:rotate(45deg)}
+.xy-bag .eq-slot.q4:not(.empty)::after{border-radius:50% 50% 50% 0}
+.xy-bag .eq-slot.q5:not(.empty)::after{clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.xy-bag .eq-slot.q4:not(.empty),.xy-bag .eq-slot.q5:not(.empty){border-width:2.5px}
 .xy-bag .eq-set-row.owned strong{color:#8f2f1c}
 .xy-bag .eq-set-row.owned strong em{color:#267663}
 .xy-bag .eq-set-row small{flex:1 1 100%;margin:0;font-size:11px;line-height:1.35;color:#536a60}

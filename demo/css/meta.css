@@ -236,6 +236,34 @@ button.primary .ico3d.btn-ico .ico3d-fb{color:#7a3a1c}
 .diff-row button.has-ico .btn-ico{width:18px;height:18px}
 .fit button.has-ico{display:inline-flex;align-items:center;justify-content:center;gap:2px;padding:3px 4px}
 .fit button.has-ico .btn-ico{width:15px;height:15px}
+
+/* 减字 P1：7 日签到条、离线大数字、奖励图标、技能倍率与五行色 */
+.sign-grid{grid-template-columns:repeat(7,1fr);gap:4px}
+.sign-day{padding:7px 2px;font-size:10px;gap:2px;min-width:0}
+.sign-day span{font-size:10px}
+.sign-day b{font-size:9px;line-height:1.25;min-height:3.8em;word-break:break-all}
+.sign-day small{font-size:9.5px}
+.center.off-hero h2{font-size:44px;line-height:1.05;letter-spacing:0;color:var(--jade);font-variant-numeric:tabular-nums}
+.center.off-hero p{margin-top:2px}
+.rate-fold{margin-top:10px;padding:8px 12px}
+.rate-fold summary{font-size:13px;color:var(--jade);list-style:none}
+.rate-fold summary::-webkit-details-marker{display:none}
+.reward-chips{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 7px}
+.reward-chips .mini-ico{position:relative;flex:none;display:inline-grid;place-items:center;width:16px;height:16px;font-style:normal;vertical-align:-3px}
+.reward-chips .mini-ico .ico3d-img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain;display:block;pointer-events:none}
+.reward-chips .mini-ico .ico3d-fb{font-size:10px;color:#6b4520}
+.dw-desc{margin:4px 0 10px;padding:7px 10px}
+.dw-desc summary{font-size:12px;color:var(--muted)}
+.skill-card h3{display:flex;align-items:center;gap:6px}
+.skill-cd{font-size:12px;color:var(--muted);font-weight:400}
+.skill-mult{font-style:normal;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px;background:linear-gradient(135deg,#b9472b,#8f2f1c);color:#fff4dc;letter-spacing:.02em}
+.skill-brief{margin-top:4px;font-size:15px;font-weight:700;color:var(--ink)!important;letter-spacing:.01em}
+.skill-card .fold{margin-top:8px;padding:7px 10px}
+.skill-card .fold summary{font-size:12px;font-weight:600;color:var(--muted)}
+.team-view h2{position:relative;padding-left:12px}
+.team-view h2::before{content:'';position:absolute;left:0;top:50%;width:4px;height:1.05em;transform:translateY(-50%);border-radius:2px;background:var(--elem,#855928)}
+.place h2{position:relative;padding-left:11px}
+.place h2::before{content:'';position:absolute;left:0;top:50%;width:4px;height:1.05em;transform:translateY(-50%);border-radius:2px;background:var(--elem,#855928)}
 .gacha-btns button.has-ico{justify-content:flex-start;gap:4px;white-space:normal;text-align:left;padding:6px 5px;font-size:12.5px;line-height:1.2}
 .gacha-btns button.has-ico .btn-ico{width:19px;height:19px}
 .gacha-btns button.has-ico .btn-tx{min-width:0;line-height:1.2}

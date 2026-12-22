@@ -96,7 +96,7 @@ assert.ok(s.meta.tickets > ticketsBefore, '100 宝箱应给寻宝令');
 click('back'); // 回签到
 assert.match(screen.innerHTML, /签到/);
 click('back'); // 回客栈
-assert.match(ungx(screen.innerHTML), /客栈 · 歇脚处/);
+assert.match(screen.innerHTML, /class="npc-grid"/);
 
 // 离线收益（8 小时）。
 s.meta.offline.at = Date.now() - 8 * 3600e3;

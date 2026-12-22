@@ -121,7 +121,7 @@ XY.UI = (() => {
     const source = missing && XY.STAGES.find(x=>x.key === st.need);
     const lock = missing ? `先取${st.need}` : start && !state().cleared[start] ? '请先完成上卷' : st.trial ? '须渡本卷前八难' : '请先通过上一难';
     const body = `<div class="chart"><div class="land">${nodes}</div></div>
-      <div class="place"><h2>${XY.Glyph.render(`${st.name}　/　${ready ? (state().cleared[id]?'已渡 · 可重游':'可挑战') : lock}`)}</h2>
+      <div class="place" style="--elem:${(XY.ELEM_COLOR||{})[st.elem] || '#855928'}"><h2>${XY.Glyph.render(`${st.name}　/　${ready ? (state().cleared[id]?'已渡 · 可重游':'可挑战') : lock}`)}</h2>
       ${row(st.environment?'险境':'妖王',st.boss+' · '+st.elem)}${row(source?'异宝所在':'掉落',source ? source.name : st.reward)}</div>`;
     const nav = `<div class="chapters">${btn('prev','',false,vol===1,'back','上一卷')}<select aria-label="选择卷章">${XY.VOLUMES.map((name,i)=>`<option value="${i*9+1}" ${i+1===vol?'selected':''}>卷${cn(i+1)} · ${name}</option>`).join('')}</select>${btn('next','',false,vol===9,'next','下一卷')}</div>`;
     page('取经图',body,btn('back','回营地')+btn('go',ready?(state().cleared[id]?'重温此难':'查看敌情'):source?'前往取宝':'未解锁',true,!ready&&!source),{
@@ -142,10 +142,10 @@ XY.UI = (() => {
       (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st, state().heroes.length).join(' → ')+' → 妖王'))+
       `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button class="has-ico" data-do="form:${name}" aria-pressed="${settings().formation===name}">${btnIco(FORM_ICON[name])}<span class="btn-tx">${XY.Glyph.render(name)}</span></button>`).join('')}</div>`+
       card(settings().formation+' · 战中可切换',{
-        锋矢:'正面迎敌，攻击提高 20%，受到的伤害降低 20%。',
-        雁行:'横向展开清理密集妖群，八戒法术范围扩大 40%，悟空横扫。',
-        龟甲:'保护唐僧，减伤 40%，输出降低 20%。适合抵挡重击。',
-        锥形:'点选敌人集火，悟空对其伤害提高 50%。留意后排遇袭。'
+        锋矢:'攻+20% · 减伤20%',
+        雁行:'范围+40% · 横扫',
+        龟甲:'减伤40% · 攻-20%',
+        锥形:'集火+50% · 防后排'
       }[settings().formation])+row('通关所得',st.reward)+btn('back','返回');
     page(`${st.name} · 战前`,body,btn('bag','更换装备')+btn('enter','进入'+st.name,true),{
       form:name=>{
@@ -162,14 +162,17 @@ XY.UI = (() => {
     const h=XY.HEROES[id], active=state().heroes.includes(id), stats=XY.State.heroStats(id);
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false, mult:1 };
     const bonus = Math.round((lv.mult - 1) * 100);
-    const summary = `<div class="team-view">${img(id)}<div><h2>${XY.Glyph.render(h.name + ' · ' + h.elem)}</h2><p>${XY.Glyph.render(h.role)}</p></div></div>`;
+    const summary = `<div class="team-view" style="--elem:${(XY.ELEM_COLOR||{})[h.elem] || '#855928'}">${img(id)}<div><h2>${XY.Glyph.render(h.name + ' · ' + h.elem)}</h2><p>${XY.Glyph.render(h.role)}</p></div></div>`;
     const details = active ? row('生命 / 防御',stats.hp+' / '+stats.def)+row('攻击 / 法力',stats.atk+' / '+stats.magic)+row('暴击 / 暴伤',Math.round(stats.crit)+'% / '+Math.round(stats.critDmg)+'%')+row('攻速 / 治疗',Math.round(stats.spd)+'% / '+Math.round(stats.heal)+'%') : row('入队条件','通过第'+cn(h.unlockAt)+'难');
     const lvBlock = `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${XY.Glyph.render(lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need)}</small></div>`;
     const nextBreak = (XY.LEVEL.breaks || []).find(b => b > lv.level);
     const lvInfo = row('等级 / 经验','Lv.'+lv.level+(lv.maxed?' · 已满级':' · '+lv.exp+'/'+lv.need))+lvBlock+row('等级加成','生命 / 攻击 / 防御 +'+bonus+'%'+(nextBreak ? '（Lv.'+nextBreak+' 突破再 +'+Math.round((XY.LEVEL.breakStep||0)*100)+'%）' : ''));
-    const skillDesc = h.skill.desc + (id === 'tang' ? '<br>佛光：单人出战时护法圈化为佛光圈（形态 ×2.5，持续 5 秒）' : '');
-    const ultDesc = h.ult.desc + (id === 'tang' ? '<br>单人出战时化为「佛光普照」：护法圈化为佛光圈 ×2.5，持续 5 秒' : '');
-    page('西行队伍',summary+details+lvInfo+crew(id)+card(h.skill.name+' · '+h.skill.cd+' 秒',skillDesc)+card(h.third.name+' · '+h.third.cd+' 秒',h.third.desc)+card(h.ult.name+' · 冷却 '+h.ult.cd+' 秒',ultDesc)+
+    const skillCard = sk => {
+      const note = id === 'tang' && sk === h.ult ? '<br>单人出战：护法圈化为佛光圈 ×2.5，持续 5 秒' : '';
+      const name = sk === h.third ? h.third.name : sk.name;
+      return `<section class="card skill-card"><h3>${XY.Glyph.render(name)}<span class="skill-cd">${sk.cd}s</span>${sk.mult ? `<em class="skill-mult">×${sk.mult}</em>` : ''}</h3><p class="skill-brief" data-gx-keep>${sk.brief}</p><details class="fold"><summary>${XY.Glyph.render('细则')}</summary><p data-gx-keep>${sk.desc}${note}</p></details></section>`;
+    };
+    page('西行队伍',summary+details+lvInfo+crew(id)+skillCard(h.skill)+skillCard(h.third)+skillCard(h.ult)+
       row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id),id)});
   }
   function bag(back,heroId) { XY.Music?.scene('bag'); enter('gear',back); XY.Bag.open(back,heroId); }

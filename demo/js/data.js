@@ -4,6 +4,7 @@ XY.VERSION = '0.4.29';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
+XY.ELEM_COLOR = { 金: '#c98a2a', 木: '#5a8f7d', 水: '#3a7ca5', 火: '#b8321c', 土: '#855928' };
 XY.ELEM_RATE = { strong: 1.3, weak: 0.8 };
 
 /* 数值热更参数：可在云端 config/balance.json 覆盖，balance.js 启动时应用本地缓存 */
@@ -87,11 +88,11 @@ XY.HEROES = {
     id: 'tang', name: '唐僧', short: '唐', elem: '水', role: '辅助 · 治疗护盾',
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
-    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal',
+    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal', brief: '回血18%·圈+30%',
       desc: '回血：全队回复 18% 生命（每场 6 次），护法圈半径 +30% 持续 6 秒' },
-    third: { id: 'hushen', name: '护身', short: '盾', cd: 20, uses: 3, kind: 'barrier',
+    third: { id: 'hushen', name: '护身', short: '盾', cd: 20, uses: 3, kind: 'barrier', brief: '盾12%生命·4s',
       desc: '加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒（每场 3 次），圈上浮起护身装置 4 秒' },
-    ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu',
+    ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu', brief: '回血18%+盾·4s',
       desc: '冷却 22 秒：全队回复 18% 生命并获得护盾，持续 4 秒；护法圈半径 +20% 持续 4 秒；单人出战化为佛光圈 ×2.5 持续 5 秒（佛光普照）' },
     line: '开局只有你一个人。佛光微弱，但够撑到五行山。'
   },
@@ -99,11 +100,11 @@ XY.HEROES = {
     id: 'wukong', name: '孙悟空', short: '悟', elem: '金', role: '物理单体爆发',
     hp: 1250, atk: 165, def: 60, mdef: 55, interval: 1.1, coef: 0.9, magic: false,
     unlockAt: 3,
-    skill: { id: 'jindou', name: '筋斗云', short: '斗', cd: 10, kind: 'dash',
+    skill: { id: 'jindou', name: '筋斗云', short: '斗', cd: 10, kind: 'dash', brief: '圈伤×1.8·6s', mult: 1.8,
       desc: '护法圈化为尖刺圈：圈伤 ×1.8，持续 6 秒' },
-    third: { id: 'chongxiao', name: '冲霄', short: '霄', cd: 16, uses: 3, kind: 'rush',
+    third: { id: 'chongxiao', name: '冲霄', short: '霄', cd: 16, uses: 3, kind: 'rush', brief: '圈伤×1.8·减速5s', mult: 1.8,
       desc: '护法圈化为尖刺圈 ×1.8 持续 6 秒，圈边怪物减速 5 秒（每场 3 次）' },
-    ult: { id: 'dasheng', name: '分身连击', cd: 16, kind: 'combo',
+    ult: { id: 'dasheng', name: '分身连击', cd: 16, kind: 'combo', brief: '圈伤×2·5s', mult: 2,
       desc: '冷却 16 秒：护法圈化为尖刺圈 ×1.5 持续 5 秒，圈伤 ×2 持续 5 秒' },
     line: '师父，俺老孙来也。'
   },
@@ -111,11 +112,11 @@ XY.HEROES = {
     id: 'bajie', name: '猪八戒', short: '戒', elem: '木', role: '法术群攻 · 减速',
     hp: 1100, atk: 150, def: 45, mdef: 70, interval: 1.25, coef: 0.85, magic: true,
     unlockAt: 4,
-    skill: { id: 'tianpeng', name: '天河水阵', short: '水', cd: 9, kind: 'water', radius: 17,
+    skill: { id: 'tianpeng', name: '天河水阵', short: '水', cd: 9, kind: 'water', radius: 17, brief: '水圈×1.6·减速5s', mult: 1.6,
       desc: '护法圈化为水圈 ×1.6 持续 5 秒，圈边怪物减速 5 秒' },
-    third: { id: 'xingyu', name: '畜生道雷罚', short: '雷', kind: 'thunder', cd: 24, uses: 2,
+    third: { id: 'xingyu', name: '畜生道雷罚', short: '雷', kind: 'thunder', cd: 24, uses: 2, brief: '雷圈×1.8·减速3s', mult: 1.8,
       desc: '护法圈化为雷圈 ×1.8 持续 5 秒，圈边怪物减速 3 秒（每场 2 次）' },
-    ult: { id: 'jiuchi', name: '天蓬轰击', cd: 18, kind: 'bombard', radius: 20,
+    ult: { id: 'jiuchi', name: '天蓬轰击', cd: 18, kind: 'bombard', radius: 20, brief: '水浪4连·×1.2', mult: 1.2,
       desc: '冷却 18 秒：水浪 4 连爆（每 0.8 秒一次，圈伤 ×1.2），护法圈化为水圈 ×1.2 持续 3.2 秒' },
     line: '师父，有俺老猪在，饭管够……妖也管够。'
   },
@@ -123,11 +124,11 @@ XY.HEROES = {
     id: 'sha', name: '沙悟净', short: '净', elem: '土', role: '坦克 · 格挡反伤',
     hp: 1400, atk: 120, def: 85, mdef: 60, interval: 1.2, coef: 0.7, magic: false,
     unlockAt: 5,
-    skill: { id: 'liusha', name: '流沙壁垒', short: '沙', cd: 9, kind: 'taunt',
+    skill: { id: 'liusha', name: '流沙壁垒', short: '沙', cd: 9, kind: 'taunt', brief: '格挡45%·4s',
       desc: '格挡 45% 伤害，持续 4 秒，圈上浮起沙障装置 4 秒' },
-    third: { id: 'hengsao', name: '卷帘横扫', short: '扫', cd: 22, uses: 2, kind: 'circle',
+    third: { id: 'hengsao', name: '卷帘横扫', short: '扫', cd: 22, uses: 2, kind: 'circle', brief: '破盾·圈伤×1.5', mult: 1.5,
       desc: '破除星盾，护法圈化为尖刺圈 ×1.5 持续 6 秒（每场 2 次）' },
-    ult: { id: 'juanlian', name: '不动明王', cd: 24, kind: 'reflect',
+    ult: { id: 'juanlian', name: '不动明王', cd: 24, kind: 'reflect', brief: '分摊+反伤·6s',
       desc: '冷却 24 秒：6 秒内分摊队友伤害并反伤' },
     line: '大师兄，师父，我断后。'
   }

@@ -62,9 +62,7 @@ XY.MetaUI = (function () {
       ? `<button class="npc" data-do="${n.key}">${icoTag(n.icon, n.glyph)}<span><b>${XY.Glyph.render(n.title)}</b><small>${XY.Glyph.render(n.sub)}</small></span>${n.dot ? '<em></em>' : ''}</button>`
       : `<button class="npc locked" disabled>${icoTag(n.icon, n.glyph)}<span><b>${XY.Glyph.render(n.title)}</b><small>${XY.Glyph.render(`通关第${n.need}难解锁`)}</small></span></button>`
     ).join('');
-    const body = strip(s) +
-      `<section class="card"><h3>${XY.Glyph.render('客栈 · 歇脚处')}</h3><p data-gx-keep>「客官，打尖还是住店？」签到、离线收益、日常副本、寻宝、时装与图鉴，都能在客栈找到引路人。</p></section>` +
-      `<div class="npc-grid">${grid}</div>`;
+    const body = strip(s) + `<div class="npc-grid">${grid}</div>`;
     metaPage('客栈', body, {
       sign: signPage,
       offline: offlinePage,
@@ -76,6 +74,18 @@ XY.MetaUI = (function () {
   }
 
   /* ---------- 签到 ---------- */
+  function signBrief(r) {
+    const out = [];
+    if (r.silver) out.push('银' + r.silver);
+    if (r.tickets) out.push('令×' + r.tickets);
+    if (r.charms) Object.keys(r.charms).forEach(t => out.push('符' + t + '%×' + r.charms[t]));
+    if (r.merit) out.push('功' + r.merit);
+    if (r.essence) out.push('蕴×' + r.essence);
+    if (r.incense) out.push('香×' + r.incense);
+    if (r.limitedTickets) out.push('券×' + r.limitedTickets);
+    if (r.exp) out.push('经' + r.exp);
+    return out.join('·');
+  }
   function signPage() {
     const s = state();
     const info = XY.Meta.signInfo(s);
@@ -91,10 +101,10 @@ XY.MetaUI = (function () {
       const claimed = day < info.day || (day === info.day && !info.can);
       const today = day === info.day;
       return `<div class="sign-day${claimed ? ' done' : ''}${today ? ' today' : ''}">
-        <span>${XY.Glyph.render('第' + day + '日')}</span><b>${XY.Glyph.render(r.label)}</b><small>${XY.Glyph.render(claimed ? '已领' : today ? (info.can ? '今日' : '明日') : '待领')}</small></div>`;
+        <span>${XY.Glyph.render('第' + day + '日')}</span><b>${XY.Glyph.render(signBrief(r))}</b><small>${XY.Glyph.render(claimed ? '已领' : today ? (info.can ? '今日' : '明日') : '待领')}</small></div>`;
     }).join('');
     const body = head + `<div class="sign-grid">${cells}</div>` +
-      `<div class="card"><h3>${XY.Glyph.render(info.can ? '今日签到' : '明日再来')}</h3><p data-gx-keep>七日一轮，第 7 日可得香火与限定寻宝券。${info.can ? '今日可领：' + info.reward.label : '今日已签，明日 05:00 后可再签。'}</p></div>` +
+      `<div class="card"><h3>${XY.Glyph.render(info.can ? '今日签到' : '明日再来')}</h3><p data-gx-keep>${info.can ? '可领：' + info.reward.label : '明日 05:00 后可再签'}</p></div>` +
       `<button class="wide has-ico" data-do="activity">${btnIco('activity', '勤')}<span class="btn-tx">${XY.Glyph.render('日常 · 周常活跃　›')}</span></button>`;
     metaPage('签到', body, {
       activity: activityPage,
@@ -181,14 +191,14 @@ XY.MetaUI = (function () {
     if (!info.unlocked) {
       body = `<div class="card locked-panel"><h3>${XY.Glyph.render('土地公打盹中')}</h3><p data-gx-keep>通关第${XY.Meta.FEATURES.offline}难后解锁离线收益。</p></div>`;
     } else {
-      body = `<div class="center"><h2>${XY.Glyph.render(`${info.hours.toFixed(1)} / ${info.cap} 小时`)}</h2><p data-gx-keep>离线累积上限 ${info.cap} 小时 · 每小时 ${info.rate} 两</p></div>
+      body = `<div class="center off-hero"><h2>${XY.Glyph.render(`${info.hours.toFixed(1)} / ${info.cap}h`)}</h2><p data-gx-keep>上限 ${info.cap}h</p></div>
         <div class="progress"><i style="width:${Math.min(100, info.hours / info.cap * 100)}%"></i></div>
         ${row('离线时长', hrs < 1 ? Math.floor(info.elapsed / 60000) + ' 分钟' : hrs.toFixed(1) + ' 小时')}
         ${row('预计银两', '+' + info.silver)}
         ${row('满 8 小时赠礼', info.incense ? '香火 ×' + info.incense + '（可领取）' : '香火 ×1（未满 8 小时）')}
         ${row('当前上限', info.cap + ' 小时')}
-        <section class="card"><h3>${XY.Glyph.render('权益说明')}</h3><p data-gx-keep>月卡 +4 小时（${mem.monthly ? '生效中，余 ' + mem.monthlyLeft + ' 天' : '未开通'}），终身卡 +4 小时（${mem.lifetime ? '已生效' : '未开通'}）。当前阶段免费，权益仅预留模型。</p></section>
-        <section class="card"><h3>${XY.Glyph.render('小提示')}</h3><p data-gx-keep>每小时产出 = 50 + 15 × 已通关最高难。每日回客栈找土地公领一次，别让银两过了上限。</p></section>`;
+        <details class="fold rate-fold"><summary aria-label="产出公式">?</summary><p data-gx-keep>每小时产出 = 50 + 15 × 已通关最高难。每日回客栈找土地公领一次，别让银两过了上限。</p></details>
+        <section class="card"><h3>${XY.Glyph.render('权益')}</h3><p data-gx-keep>月卡+4h（${mem.monthly ? '生效中' : '未开通'}）· 终身卡+4h（${mem.lifetime ? '已生效' : '未开通'}）</p></section>`;
     }
     metaPage('离线收益', body, {
       claim: () => {
@@ -205,6 +215,15 @@ XY.MetaUI = (function () {
   }
 
   /* ---------- 历练 ---------- */
+  function dungeonRewards(d, df) {
+    const out = [];
+    if (df.silver) out.push(icoTag('exchange', '银', 'mini-ico') + XY.Glyph.mark(String(df.silver)));
+    if (df.charmChance) out.push(icoTag('charm', '符', 'mini-ico') + XY.Glyph.mark(String(Math.round(df.charmChance * 100))) + '%');
+    if (df.charms) out.push(icoTag('charm', '符', 'mini-ico') + '×' + df.charms);
+    if (df.merit) out.push(icoTag('claim', '功', 'mini-ico') + XY.Glyph.mark(String(df.merit)));
+    if (df.exp) out.push(icoTag('fate', '经', 'mini-ico') + XY.Glyph.mark(String(df.exp)));
+    return `<span class="reward-chips">${out.join('')}</span>`;
+  }
   function dungeonTab() {
     const s = state();
     const list = XY.Dungeon.list(s);
@@ -212,7 +231,7 @@ XY.MetaUI = (function () {
     const cards = list.map(d => {
       if (!d.unlocked) {
         return `<section class="dw-card locked"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render('未解锁')}</span></header>
-          <p data-gx-keep>${d.desc}</p><div class="lock-note">${XY.Glyph.render(`通关第${d.unlock}难解锁 · 三档难度：凡 / 灵 / 仙`)}</div></section>`;
+          <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details><div class="lock-note">${XY.Glyph.render(`通关第${d.unlock}难解锁 · 三档难度：凡 / 灵 / 仙`)}</div></section>`;
       }
       const rows = d.diffs.map(df => {
         const key = d.id + '-' + df.index;
@@ -224,17 +243,16 @@ XY.MetaUI = (function () {
           toast('扫荡完成 · ' + r.rewards.join('、'));
         };
         return `<div class="diff-row">
-          <div><b>${XY.Glyph.render(`${df.name}难度 · Lv.${df.lv}`)}</b><small>${XY.Glyph.render(`${df.reward}${df.cleared ? ' · 已首通' : ''}`)}</small></div>
+          <div><b>${XY.Glyph.render(`${df.name}难度 · Lv.${df.lv}`)}</b><small>${dungeonRewards(d, df)}${df.cleared ? ` · ${XY.Glyph.render('已首通')}` : ''}</small></div>
           <button class="has-ico" data-do="fight-${key}" ${d.left > 0 ? '' : 'disabled'}>${btnIco('fight', '战')}<span class="btn-tx">${XY.Glyph.render('挑战')}</span></button>
           <button class="has-ico" data-do="sweep-${key}" ${df.cleared && d.left > 0 ? '' : 'disabled'}>${btnIco('sweep', '扫')}<span class="btn-tx">${XY.Glyph.render('扫荡')}</span></button>
         </div>`;
       }).join('');
       return `<section class="dw-card"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render(`今日剩余 ${d.left} 次`)}</span></header>
-        <p data-gx-keep>${d.desc}</p>${rows}</section>`;
+        <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details>${rows}</section>`;
     }).join('');
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('日常副本')}</span><span>${XY.Glyph.render('每日 2 次 · 可累积 2 天')}</span></div>
-      ${cards}
-      <section class="card"><h3>${XY.Glyph.render('历练须知')}</h3><p data-gx-keep>三档难度各自首通后解锁扫荡；挑战失败不扣次数，只有通关才消耗次数。每日 05:00 刷新，未用次数最多累积至 2 天。</p></section>`;
+      ${cards}`;
     metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home, scene: 'dungeon' });
   }
 

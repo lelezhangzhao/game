@@ -66,8 +66,8 @@ def inn_rich_sign_offline(h):
 
     h.click("do:offline", settle=0.1)
     h.wait_title("离线收益")
-    h.expect_eq(inner_text(h, ".center h2"), "8.0 / 8 小时", "离线时长标题")
-    h.expect_eq(inner_text(h, ".center p"), "离线累积上限 8 小时 · 每小时 575 两", "离线收益说明")
+    h.expect_eq(inner_text(h, ".center h2"), "8.0 / 8h", "离线时长标题")
+    h.expect_eq(inner_text(h, ".center p"), "上限 8h", "离线收益说明")
     h.expect_eq(row_text(h, "离线时长"), "9.0 小时", "离线时长")
     h.expect_eq(row_text(h, "预计银两"), "+4600", "预计银两")
     h.expect_eq(row_text(h, "满 8 小时赠礼"), "香火 ×1（可领取）", "满 8 小时赠礼")
