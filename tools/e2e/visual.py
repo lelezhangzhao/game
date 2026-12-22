@@ -341,9 +341,9 @@ async () => {
   }
 
   // 4) 文本截断：仅对显式 overflow:hidden/clip 或 ellipsis 的按钮/标签类检查
-  const truncSel = '#screen button, #screen .btn-tx, #screen .row b, #screen .tabbar span';
+  const truncSel = '#screen button, #screen .btn-tx, #screen .row b, #screen .tabbar > button > span';
   for (const el of Array.from(document.querySelectorAll(truncSel))) {
-    if (!visible(el)) continue;
+    if (!visible(el) || el.classList.contains('sr-only')) continue;
     const txt = (el.innerText || el.textContent || '').trim();
     if (!txt) continue;
     const cs = getComputedStyle(el);
@@ -360,7 +360,7 @@ async () => {
   }
 
   // 4b) 关键文本元素字号 > 0
-  const fontSel = '#screen h1, #screen h2, #screen h3, #screen button, #screen .btn-tx, #screen .row b, #screen .tabbar span, #screen p, #screen small, #screen strong';
+  const fontSel = '#screen h1, #screen h2, #screen h3, #screen button, #screen .btn-tx, #screen .row b, #screen .tabbar > button > span, #screen p, #screen small, #screen strong';
   for (const el of Array.from(document.querySelectorAll(fontSel))) {
     if (!visible(el)) continue;
     const txt = (el.innerText || el.textContent || '').trim();
