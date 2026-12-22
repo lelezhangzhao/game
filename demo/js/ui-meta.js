@@ -4,7 +4,9 @@ XY.MetaUI = (function () {
   const { btn, row, img, toast, page } = XY.UI;
   let lastPull = null;
   // 仅内存：最近一次扫荡（不写存档；初始 null 不渲染结果条，保 dungeon 视觉基线）
-  let lastSweep = null; // { id: 'garden'|'forge', diffIndex: 0|1|2, rewards: string[] }
+  let lastSweep = null; // { index: 0..11, rewards: string[] }
+  // 历练 3 段同页分段：null=自动默认段，0|1|2=用户选定（同页重绘，非第 2 跳）
+  let dungeonSeg = null;
 
   function icoTag(icon, glyph, cls) {
     return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, cls) : `<i class="ico3d${cls ? ' ' + cls : ''} ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
@@ -82,7 +84,7 @@ XY.MetaUI = (function () {
     const npcs = [
       { key: 'sign', glyph: '签', icon: 'sign', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
       { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
-      { key: 'goDungeon', glyph: '书', icon: 'dungeon', title: '说书人', sub: '五庄观 · 火焰山', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
+      { key: 'goDungeon', glyph: '书', icon: 'dungeon', title: '说书人', sub: '十二档 · 每十级一档', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
       { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '货郎', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
       { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女', sub: XY.Meta.unlocked(s, 'fashion') ? ('风华值 ' + XY.Fashion.glamour(s)) : '时装外观', need: XY.Meta.FEATURES.fashion, unlocked: XY.Meta.unlocked(s, 'fashion'), dot: false },
       { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙', sub: XY.Meta.unlocked(s, 'codex') ? ('图鉴 ' + m.codex.boss.length + '/81') : '西游图鉴', need: XY.Meta.FEATURES.codex, unlocked: XY.Meta.unlocked(s, 'codex'), dot: XY.Meta.unlocked(s, 'codex') && XY.Meta.codexInfo(s).milestones.some(x => x.can) }
@@ -258,18 +260,18 @@ XY.MetaUI = (function () {
     });
     return items.map(x => Array.isArray(x) ? x[0] + ' ×' + x[1] : x).join('、');
   }
-  function sweepText(d, df, rewards, left) {
-    return '上次扫荡 · ' + d.short + '·' + df.name + '：' + aggRewards(rewards) + '　今日剩余 ' + left + ' 次';
+  function sweepText(index, rewards, left) {
+    return '上次扫荡 · 第' + (index + 1) + '档：' + aggRewards(rewards) + '　今日剩余 ' + left + ' 次';
   }
   // 扫荡成功后的原地局部更新：不重建 .panel、不替换按钮节点。
   // 返回 false 时调用方回退 dungeonTab()（node 桩 / 结构异常）。
-  function patchSweepCard(d, df, r) {
+  function patchSweepCard(idx, r) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return false;
     const root = typeof document.getElementById === 'function' ? document.getElementById('screen') : null;
     if (!root || typeof root.querySelector !== 'function') return false;
-    const card = root.querySelector('.dw-card[data-dungeon="' + d.id + '"]');
+    const card = root.querySelector('.dw-card[data-dungeon="daily"]');
     if (!card) return false;
-    const row = card.querySelector('.diff-row[data-diff="' + d.id + '-' + df.index + '"]');
+    const row = card.querySelector('.diff-row[data-tier="' + idx + '"]');
     if (!row) return false;
     const canInsert = typeof row.insertAdjacentElement === 'function' ||
       (row.parentNode && typeof row.parentNode.insertBefore === 'function');
@@ -285,7 +287,7 @@ XY.MetaUI = (function () {
     strip.setAttribute('role', 'status');
     strip.setAttribute('aria-live', 'polite');
     strip.setAttribute('data-gx-keep', '');
-    strip.textContent = sweepText(d, df, r.rewards, r.left);
+    strip.textContent = sweepText(idx, r.rewards, r.left);
 
     const badge = card.querySelector('header .badge');
     const badgeHtml = (badge && XY.Glyph && XY.Glyph.render) ? XY.Glyph.render('今日剩余 ' + r.left + ' 次') : null;
@@ -308,51 +310,70 @@ XY.MetaUI = (function () {
     if (rootTop != null) root.scrollTop = rootTop;
     return true;
   }
-  function dungeonRewards(d, df) {
+  function dungeonRewards(df) {
     const out = [];
     if (df.silver) out.push(icoTag('exchange', '银', 'mini-ico') + XY.Glyph.mark(String(df.silver)));
-    if (df.charmChance) out.push(icoTag('charm', '符', 'mini-ico') + XY.Glyph.mark(String(Math.round(df.charmChance * 100))) + '%');
-    if (df.charms) out.push(icoTag('charm', '符', 'mini-ico') + '×' + df.charms);
+    if (df.charms) out.push(icoTag('charm', '符', 'mini-ico') + XY.Glyph.render('×') + XY.Glyph.mark(String(df.charms)));
     if (df.merit) out.push(icoTag('claim', '功', 'mini-ico') + XY.Glyph.mark(String(df.merit)));
     if (df.exp) out.push(icoTag('fate', '经', 'mini-ico') + XY.Glyph.mark(String(df.exp)));
+    // 装备 chip：首通必掉、第 12 档必掉，其余 50%（与 grantGear 同口径）
+    out.push(icoTag('bag', '装', 'mini-ico') + XY.Glyph.render('装备 ' + ((df.index === 11 || !df.cleared) ? 100 : 50) + '%'));
     return `<span class="reward-chips">${out.join('')}</span>`;
+  }
+  /* 返回键顺序：非默认段 → 默认段 → 山门（XY.UI.home） */
+  function tierBack() {
+    if (dungeonSeg != null && dungeonSeg !== XY.Dungeon.defaultSeg(state())) {
+      dungeonSeg = null;
+      dungeonTab();
+      return;
+    }
+    return XY.UI.home();
   }
   function dungeonTab() {
     const s = state();
-    const list = XY.Dungeon.list(s);
+    const d = XY.Dungeon.list(s)[0];
+    if (!d) return XY.UI.home();
     const actions = {};
-    const cards = list.map(d => {
-      if (!d.unlocked) {
-        return `<section class="dw-card locked"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render('未解锁')}</span></header>
-          <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details><div class="lock-note">${XY.Glyph.render(`通关第${d.unlock}难解锁 · 三档难度：凡 / 灵 / 仙`)}</div></section>`;
-      }
-      const rows = d.diffs.map(df => {
-        const key = d.id + '-' + df.index;
-        actions['fight-' + key] = () => XY.UI.startDungeon(d.id, df.index);
-        actions['sweep-' + key] = () => {
-          const r = XY.Dungeon.sweep(s, d.id, df.index);
-          if (!r.ok) return toast(r.msg);
-          lastSweep = { id: d.id, diffIndex: df.index, rewards: r.rewards };
-          let patched = false;
-          try { patched = patchSweepCard(d, df, r); } catch (e) { patched = false; }
-          if (!patched) dungeonTab();
-        };
-        const showRes = lastSweep && lastSweep.id === d.id && lastSweep.diffIndex === df.index;
-        const res = showRes
-          ? `<p class="dw-result" role="status" aria-live="polite" data-gx-keep>${sweepText(d, df, lastSweep.rewards, d.left)}</p>`
-          : '';
-        return `<div class="diff-row" data-diff="${key}">
-          <div><b>${XY.Glyph.render(`${df.name}难度 · Lv.${df.lv}`)}</b><small>${dungeonRewards(d, df)}${df.cleared ? ` · ${XY.Glyph.render('已首通')}` : ''}</small></div>
-          <button class="has-ico" data-do="fight-${key}" ${d.left > 0 ? '' : 'disabled'}>${btnIco('fight', '战')}<span class="btn-tx">${XY.Glyph.render('挑战')}</span></button>
-          <button class="has-ico" data-do="sweep-${key}" ${df.cleared && d.left > 0 ? '' : 'disabled'}>${btnIco('sweep', '扫')}<span class="btn-tx">${XY.Glyph.render('扫荡')}</span></button>
-        </div>${res}`;
-      }).join('');
-      return `<section class="dw-card" data-dungeon="${d.id}"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render(`今日剩余 ${d.left} 次`)}</span></header>
-        <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details>${rows}</section>`;
+    const strip = `<div class="meta-strip"><span>${XY.Glyph.render('日常副本')}</span><span>${XY.Glyph.render('每日 2 次 · 可累积 2 天')}</span></div>`;
+    const opts = { tab: 'dungeon', seal: '历练', back: tierBack, scene: 'dungeon', keepScroll: true };
+    if (!d.unlocked) {
+      const locked = `<section class="dw-card locked"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render('未解锁')}</span></header>
+        <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details>
+        <div class="lock-note">${XY.Glyph.render(`通关第${d.unlock}难解锁 · 十二档挑战：Lv.10 - Lv.120`)}</div></section>`;
+      metaPage('历练', strip + locked, actions, opts);
+      return;
+    }
+    const seg = dungeonSeg == null ? XY.Dungeon.defaultSeg(s) : dungeonSeg;
+    const segs = [0, 1, 2].map(i => {
+      actions['tier-seg-' + i] = () => { dungeonSeg = i; dungeonTab(); };
+      return `<button data-do="tier-seg-${i}" class="seg${i === seg ? ' on' : ''}" aria-pressed="${i === seg}">${XY.Glyph.render(`第${i * 4 + 1}至${i * 4 + 4}档`)}</button>`;
     }).join('');
-    const body = `<div class="meta-strip"><span>${XY.Glyph.render('日常副本')}</span><span>${XY.Glyph.render('每日 2 次 · 可累积 2 天')}</span></div>
-      ${cards}`;
-    metaPage('历练', body, actions, { tab: 'dungeon', seal: '历练', back: XY.UI.home, scene: 'dungeon', keepScroll: true });
+    const rows = d.diffs.filter(df => df.seg === seg).map(df => {
+      const i = df.index;
+      actions['fight-' + i] = () => XY.UI.startDungeon('daily', i);
+      actions['sweep-' + i] = () => {
+        const r = XY.Dungeon.sweep(s, 'daily', i);
+        if (!r.ok) return toast(r.msg);
+        lastSweep = { index: i, rewards: r.rewards };
+        let patched = false;
+        try { patched = patchSweepCard(i, r); } catch (e) { patched = false; }
+        if (!patched) dungeonTab();
+      };
+      const res = lastSweep && lastSweep.index === i
+        ? `<p class="dw-result" role="status" aria-live="polite" data-gx-keep>${sweepText(i, lastSweep.rewards, d.left)}</p>`
+        : '';
+      const fightOff = !(d.left > 0 && !df.lvLocked);
+      const sweepOff = !(df.cleared && d.left > 0 && !df.lvLocked);
+      return `<div class="diff-row" data-tier="${i}">
+          <div><b>${XY.Glyph.render(`${df.name} · Lv.${df.lv}`)}</b><small>${dungeonRewards(df)}${df.cleared ? ` · ${XY.Glyph.render('已首通')}` : ''}</small></div>
+          <button class="has-ico" data-do="fight-${i}"${fightOff ? ' disabled' : ''}>${btnIco('fight', '战')}<span class="btn-tx">${XY.Glyph.render('挑战')}</span></button>
+          <button class="has-ico" data-do="sweep-${i}"${sweepOff ? ' disabled' : ''}>${btnIco('sweep', '扫')}<span class="btn-tx">${XY.Glyph.render('扫荡')}</span></button>
+        </div>${res}`;
+    }).join('');
+    const card = `<section class="dw-card" data-dungeon="daily"><header><h3>${XY.Glyph.render(d.name)}</h3><span class="badge">${XY.Glyph.render(`今日剩余 ${d.left} 次`)}</span></header>
+      <details class="fold dw-desc"><summary>${XY.Glyph.render('副本说明')}</summary><p data-gx-keep>${d.desc}</p></details>${rows}</section>`;
+    const body = strip + `<div class="tier-seg" role="tablist">${segs}</div>` + card;
+    metaPage('历练', body, actions, opts);
   }
 
   function dungeonWin() {
@@ -361,14 +382,16 @@ XY.MetaUI = (function () {
     if (!run || run.kind !== 'dungeon') return dungeonTab();
     const id = run.dungeon, diff = run.diff;
     const def = XY.Dungeon.get(id);
-    const df = def && def.diffs[diff];
+    const idx = XY.Dungeon.tierIndex(diff);
+    const df = def && idx >= 0 ? def.diffs[idx] : null;
     const lvBefore = s.level || 1;
     const res = XY.Dungeon.finish(s, id, diff, true);
     s.run = null;
     XY.State.save();
     const rewards = res.ok ? res.rewards : [];
-    const left = res.left != null ? res.left : XY.Dungeon.leftOf(s, id);
-    const body = `<div class="center"><h2>${XY.Glyph.render(`${def ? def.name : '副本'} · ${df ? df.name + '难度' : ''}`)}</h2><p data-gx-keep>${res.ok ? (res.first ? '首次通关！已解锁该难度扫荡。' : '历练完成，奖励已入行囊。') : (res.msg || '奖励结算异常')}</p></div>
+    const left = res.left != null ? res.left : XY.Dungeon.leftOf(s);
+    const title = (def ? def.name : '说书人 · 历练') + (df ? ` · ${df.name} · Lv.${df.lv}` : '');
+    const body = `<div class="center"><h2>${XY.Glyph.render(title)}</h2><p data-gx-keep>${res.ok ? (res.first ? '首次通关！已解锁该档扫荡。' : '历练完成，奖励已入行囊。') : (res.msg || '奖励结算异常')}</p></div>
       ${row('获得奖励', rewards.length ? rewards.join('、') : '无')}
       ${row('当前等级', 'Lv.' + (s.level || 1) + ((s.level || 1) > lvBefore ? ' · 升级！' : ''))}
       ${row('今日剩余次数', left + ' 次')}
@@ -376,7 +399,8 @@ XY.MetaUI = (function () {
     metaPage('历练告捷', body, {
       again: () => {
         s.run = null;
-        XY.UI.startDungeon(id, diff);
+        if (idx < 0) return dungeonTab();
+        XY.UI.startDungeon('daily', idx);
       }
     }, {
       back: dungeonTab, tab: 'dungeon', seal: '告捷', scene: 'dungeonWin',
@@ -390,14 +414,16 @@ XY.MetaUI = (function () {
     const id = run && run.kind === 'dungeon' ? run.dungeon : null;
     const diff = run ? run.diff : 0;
     const def = id && XY.Dungeon.get(id);
-    const df = def && def.diffs[diff];
+    const idx = XY.Dungeon.tierIndex(diff);
+    const df = def && idx >= 0 ? def.diffs[idx] : null;
+    const title = (def ? def.name : '说书人 · 历练') + (df ? ` · ${df.name} · Lv.${df.lv}` : '');
     s.run = null;
     XY.State.save();
-    const body = `<div class="center"><h2>${XY.Glyph.render(`${def ? def.name : '副本'} · ${df ? df.name + '难度' : ''}`)}</h2><p data-gx-keep>挑战失败，次数未扣除。</p></div>
-      <section class="card"><h3>${XY.Glyph.render('无惩罚重来')}</h3><p data-gx-keep>副本只在通关时消耗次数。可重新挑战，或返回历练页换一档难度。</p></section>`;
+    const body = `<div class="center"><h2>${XY.Glyph.render(title)}</h2><p data-gx-keep>挑战失败，次数未扣除。</p></div>
+      <section class="card"><h3>${XY.Glyph.render('无惩罚重来')}</h3><p data-gx-keep>副本只在通关时消耗次数。可重新挑战，或返回历练页换一档。</p></section>`;
     metaPage('副本中断', body, {
       retry: () => {
-        if (id != null) XY.UI.startDungeon(id, diff);
+        if (idx >= 0) XY.UI.startDungeon('daily', idx);
         else dungeonTab();
       }
     }, {
@@ -618,7 +644,7 @@ XY.MetaUI = (function () {
     if (!s) return XY.UI.home();
     XY.Meta.tick(s);
     if (name === 'inn') return inn();
-    if (name === 'dungeon') return dungeonTab();
+    if (name === 'dungeon') { dungeonSeg = null; return dungeonTab(); }
     if (name === 'world') return world();
     return XY.UI.home();
   }
