@@ -136,7 +136,7 @@ assert.match(screen.innerHTML, /历练/);
 assert.ok(screen.innerHTML.includes('data-do="sweep-garden-0"'));
 const silverBeforeSweep = s.silver;
 click('sweep-garden-0');
-assert.match(toast.textContent, /扫荡完成/);
+assert.match(screen.innerHTML, /class="dw-result"[^>]*>上次扫荡 · 人参果园·凡：/);
 assert.ok(s.silver >= silverBeforeSweep + 4000);
 
 // 副本失败不扣次数。

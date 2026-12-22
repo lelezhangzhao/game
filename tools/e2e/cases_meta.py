@@ -117,7 +117,7 @@ def inn_rich_sign_offline(h):
     h.expect_eq(s["stage"], 28, "跳转后关卡")
 
 
-@case("activity_week", "rich_week", "日常宝箱、周常任务、周宝箱逐一领取与一键领取")
+@case("activity_week", "rich_week", "日常宝箱、周常任务、周宝箱逐一领取与无奖励时一键领取禁用")
 def activity_week(h):
     h.click("do:tab:inn", settle=0.1)
     h.wait_title("客栈")
@@ -202,9 +202,8 @@ def activity_week(h):
         "周常领取记录",
     )
 
-    h.click("do:claimAll", settle=0.08)
-    h.expect_toast("暂无可领取奖励")
-    clear_toast(h)
+    h.expect_eq(btn_disabled(h, "do:claimAll"), True, "无奖励时一键领取禁用")
+    h.click_disabled("do:claimAll", check_state=True)
     for key in ("do:chest-30", "do:weekChest", "do:task-clear15"):
         h.click_disabled(key, check_state=True)
 
@@ -574,7 +573,7 @@ def codex81(h):
     h.wait_title("一路向西")
 
 
-@case("dungeon_sweep", "rich", "历练页副本扫荡与次数、奖励、活动记录")
+@case("dungeon_sweep", "rich", "历练页副本扫荡原地结果条与次数、奖励、活动记录")
 def dungeon_sweep(h):
     h.wait_title("一路向西")
     h.click("do:tab:dungeon", settle=0.1)
@@ -585,7 +584,7 @@ def dungeon_sweep(h):
     h.set_random(0.99)
 
     h.click("do:sweep-garden-0", settle=0.1)
-    h.expect_toast("扫荡完成 · 银两 +4000、经验 +200")
+    h.expect_eq(inner_text(h, ".dw-result"), "上次扫荡 · 人参果园·凡：银两 +4000、经验 +200　今日剩余 1 次", "果园扫荡行内结果")
     s = h.state()
     d = s["meta"]["dungeon"]
     h.expect_eq(s["silver"], 54000, "果园扫荡银两")
@@ -597,7 +596,7 @@ def dungeon_sweep(h):
     h.expect_eq(_texts(h, ".dw-card .badge")[0], "今日剩余 1 次", "果园次数徽章")
 
     h.click("do:sweep-forge-0", settle=0.1)
-    h.expect_toast("扫荡完成 · 强化符 20% ×1、强化符 20% ×1、功德 +40、经验 +300")
+    h.expect_eq(inner_text(h, ".dw-result"), "上次扫荡 · 炼器坊·凡：强化符 20% ×2、功德 +40、经验 +300　今日剩余 1 次", "炼器坊扫荡行内结果")
     s = h.state()
     d = s["meta"]["dungeon"]
     h.expect_eq(s["meta"]["merit"], 540, "炼器坊扫荡功德")
