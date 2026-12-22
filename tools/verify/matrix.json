@@ -29,7 +29,7 @@
      "budget_s": 20, "timeout_s": 120},
     {"id": "node:ring", "title": "技能环回归", "cmd": ["node", "tools/ring-test.js"],
      "areas": ["display", "foundation"],
-     "paths": ["demo/js/field.js", "demo/js/battle.js", "demo/js/skills.js"],
+     "paths": ["demo/js/field.js", "demo/js/battle.js", "demo/js/skills.js", "demo/js/audio.js", "demo/js/data.js"],
      "budget_s": 10, "timeout_s": 120},
     {"id": "node:support", "title": "辅助/支援回归", "cmd": ["node", "tools/support-test.js"],
      "areas": ["playability", "foundation"],

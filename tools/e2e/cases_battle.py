@@ -8,7 +8,7 @@ from .cases import (
     wait_text, wait_title, btn_disabled, pick_select,
 )
 
-# 贴圈/视觉外廓截图证据目录（与 cases_3d.py 的 3d_frame_a/b.png 同目录，不入库）
+# 贴圈/视觉居中截图证据目录（与 cases_3d.py 的 3d_frame_a/b.png 同目录，不入库）
 ARTIFACT_DIR = Path(__file__).resolve().parents[2] / ".artifacts" / "button-e2e" / "visual" / "current"
 
 
@@ -93,31 +93,54 @@ def _wait_ring_tangent(h, snap_key, tag, timeout=10000):
 
 
 def _visual_outside_js(snap_key, mode):
-    """视觉外廓不越圈（AC-1/AC-2/AC-4/AC-5）：foeViews 全部
-    gap = hypot(V−C) − (1.04*Rpx + V.r) ≥ −0.5 且 ≥1 只贴圈 |gap| ≤ 2.5（3D ≤ 3.5）；
-    foeRings 的 seq 被 foeViews 全覆盖；3D 另验同帧 Field3D.views() 与 foeViews 逐项一致
-    （|Δ| ≤ 1e-6）且投影外接盒四至 / 8 角点到圈心 ≥ 1.04*Rpx − 1.0（快照存相对 Rvis 余量）。"""
-    xtol = 3.5 if mode == "3d" else 2.5
+    """怪物视觉居中于自身碰撞圆且随自身 rpx 缩放（AC-1/AC-2/AC-4/AC-5，替代旧 1.04*Rpx 外推口径）：
+    - foeViews 每项 {seq,kind,fake,x,y,r} 字段合法（r>0）、kind 不为 scroll（scroll 不入 views）；
+    - 非 fake 视图 seq 必在 foeRings（即非 fake 且非 scroll 的怪）、fake 视图 seq 不在 foeRings；
+    - 视口 x 对齐：|v.x − fr.x| ≤ 1px；非飞行 |v.y − fr.y| ≤ 0.035*fr.r（lift=±0.018d，d≤1.8*rpx）；
+      飞行 0 < fr.y − v.y ≤ 0.40*fr.r（lift∈[.11,.21]，d≤1.8*rpx → ≤0.378*rpx）；
+    - 视觉半径随自身 rpx 缩放：v.r ≤ 1.62*fr.r（r2d=max((k+.15)d, shadowR) 上界）；
+    - 3D：视图 x/y 为投影外接盒中心（m.mx/m.my）而非 gx/gy，故不做 x/y 对齐断言；
+      只验同帧 Field3D.views() 与 foeViews 逐项一致（|Δ| ≤ 1e-6）且四至/16 角点有限。"""
     is3d = "true" if mode == "3d" else "false"
     return (
         "() => { const i = XY.Field.info();"
         " if (!i || !i.ring || !i.view || !(i.view.w > 0 && i.view.h > 0)"
         " || !Array.isArray(i.foeViews) || !i.foeViews.length || !Array.isArray(i.foeRings)) return false;"
-        " const W = i.view.w, H = i.view.h, Rpx = i.ring.r * W / 100;"
-        " const Cx = i.ring.x * W / 100, Cy = i.ring.y * H / 100, Rvis = 1.04 * Rpx;"
+        " const W = i.view.w, H = i.view.h;"
         " const num = x => typeof x === 'number' && Number.isFinite(x);"
         " const fv = i.foeViews;"
         " if (!fv.every(v => Number.isInteger(v.seq) && typeof v.kind === 'string' && typeof v.fake === 'boolean'"
         "   && num(v.x) && num(v.y) && num(v.r) && v.r > 0)) return false;"
-        " const gaps = fv.map(v => Math.hypot(v.x - Cx, v.y - Cy) - (Rvis + v.r));"
-        " if (!gaps.every(g => num(g) && g >= -0.5)) return false;"
-        " const minGap = Math.min(...gaps), tangent = Math.min(...gaps.map(g => Math.abs(g)));"
-        " if (!(tangent <= %(xtol)s)) return false;"
-        " const seqSet = new Set(fv.map(v => v.seq));"
-        " if (!i.foeRings.every(f => seqSet.has(f.seq))) return false;"
-        " const snap = { n: fv.length, minGap, tangent, foRings: i.foeRings.length,"
-        "   fakes: fv.filter(v => v.fake).length, viewsN: 0, viewsMatch: false,"
-        "   minBox: 0, minCorner: 0, r: i.ring.r, w: W, h: H };"
+        " if (!i.foeRings.every(f => Number.isInteger(f.seq) && num(f.x) && num(f.y) && num(f.r) && f.r > 0)) return false;"
+        " const rings = new Map(i.foeRings.map(f => [f.seq, f]));"
+        " const snap = { n: fv.length, foRings: i.foeRings.length, fakeN: fv.filter(v => v.fake).length,"
+        "   scrollViews: fv.filter(v => v.kind === 'scroll').length, fakeInRings: 0, nonFakeMissing: 0,"
+        "   flyingN: 0, maxDx: 0, maxDyRatio: 0, flyMinRatio: 0, flyMaxRatio: 0, maxRRatio: 0,"
+        "   viewsN: 0, viewsMatch: false, maxR3Ratio: 0, cornersN: 0, r: i.ring.r, w: W, h: H };"
+        " for (const v of fv) {"
+        "   const f = rings.get(v.seq);"
+        "   if (v.fake) { if (f) snap.fakeInRings++; continue; }"
+        "   if (!f) { snap.nonFakeMissing++; continue; }"
+        "   const ratio = v.r / f.r;"
+        "   if (ratio > snap.maxRRatio) snap.maxRRatio = ratio;"
+        "   if (%(is3d)s) continue;"
+        "   const dx = Math.abs(v.x - f.x);"
+        "   if (dx > snap.maxDx) snap.maxDx = dx;"
+        "   if (!(dx <= 1)) return false;"
+        "   if (!(ratio <= 1.62 + 1e-9)) return false;"
+        "   if (v.kind === 'flying') {"
+        "     const dr = (f.y - v.y) / f.r;"
+        "     if (!(dr > 0) || !(dr <= 0.40 + 1e-9)) return false;"
+        "     snap.flyingN++;"
+        "     if (!snap.flyMinRatio || dr < snap.flyMinRatio) snap.flyMinRatio = dr;"
+        "     if (dr > snap.flyMaxRatio) snap.flyMaxRatio = dr;"
+        "   } else {"
+        "     const dr = Math.abs(v.y - f.y) / f.r;"
+        "     if (dr > snap.maxDyRatio) snap.maxDyRatio = dr;"
+        "     if (!(dr <= 0.035 + 1e-9)) return false;"
+        "   }"
+        " }"
+        " if (snap.scrollViews || snap.fakeInRings || snap.nonFakeMissing) return false;"
         " if (%(is3d)s) {"
         "   const vs = XY.Field3D.views();"
         "   if (!Array.isArray(vs) || vs.length !== fv.length) return false;"
@@ -126,54 +149,51 @@ def _visual_outside_js(snap_key, mode):
         "       && Math.abs(r.x - v.x) <= 1e-6 && Math.abs(r.y - v.y) <= 1e-6 && Math.abs(r.r - v.r) <= 1e-6"
         "       && num(r.minX) && num(r.maxX) && num(r.minY) && num(r.maxY)"
         "       && Array.isArray(r.corners) && r.corners.length === 16 && r.corners.every(num); })) return false;"
-        "   let minBox = Infinity, minCorner = Infinity;"
-        "   for (const r of vs) {"
-        "     const qx = Math.max(r.minX, Math.min(Cx, r.maxX)), qy = Math.max(r.minY, Math.min(Cy, r.maxY));"
-        "     minBox = Math.min(minBox, Math.hypot(Cx - qx, Cy - qy));"
-        "     for (let c = 0; c < 16; c += 2) minCorner = Math.min(minCorner, Math.hypot(r.corners[c] - Cx, r.corners[c + 1] - Cy));"
-        "   }"
-        "   minBox -= Rvis; minCorner -= Rvis;"
-        "   if (!(minBox >= -1.0 && minCorner >= -1.0)) return false;"
-        "   snap.viewsN = vs.length; snap.viewsMatch = true;"
-        "   snap.minBox = minBox; snap.minCorner = minCorner;"
+        "   const ringsAll = new Map(i.foeRings.map(f => [f.seq, f]));"
+        "   for (const r of vs) { const f = ringsAll.get(r.seq); if (f && f.r > 0 && r.r / f.r > snap.maxR3Ratio) snap.maxR3Ratio = r.r / f.r; }"
+        "   snap.viewsN = vs.length; snap.viewsMatch = true; snap.cornersN = vs.length * 16;"
         " }"
         " window[%(key)s] = snap; return true; }"
-    ) % {"xtol": xtol, "is3d": is3d, "key": json.dumps(snap_key)}
+    ) % {"is3d": is3d, "key": json.dumps(snap_key)}
 
 
 def _wait_visual_outside(h, snap_key, tag, mode="2d", timeout=10000):
     h.wait_js(
         _visual_outside_js(snap_key, mode),
         timeout=timeout,
-        label="%s视觉外廓不越圈：gap≥−0.5 且 ≥1 只贴圈（%s）" % (tag, mode),
+        label="%s视觉居中于自身碰撞圆且随 rpx 缩放（%s）" % (tag, mode),
     )
     snap = h.js("() => window[%s]" % json.dumps(snap_key))
-    print("    [visual] %s视觉外廓快照: %s" % (tag, json.dumps(snap, ensure_ascii=False)))
+    print("    [visual] %s视觉居中快照: %s" % (tag, json.dumps(snap, ensure_ascii=False)))
     h.expect(
-        snap is not None and snap["minGap"] >= -0.5,
-        "%s视觉外廓：全部怪 gap = hypot(V−C) − (1.04*Rpx + r) ≥ −0.5（快照 %r）" % (tag, snap),
+        snap is not None and snap["scrollViews"] == 0 and snap["nonFakeMissing"] == 0 and snap["fakeInRings"] == 0,
+        "%s视觉覆盖：scroll 不入 foeViews、非 fake 视图 seq 全在 foeRings、fake 不入 foeRings（快照 %r）" % (tag, snap),
     )
     if mode == "3d":
         h.expect(
-            snap is not None and snap["tangent"] <= 3.5,
-            "%s视觉外廓贴圈：≥1 只 |gap| ≤ 3.5（快照 %r）" % (tag, snap),
-        )
-        h.expect(
             snap is not None and snap["viewsN"] == snap["n"] and snap["viewsMatch"] is True,
-            "%s视觉外廓同帧：Field3D.views() 与 foeViews 项数/seq/kind/fake/x/y/r 一致（快照 %r）" % (tag, snap),
+            "%s视觉同帧：Field3D.views() 与 foeViews 项数/seq/kind/fake/x/y/r 一致（快照 %r）" % (tag, snap),
         )
         h.expect(
-            snap is not None and snap["minBox"] >= -1.0 and snap["minCorner"] >= -1.0,
-            "%s投影外廓：外接盒四至/8 角点到圈心 ≥ 1.04*Rpx−1.0（余量快照 %r）" % (tag, snap),
+            snap is not None and snap["cornersN"] == snap["viewsN"] * 16 and snap["viewsN"] >= 1,
+            "%s投影外廓：views 每项外接盒四至/16 角点均为有限数（快照 %r）" % (tag, snap),
         )
     else:
         h.expect(
-            snap is not None and snap["tangent"] <= 2.5,
-            "%s视觉外廓贴圈：≥1 只 |gap| ≤ 2.5（快照 %r）" % (tag, snap),
+            snap is not None and snap["maxDx"] <= 1.0,
+            "%s视觉居中：|v.x − foeRings.x| ≤ 1px（快照 %r）" % (tag, snap),
         )
         h.expect(
-            snap is not None and snap["n"] >= snap["foRings"],
-            "%s视觉外廓覆盖：foeViews 项数 ≥ foeRings（快照 %r）" % (tag, snap),
+            snap is not None and snap["maxDyRatio"] <= 0.035,
+            "%s视觉居中：非飞行 |v.y − foeRings.y| ≤ 0.035*rpx（快照 %r）" % (tag, snap),
+        )
+        h.expect(
+            snap is not None and snap["flyingN"] >= 0 and snap["flyMaxRatio"] <= 0.40,
+            "%s视觉居中：飞行 0 < (gy − v.y) ≤ 0.40*rpx（快照 %r）" % (tag, snap),
+        )
+        h.expect(
+            snap is not None and snap["maxRRatio"] <= 1.62,
+            "%s视觉缩放：v.r ≤ 1.62*rpx（快照 %r）" % (tag, snap),
         )
 
 
@@ -638,7 +658,7 @@ def battle_3d_smoke(h):
     h.expect_eq(label_of(h, "do:speed"), "× 2", "3D 下倍速按钮可用")
     # 3D 下血圈=碰撞圆外切（AC-1/AC-10）：用 XY.Field.info() 的 foeRings，条件等待至稳定贴圈帧
     _wait_ring_tangent(h, "__ringSnap3d", "3D ", timeout=12000)
-    # 3D 视觉外廓：同帧 Field3D.views() 投影外接盒/角点不越 1.04*Rpx；贴圈截图 + glError
+    # 3D 视觉居中：同帧 Field3D.views() 与 foeViews 逐项一致、投影外接盒四至/16 角点有限；贴圈截图 + glError
     _wait_visual_outside(h, "__viewSnap3d", "3D ", "3d")
     _save_ground_shot(h, "ring_3d_tangent.png")
     h.expect_eq(h.js("() => XY.Field3D.info().glError"), 0, "3D 外廓帧 glError 为 0")
@@ -670,15 +690,33 @@ def battle_3d_smoke(h):
 @case("battle_ring", "battle_full", "护法圈：Field.info 圈参数/画布叠层、血圈外切、日志伤害、甘露扩圈与 legend 提示", timeout=15000)
 def battle_ring(h):
     h.wait_title("一路向西")
+    # 记录 XY.Sound.play 调用（无头环境 audio_stub 不产生音频节点，但 play 调用仍发生）：
+    # 记录在包装层完成，不依赖音效开关 ON（battle 的 sound() 先于 audio 静音早退）。
+    wrapped = h.js("""() => {
+      window.__soundLog = []; window.__ding = [];
+      const S = window.XY && XY.Sound;
+      if (S && !S.__qaWrapped) {
+        const orig = S.play;
+        S.play = function (name, v, o) {
+          const rec = { name: name, v: v, p: o && o.pitch };
+          window.__soundLog.push(rec);
+          if (name === 'ringDing') window.__ding.push(rec);
+          return orig.apply(this, arguments);
+        };
+        S.__qaWrapped = true;
+      }
+      return !!(S && S.__qaWrapped);
+    }""")
+    h.expect_eq(wrapped, True, "已包装 XY.Sound.play 记录 ringDing 调用")
     h.click("do:prepare", settle=0.1)
     h.wait_title("西梁女国 · 战前")
     h.click("do:enter", settle=0.1)
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.wait_js(
         "() => { const i = XY.Field.info();"
-        " return !!i && !!i.ring && i.ring.r >= 32 && i.ring.x > 0 && i.ring.y > 0"
+        " return !!i && !!i.ring && i.ring.r >= 24 && i.ring.x > 0 && i.ring.y > 0"
         " && !!i.view && i.view.w > 0 && i.view.h > 0 && !!i.foeRings && i.foeRings.length >= 1; }",
-        label="护法圈 info 初始可用（view.w/h>0、foeRings≥1）",
+        label="护法圈 info 初始可用（r≥24、view.w/h>0、foeRings≥1）",
     )
     info = h.js(
         "() => { const i = XY.Field.info(); return { over: i.over, mode: i.mode, renderer: !!i.renderer, canvas: i.canvas }; }"
@@ -695,9 +733,19 @@ def battle_ring(h):
 
     # 血圈=碰撞圆外切（AC-1）：条件等待至稳定贴圈帧（全部外切 + 至少 1 只贴圈）
     _wait_ring_tangent(h, "__ringSnap", "", timeout=10000)
-    # 视觉外廓不越圈（AC-1/AC-2）：1.04*Rpx 视觉半径 + 贴圈帧截图留证
+    # 视觉居中于自身碰撞圆且随 rpx 缩放（AC-1/AC-2）：贴圈帧截图留证
     _wait_visual_outside(h, "__viewSnap", "", "2d")
     _save_ground_shot(h, "ring_2d_tangent.png")
+    # 触圈叮噹声：贴圈帧前后至少 1 次 ringDing，音量/音高在约定范围（pitch clamp [0.5,2]）
+    h.wait_js("() => Array.isArray(window.__ding) && window.__ding.length >= 1", timeout=4000, label="触圈叮噹声 ringDing 至少 1 次")
+    dings = h.js("() => window.__ding")
+    print("    [audio] 2D 触圈叮噹调用记录: %s" % json.dumps(dings, ensure_ascii=False))
+    h.expect(
+        isinstance(dings, list) and len(dings) >= 1
+        and all(d.get("v") in (0.85, 1.0, 1.1) for d in dings)
+        and all(isinstance(d.get("p"), (int, float)) and 0.5 <= d["p"] <= 2.0 for d in dings),
+        "触圈叮噹声：v∈{0.85,1.0,1.1} 且 pitch∈[0.5,2]（记录 %r）" % (dings,),
+    )
 
     h.wait_js(
         "() => { const el = document.querySelector('.bt-log'); return !!el && /伤 [1-9]/.test(el.textContent); }",
@@ -711,10 +759,10 @@ def battle_ring(h):
     h.click("do:skill@0", settle=0.02)
     h.wait_js(
         "() => { const i = XY.Field.info(); const l = document.querySelector('.bt-legend');"
-        " return !!i && !!i.ring && i.ring.r >= 41.59 && !!l && l.textContent.includes('甘露'); }",
+        " return !!i && !!i.ring && i.ring.r >= 31.19 && !!l && l.textContent.includes('甘露'); }",
         timeout=4000,
-        label="甘露后护法圈扩大（0.25s 坡道走满 r>=41.59）且 legend 提示",
+        label="甘露后护法圈扩大（0.25s 坡道走满 r>=31.19，实际 31.2）且 legend 提示",
     )
-    # 视觉外廓整合（AC-2）：点 foeViews 视觉中心（而非逻辑点/血圈）即可集火
+    # 视觉居中整合（AC-2）：点 foeViews 视觉中心（而非逻辑点/血圈）即可集火
     picked = _pick_visual_center(h)
     h.expect_in("集火·", picked, "2D 视觉中心点击可集火选中")

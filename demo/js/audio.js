@@ -1,5 +1,5 @@
 /* 程序化音效：WebAudio 实时合成，无音频资源文件
- * 用法：XY.Sound.play('hit'|'crit'|'hurt'|'cast'|'ult'|'kill'|'roar'|'death'|'upgrade'|'upgradeBig')
+ * 用法：XY.Sound.play('hit'|'crit'|'hurt'|'cast'|'ult'|'kill'|'roar'|'death'|'upgrade'|'upgradeBig'|'ringDing', vol, { pitch })
  * 静音：?sound=0 或 XY.Sound.setOn(false)；移动端需在首次手势后 unlock()
  */
 XY.Sound = (function () {
@@ -78,7 +78,7 @@ XY.Sound = (function () {
     return true;
   }
 
-  function play(name, v) {
+  function play(name, v, o) {
     if (!ON) return;
     var vol = v != null ? v : 1;
     if (name === 'hit') {
@@ -122,6 +122,15 @@ XY.Sound = (function () {
       tone(130, 70, 0.45, 'square', 0.05 * vol, 0.02);
     } else if (name === 'death') {
       tone(300, 90, 0.35, 'sine', 0.10 * vol);
+    } else if (name === 'ringDing') {
+      if (!throttle('ringDing', 80)) return;
+      var pt = o && Number.isFinite(o.pitch) && o.pitch > 0 ? Math.min(2, Math.max(0.5, o.pitch)) : 1;
+      hiss(3600 * pt, 3.2, 0.035, 0.05 * vol);
+      tone(2100 * pt, 1760 * pt, 0.30, 'sine', 0.11 * vol);
+      tone(3150 * pt, 2700 * pt, 0.15, 'sine', 0.045 * vol);
+      tone(1180 * pt, 990 * pt, 0.42, 'triangle', 0.09 * vol, 0.07);
+      tone(590 * pt, 480 * pt, 0.20, 'sine', 0.045 * vol, 0.07);
+      tone(150, 58, 0.09, 'sine', 0.12 * vol);
     }
   }
 

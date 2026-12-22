@@ -20,19 +20,13 @@ XY.Field = (function () {
   const clamp = x => Math.min(1,Math.max(0,x));
   // 怪物半径（屏宽 %）：与 battle 同源读 XY.foeR；无 data.js（effect-test 等）时本地回退同值。
   const foeR = k => (typeof XY.foeR === 'function') ? XY.foeR(k) : (k === 'elite' ? 5.04 : k === 'boss' ? 6.0 : 3.6);
-  // 视觉外廓避让（v0.4.30）：Rvis=1.04*Rpx；K2D 为图集裁剪包络系数，表外未知取裁剪框对角上界。
-  const RING_VIS = 1.04, K_UNKNOWN = 0.71;
+  // 怪物视觉居中于自身碰撞圆：身高上限 = FOE_D_K × 自身碰撞圆半径；K2D 为图集裁剪包络系数，表外未知取裁剪框对角上界。
+  const FOE_D_K = 1.8, K_UNKNOWN = 0.71;
   const K2D = {
     normal:.44, armor:.44, resist:.44, hexer:.44, breaker:.44,
     assassin:.47, bone:.47, ranged:.42, flying:.52, elite:.52, boss:.52,
     healer:.54, summoner:.54, tang:.54, wukong:.51, bajie:.57, sha:.59, scroll:.40
   };
-  const SEQ_DIR = [0, 0];
-  function seqAngle(seq) {
-    const k = Math.abs(Math.floor(seq)) % 16, a = (k + .5) * TAU / 16;
-    SEQ_DIR[0] = Math.cos(a); SEQ_DIR[1] = Math.sin(a);
-    return SEQ_DIR;
-  }
   let ghostRpx = 0;
   const touchFx = new Map();
 
@@ -457,7 +451,7 @@ XY.Field = (function () {
     // tick 圈闪（相位前 0.22s）与半径残影（扩圈显内圈拖影、到期缩圈保留旧大圈）；复用 seal 帧，不新增印章。
     const tk=(XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5, ph=s.t%tk;
     if(ph<.22){ const q=1-ph/.22, tw=Rpx*2.323*(1+.02*q); blit('seal',cx,cy,tw,tw,.18*q,t*.38,0xfff0c0); }
-    ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+24);
+    ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
     const dg=Math.abs(ghostRpx-Rpx);
     if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
     if(form&&RING_FSTAMP[form]){
@@ -821,27 +815,15 @@ XY.Field = (function () {
     }
   }
 
-  // 视觉外廓避让（2D）：图集裁剪包络 r2d 与护法圈径向避让（Rvis=1.04*Rpx），写 vx/vy/vr、跟随点与 2D foeViews。
+  // 怪物视觉居中于自身碰撞圆（2D）：图集裁剪包络 r2d 与投影外廓；无径向外推，写 vx/vy/vr、跟随点与 2D foeViews。
   function planVisuals(units, s) {
-    const ringOn = !!(s.ringC && s.ringR != null);
-    const Cx = ringOn ? s.ringC.x * width / 100 : 0, Cy = ringOn ? s.ringC.y * height / 100 : 0;
-    const Rvis = ringOn ? RING_VIS * (s.ringR * width / 100) : 0;
     const views = [];
     for (const p of units) {
       const u = p.u, d = p.d, k = Object.prototype.hasOwnProperty.call(K2D, p.rawKind) ? K2D[p.rawKind] : K_UNKNOWN;
       const ws = Math.min(d * .87, p.rpx * 1.9), hs = Math.min(d * .29, p.rpx * .55);
       const shadowR = u.fake ? 0 : Math.hypot(ws / 2, d * (.34 + p.lift) + hs / 2);
       const r2d = Math.max((k + .15) * d, shadowR);
-      const V0x = p.gx, V0y = p.gy - d * p.lift;
-      let vx = V0x, vy = V0y;
-      if (ringOn && !p.ally && u.kind !== 'scroll') {
-        const dx = V0x - Cx, dy = V0y - Cy, dist = Math.hypot(dx, dy);
-        let ux, uy;
-        if (dist > 1e-6 && isFinite(dist)) { ux = dx / dist; uy = dy / dist; }
-        else { const a = seqAngle(p.seq); ux = a[0]; uy = a[1]; }
-        const push = Math.max(0, Rvis + r2d - dist);
-        vx = V0x + ux * push; vy = V0y + uy * push;
-      }
+      const vx = p.gx, vy = p.gy - d * p.lift;
       p.vx = vx; p.vy = vy; p.vr = r2d;
       p.cx = vx + p.wx; p.cy = vy;
       p.sx = p.ally ? p.x : vx;
@@ -876,16 +858,18 @@ XY.Field = (function () {
     function place(u,i,ally) {
       if (!(u.hp>0)) return;
       let x=u.x,y=u.y;
+      x=x*width/100; y=y*height/100;
+      const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
       const copy=!ally && s.copies;
       const rawKind=ally?u.id:copy?'bone':u.portrait||u.kind;
       const scale=Math.min(.76,3.8/Math.sqrt(s.foes.length));
       const factor=ally?1:copy||rawKind==='boss'?1.32:rawKind==='elite'?scale*1.4:rawKind==='scroll'?1:scale;
       const seq=Number.isFinite(u.seq)?u.seq:(ally?-4+i:1000+i);
-      const d=size*factor, dir=ally?1:-1, wave=Math.sin(t*4+seq*2.43);
+      const d0=size*factor;
+      const d=(!ally && u.kind!=='scroll')?Math.min(d0,FOE_D_K*rpx):d0;
+      const dir=ally?1:-1, wave=Math.sin(t*4+seq*2.43);
       const hit=clamp((u.hitUntil-t)/.18)||0, attack=clamp((u.attackUntil-t)/.24)||0;
       const lift=rawKind==='flying'?.16+.05*wave:.018*wave;
-      x=x*width/100; y=y*height/100;
-      const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
       const swing=d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08);
       units.push({u,ally,seq,rawKind,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
         cx:gx+swing,cy:gy-d*lift});

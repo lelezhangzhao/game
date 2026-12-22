@@ -45,14 +45,34 @@ assert.ok(field3dSrc.includes('perfNow'), 'field3d.js 应使用 perfNow 计时 f
 assert.match(field3dSrc, /!active\s*\)\s*return null/, 'info() 非 active 时应返回 null');
 assert.ok(field3dSrc.includes('pixelWidth: canvas ? canvas.width : 0'), 'pixelWidth 应读取 canvas.width');
 assert.ok(field3dSrc.includes('pixelHeight: canvas ? canvas.height : 0'), 'pixelHeight 应读取 canvas.height');
-// 视觉外廓（v0.4.30）：脚点锚点 ax/ay 优先（旧 gx/gy → cx/foot 保留回退）与投影外廓/规划契约标识
+// 视觉居中（v0.4.31）：脚点锚点 ax/ay 优先（旧 gx/gy → cx/foot 保留回退）；无 RING_VIS/SAFE3D 径向外推残留
 assert.match(field3dSrc, /p\.ax\s*\?\?\s*p\.gx\s*\?\?\s*p\.cx/, 'field3d.js 应取 p.ax ?? p.gx ?? p.cx 作为单位横坐标');
 assert.match(field3dSrc, /p\.ay\s*\?\?\s*p\.gy\s*\?\?\s*p\.foot/, 'field3d.js 应取 p.ay ?? p.gy ?? p.foot 作为单位纵坐标');
-assert.ok(field3dSrc.includes('RING_VIS'), 'field3d.js 应含 RING_VIS');
-assert.match(field3dSrc, /RING_VIS\s*=\s*1\.04/, 'field3d.js 应定义 RING_VIS=1.04');
-for (const key of ['SAFE3D', 'BOB', 'PAD_T', 'PAD_B', 'PAD_H', 'UNKNOWN3D', 'rayToWorld', 'frameAt', 'hoverOf', 'boundsOf', 'measure', 'plan', 'views']) {
-  assert.ok(field3dSrc.includes(key), 'field3d.js 应含视觉外廓标识 ' + key);
+for (const gone of ['RING_VIS', 'SAFE3D', 'SEQ_DIR', 'seqAngle']) {
+  assert.ok(!field3dSrc.includes(gone), 'field3d.js 不应残留旧外推符号 ' + gone);
+  assert.ok(!fieldSrc.includes(gone), 'field.js 不应残留旧外推符号 ' + gone);
 }
+assert.ok(!/\bRvis\b/.test(field3dSrc), 'field3d.js 不应残留 Rvis 径向外推');
+for (const key of ['BOB', 'PAD_T', 'PAD_B', 'PAD_H', 'UNKNOWN3D', 'rayToWorld', 'frameAt', 'hoverOf', 'boundsOf', 'measure', 'plan', 'views']) {
+  assert.ok(field3dSrc.includes(key), 'field3d.js 应含视觉/3D 标识 ' + key);
+}
+// plan()：首循环写 p.ax=gx??cx、p.ay=foot??ay；非友军非 scroll 单位锚点 A=(gx,foot) 单次 measure，无多轮外推
+const planStart = field3dSrc.indexOf('function plan(units, s)');
+assert.ok(planStart >= 0, 'field3d.js 应定义 plan(units, s)');
+const planEnd = field3dSrc.indexOf('function views()', planStart);
+assert.ok(planEnd > planStart, '应能定位 plan() 块');
+const planBlock3d = field3dSrc.slice(planStart, planEnd);
+assert.equal((planBlock3d.match(/measure\(/g) || []).length, 1, 'plan() 应仅单次 measure（无多轮迭代外推）');
+assert.ok(!/for\s*\([^)]*round|while\s*\(|RING_VIS|SAFE3D|Cx\b|Rvis|seqAngle/.test(planBlock3d), 'plan() 不应含多轮外推/旧外推常量');
+assert.match(field3dSrc, /p\.ax\s*=\s*p\.gx\s*\?\?\s*p\.cx\s*;\s*p\.ay\s*=\s*p\.foot\s*\?\?\s*p\.ay/, 'plan() 首循环应写 p.ax=p.gx??p.cx、p.ay=p.foot??p.ay');
+assert.ok(/A\.x\s*=\s*p\.gx\s*;\s*A\.y\s*=\s*p\.foot/.test(planBlock3d), 'plan() 锚点应为 A.x=p.gx、A.y=p.foot（居中于自身碰撞圆）');
+assert.ok(/p\.ax\s*=\s*A\.x\s*;\s*p\.ay\s*=\s*A\.y/.test(planBlock3d), 'plan() 应回写 p.ax=A.x、p.ay=A.y');
+assert.ok(/p\.ally\s*\|\|\s*p\.u\.kind\s*===\s*'scroll'/.test(planBlock3d), 'plan() 应跳过友军与 scroll');
+assert.ok(/rec\.x\s*=\s*m\.mx/.test(planBlock3d) && /rec\.y\s*=\s*m\.my/.test(planBlock3d) && /rec\.r\s*=\s*m\.r/.test(planBlock3d), 'rec 应写 measure 外廓 x/y/r');
+// views() 直接返回 lastPlan；planRec 字段与 field.js 投影为 2D foeViews 的契约一致
+assert.match(field3dSrc, /function views\(\)\s*\{\s*return lastPlan \|\| \[\];\s*\}/, 'views() 应直接返回 lastPlan（与 2D foeViews 同帧契约）');
+assert.match(field3dSrc, /rec = \{\s*seq: 0, kind: '', fake: false, x: 0, y: 0, r: 0, minX:/, 'planRec 应含 seq/kind/fake/x/y/r 契约字段');
+assert.ok(fieldSrc.includes('lastViews = recs.map(({seq,kind,fake,x,y,r})=>({seq,kind,fake,x,y,r}))'), 'field.js 应把 Field3D.views() 投影为 2D foeViews 同字段契约');
 assert.match(field3dSrc, /return\s*\{[\s\S]{0,160}plan\s*,\s*views[\s\S]{0,30}info:\s*\(\)\s*=>/, 'Field3D return 应含 plan, views 且位于 info: 之前');
 assert.ok(field3dSrc.includes('{enabled:()=>false,mount:()=>false,resize(){},draw(){},stop(){},plan:()=>false,views:()=>[],info:()=>null}'), '无 THREE stub 应含 plan:()=>false,views:()=>[]');
 assert.ok(!/XY\.Field(?!3D)/.test(field3dSrc), 'field3d.js 不应反向引用 XY.Field（仅导出 XY.Field3D）');
@@ -119,4 +139,4 @@ assert.doesNotThrow(() => F.resize(0, 0, 2), '无 THREE 时 resize 零尺寸应�
 assert.doesNotThrow(() => F.stop(), '无 THREE 时 stop 应安全');
 assert.equal(F.info(), null, '无 THREE 时 stop 后 info 仍应为 null');
 
-console.log('通过 3D 表现层静态与回退契约：three 离线包存在、无 Math.random、r187 特性关键字齐全、info() 全字段、p.ax/p.ay 脚点锚点回退、RING_VIS/SAFE3D/boundsOf/measure/plan/views 标识、return plan/views 在 info 前、无 XY.Field 反向引用、field.js 同帧数据流顺序、index 顺序正确、无 THREE 全接口安全降级（plan/views 安全）');
+console.log('通过 3D 表现层静态与回退契约：three 离线包存在、无 Math.random、r187 特性关键字齐全、info() 全字段、p.ax/p.ay 脚点锚点回退、无 RING_VIS/SAFE3D 外推残留、plan() 锚点 A=(gx,foot) 单次 measure、views()=lastPlan 与 2D foeViews 契约一致、return plan/views 在 info 前、无 XY.Field 反向引用、field.js 同帧数据流顺序、index 顺序正确、无 THREE 全接口安全降级（plan/views 安全）');

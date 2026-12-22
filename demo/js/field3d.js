@@ -21,15 +21,10 @@ XY.Field3D = (function () {
   };
   const INK = '#33203a', GOLD = '#ffc75a', LIGHT = '#fff3bb';
   const MODEL_H = 1.85;
-  // 视觉外廓避让（v0.4.30）：护法圈可视外沿系数、模型包络余量、上下/水平 padding 与表外保守包络。
-  const RING_VIS = 1.04, BOB = 0.018, PAD_T = 0.30, PAD_B = 0.12, PAD_H = 0.20, SAFE3D = 1.0;
+  // 怪物模型严格居中于自身碰撞圆：模型锚点只取逻辑圆心/脚点（尺寸随圆半径封顶由 field.js p.d 负责）；
+  // BOB/PAD_T/PAD_B/PAD_H 为投影外廓测量余量，UNKNOWN3D 为表外 kind 的保守包络。
+  const BOB = 0.018, PAD_T = 0.30, PAD_B = 0.12, PAD_H = 0.20;
   const UNKNOWN3D = { top: 2.80, bot: -0.45, half: 1.30 };
-  const SEQ_DIR = [0, 0];
-  function seqAngle(seq) {
-    const k = Math.abs(Math.floor(seq)) % 16, a = (k + 0.5) * Math.PI * 2 / 16;
-    SEQ_DIR[0] = Math.cos(a); SEQ_DIR[1] = Math.sin(a);
-    return SEQ_DIR;
-  }
   // 15 骨共用 humanoid rig（与方案 B 的 ≤22 骨约束一致）。
   const BONE_DEFS = [
     ['root', null, 0, 0, 0],
@@ -632,15 +627,13 @@ XY.Field3D = (function () {
     lastPlan = [];
   }
 
-  // 同帧预规划（每个非友军非 scroll 单位）：脚点锚点 A=(gx,foot) → 外廓测量 → 护法圈径向避让（最多 4 轮 + 收尾）。
+  // 同帧预规划（每个非友军非 scroll 单位）：脚点锚点 A=(gx,foot) → 外廓测量；
+  // 模型严格居中于自身碰撞圆，不做护法圈径向避让（尺寸封顶由 field.js p.d 负责）。
   function plan(units, s) {
     if (!active || !renderer || !camera || !width || !height || !units) { lastPlan.length = 0; return false; }
     camera.updateMatrixWorld();
     lastPlan.length = 0;
     planN = 0;
-    const ringOn = !!(s && s.ringC && s.ringR != null);
-    const Cx = ringOn ? s.ringC.x * width / 100 : 0, Cy = ringOn ? s.ringC.y * height / 100 : 0;
-    const Rvis = ringOn ? RING_VIS * (s.ringR * width / 100) : 0;
     for (const p of units) {
       if (!p) continue;
       p.ax = p.gx ?? p.cx;
@@ -653,23 +646,7 @@ XY.Field3D = (function () {
       const fake = !!p.u.fake;
       tmp.m.fake = fake;
       tmp.m.rpx = rpxOf(p);
-      let m = measure(p.kind, A.x, A.y, p.d, tmp.m);
-      if (ringOn) {
-        let ux = 0, uy = 0, push = 0;
-        for (let round = 0; round < 4; round++) {
-          const dx = m.mx - Cx, dy = m.my - Cy, dist = Math.hypot(dx, dy);
-          if (dist > 1e-6 && isFinite(dist)) { ux = dx / dist; uy = dy / dist; }
-          else { const a = seqAngle(p.seq); ux = a[0]; uy = a[1]; }
-          push = Rvis + m.r + SAFE3D - dist;
-          if (push <= 1e-4) break;
-          A.x += ux * push; A.y += uy * push;
-          m = measure(p.kind, A.x, A.y, p.d, tmp.m);
-        }
-        if (push > 1e-4) {
-          A.x += ux * push; A.y += uy * push;
-          m = measure(p.kind, A.x, A.y, p.d, tmp.m);
-        }
-      }
+      const m = measure(p.kind, A.x, A.y, p.d, tmp.m);
       p.ax = A.x; p.ay = A.y;
       const rec = planRec(planN++);
       rec.seq = p.seq; rec.kind = p.kind; rec.fake = fake;

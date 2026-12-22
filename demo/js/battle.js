@@ -3,7 +3,7 @@ XY.Battle = (function () {
   'use strict';
   const formations = {
     锋矢: { atk: 1.2, taken: .8, color: '#ad4129', pos: [[36,52],[46,43],[46,61],[56,52]], tip: '攻守' },
-    雁行: { atk: 1, taken: 1, color: '#a84029', pos: [[35,51],[46,24],[46,77],[54,51]], tip: '横扫' },
+    雁行: { atk: 1, taken: 1, color: '#a84029', pos: [[35,51],[46,34],[46,68],[54,51]], tip: '横扫' },
     龟甲: { atk: .8, taken: .6, color: '#217362', pos: [[43,51],[42,36],[42,66],[52,51]], tip: '减伤40%' },
     锥形: { atk: 1, taken: 1, color: '#855928', pos: [[32,51],[60,51],[42,66],[47,51]], tip: '集火' }
   };
@@ -31,7 +31,7 @@ XY.Battle = (function () {
   const alive = u => u && u.hp > 0;
   const rate = u => u.hp / u.max;
   const boss = () => s.main?.kind === 'boss';
-  const sound = name => XY.Sound?.play(name);
+  const sound = (name, v, o) => XY.Sound?.play(name, v, o);
   // 单字兜底：有图字引擎时随图字渲染，缺引擎退化为纯文本。
   const gxFb = t => (XY.Glyph ? XY.Glyph.render(t) : t);
   // 技能栏图标：优先 3D 图标（skill-icons.js 提供），否则回退 portraits.js 的内联 SVG，再不会用汉字。
@@ -180,7 +180,8 @@ XY.Battle = (function () {
   }
   function makeFoe(kind,x,y,hp,extra) {
     const cfg = XY.BATTLE_FOES[kind], max = Math.max(1,Math.round(hp*cfg.hp));
-    return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, hitUntil:0, attackUntil:0,
+    return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
+      touchSfx:false, touchSfxAt:-9,
       next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), target:null, hitAt:-9, seq:++s.seq, ...extra };
   }
   function spawn() {
@@ -388,7 +389,7 @@ XY.Battle = (function () {
     const B = ringCfg();
     let far = 0;
     for (const h of allies()) far = Math.max(far, ringDist(h, c));
-    return Math.min(B.rmax, Math.max(B.r0 + ringAddNow(), far + B.pad));
+    return Math.max(far + B.pad, Math.min(B.rmax, B.r0 + ringAddNow()));
   }
   function ringGeom() {
     const r = s.ring;
@@ -848,7 +849,8 @@ XY.Battle = (function () {
         if(e.kind==='summoner'&&!e.called&&s.foes.length<cap){e.called=true;s.foes.push(makeFoe('normal',e.x,e.y,s.mobHp));}
       }
       const touch=ringTouch(e);
-      const flank=e.kind==='assassin' && e.x>32 && unit!==sand;
+      if(e.kind==='assassin' && e.x<=unit.x) e.flankDone=true;
+      const flank=e.kind==='assassin' && !e.flankDone && unit!==sand && e.x>unit.x;
       const goal=flank?{x:26,y:e.y<50?22:80}:unit;
       const d=distance(e,goal);
       if(e.kind!=='scroll' && !touch && !(e.root>0) && d>.01){
@@ -907,6 +909,24 @@ XY.Battle = (function () {
     for(const e of foes){
       if(!alive(e)||e.kind==='scroll')continue;
       settle(e);
+    }
+    // 触圈叮噹声：触碰上升沿触发，单怪 0.4 战斗秒重触发间隔，同帧只保留优先级最高的一只（boss > elite > 其他）
+    let sfxFoe=null, sfxPri=-1;
+    for(const e of foes){
+      if(!alive(e)||e.kind==='scroll')continue;
+      const on=!e.fake && ringTouch(e);
+      if(!on){ e.touchSfx=false; continue; }
+      if(e.touchSfx)continue;
+      e.touchSfx=true;
+      if(s.t-(e.touchSfxAt ?? -9)<0.4)continue;
+      const pri=e.kind==='boss'?2:e.kind==='elite'?1:0;
+      if(pri>sfxPri){ sfxPri=pri; sfxFoe=e; }
+    }
+    if(sfxFoe){
+      sfxFoe.touchSfxAt=s.t;
+      const m=sfxFoe.kind==='boss'?{v:1.1,p:.74}:sfxFoe.kind==='elite'?{v:1.0,p:.88}:{v:.85,p:1};
+      const pitch=m.p*(1+((sfxFoe.seq%5)-2)*0.012);
+      sound('ringDing', m.v, { pitch });
     }
   }
   function mount() {

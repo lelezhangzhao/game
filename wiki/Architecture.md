@@ -48,20 +48,20 @@ Nginx（makefuturable.xyz）
 5. **发布采用 Pull 模式**：CI 只发 Release 产物，服务器主动拉取并自检，无需仓库 Secrets 与 SSH 入站。
 6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 991 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 569,742B / gzip 201,487B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
 
-## 护法圈战斗子系统（v0.4.25 起；v0.4.29 圈碰圈碰撞圆统一；v0.4.30 2D/3D 视觉外廓避让）
+## 护法圈战斗子系统（v0.4.25 起；v0.4.29 圈碰圈碰撞圆统一；v0.4.31 视觉居中/随圈缩放/触圈叮噹声）
 
 取消单体普攻与单体技能，护法圈圈伤为唯一伤害入口；硬墙、无耐久、不可打破。配置位于 `data.js` 的 `XY.BALANCE.ring`，**不热更**（不入 `balance.js` 白名单）；旧 `skills.js` 已删除，`XY.BALANCE.skills === undefined`。
 
 ### 配置与状态
 
-- `XY.BALANCE.ring = { r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`；怪物碰撞圆半径改由 `BATTLE_FOES[kind].r`（`XY.foeR(kind)`，normal 等 3.6 / elite 5.04 / boss 6.0）唯一提供，旧 `eR/bossER` 移除（v0.4.29）。
+- `XY.BALANCE.ring = { r0:24, rmax:36, aspect:1.78, pad:4, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`（v0.4.31 缩圈：`r0 32→24 / rmax 45→36 / pad 8→4`，其余字段逐字未变）；怪物碰撞圆半径改由 `BATTLE_FOES[kind].r`（`XY.foeR(kind)`，normal 等 3.6 / elite 5.04 / boss 6.0）唯一提供，旧 `eR/bossER` 移除（v0.4.29）。
 - `s.ring = { rAdd, rFrom, rT0, rDur, rUntil, form, formMult, formUntil, tickMul, tickUntil, edges:{slow,root,bleed}, guard, guardUntil, next, bursts }`：`begin()` 每段重建（`next = ring.tick`），不落盘；`s.ringC / s.ringR` 由 `ringGeom()` 每帧派生（圆心与半径，屏宽%）；`ringAddNow()` 按 `expandRate` smoothstep 返回当前有效扩圈量。
-- `makeFoe` 增 `root:0, target:null, hitAt:-9, seq:++s.seq`；英雄 `begin()` 增 `seq:-4+i, target:null, hitAt:-9`。
+- `makeFoe` 增 `root:0, target:null, flankDone:false, hitAt:-9, touchSfx:false, touchSfxAt:-9, seq:++s.seq`（`flankDone` = 影袭绕后一次性锁存；`touchSfx/touchSfxAt` = 触圈叮噹声上升沿与单怪冷却，均不入存档，手搓怪缺字段也安全）；英雄 `begin()` 增 `seq:-4+i, target:null, hitAt:-9`。
 - 恢复兼容：checkpoint 字段不变、旧档无需迁移；`normalizeCd`（`saved.length>=5` 取 `[saved[0], 0, saved[4]]`，否则取前 3 项，非法值归 0）与 `normalizeUses`（按三槽 id 白名单过滤，兼容旧数值）原样保留。
 
 ### battle.js 函数契约
 
-- **几何**：`ringCfg()` 取 `XY.BALANCE.ring`；`ringAspect()` 优先 `s.aspect`，回退 `ring.aspect`；`ringCenter()` 返回存活英雄质心；`ringDist(u,c) = hypot(u.x-c.x, (u.y-c.y)*aspect)`；`ringRadius(c) = min(rmax, max(r0 + ringAddNow(), maxHeroDist + pad))`；`ringGeom()` 先清过期 `form/tickMul/rAdd(含 rFrom/rT0/rDur)/guard/edges` 再写 `s.ringC/s.ringR`；`foeR(kind)` 读 `XY.foeR`（回退常量）；`foeLim(e) = ringR + foeR(e.kind)`；`ringTouch(e)` 判定 `ringDist(e, ringC) <= foeLim(e) + 1e-6`。
+- **几何**：`ringCfg()` 取 `XY.BALANCE.ring`；`ringAspect()` 优先 `s.aspect`，回退 `ring.aspect`；`ringCenter()` 返回存活英雄质心；`ringDist(u,c) = hypot(u.x-c.x, (u.y-c.y)*aspect)`；`ringRadius(c) = Math.max(far + B.pad, Math.min(B.rmax, B.r0 + ringAddNow()))`（`far = max ringDist(h, c)`；**rmax 只压 r0+扩圈**，几何下限 `far+pad` 恒生效 → `R ≥ far+pad`，不挤出英雄；四阵基准 R：锋矢 24 / 锥形 24.29 / 龟甲 30.84 / 雁行 34.27）；`ringGeom()` 先清过期 `form/tickMul/rAdd(含 rFrom/rT0/rDur)/guard/edges` 再写 `s.ringC/s.ringR`；`foeR(kind)` 读 `XY.foeR`（回退常量）；`foeLim(e) = ringR + foeR(e.kind)`；`ringTouch(e)` 判定 `ringDist(e, ringC) <= foeLim(e) + 1e-6`。
 - **形态/增益**：`ringSetForm(name,mult,dur)` 按 `prio`：高优先覆盖低并重置倍率/到期；同优先 `formMult=max`、`formUntil=max`；低忽略。`ringAddR(pct,dur)` 取 `from=ringAddNow()`、`target=max(有效 rAdd, r0*pct)`，写 `rFrom/rAdd/rT0/rDur(expandRate)/rUntil`；`ringAddTick(mul,dur)` 取 max 并延后；`ringEdge(kind,dur)`（slow/root/bleed）每项 `dur/until` 取 max；`ringGuard(kind,dur)`（仅 bell/sand，kind 覆盖、`guardUntil` 取 max）。
 - **伤害**：`ringTick(mul, burst=false)` 为唯一入口——`ringGeom()` → 仅 `fake` 跳过 → `m = (mul ?? formMult) * (burst ? burst : 1) * (s.t<tickUntil ? tickMul : 1)` → 对触圈怪先挂 `edges`（`slow/root/bleed` 取 max），再对每名存活英雄 `spd = 1 + (haste>0?.4:0) + (pierce>0 && wukong?.5:0)`、`scale = tick * spd / h.stats.interval * k * (team.length===1?solo:1) * m * (e===focus?focus:1) * (e.kind==='scroll'?scroll:1)`，调 `strike(h,e,h.cfg.coef,h.cfg.magic,false,scale)`；`ringBurst(mul) = ringTick(mul,true)`（不吃 `formMult`）。
 - **受击节流**：`markHit(u)` 仅当 `s.t - (u.hitAt ?? -9) >= .18` 时写 `hitAt = s.t`、`hitUntil = s.t + .18`；调用点 `hurt()`、`damageFoe()`、`advance()` 英雄 DoT。
@@ -69,27 +69,29 @@ Nginx（makefuturable.xyz）
 - **`turn(h,dt)`**：仅递减 `h.cd`（3 槽）与 `h.lock`；自动托管（`s.auto && s.t>=1.2 && 未手动接管`）按 `order=[0,1,2]` 调 `cast(h,i)`；无普攻/连击/锥形瞬移/solo halo。
 - **`cast(h,i)`**：校验冷却/次数/锁定/存活/有敌/`s.delay`；12 个在用 kind（heal/barrier/pudu/dash/rush/combo/water/thunder/bombard/taunt/circle/reflect）全部映射护法圈（表见 `wiki/Gameplay.md`）；`cast()` 共 40 个 `case`（`skill-test` 采集 `KINDS.size===40`），其余 28 kind（含 `revive`）保留休眠；无 `aegis/suppress/CAST_FX`，`splash()/halo()` 保留定义但不再调用。
 - **`attack(dt)`**：先 `approach()`（boss 也走，被墙挡在圈边吃 tick）；boss / 环境仍保留重击链路，boss 保留既有普攻。
-- **`approach(dt,party,foes)`**：`ringGeom()` → 逐怪选目标（评分含 `+(e.target===h?3:0)` 滞回并写回 `e.target`）、技能（healer 治疗/summoner 召唤）、`touch=ringTouch(e)`；非触圈且 `root<=0` 且非 `scroll` 才移动；触圈非 boss/scroll 每 2.0s 隔圈攻 `hurt(unit, s.damage*cfg.atk*.06)`（hexer healCut 3s、breaker 清盾）→ 记录 `wasTouch`（与 `ringTouch` 同容差，R-3）→ 2 轮成对对称分离（环度量圆碰圆 `lim=foeR(p)+foeR(q)`、`k=(lim-d)*.5/d`，flying/scroll 跳过，重合按 `seq` 取角度最小步）→ `settle(e)`：clamp 候选 → 触圈/圈内按 `lim=R+foeR(kind)` 径向贴回 → 边界折回（墙优先、不二次 clamp），`scroll` 跳过；`scroll` 全程跳过走位/分离/墙，仍吃圈伤；assassin flank 条件 `e.x>32 && unit!==sand` 保留。
+- **`approach(dt,party,foes)`**：`ringGeom()` → 逐怪选目标（评分含 `+(e.target===h?3:0)` 滞回并写回 `e.target`）、技能（healer 治疗/summoner 召唤）、`touch=ringTouch(e)`；**影袭绕后一次性锁存**：`if(e.kind==='assassin' && e.x<=unit.x) e.flankDone=true;`，`flank = e.kind==='assassin' && !e.flankDone && unit!==sand && e.x>unit.x`（goal `{x:26, y:e.y<50?22:80}`；置位后不复位，缩圈后不再活锁）；非触圈且 `root<=0` 且非 `scroll` 才移动；触圈非 boss/scroll 每 2.0s 隔圈攻 `hurt(unit, s.damage*cfg.atk*.06)`（hexer healCut 3s、breaker 清盾）→ 记录 `wasTouch`（与 `ringTouch` 同容差，R-3）→ 2 轮成对对称分离（环度量圆碰圆 `lim=foeR(p)+foeR(q)`、`k=(lim-d)*.5/d`，flying/scroll 跳过，重合按 `seq` 取角度最小步）→ `settle(e)`：clamp 候选 → 触圈/圈内按 `lim=R+foeR(kind)` 径向贴回 → 边界折回（墙优先、不二次 clamp），`scroll` 跳过；**触圈叮噹声（settle 之后）**：逐怪 `on = !fake && ringTouch(e)`，`!on → e.touchSfx=false`（离圈复位可再触），`on && !e.touchSfx` 为上升沿（置 `touchSfx=true`），且 `s.t - (e.touchSfxAt ?? -9) >= 0.4`（单怪 0.4 战斗秒冷却）才候选，同帧只取一只最优先（`boss(2) > elite(1) > 其他(0)`，`pri>sfxPri` 严格大于→与遍历顺序无关），取中后写 `touchSfxAt=s.t` 并 `sound('ringDing', v, {pitch})`（`boss {v:1.1,p:.74} / elite {v:1.0,p:.88} / 其他 {v:.85,p:1}`，`pitch = p×(1+((seq%5)-2)×0.012)`）；`scroll`/`fake`/未触圈不参与，`XY.Sound` 缺失或静音安全；`scroll` 全程跳过走位/分离/墙，仍吃圈伤。
 - **`advance(dt)` 新帧序**：状态/effects 衰减 → `spawn()/mechanism()` → 阵形自动跟随 → 英雄归位 lerp（`formCd<=2.4` 清 `shift`）→ `ringGeom()` → 到期 `bursts`（`ringBurst(b.mul)` + 圆心 `jiuchi` 特效）→ `while(s.t>=s.ring.next){ ringTick(); s.ring.next += tick }` → `tally()`/阵形匹配 → 敌 `bleed/root/slow` → `turn()` → 英雄 DoT（`markHit`）→ 焦点清理 → `attack(dt)`。
 - **`begin()`**：重建 `s.ring` 与英雄 `seq/target/hitAt`、末尾 `ringGeom()`；产出 checkpoint `{stageId, wave, team:{id:{hp, cd[3], uses}}, earned, formation, stats}`（`s.ring` 不入档）。
 
 ### field.js 契约
 
-- `XY.Field.info()` 新字段（图集未就绪返回 `null`）：`mode / renderer / over / canvas / ring / view / foeRings / foeViews / order`（定义见 `wiki/Frontend.md`）；`ringLayer` 绘制护法圈地面层（含 tick 闪与扩圈残影）、`drawFoeArc` 绘制敌方碰撞圆血圈、`contactFx` 绘制接触反馈；`s.aspect = height/width` 每帧写入；`place/seq` 与 `Math.round(foot*100)` 量化分桶 + `seq` 升序（R-2）；`lastOrder` 暴露 `order`；`planVisuals(units,s)`（v0.4.30）按视觉外廓避让（`RING_VIS=1.04`、`K2D` 表、`K_UNKNOWN=0.71`）写 `p.vx/vy/vr/cx/cy/sx/sy` 并生成 `foeViews`；`pick` 为视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心三点并集；`lastViews` 暴露 `foeViews`；`stop()`/`mount()` 清理/初始化 `view/under/over` canvas、`lastOrder` 与 `lastViews`。
+- `XY.Field.info()` 新字段（图集未就绪返回 `null`）：`mode / renderer / over / canvas / ring / view / foeRings / foeViews / order`（定义见 `wiki/Frontend.md`）；`ringLayer` 绘制护法圈地面层（含 tick 闪与扩圈残影封顶 `Rpx+max(6,.25Rpx)`）、`drawFoeArc` 绘制敌方碰撞圆血圈、`contactFx` 绘制接触反馈；`s.aspect = height/width` 每帧写入；`place/seq` 与 `Math.round(foot*100)` 量化分桶 + `seq` 升序（R-2）；`place()` 先算 `gx/gy/rpx/lw` 再算 `d0=size*factor`、`d=(!ally && u.kind!=='scroll') ? Math.min(d0, FOE_D_K*rpx) : d0`（`FOE_D_K=1.8`，随圈缩放）；`planVisuals(units,s)`（v0.4.31）**无径向外推**：`vx=p.gx`、`vy=p.gy-d*lift`，`r2d=max((K2D(rawKind)+0.15)*d, shadowR)`（`K2D` 表与 `K_UNKNOWN=0.71`），写 `p.vx/vy/vr/cx/cy/sx/sy` 并生成 `foeViews`（仅 `!p.ally && u.kind!=='scroll'`）；`pick` 为视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心三点并集；`lastViews` 暴露 `foeViews`；`stop()`/`mount()` 清理/初始化 `view/under/over` canvas、`lastOrder` 与 `lastViews`。
 - 画布数：3D = 3（under + Three + over/view）、2D PIXI = 2（`renderer.view` + over 2D）、2D 回退 = 1。
-- 约束：`field3d.js` v0.4.30 改脚点锚点 `p.ax/p.ay` + `boundsOf/measure/plan/views` 投影外廓（v0.4.29「仅怪物锚点改读 `p.gx/p.gy`」已由 v0.4.30 取代，链式回退保留）；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处；图集 86 帧 / cols 10 / rows 9 / 1920×1728（含 `spike`）。
+- 约束：`field3d.js` v0.4.31 无外推：`RING_VIS/SAFE3D/SEQ_DIR/seqAngle` 已删除，`plan()` 首循环写 `p.ax=p.gx??p.cx、p.ay=p.foot??p.ay`，对非友军非 scroll 单位以 `A=(gx,foot)` 单次 `measure()` 写 `rec = {seq,kind,fake,x,y,r,minX,maxX,minY,maxY,corners}`（`x=m.mx / y=m.my / r=m.r`），无多轮迭代；`views()` 直接返回 `lastPlan`；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处；图集 86 帧 / cols 10 / rows 9 / 1920×1728（含 `spike`）。
 
 ### 热更与不改清单
 
 - 热更：`XY.BALANCE.ring` 不入 `balance.js` 白名单（manifest 无法覆盖）；`XY.BALANCE.skills === undefined`。
-- 不改：`state.js`（旧档无需迁移）、`server/`、热更白名单；`battle.js` 零改（本需求）；`field3d.js` v0.4.30 为脚点锚点 `p.ax/p.ay` + 同帧投影外廓（`Field.draw` 内 `plan` 早于 `draw`）。
+- 不改：`state.js`（旧档无需迁移）、`server/`、热更白名单；`foeR` / `foeRings` / `ringTouch` / `ringTick` / `settle` / 走位与难度判定口径不变；`field3d.js` 保持脚点锚点 `p.ax/p.ay` + 同帧 `plan/views`（`Field.draw` 内 `plan` 早于 `draw`）。
 
-### v0.4.30 护法圈渲染避让（2D/3D 视觉外廓）
+### v0.4.31 护法圈视觉居中 / 随圈缩放 / 触圈叮噹声
 
-- 公共口径：`RING_VIS=1.04`（`field.js`/`field3d.js` 同值定义，不跨文件引用）；`Rpx=ring.r*W/100`、`Rvis=1.04*Rpx`；不变量 `gap=hypot(V−C)−(Rvis+r) ≥ −0.5`（2D 精确等式 `push=max(0,Rvis+r2d−dist)`；3D 带 `SAFE3D=1.0` 余量，≤4 轮 + 收尾）。`ringOn=!!(s.ringC&&s.ringR!=null)`，无环时 2D 输出逐字节一致。
-- 2D：`planVisuals(units,s)` 为每个非友军非 `scroll` 单位算 `r2d=max((K2D(rawKind)+0.15)*d, shadowR)`（`K2D` 表与 `K_UNKNOWN=0.71` 见 `wiki/Frontend.md`），沿 `V0−C` 径向 push（`dist≤1e-6` 用 `seqAngle(seq)`，无随机），写 `p.cx/cy`（含 swing）与 `p.sx/sy`（落影）；`foeViews` 仅 `!ally && u.kind!=='scroll'`（含 fake/bone/镜像）。
-- 3D：`p.ax=p.gx, p.ay=p.foot` 脚点锚点；`boundsOf(kind)`（Map 缓存）+ `measure(kind,ax,ay,d)` 投影 8 角点得 AABB（`minX/maxX/minY/maxY/corners[16]`）、中心 `(mx,my)` 与 `r=max(cornerR,shadowR3)`；`plan(units,s)` 对 `A=(gx,foot)` 径向 push `Rvis+m.r+SAFE3D−dist`；`views()` 返回 `lastPlan`（`{seq,kind,fake,x,y,r,minX,maxX,minY,maxY,corners}`）；`Field.draw` 同帧 `planVisuals → Field3D.plan → views → foeViews → Field3D.draw` 单向；`Field3D` 不引用 `XY.Field`；无 THREE stub 增 `plan:()=>false, views:()=>[]`。
-- 留逻辑点口径：**贴圈时视觉身体相对血圈外移，血圈（`drawFoeArc`）/接触弧（`contactFx`）/`foeRings` 留在逻辑点 `p.gx/p.gy/p.rpx`**；逻辑碰撞圆、圈伤、隔圈攻、走位判定、排序 `foot`/`order` 全部不变。`Field.pick` 命中并集（视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心）。
+- 公共口径：**彻底移除径向外推**（无 `RING_VIS/SAFE3D/SEQ_DIR/seqAngle/Rvis`）；视觉中心回到逻辑点，`foeR` 与碰撞圆、容量、走位均未改。
+- 随圈缩放：`d = min(size×factor, FOE_D_K×rpx)`（`FOE_D_K=1.8`，`scroll`/友军豁免）；`rpx = XY.foeR(kind)*W/100` → normal/elite/boss 身高比自动约 1:1.4:1.67，圈小怪小；`r2d = max((K2D(rawKind)+0.15)*d, shadowR)` 因此 `r ≤ 1.62×rpx`。
+- 2D：`planVisuals(units,s)` 视觉中心 `vx=p.gx`、`vy=p.gy−d*lift`（非飞行 `lift=±0.018` → `|vy−gy| ≤ 0.03d`；飞行 `lift∈[.11,.21]`），无 `seqAngle`/无随机；`foeViews` 仍为 `{seq,kind,fake,x,y,r}`，`!ally && kind!=='scroll'`（含 fake/bone/镜像）。
+- 3D：`p.ax=p.gx, p.ay=p.foot` 脚点锚点；`boundsOf(kind)`（Map 缓存）+ `measure(kind,ax,ay,d)` 投影 8 角点得 AABB（`minX/maxX/minY/maxY/corners[16]`）、中心 `(mx,my)` 与 `r=max(cornerR,shadowR3)`；`plan(units,s)` 每怪单次 measure（不再 4 轮 push），`rec.x=m.mx / rec.y=m.my / rec.r=m.r`；`views()` 返回 `lastPlan`；`Field.draw` 同帧 `place → planVisuals → Field3D.plan → views → foeViews → Field3D.draw` 单向；`Field3D` 不引用 `XY.Field`；无 THREE stub 含 `plan:()=>false, views:()=>[]`。
+- 留逻辑点口径：**血圈（`drawFoeArc`）/接触弧（`contactFx`）/`foeRings` 仍在逻辑点 `p.gx/p.gy/p.rpx`，视觉中心与之同位**（3D 因投影 AABB 中心 `m.mx/m.my` 与锚点有小量差，e2e 3D 侧只断同帧一致与四至/角点有限）；逻辑碰撞圆、圈伤、隔圈攻、走位判定、排序 `foot`/`order` 全部不变；`Field.pick` 命中并集（视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心）。
+- 圈碰撞音：`audio.js` `play(name,v,o)` 向前兼容，新增 `ringDing`（6 层合成：1 hiss + 5 tone，主 tone 2100Hz/θ底 150Hz；`throttle('ringDing',80)`；pitch clamp `[0.5,2]` 非法/缺失回 1）；`battle.js` `sound(name,v,o)` 透传，`approach()` 见上。
 
 ### PM 裁决摘要（详见 `02-architecture.md` §10）
 

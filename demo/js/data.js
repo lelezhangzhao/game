@@ -26,7 +26,7 @@ XY.BALANCE = {
     magicMix: 0.32, healShare: 0.35, healScale: 200
   },
   /* 护法圈：硬墙、无耐久；圆心=存活英雄质心，半径单位=屏宽百分比；k 为圈伤标定系数；expandRate 为扩圈缓入秒数（0/非有限=瞬时）（不热更） */
-  ring: { r0: 32, rmax: 45, aspect: 1.78, pad: 8, tick: .5, k: .77, solo: 1.5, expandRate: .25, focus: 1.3, burst: 3, scroll: 0.8,
+  ring: { r0: 24, rmax: 36, aspect: 1.78, pad: 4, tick: .5, k: .77, solo: 1.5, expandRate: .25, focus: 1.3, burst: 3, scroll: 0.8,
     prio: { spike: 1, venom: 2, sand: 3, water: 4, fire: 5, thunder: 6, light: 7 } },
   level: { perLevel: 0.004, breakStep: 0.08, breakEvery: 25 },
   econ: { clearBase: 200, clearLv: 100, failBack: 0.5 },

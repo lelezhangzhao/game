@@ -469,6 +469,119 @@ function flush() {
   assert.equal(env.Music.status().playing, false);
 }
 
+// 9.5) 音效 ringDing 叮噹声：分支/6 层合成、throttle 80ms、pitch clamp [0.5,2]、旧调用与未知 name 安全
+{
+  assert.ok(audioSrc.includes("name === 'ringDing'"), 'audio.js 应含 ringDing 分支');
+  assert.match(audioSrc, /throttle\('ringDing',\s*80\)/, 'ringDing 应 throttle 80ms');
+  assert.match(audioSrc, /Math\.min\(2,\s*Math\.max\(0\.5,\s*o\.pitch\)\)/, 'ringDing pitch 应 clamp 到 [0.5,2]');
+  assert.match(audioSrc, /Number\.isFinite\(o\.pitch\)\s*&&\s*o\.pitch\s*>\s*0/, 'ringDing 非有限/非正 pitch 应回默认 1');
+  assert.match(audioSrc, /function play\(name,\s*v,\s*o\)/, 'play 签名 (name, v, o) 兼容旧调用');
+  const env = makeEnv('');
+  const S = env.Sound;
+  S.unlock();
+  assert.equal(env.audio.contexts.length, 1, 'unlock 应建共享上下文');
+  // 控制沙箱内 Date.now（throttle 使用 Date）；music.js 已静态断言不用 Date.now
+  vm.runInContext('__now = 0; Date.now = function () { return __now; };', env.sandbox);
+  const setNow = v => { env.sandbox.__now = v; };
+  const snap = () => ({ oscs: env.audio.oscs.length, sources: env.audio.sources.length, filters: env.audio.filters.length });
+  const playRing = (vol, pitch, now) => {
+    setNow(now);
+    const b = snap();
+    if (pitch === undefined) S.play('ringDing', vol);
+    else S.play('ringDing', vol, { pitch });
+    return {
+      oscs: env.audio.oscs.slice(b.oscs),
+      sources: env.audio.sources.slice(b.sources),
+      filters: env.audio.filters.slice(b.filters)
+    };
+  };
+  // 默认 pitch=1：1 hiss（source+bandpass）+ 5 层 tone（osc+gain）；主 tone 2100Hz、hiss 3600Hz
+  let r = playRing(.85, undefined, 1000);
+  assert.equal(r.oscs.length, 5, 'ringDing 应合 5 层 tone（1 hiss + 5 tone），实际 oscs=' + r.oscs.length);
+  assert.equal(r.sources.length, 1, 'ringDing 应含 1 层 hiss 噪声源');
+  assert.equal(r.filters.length, 1, 'ringDing hiss 应经 1 个带通滤波器');
+  assert.equal(r.filters[0].frequency.value, 3600, '默认 pitch=1 时 hiss 起始频率应 3600Hz');
+  assert.equal(r.oscs[0].frequency.value, 2100, '默认 pitch=1 时主 tone 起始频率应 2100Hz');
+  assert.equal(r.oscs[4].frequency.value, 150, '底层锤体 tone 不随 pitch 缩放（150Hz）');
+  assert.equal(r.oscs[0].type, 'sine', 'ringDing 主 tone 应为 sine');
+  // pitch 上限 clamp：5 → 2
+  r = playRing(.85, 5, 1200);
+  assert.equal(r.oscs.length, 5);
+  assert.equal(r.oscs[0].frequency.value, 4200, 'pitch=5 应 clamp 到 2 → 主 tone 4200Hz');
+  assert.equal(r.filters[0].frequency.value, 7200, 'pitch=5 clamp 2 → hiss 7200Hz');
+  // pitch 下限 clamp：0.1 → 0.5
+  r = playRing(.85, .1, 1400);
+  assert.equal(r.oscs[0].frequency.value, 1050, 'pitch=0.1 应 clamp 到 0.5 → 主 tone 1050Hz');
+  assert.equal(r.filters[0].frequency.value, 1800, 'pitch=0.1 clamp 0.5 → hiss 1800Hz');
+  // 非正/NaN/缺 o → 默认 1（各次间隔 ≥80ms 避开 throttle）
+  setNow(1600); r = playRing(.85, 0, 1600);
+  assert.equal(r.oscs[0].frequency.value, 2100, 'pitch=0 应回默认 1 → 2100Hz');
+  setNow(1680); r = playRing(.85, -1, 1680);
+  assert.equal(r.oscs[0].frequency.value, 2100, 'pitch=-1 应回默认 1 → 2100Hz');
+  setNow(1760); r = playRing(.85, NaN, 1760);
+  assert.equal(r.oscs[0].frequency.value, 2100, 'pitch=NaN 应回默认 1 → 2100Hz');
+  setNow(1840);
+  {
+    const b = snap();
+    S.play('ringDing', .85, null);
+    const nosc = env.audio.oscs.slice(b.oscs);
+    assert.equal(nosc[0].frequency.value, 2100, 'o=null（旧调用形态）应回默认 pitch=1 → 2100Hz');
+  }
+  // throttle 80ms：同毫秒/79ms 内不增节点，达 80ms 后可再响
+  setNow(2000);
+  {
+    const b = snap();
+    S.play('ringDing', .85, { pitch: 1 });
+    assert.ok(env.audio.oscs.length > b.oscs, 'throttle 窗口起点应出声');
+    const c = snap();
+    setNow(2000);
+    S.play('ringDing', .85, { pitch: 1 });
+    assert.equal(env.audio.oscs.length, c.oscs, '同 ms 内重复 ringDing 应被 throttle 拦截');
+    setNow(2079);
+    S.play('ringDing', .85, { pitch: 1 });
+    assert.equal(env.audio.oscs.length, c.oscs, '79ms 内重复 ringDing 应被 throttle 拦截');
+    setNow(2080);
+    S.play('ringDing', .85, { pitch: 1 });
+    assert.equal(env.audio.oscs.length, c.oscs + 5, '满 80ms 后应可再次出声（+5 osc）');
+  }
+  // 未知 name 与旧调用安全
+  setNow(3000);
+  assert.doesNotThrow(() => S.play('nope'), '未知 name 不应抛错');
+  assert.doesNotThrow(() => S.play('nope', .5, { pitch: 1 }), '未知 name 带参不应抛错');
+  assert.doesNotThrow(() => S.play('nope', .5, null), '未知 name o=null 不应抛错');
+  setNow(4000);
+  {
+    const b = snap();
+    assert.doesNotThrow(() => S.play('hit'), "旧调用 play('hit') 应安全");
+    assert.ok(env.audio.oscs.length > b.oscs, "play('hit') 应产生 tone");
+  }
+  setNow(4100);
+  {
+    const b = snap();
+    assert.doesNotThrow(() => S.play('crit', .9), "play('crit', .9) 应安全");
+    assert.ok(env.audio.oscs.length > b.oscs, "play('crit') 应产生 tone");
+  }
+  setNow(4200);
+  {
+    const b = snap();
+    assert.doesNotThrow(() => S.play('ult', .8), "play('ult', .8) 应安全");
+    assert.ok(env.audio.oscs.length > b.oscs, "play('ult') 应产生 tone");
+  }
+  assertAllStopped(env, 'ringDing');
+  // 静音 OFF：不建节点、不抛错
+  const envOff = makeEnv('?sound=0');
+  assert.equal(envOff.Sound.isOn(), false, '?sound=0 应关闭音效');
+  assert.doesNotThrow(() => envOff.Sound.play('ringDing', .85, { pitch: .9 }), '静音 OFF 下 ringDing 不应抛错');
+  assert.doesNotThrow(() => envOff.Sound.play('hit'), '静音 OFF 下旧调用不应抛错');
+  assert.equal(envOff.audio.oscs.length, 0, '静音 OFF 不应创建节点');
+  assert.equal(envOff.audio.sources.length, 0, '静音 OFF 不应创建噪声源');
+  // 无 AudioContext 环境：ringDing 安全降级
+  const envNo = makeEnv('');
+  vm.runInContext('delete AudioContext; delete webkitAudioContext;', envNo.sandbox);
+  assert.doesNotThrow(() => envNo.Sound.play('ringDing', .85, { pitch: 1.3 }), '无 AudioContext 下 ringDing 不应抛错');
+  assert.equal(envNo.audio.oscs.length, 0, '无 AudioContext 不应创建 osc');
+}
+
 // 10) 预渲染资源路径：异步解码、双 deck 交叉淡化、loopEnd 用台账 loopSec、幂等、duck/挂起/开关
 (async () => {
   const env = makeEnv('', { assets: true });

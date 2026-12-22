@@ -1,6 +1,6 @@
 # 玩法与数值
 
-> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.30 工作区：护法圈 + 三槽 + 视觉外廓避让）。
+> 数值唯一依据见 `strategy.md` 第二章；本页为代码实现口径速览（基于 v0.4.31 工作区：护法圈 + 三槽 + 视觉居中）。
 
 ## 战斗
 
@@ -8,21 +8,21 @@
 - **三段遭遇**：每难 3 段（山道伏兵 / 巡山精英 / 妖王），末段 `summonBoss()`；段间延迟 1.6s；`earned = total × [0, .2, .5, 1][wave]`。
 - **重击**：Boss/环境关存在 `heavy` 倒计时（10s 起）；每 2 次清空护盾、每 3 次施加 6s 禁疗。
 - **机关**：破法蓄力、星盾、黑风/浓雾、61 难三犀天气、7 难白骨幻影、81 难护经卷（进度条反向）。
-- **集火/手动**：点地面 `Field.pick()` 选敌（幻影/克隆免伤），集火目标圈伤 ×1.3，再点同一敌人取消；点头像只切换「手动接管该英雄」并出现三槽技能按钮，不再关闭自动施法或写入设置；被接管英雄暂停自动施法（顶部提示「自动跟随 · 手动接管X」），手动施放技能或再次点选/取消即恢复自动；托管按钮 `mode` 仍可整体切换自动/手动。自动托管：所有英雄三槽（本命 / 战技 / 绝技，`order=[0,1,2]`）冷却完毕且可释放即自动施放（异宝仅属性、不提供技能；`cast()` 仍校验次数/禁疗/锁定/目标）；阵形开局即按 `recommend()` 持续自动切换（3s 冷却）：妖王段重击≤6 龟甲 / 浓雾或第 51 难雁行避雾 / 取经卷锋矢 / 默认锥形，小怪段影袭绕后（`e.x<33 && 32<e.y<70`）或队友血量<35% 龟甲、妖群数 ≥`max(8,人数×6)`（雁行时阈值 −2 滞回）雁行、含精英/回春/招魂/禁疗/破盾 锥形、默认锋矢。
+- **集火/手动**：点地面 `Field.pick()` 选敌（幻影/克隆免伤），集火目标圈伤 ×1.3，再点同一敌人取消；点头像只切换「手动接管该英雄」并出现三槽技能按钮，不再关闭自动施法或写入设置；被接管英雄暂停自动施法（顶部提示「自动跟随 · 手动接管X」），手动施放技能或再次点选/取消即恢复自动；托管按钮 `mode` 仍可整体切换自动/手动。自动托管：所有英雄三槽（本命 / 战技 / 绝技，`order=[0,1,2]`）冷却完毕且可释放即自动施放（异宝仅属性、不提供技能；`cast()` 仍校验次数/禁疗/锁定/目标）；阵形开局即按 `recommend()` 持续自动切换（3s 冷却）：妖王段重击≤6 龟甲 / 浓雾或第 51 难雁行避雾 / 取经卷锋矢 / 默认锥形，小怪段影袭绕后（`recommend()` 阈值不变：`e.x<33 && 32<e.y<70`；实际「绕后」走位由其锁定字段 `flankDone` 一次性锁存，见「走位与抖动」）或队友血量<35% 龟甲、妖群数 ≥`max(8,人数×6)`（雁行时阈值 −2 滞回）雁行、含精英/回春/招魂/禁疗/破盾 锥形、默认锋矢。
 - **伤害公式**：`atk_eff × coef × armor/(armor+def) × 五行克制(1.3/0.8) × 暴击`，`armor = 400 + 30×lv`，敌防 `30 + 11×lv`；`atk_eff = atk + (magic-60)×(法系 0.8 / 物理 0.32)`。暴击 `crit = min(60, 8 + 暴击)`，溢出每 1% 转 0.4% 暴伤（`critDmg ≤ 110`，乘区 `1.65 + critDmg/100`）；攻速 `spd = min(100, round(spd))`，攻击间隔 `interval/(1+spd/100)`；唐僧共享其余已入队 3 人 `35%` 治疗，甘露治疗缩放 `1 + heal/200`。
 - **敌方成长（方案 B）**：`XY.enemyAnchor(id)` / `XY.enemyDamage(id)`——首卷独立 `D1=[17,20,25,131,193,239,271,323,306]`，卷 2–9 `Dv=[516,723,1000,1350,2100,3200,3900,6600]` × `(1+0.05×卷内序)`，卷末试炼 ×1.08 HP / ×1.06 伤害；小怪 `mobHp = D×[46,58,50]×scale.hp/人数缩放`，Boss `D×(92 普通 / 120 试炼词缀)`，第 81 难经卷 `mobHp×190`。
 - **战力**：`XY.power = round(hp/10 + atk×2 + magic×1.2 + def×1.8 + mdef×1.2 + crit×22 + critDmg×6 + heal×6 + spd×10)`。
-- **3D 低模战场（v0.4.23，方案 B）**：战斗人物默认由实时 WebGL2 低模 3D 渲染——Three.js r187 离线 IIFE + 15 骨 humanoid rig 与 18 种程序化低模 SkinnedMesh（师徒四人、小妖/精英/妖王/各类特殊妖与经卷），顶点色 toon 阶梯光照 + 反壳描边；程序化待机/攻击/受击/振翅/悟空连击/经卷摆动动画。三画布叠层：2D 地面阵形与光环（under）→ 3D 角色（Three canvas）→ 2D 特效/伤害字/血条/焦点框（over），拾取与集火沿用原 2D 屏幕坐标；无 WebGL2 / 软件渲染（SwiftShader 等）/ 自动化环境自动回退 2D 图集，`?field3d=1` 强制启用、`?field3d=0` 关闭；存档与数值不变。v0.4.30 模型根节点回到脚底基准（`p.ax/p.ay`），并按同帧投影外廓避让护法圈外沿（`RING_VIS=1.04`、`SAFE3D=1.0`），血圈/接触弧仍留在逻辑点。
+- **3D 低模战场（v0.4.23，方案 B）**：战斗人物默认由实时 WebGL2 低模 3D 渲染——Three.js r187 离线 IIFE + 15 骨 humanoid rig 与 18 种程序化低模 SkinnedMesh（师徒四人、小妖/精英/妖王/各类特殊妖与经卷），顶点色 toon 阶梯光照 + 反壳描边；程序化待机/攻击/受击/振翅/悟空连击/经卷摆动动画。三画布叠层：2D 地面阵形与光环（under）→ 3D 角色（Three canvas）→ 2D 特效/伤害字/血条/焦点框（over），拾取与集火沿用原 2D 屏幕坐标；无 WebGL2 / 软件渲染（SwiftShader 等）/ 自动化环境自动回退 2D 图集，`?field3d=1` 强制启用、`?field3d=0` 关闭；存档与数值不变。v0.4.30 模型根节点回到脚底基准（`p.ax/p.ay`）；v0.4.31 移除径向外推（无 `RING_VIS`/`SAFE3D`）：`plan()` 每怪单次 `measure()`、锚点 `A=(gx, foot)`、`p.ax=p.gx`（友军/scroll 走 `p.gx ?? p.cx`），模型中心与血圈/接触弧严格同点位。
 
 ## 护法圈（v0.4.25 工作区 · 硬墙 / 无耐久 / 不可打破）
 
 - **核心循环**：取消单体普攻与单体技能，所有攻击体现在护法圈——怪触圈每 `0.5s` 吃圈伤（`ringTick()` 唯一伤害入口），圈外怪不掉血；怪自己的圆圈=血量（`drawFoeArc` 血弧），耗尽即死并走既有击杀 / 经验 / 集火清除链路；圆圈是**硬墙**（怪不能进圈）且**不可打破**（无耐久、无破圈、无 `ring.hp`）。治疗=扩圈、护盾=圈上防护装置。
-- **几何（v0.4.29 碰撞圆统一）**：圆心=存活英雄质心 `ringCenter()`；半径按屏宽 `R = min(rmax, max(r0 + ringAddNow(), maxHeroDist + pad))`（`r0=32`、`rmax=45`、`pad=8`、`aspect=1.78`；`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）；扩圈 `rAdd` 按 `expandRate=.25s` smoothstep 缓入缓出（`rAdd/rFrom/rT0/rDur/rUntil`）。怪物碰撞圆半径 `XY.foeR(kind)` 为唯一真源（`normal/armor/resist/assassin/ranged/flying/healer/summoner/hexer/breaker/scroll=3.6`、`elite=5.04`、`boss=6.0`，见 `BATTLE_FOES[kind].r`）；触圈判定 `ringDist(e, s.ringC) ≤ R + foeR(e.kind) + 1e-6`（`ringDist` 按 `aspect` 纵向拉伸）；`settle(e)` 把触圈/圈内怪（分离前记录 `wasTouch`）按圆 `lim = R + foeR(e.kind)` 径向贴回，墙优先不再二次 clamp（`scroll` 跳过）。
+- **几何（v0.4.31 缩圈 + 几何下限）**：圆心=存活英雄质心 `ringCenter()`；半径 `R = max(far + pad, min(rmax, r0 + ringAddNow()))`（`far = max ringDist(h, c)`，每名存活英雄到圆心按 `aspect` 纵向拉伸的距离）；`r0=24`、`rmax=36`、`pad=4`、`aspect=1.78`（`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）。三句口径：① `rmax` 只压 `r0 + 扩圈`，几何下限恒生效（`R ≥ far + pad`，不挤出英雄：每名存活英雄 `ringDist(h,c) + pad ≤ R`）；② 几何下限之上的扩圈不可见（`min(rmax, r0 + ringAddNow()) ≤ far + pad` 时 `R` 不变，如雁行甘露后仍 34.27）；③ 四阵基准 `R`（4 人队、aspect=1.78）：锋矢 24 / 锥形 24.29 / 龟甲 30.84 / 雁行 34.27（均 ≤ `rmax` 36）。扩圈 `rAdd` 按 `expandRate=.25s` smoothstep 缓入缓出（`rAdd/rFrom/rT0/rDur/rUntil`）。怪物碰撞圆半径 `XY.foeR(kind)` 为唯一真源（`normal/armor/resist/assassin/ranged/flying/healer/summoner/hexer/breaker/scroll=3.6`、`elite=5.04`、`boss=6.0`，见 `BATTLE_FOES[kind].r`）；触圈判定 `ringDist(e, s.ringC) ≤ R + foeR(e.kind) + 1e-6`（`ringDist` 按 `aspect` 纵向拉伸）；`settle(e)` 把触圈/圈内怪（分离前记录 `wasTouch`）按圆 `lim = R + foeR(e.kind)` 径向贴回，墙优先不再二次 clamp（`scroll` 跳过）。
 - **圈伤公式（`XY.BALANCE.ring`，不热更；最终 `k=.77 / solo=1.5 / scroll=.8 / burst=3`）**：
-  - 配置：`{ r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`（旧全局 `eR/bossER` 已移除，改由 `BATTLE_FOES[kind].r` / `XY.foeR` 按怪种给碰撞半径）。
+  - 配置：`{ r0:24, rmax:36, aspect:1.78, pad:4, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`（旧全局 `eR/bossER` 已移除，改由 `BATTLE_FOES[kind].r` / `XY.foeR` 按怪种给碰撞半径）。
   - 每 0.5s 对每只触圈非 `fake` 怪、每名存活英雄结算 `strike(h,e,cfg.coef,cfg.magic,false,scale)`（走既有 `strike` 乘区与击杀 / 经验链路）：`scale = tick × spd / h.stats.interval × k × (s.team.length===1 ? solo : 1) × m × (e===s.focus ? focus : 1) × (e.kind==='scroll' ? scroll : 1)`。
   - `spd = 1 + (s.haste>0 ? .4 : 0) + (s.pierce>0 && h.id==='wukong' ? .5 : 0)`；`m = (mul ?? formMult) × (burst ? burst : 1) × (s.t < tickUntil ? tickMul : 1)`（`ringBurst(mul)` 走 `mul×burst×tickMul`，不吃 `formMult`）；`tickMul` 为每跳伤害倍率（`combo` ×2），不改变 0.5s 节拍。
-  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `target=max(有效 rAdd, r0×pct)`（甘露 +30% = +9.6，锋矢 32→41.6；普度 +20% = +6.4），并记录 `rFrom=当前 ringAddNow()`、`rT0`、`rDur=expandRate`，由 `ringAddNow()` 按 smoothstep 在 0.25s 内缓入到目标；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
+  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `target=max(有效 rAdd, r0×pct)`（甘露 +30% = +7.2，锋矢 24→31.2；普度 +20% = +4.8，单独施放 24→28.8；两者都 < `rmax` 36），并记录 `rFrom=当前 ringAddNow()`、`rT0`、`rDur=expandRate`，由 `ringAddNow()` 按 smoothstep 在 0.25s 内缓入到目标；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
   - 受击表现 `markHit(u)`：`s.t - (u.hitAt ?? -9) >= .18` 才刷新 `hitUntil = s.t + .18`（`hurt` / `damageFoe` / 英雄 DoT 三处调用；`hitUntil` 驱动闪白）。
 - **12 个在用技能映射**（三槽 `h.cfg.skill/third/ult`；28 个休眠 kind 原样保留）：
 
@@ -42,13 +42,23 @@
 | 沙僧 | 绝技 | 不动明王 `reflect`（cd24） | 6s 分摊队友伤害（40%）并反伤（75%）；隐藏形态 `spike ×1.2` 6s（desc 不写） |
 
 - **单人 / 81 难特殊规则**：`solo` 仅单人出战（`s.team.length===1`，即 1–3 难无悟空前）生效 `solo=1.5`；`scroll` 仅 81 难经卷（`e.kind==='scroll'`）生效 `scroll=0.8`，经卷跳过走位 / 硬墙但仍吃圈伤，且击杀不计 `row.kills` / 击杀经验（沿用 `damageFoe` 既有逻辑，`ring-test` 断言 `kills===0, expGained===0`）；`light` 佛光圈仅单人 1–3 难（`s.team.length===1 && s.id<=3`）。
-- **走位与抖动**：怪只围圈逼近（非触圈才移动，`root>0` 不动），触圈非 boss / scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；选目标带 `+3` 滞回（`score` 含 `(e.target===h?3:0)` 并写回 `e.target`）；2 轮成对对称分离（按环度量圆碰圆：`lim=foeR(p)+foeR(q)`，`k=(lim-d)×.5/d`，跳过 flying / scroll；重合时按 `seq` 取角度最小步推开），分离前记录触圈/圈内怪 `wasTouch`，`settle()` 统一 clamp 候选 → 贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp，保切向滑开，R-3）；boss 也走 approach（被墙挡在圈边吃 tick）；`scroll` 跳过走位 / 墙但仍吃圈伤。
-- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing` + tick 圈闪相位前 0.22s + 扩圈/缩圈残影 `ghostRpx`）与 `drawFoeArc(c,u,p,t)`（血圈=怪物碰撞圆：圆心 `p.gx/p.gy`、 striker 外沿 `p.rpx`，底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；触圈怪额外走 `contactFx`（接触弧 + `spark` + 0.32s 上升沿涟漪）；2D 精灵 / 3D 模型按视觉外廓向外避让（`Rvis=1.04*Rpx`、`gap=hypot(V−C)−(Rvis+r)≥−0.5`），**贴圈时视觉身体相对血圈外移，血圈=`drawFoeArc` 逻辑点、`contactFx`/圈伤/隔圈攻/碰撞圆/走位全部不变**；`scroll` 豁免；`Field.info().foeViews` 提供 `{seq,kind,fake,x,y,r}` 契约；`Field.pick` 视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心。字段与画布契约见 `wiki/Frontend.md`。
+- **走位与抖动**：怪只围圈逼近（非触圈才移动，`root>0` 不动），触圈非 boss / scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；影袭妖侧袭：`flank = kind==='assassin' && !e.flankDone && unit!==sand && e.x > unit.x`（绕后目标 `{x:26, y:e.y<50?22:80}`），一旦 `e.x <= unit.x` 即置 `e.flankDone=true`（`makeFoe` 默认 `false`）并**一次性锁存不复位**，避免缩圈后阈值翻转造成走位活锁；选目标带 `+3` 滞回（`score` 含 `(e.target===h?3:0)` 并写回 `e.target`）；2 轮成对对称分离（按环度量圆碰圆：`lim=foeR(p)+foeR(q)`，`k=(lim-d)×.5/d`，跳过 flying / scroll；重合时按 `seq` 取角度最小步推开），分离前记录触圈/圈内怪 `wasTouch`，`settle()` 统一 clamp 候选 → 贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp，保切向滑开，R-3）；boss 也走 approach（被墙挡在圈边吃 tick）；`scroll` 跳过走位 / 墙但仍吃圈伤。
+- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing` + tick 圈闪相位前 0.22s + 扩圈/缩圈残影 `ghostRpx` 封顶 `Rpx+max(6, .25Rpx)`）与 `drawFoeArc(c,u,p,t)`（血圈=怪物碰撞圆：圆心 `p.gx/p.gy`、外沿 `p.rpx`，底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；触圈怪额外走 `contactFx`（接触弧 + `spark` + 0.32s 上升沿涟漪）并触发**圈碰撞叮噹声**；**视觉居中于自身碰撞圆（v0.4.31 无外推）**：2D `place()` 先算 `gx/gy/rpx` 再算身高 `d = min(size×factor, FOE_D_K×rpx)`（`FOE_D_K=1.8`，`scroll`/友军豁免），`planVisuals()` 视觉中心 `vx=p.gx`、`vy=p.gy−d*lift`（非飞行 `|vy−gy|≤0.03d`、飞行 `(gy−vy)/d∈[.11,.21]`），3D `Field3D.plan()` 锚点 `A=(gx, foot)` 单次 `measure()`；视觉半径 `r ≤ 1.62×rpx`；**圈碰撞音**：`approach()` 在 `settle` 后按单怪触圈上升沿（`touchSfx/touchSfxAt`，不入存档）选一只最优先怪（boss>elite>normal，音量 1.1/1.0/0.85，pitch 按 kind 与 `seq` 微调）调 `XY.Sound.play('ringDing', v, {pitch})`，同怪 0.4 战斗秒 + 全局 80ms 节流，离圈复位可再触，`scroll`/`fake`/静音/无 `XY.Sound` 安全；`Field.info().foeViews` 提供 `{seq,kind,fake,x,y,r}` 契约；`Field.pick` 视觉中心 ∪ 旧命中区 ∪ 逻辑血圈中心。字段与画布契约见 `wiki/Frontend.md`。
 
 ## 三槽冷却与四阵型
 
 - 每英雄三槽固定 `[skill, third, ult]` = `[本命, 战技, 绝技]`，冷却在 `h.cd[3]` 倒计时，部分技能限次 `h.uses`（`ganlu 6 / hushen 3 / chongxiao 3 / xingyu 2 / hengsao 2`）；异宝仅提供属性、不提供技能；旧档 5 槽冷却经 `normalizeCd` / `normalizeUses` 兼容。
 - 四阵型：锋矢 / 雁行 / 龟甲 / 锥形，切阵冷却 3s（`s.formCd`）；自动托管下阵形持续按 `recommend()` 自动跟随切换（自动切换与手动切阵共用冷却）；结算页按推荐阵型占比给 S/A/B/C 评级。
+- 四阵坐标（`formations.<阵>.pos = [tang, wukong, bajie, sha]`，屏宽 %）与几何下限（4 人队、`aspect=1.78`、`pad=4`）：
+
+| 阵 | 座标（唐/悟/戒/净） | `far` | `far+pad` | 基准 `R` | 攻/受 |
+|---|---|---|---|---|---|
+| 锋矢 | (36,52) (46,43) (46,61) (56,52) | 16.02 | 20.02 | **24**（r0 胜出） | 攻+20% / 减伤20% |
+| 雁行 | (35,51) (46,34) (46,68) (54,51) | 30.27 | 34.27 | **34.27**（几何下限） | — |
+| 龟甲 | (43,51) (42,36) (42,66) (52,51) | 26.84 | 30.84 | **30.84**（几何下限） | 攻-20% / 减伤40% |
+| 锥形 | (32,51) (60,51) (42,66) (47,51) | 20.29 | 24.29 | **24.29**（几何下限） | — |
+
+  （雁行翼位由旧 `46,24 / 46,77` 内收为 `46,34 / 46,68`，`far+pad=34.27 ≤ rmax 36`；四阵均满足 `far+pad ≤ rmax`，`ring-test` 第 14 段逐阵断言 `ringDist(h,c)+pad ≤ R`。）
 
 ## 等级与经验
 

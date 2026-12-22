@@ -94,13 +94,14 @@
 - 战力：`round(hp/10 + atk×2 + magic×1.2 + def×1.8 + mdef×1.2 + crit×22 + critDmg×6 + heal×6 + spd×10)`。
 - 验证基线：真实代码 3 种子（15/23/42）正常养成 81/81、0 败、阵亡 0/1/0、终局 Lv88、战力 46,972–50,255、总时长 8.4–8.6k s、81 难 117–135s / 86–91%；不强化首败 18/18/23、通关 21/29/26；低强化（槽封顶 20）首败 61、卡 61/72/79/80。
 
-**护法圈（用户拍板 · 已发版 v0.4.25，v0.4.29 碰撞圆统一）**：
+**护法圈（用户拍板 · 已发版 v0.4.25，v0.4.29 碰撞圆统一，v0.4.31 缩圈/视觉居中/触圈叮噹声）**：
 - 机制：取消单体普攻与单体技能，所有攻击体现在「护法圈」。怪触圈每 `0.5s` 吃圈伤，圈外怪不掉血；怪自己的圆圈=血量，耗尽即死并走既有击杀/经验结算；圆圈是硬墙（怪不能进圈）且**不可打破**（无耐久、无破圈）。
-- 几何：圆心=存活英雄质心，半径 `R = min(rmax, max(r0 + ringAddNow(), maxHeroDist + pad))`（屏宽 %：`r0=32`、`rmax=45`、`pad=8`、`aspect=1.78`；`rAdd` 按 `expandRate=.25s` smoothstep 缓入 `rFrom/rT0/rDur/rUntil`，缩圈不回吸）；触圈判定 `ringDist ≤ R + foeR(e.kind) + 1e-6`，`foeR(kind)` 由 `BATTLE_FOES[kind].r` / `XY.foeR(kind)` 唯一提供（normal 等 3.6 / elite 5.04 / boss 6.0，屏宽%；旧全局 `eR/bossER` 已移除）。
-- 数值（`XY.BALANCE.ring`，不热更）：`{ r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`。
+- 几何：圆心=存活英雄质心，半径 `R = max(far + pad, min(rmax, r0 + ringAddNow()))`（`far` 为最远存活英雄的环度量距离，保证不挤出英雄；屏宽 %：`r0=24`、`rmax=36`、`pad=4`、`aspect=1.78`；`rAdd` 按 `expandRate=.25s` smoothstep 缓入 `rFrom/rT0/rDur/rUntil`，缩圈不回吸）；触圈判定 `ringDist ≤ R + foeR(e.kind) + 1e-6`，`foeR(kind)` 由 `BATTLE_FOES[kind].r` / `XY.foeR(kind)` 唯一提供（normal 等 3.6 / elite 5.04 / boss 6.0，屏宽%；旧全局 `eR/bossER` 已移除）。
+- 数值（`XY.BALANCE.ring`，不热更）：`{ r0:24, rmax:36, aspect:1.78, pad:4, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`。
 - 圈伤（唯一伤害入口，每 0.5s `ringTick()`）：对每只触圈非 fake 怪、每名存活英雄结算 `strike(h,e,cfg.coef,cfg.magic,false,scale)`；`scale = tick × spd/interval × k × (单人 ? solo : 1) × m × (集火 ? focus : 1) × (经卷 ? scroll : 1)`；`spd = 1 + (haste>0 ? .4 : 0) + (悟空且 pierce>0 ? .5 : 0)`；`m = (mul ?? formMult) × (burst ? burst : 1) × (tickMul 生效 ? tickMul : 1)`；集火 ×1.3；受击 `markHit` 0.18s 节流。
 - 技能：三槽（本命 / 战技 / 绝技）AI 全自动，异宝仅属性；12 个在用技能映射为圈形态（尖刺 spike / 水 water / 雷 thunder / 佛光 light，形态 prio 高覆盖低、同优先取最大倍率与到期）、扩圈（甘露 +30% 6s、普度 +20% 4s）、装置（护身/普度 bell 4s、流沙壁垒 sand 4s）、圈边减速、破盾、格挡、分摊反伤、4 连爆（`burst=3`）等；28 个休眠 kind 原样保留。
-- 走位：怪围圈逼近（非触圈才移动）、触圈非 boss/scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；目标评分带 `+3` 滞回；记录 `wasTouch` 后 2 轮成对对称分离（环度量圆碰圈 `lim=foeR(p)+foeR(q)`、`k=(lim-d)×.5/d`，flying/scroll 豁免，重合按 `seq` 取角度最小步）；`settle()` 统一 clamp 候选 → 径向贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp）；scroll 跳过走位/分离/墙但仍吃圈伤（×0.8）；boss 也走 approach；原 #16/#20 的单体/群攻分工并入护法圈统一结算；血圈=碰撞圆（`drawFoeArc` 圆心 `gx/gy`、外沿 `rpx`），`Field.info()` 增 `view/foeRings`。
+- 走位：怪围圈逼近（非触圈才移动）、触圈非 boss/scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；目标评分带 `+3` 滞回；记录 `wasTouch` 后 2 轮成对对称分离（环度量圆碰圈 `lim=foeR(p)+foeR(q)`、`k=(lim-d)×.5/d`，flying/scroll 豁免，重合按 `seq` 取角度最小步）；`settle()` 统一 clamp 候选 → 径向贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp）；scroll 跳过走位/分离/墙但仍吃圈伤（×0.8）；boss 也走 approach；原 #16/#20 的单体/群攻分工并入护法圈统一结算；血圈=碰撞圆（`drawFoeArc` 圆心 `gx/gy`、外沿 `rpx`），`Field.info()` 增 `view/foeRings/foeViews`。
+- 视觉与音效（v0.4.31）：怪物视觉中心严格居中于自身碰撞圆（无径向外推），身高 `d=min(size*factor, FOE_D_K*rpx)`（`FOE_D_K=1.8`，随碰撞圆缩小，scroll/友军豁免）；触圈上升沿播放程序化「叮噹」声（`ringDing`、单怪 0.4s 冷却、同帧仅最高优先一只、throttle 80ms）；四阵坐标内收（雁行翼位 `(46,34)/(46,68)`），影袭绕后采用一次性 `flankDone` 锁存避免缩圈后侧袭活锁。
 
 ---
 

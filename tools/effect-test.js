@@ -36,11 +36,22 @@ assert.equal((fieldSrc.match(/new Path2D/g) || []).length, 2, 'Path2D 只允许�
 for (const key of ['foeRings', 'gx', 'foeR']) {
   assert.ok(fieldSrc.includes(key), 'field.js 应含 ' + key + '（foeR 同源 / info().foeRings 暴露 p.gx）');
 }
-// 视觉外廓：info() 增 foeViews（避让后视觉中心/外廓半径）、RING_VIS=1.04 与 K2D/K_UNKNOWN 系数表
-for (const key of ['foeViews', 'RING_VIS', 'K2D', 'K_UNKNOWN', 'planVisuals']) {
-  assert.ok(fieldSrc.includes(key), 'field.js 应含 ' + key + '（视觉外廓契约）');
+// 视觉居中：info() 暴露 foeViews（视觉中心/裁剪包络半径）；无 RING_VIS/SAFE3D 径向外推残留，
+// 身高上限 = FOE_D_K × 自身碰撞圆半径（K2D/K_UNKNOWN 系数表）；planVisuals 不含 Rvis/ringC 外推
+for (const key of ['foeViews', 'FOE_D_K', 'K2D', 'K_UNKNOWN', 'planVisuals']) {
+  assert.ok(fieldSrc.includes(key), 'field.js 应含 ' + key + '（视觉居中契约）');
 }
-assert.match(fieldSrc, /RING_VIS\s*=\s*1\.04/, 'field.js 应定义 RING_VIS=1.04');
+assert.match(fieldSrc, /FOE_D_K\s*=\s*1\.8/, 'field.js 应定义 FOE_D_K=1.8');
+for (const gone of ['RING_VIS', 'SAFE3D', 'SEQ_DIR', 'seqAngle']) {
+  assert.ok(!fieldSrc.includes(gone), 'field.js 不应残留旧外推符号 ' + gone);
+  assert.ok(!field3dSrc.includes(gone), 'field3d.js 不应残留旧外推符号 ' + gone);
+}
+assert.ok(!/\bRvis\b/.test(fieldSrc), 'field.js 不应残留 Rvis 径向外推');
+assert.match(fieldSrc, /d=\(!ally && u\.kind!=='scroll'\)\?Math\.min\(d0,FOE_D_K\*rpx\):d0/, 'place() 应以 FOE_D_K*rpx 封顶（非友军非 scroll）');
+const planBlock = fieldSrc.slice(fieldSrc.indexOf('function planVisuals('), fieldSrc.indexOf('function draw('));
+assert.ok(planBlock.length > 200, '应能定位 planVisuals 实现块');
+assert.ok(!/Rvis|ringC|ringR|RING_VIS|seqAngle/.test(planBlock), 'planVisuals 不应含径向外推（Rvis/ringC/ringR/RING_VIS/seqAngle）');
+assert.ok(/p\.vx\s*=\s*vx/.test(planBlock) && /const vx\s*=\s*p\.gx/.test(planBlock), 'planVisuals 视觉中心 vx 应 = p.gx（居中于自身碰撞圆）');
 // 方案 B：Three.js r187 离线低模 3D 层与 2D 回退
 assert.ok(fs.existsSync(path.join(ROOT, 'demo/vendor/three/three.min.js')), '缺少离线 Three.js 包');
 assert.ok(fs.existsSync(path.join(ROOT, 'demo/vendor/three/LICENSE')), '缺少 Three.js LICENSE');
@@ -135,7 +146,8 @@ assert.equal(info.foeRings.length, 1, 'foeRings 应含 1 只非 fake 怪');
 assert.equal(info.foeRings[0].x, 300, 'foeRings.x 应为像素坐标 80*375/100');
 assert.ok(Math.abs(info.foeRings[0].y - 320.16) <= 1e-9, 'foeRings.y 应为像素坐标 48*667/100');
 assert.ok(Math.abs(info.foeRings[0].r - 13.5) <= 1e-9, '无 data.js 时 foeR 回退 3.6 → r=3.6*375/100');
-// 视觉外廓（无 ringC/ringR，不 push）：foeViews 1 项，x=逻辑点 300、y=gy−d*lift≈320.16、r 取 K2D.normal+0.15=0.59d
+// 视觉居中（无 ringC/ringR，不 push）：foeViews 1 项，x=自身碰撞圆心 300、y=gy−d*lift、
+// d=min(size*factor, FOE_D_K*rpx=24.3)，r=r2d∈[(K2D.normal+0.15)*d, 0.9*d] 且 ≤1.62*rpx
 const fv = info.foeViews;
 assert.ok(Array.isArray(fv), 'info().foeViews 应为数组');
 assert.equal(fv.length, 1, 'foeViews 应含 1 只可见非友军单位');
@@ -143,12 +155,17 @@ assert.deepEqual(Object.keys(fv[0]).sort(), ['fake', 'kind', 'r', 'seq', 'x', 'y
 assert.equal(fv[0].seq, info.foeRings[0].seq, 'foeViews.seq 应与 foeRings 同源');
 assert.equal(fv[0].kind, 'normal', 'foeViews.kind 应为 normal');
 assert.equal(fv[0].fake, false, 'foeViews.fake 应为 false');
-assert.equal(fv[0].x, 300, '无环时 foeViews.x 应为逻辑点 300（不被 push）');
-assert.ok(Number.isFinite(fv[0].y) && Math.abs(fv[0].y - 320.16) <= 0.3, 'foeViews.y 应≈320.16（±0.3，仅在 gy−d*lift 内）');
+assert.equal(fv[0].x, 300, '无环时 foeViews.x 应为自身碰撞圆中心 300（vx=p.gx，不外推）');
 const dEff = Math.min(375 * .207, 667 * .154, 127) * Math.min(.76, 3.8 / Math.sqrt(1));
-assert.ok(Math.abs(dEff - 58.995) <= 1e-9, `d 应 58.995（实际 ${dEff}）`);
-assert.ok(fv[0].r >= 0.59 * dEff - 1e-9, `foeViews.r=${fv[0].r} 应 ≥ (K2D.normal+0.15)*d = 0.59d`);
-assert.ok(fv[0].r <= 0.9 * dEff, `foeViews.r=${fv[0].r} 应 ≤ 0.9d`);
+assert.ok(Math.abs(dEff - 58.995) <= 1e-9, `size*scale 应 58.995（实际 ${dEff}）`);
+const rpxEff = 3.6 * 375 / 100;
+assert.ok(Math.abs(rpxEff - 13.5) <= 1e-9, `rpx 应 13.5（实际 ${rpxEff}）`);
+const dVis = Math.min(dEff, 1.8 * rpxEff);
+assert.ok(Math.abs(dVis - 24.3) <= 1e-9, `视觉身高 d 应 = min(58.995, FOE_D_K*rpx=24.3) = 24.3（实际 ${dVis}）`);
+assert.ok(Number.isFinite(fv[0].y) && Math.abs(fv[0].y - 320.16) <= 0.03 * dVis + 1e-9, `foeViews.y 应≈320.16（|Δ|≤0.03*d=${0.03 * dVis}）`);
+assert.ok(fv[0].r >= 0.59 * dVis - 1e-9, `foeViews.r=${fv[0].r} 应 ≥ (K2D.normal+0.15)*d = 0.59d=${0.59 * dVis}`);
+assert.ok(fv[0].r <= 0.9 * dVis + 1e-9, `foeViews.r=${fv[0].r} 应 ≤ 0.9d=${0.9 * dVis}`);
+assert.ok(fv[0].r <= 1.62 * rpxEff + 1e-9, `foeViews.r=${fv[0].r} 应 ≤ 1.62*rpx=${1.62 * rpxEff}`);
 const keys = new Set(info.keys);
 for (const [k, pose] of [['tang', 0], ['wukong', 2], ['sha', 1], ['normal', 0], ['boss', 2], ['scroll', 2]]) {
   assert.ok(keys.has(k + pose), '角色帧缺 ' + k + pose);
@@ -170,7 +187,7 @@ counter.draw = 0; XY.Field.draw(scene);
 assert.equal(counter.draw, draw1, '两次绘制应产生相同 drawImage 次数');
 assert.equal(JSON.stringify(XY.Field.info().order), order1, '两次绘制排序应一致');
 assert.equal(JSON.stringify(XY.Field.info().foeRings), rings1, '两次绘制外切信息应一致');
-assert.equal(JSON.stringify(XY.Field.info().foeViews), views1, '两次绘制视觉外廓信息应一致');
+assert.equal(JSON.stringify(XY.Field.info().foeViews), views1, '两次绘制视觉居中信息应一致');
 
 // 4) 逐特效渲染：每个特效在其生命周期内都应真实产出 drawImage
 const variants = [
@@ -218,4 +235,4 @@ XY.Field.draw(scene);
 XY.Field.stop();
 assert.equal(XY.Field.info(), null, 'stop 后应清空图集信息');
 
-console.log('通过技能特效回归：86 帧图集无裁切，20 新帧 + 17 专属特效 + 7 旧特效全部可绘制；info().foeRings/view/ring/foeViews 契约（视觉外廓 r∈[0.59d,0.9d]）与两次绘制一致');
+console.log('通过技能特效回归：86 帧图集无裁切，20 新帧 + 17 专属特效 + 7 旧特效全部可绘制；info().foeRings/view/ring/foeViews 契约（视觉居中 + FOE_D_K=1.8，r∈[0.59d,0.9d] 且 ≤1.62*rpx）与两次绘制一致');
