@@ -1,8 +1,11 @@
 /* 护法圈回归（node 第 15 套）：
- * 1) 抖动/排序（AC-1） 2) 逼近与硬墙（AC-1/AC-2） 3) hitAt 节流
- * 4) 圈参数与形态优先级（AC-6） 5) scroll 圈伤（第 81 难 env）
+ * 1) 抖动/排序（AC-1） 2) 逼近与硬墙（AC-1/AC-2/AC-6） 3) hitAt 节流
+ * 4) 圈参数/扩圈坡道/形态优先级（AC-4/AC-6） 5) scroll 圈伤 ×0.8（AC-7）
+ * 6) 贴圈与 foeRings 一致性（AC-1） 7) 分离 r_p+r_q 与确定性（AC-3） 8) 扩圈到期与 expandRate=0（AC-4）
+ * 9) 短画布允许出画 场景 A/B/C（AC-5） 10) 隔圈攻 2.0s 节拍与 wasTouch 吸附（AC-6）
+ * 11) 容量 31/39/42 与 100 怪压力（AC-8）
  * 桩：battle-test 的 DOM/State/UI/Settings/LCG/performance + effect-test 的 canvas/ctx/FakePath2D；
- * 加载真实 data.js → state.js → field.js → battle.js，经 XY.Field.info() 读真实 ring/order。 */
+ * 加载真实 data.js → state.js → glyphs.js → field.js → battle.js，经 XY.Field.info() 读真实 ring/order/foeRings。 */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -130,12 +133,12 @@ function testJitter() {
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect;
   assert.ok(Math.abs(aspect - 1.78) < 1e-9, `画布 400×712 时 aspect 应为 1.78（实际 ${aspect}）`);
-  const B = XY.BALANCE.ring, R = inf0.ring.r, lim = R + B.eR;
+  const B = XY.BALANCE.ring, R = inf0.ring.r, lim = R + XY.foeR('normal');
   assert.equal(R, 32, '四人锋矢初始半径应为 32');
   assert.ok(Math.abs(c.x - 46) < 1e-9 && Math.abs(c.y - 52) < 1e-9, '圆心应为四人质心 (46,52)');
 
   const foes = [];
-  // 10 只均布于 R+eR
+  // 10 只均布于 R+碰撞圆半径
   for (let i = 0; i < 10; i++) {
     const a = i * Math.PI * 2 / 10;
     foes.push(mkFoe(c.x + Math.cos(a) * lim, c.y + Math.sin(a) * lim / aspect, 1e9));
@@ -219,7 +222,7 @@ function testHardWall() {
   setupNormal();
   const inf0 = XY.Field.info();
   const c = { x: inf0.ring.x, y: inf0.ring.y };
-  const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + B.eR;
+  const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + XY.foeR('normal');
   const angles = [30, 90, 150, 210, 270, 330].map(a => a * Math.PI / 180);
   const D = 42;
   const foes = angles.map((a, i) => mkFoe(c.x + Math.cos(a) * D, c.y + Math.sin(a) * D / aspect, i === 0 ? 10 : 1e9));
@@ -235,7 +238,7 @@ function testHardWall() {
     for (let i = 0; i < foes.length; i++) prev[i] = { x: foes[i].x, y: foes[i].y, hp: foes[i].hp };
     step(1);
     const inf = XY.Field.info();
-    const limNow = inf.ring.r + B.eR;
+    const limNow = inf.ring.r + XY.foeR('normal');
     const ticked = battle.ring.next > prevNext + 1e-9;
     if (ticked) {
       ticks++;
@@ -287,7 +290,7 @@ function testHitThrottle() {
   setupNormal();
   const inf0 = XY.Field.info();
   const c = { x: inf0.ring.x, y: inf0.ring.y };
-  const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + B.eR;
+  const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + XY.foeR('normal');
   const tang = battle.team.find(h => h.id === 'tang');
   // 圈外固定流血怪：每帧 bleed → damageFoe(e, dt*30=1) 恰 1 次
   const foeA = mkFoe(c.x, c.y - 60 / aspect, 1e9, { root: 1e9, bleed: 5 });
@@ -349,8 +352,10 @@ function testParams() {
   assert.ok(battle.ring.rAdd > 9.5 && battle.ring.rUntil > battle.t, '甘露应加半径 30% 持续 6s');
   step(1);
   let inf = XY.Field.info();
-  assert.ok(inf.ring.r > 32.5, `甘露后 info().ring.r=${inf.ring.r} 应 > 32.5`);
-  assert.ok(Math.abs(inf.ring.r - 41.6) < 1e-6, `甘露后半径应 41.6（实际 ${inf.ring.r}）`);
+  assert.ok(inf.ring.r > 32 && inf.ring.r < 41.6, `甘露扩圈应缓入（首帧 r=${inf.ring.r}）`);
+  for (let i = 0; i < 12; i++) step(1); // expandRate=.25s 缓入完成后达目标半径
+  inf = XY.Field.info();
+  assert.ok(Math.abs(inf.ring.r - 41.6) < 1e-6, `甘露缓入后半径应 41.6（实际 ${inf.ring.r}）`);
   assert.equal(inf.ring.form, null, '甘露后 info().ring.form 应为 null');
   assert.equal(battle.ring.form, null, '甘露后 ring.form 应为 null');
 
@@ -388,7 +393,7 @@ function testParams() {
   setupNormal();
   const infB = XY.Field.info();
   const cB = { x: infB.ring.x, y: infB.ring.y };
-  const limB = infB.ring.r + B.eR;
+  const limB = infB.ring.r + XY.foeR('normal');
   const foe = mkFoe(cB.x - (limB - 0.05), cB.y, 1e9, { root: 1e9 });
   battle.foes = [foe];
   for (const h of battle.team) { h.stats.crit = 0; h.stats.atk *= 1000; }
@@ -484,7 +489,7 @@ function testScroll() {
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect;
   const d0 = Math.hypot(scroll.x - c.x, (scroll.y - c.y) * aspect);
-  assert.ok(d0 <= inf0.ring.r + XY.BALANCE.ring.eR + 1e-6, `scroll 初始应触圈（d=${d0.toFixed(2)}）`);
+  assert.ok(d0 <= inf0.ring.r + XY.foeR('scroll') + 1e-6, `scroll 初始应触圈（d=${d0.toFixed(2)}）`);
   const hp0 = scroll.hp;
   let prevNext = battle.ring.next, prevHp = scroll.hp, ticks = 0;
   for (let f = 1; f <= 150 && ticks < 5; f++) {

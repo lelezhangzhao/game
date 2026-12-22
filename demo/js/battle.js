@@ -156,7 +156,7 @@ XY.Battle = (function () {
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
-    s.ring = { rAdd:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
+    s.ring = { rAdd:0, rFrom:0, rT0:0, rDur:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
       edges:{ slow:null, root:null, bleed:null }, guard:null, guardUntil:0,
       next:XY.BALANCE.ring.tick, bursts:[] };
     // 固定关卡强度（统一 D 锚点），让装备成长在回刷时仍有收益。
@@ -370,6 +370,11 @@ XY.Battle = (function () {
   }
   /* ── 护法圈（方案甲）：硬墙、无耐久、圆心=存活英雄质心 ── */
   const ringCfg = () => XY.BALANCE.ring;
+  const RING_EPS = 1e-6;
+  // 怪物碰撞圆半径：唯一真源 XY.foeR（data.js）；无 data.js 的测试桩本地回退同值。
+  const foeR = k => (typeof XY.foeR === 'function') ? XY.foeR(k)
+    : (k === 'elite' ? 5.04 : k === 'boss' ? 6.0 : 3.6);
+  const foeLim = e => s.ringR + foeR(e.kind);                     // 唯一 lim
   const ringAspect = () => (s && s.aspect) || ringCfg().aspect;
   function ringCenter() {
     const list = allies();
@@ -383,14 +388,14 @@ XY.Battle = (function () {
     const B = ringCfg();
     let far = 0;
     for (const h of allies()) far = Math.max(far, ringDist(h, c));
-    return Math.min(B.rmax, Math.max(B.r0 + (s.ring && s.ring.rUntil > s.t ? s.ring.rAdd : 0), far + B.pad));
+    return Math.min(B.rmax, Math.max(B.r0 + ringAddNow(), far + B.pad));
   }
   function ringGeom() {
     const r = s.ring;
     if (!r) return null;
     if (r.formUntil <= s.t) { r.form = null; r.formMult = 1; }
     if (r.tickUntil <= s.t) r.tickMul = 1;
-    if (r.rUntil <= s.t) r.rAdd = 0;
+    if (r.rUntil <= s.t) { r.rAdd = 0; r.rFrom = 0; r.rT0 = 0; r.rDur = 0; }
     if (r.guardUntil <= s.t) r.guard = null;
     for (const k of ['slow', 'root', 'bleed']) {
       const ed = r.edges[k];
@@ -403,20 +408,7 @@ XY.Battle = (function () {
   function ringTouch(e) {
     if (!s.ringC || s.ringR == null) ringGeom();
     if (!s.ringC || s.ringR == null) return false;
-    const B = ringCfg();
-    return ringDist(e, s.ringC) <= s.ringR + (e.kind === 'boss' ? B.bossER : B.eR) + 1e-6;
-  }
-  function wall(e) {
-    if (!e || e.kind === 'scroll') return;
-    if (!s.ringC || s.ringR == null) ringGeom();
-    if (!s.ringC || s.ringR == null) return;
-    const B = ringCfg(), lim = s.ringR + (e.kind === 'boss' ? B.bossER : B.eR);
-    const d = ringDist(e, s.ringC);
-    if (d < lim && d > 1e-4) {
-      const k = lim / d;
-      e.x = s.ringC.x + (e.x - s.ringC.x) * k;
-      e.y = s.ringC.y + (e.y - s.ringC.y) * k;
-    }
+    return ringDist(e, s.ringC) <= foeLim(e) + RING_EPS;
   }
   function ringSetForm(name, mult, dur) {
     const r = s.ring; if (!r) return;
@@ -432,10 +424,20 @@ XY.Battle = (function () {
     r.tickMul = Math.max(r.tickMul, mul);
     r.tickUntil = Math.max(r.tickUntil, s.t + dur);
   }
+  function ringAddNow() {                         // 当前生效 rAdd（smoothstep 缓入缓出）
+    const r = s.ring, B = ringCfg();
+    if (!r || r.rUntil <= s.t) return 0;
+    const dur = Number.isFinite(B.expandRate) ? Math.max(0, B.expandRate) : 0;
+    if (dur <= 0 || r.rDur <= 0) return r.rAdd;
+    const u = Math.min(1, Math.max(0, (s.t - r.rT0) / r.rDur));
+    return r.rFrom + (r.rAdd - r.rFrom) * (u * u * (3 - 2 * u));
+  }
   function ringAddR(pct, dur) {
     const r = s.ring; if (!r) return;
-    if (r.rUntil <= s.t) r.rAdd = 0;
-    r.rAdd = Math.max(r.rAdd, ringCfg().r0 * pct);
+    const B = ringCfg(), from = ringAddNow();
+    const target = Math.max(r.rUntil > s.t ? r.rAdd : 0, B.r0 * pct);
+    r.rFrom = from; r.rAdd = target; r.rT0 = s.t;
+    r.rDur = Number.isFinite(B.expandRate) ? Math.max(0, B.expandRate) : 0;
     r.rUntil = Math.max(r.rUntil, s.t + dur);
   }
   function ringGuard(kind, dur) {
@@ -859,45 +861,52 @@ XY.Battle = (function () {
         if(e.kind==='breaker'){unit.barrier=0;unit.barrierUntil=0;}
       }
     }
-    // 分离前记录触圈怪：分离会把贴圈怪推离 lim，需在硬墙步骤径向投影回 lim（保留切向滑开）
-    const pinned=new Set();
-    if(s.ringC && s.ringR!=null){
-      const B=ringCfg();
-      for(const e of foes){
-        if(!alive(e)||e.kind==='scroll')continue;
-        if(ringDist(e,s.ringC)<=s.ringR+(e.kind==='boss'?B.bossER:B.eR)+1e-6) pinned.add(e);
+    // 分离前记录触圈怪（替代 pinned）：触圈/圈内怪经分离推离后仍需贴回 lim（保留切向滑开）；scroll 豁免
+    const wasTouch=new Set();
+    if(s.ringC && s.ringR!=null) for(const e of foes)
+      if(alive(e) && e.kind!=='scroll' && ringDist(e,s.ringC)<=foeLim(e)+RING_EPS) wasTouch.add(e);
+    // 2) 成对对称分离（2 轮；环度量圆碰圆 r_p+r_q；任一 flying/scroll 跳过）
+    const A=ringAspect();
+    for(let round=0;round<2;round++) for(let a=0;a<foes.length;a++){
+      const p=foes[a];
+      if(!alive(p)||p.kind==='flying'||p.kind==='scroll')continue;
+      for(let b=a+1;b<foes.length;b++){
+        const q=foes[b];
+        if(!alive(q)||q.kind==='flying'||q.kind==='scroll')continue;
+        const lim=foeR(p.kind)+foeR(q.kind);
+        let dx=p.x-q.x, dy=(p.y-q.y)*A;
+        if(Math.abs(dx)>=lim||Math.abs(dy)>=lim)continue;
+        let d=Math.hypot(dx,dy); if(d>=lim)continue;
+        if(d<1e-4){ const g=((p.seq*5+q.seq)%16)/16*Math.PI*2;
+          dx=Math.cos(g)*1e-4; dy=Math.sin(g)*1e-4; d=1e-4; }
+        const k=(lim-d)*.5/d;
+        p.x+=dx*k; p.y+=dy*k/A; q.x-=dx*k; q.y-=dy*k/A;
       }
     }
-    // 2) 成对对称分离（2 轮；任一 flying/scroll 跳过；5 格内）
-    for(let round=0;round<2;round++){
-      for(let a=0;a<foes.length;a++){
-        const p=foes[a];
-        if(!alive(p)||p.kind==='flying'||p.kind==='scroll')continue;
-        for(let b=a+1;b<foes.length;b++){
-          const q=foes[b];
-          if(!alive(q)||q.kind==='flying'||q.kind==='scroll')continue;
-          const dx=p.x-q.x, dy=p.y-q.y;
-          if(Math.abs(dx)>5||Math.abs(dy)>5)continue;
-          const dist=Math.sqrt(dx*dx+dy*dy)||.01;
-          if(dist>=5)continue;
-          const k=(5-dist)*.5/dist;
-          p.x+=dx*k;p.y+=dy*k;q.x-=dx*k;q.y-=dy*k;
-        }
-      }
+    // 3) 边界与含入：clamp 仅作候选、contain 一次写回、墙优先不二次 clamp（scroll 不参与）
+    function settle(e){
+      const c=s.ringC;
+      if(!c||s.ringR==null){ e.x=clamp(e.x,3,97); e.y=clamp(e.y,3,97); return; }
+      const lim=foeLim(e), a=ringAspect();
+      const x=clamp(e.x,3,97), y=clamp(e.y,3,97);
+      const dx=x-c.x, dy=(y-c.y)*a, d=Math.hypot(dx,dy);
+      if(d>=lim-RING_EPS && !wasTouch.has(e)){ e.x=x; e.y=y; return; }
+      let tx, ty;
+      if(d<1e-4){ const g=(((e.seq%16)+.5)/16)*Math.PI*2;
+        tx=c.x+lim*Math.cos(g); ty=c.y+lim*Math.sin(g)/a; }
+      else { const k=lim/d; tx=c.x+dx*k; ty=c.y+dy*k/a; }
+      if(tx>=3&&tx<=97&&ty>=3&&ty<=97){ e.x=tx; e.y=ty; return; }
+      if(ty<3||ty>97){ const E=ty<3?3:97, q=lim*lim-Math.pow((E-c.y)*a,2);
+        if(q>=0){ const xx=c.x+(tx>=c.x?1:-1)*Math.sqrt(q);
+          if(xx>=3&&xx<=97){ e.x=xx; e.y=E; return; } } }
+      if(tx<3||tx>97){ const E=tx<3?3:97, q=lim*lim-Math.pow(E-c.x,2);
+        if(q>=0){ const yy=c.y+(ty>=c.y?1:-1)*Math.sqrt(q)/a;
+          if(yy>=3&&yy<=97){ e.x=E; e.y=yy; return; } } }
+      e.x=tx; e.y=ty;
     }
-    // 3) 边界与硬墙：clamp → 触圈投影回 lim → wall → clamp（scroll 不参与）
     for(const e of foes){
       if(!alive(e)||e.kind==='scroll')continue;
-      e.x=clamp(e.x,3,97);e.y=clamp(e.y,3,97);
-      if(pinned.has(e)&&s.ringC){
-        const B=ringCfg(), lim=s.ringR+(e.kind==='boss'?B.bossER:B.eR), d=ringDist(e,s.ringC);
-        if(d>1e-4){
-          const k=lim/d;
-          e.x=s.ringC.x+(e.x-s.ringC.x)*k;e.y=s.ringC.y+(e.y-s.ringC.y)*k;
-        }
-      }
-      wall(e);
-      e.x=clamp(e.x,3,97);e.y=clamp(e.y,3,97);
+      settle(e);
     }
   }
   function mount() {

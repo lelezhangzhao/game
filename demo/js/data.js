@@ -1,6 +1,6 @@
 /* 西游 · 八十一难 — Demo 数据层（无构建，全局 XY） */
 window.XY = window.XY || {};
-XY.VERSION = '0.4.28';
+XY.VERSION = '0.4.29';
 
 /* 五行：克 → 被克 */
 XY.FIVE = { 金: '木', 木: '土', 土: '水', 水: '火', 火: '金' };
@@ -24,8 +24,8 @@ XY.BALANCE = {
     critDmgOver: 0.4, critDmgCap: 110, spdCap: 100,
     magicMix: 0.32, healShare: 0.35, healScale: 200
   },
-  /* 护法圈：硬墙、无耐久；圆心=存活英雄质心，半径单位=屏宽百分比；k 为圈伤标定系数（不热更） */
-  ring: { r0: 32, rmax: 45, aspect: 1.78, pad: 8, tick: .5, k: .77, solo: 1.5, eR: 2.5, bossER: 5, focus: 1.3, burst: 3, scroll: 0.8,
+  /* 护法圈：硬墙、无耐久；圆心=存活英雄质心，半径单位=屏宽百分比；k 为圈伤标定系数；expandRate 为扩圈缓入秒数（0/非有限=瞬时）（不热更） */
+  ring: { r0: 32, rmax: 45, aspect: 1.78, pad: 8, tick: .5, k: .77, solo: 1.5, expandRate: .25, focus: 1.3, burst: 3, scroll: 0.8,
     prio: { spike: 1, venom: 2, sand: 3, water: 4, fire: 5, thunder: 6, light: 7 } },
   level: { perLevel: 0.004, breakStep: 0.08, breakEvery: 25 },
   econ: { clearBase: 200, clearLv: 100, failBack: 0.5 },
@@ -348,19 +348,26 @@ XY.battleCounts = function (stage, teamSize) {
 };
 
 XY.BATTLE_FOES = {
-  normal:   { name: '巡山小妖', hp: 1, speed: 15, atk: 1, range: 6 },
-  armor:    { name: '铁甲妖', hp: 1.3, speed: 9, atk: 1, range: 6, physical: .5 },
-  resist:   { name: '御法妖', hp: 1.15, speed: 12, atk: 1, range: 7, magicTaken: .5 },
-  assassin: { name: '影袭妖', hp: .8, speed: 25, atk: 1.35, range: 6 },
-  ranged:   { name: '弓妖', hp: .85, speed: 13, atk: .85, range: 27 },
-  flying:   { name: '飞妖', hp: .8, speed: 20, atk: .9, range: 14 },
-  healer:   { name: '回春妖', hp: .9, speed: 11, atk: .6, range: 23 },
-  summoner: { name: '招魂妖', hp: 1.1, speed: 10, atk: .75, range: 24 },
-  hexer:    { name: '禁疗妖', hp: .95, speed: 12, atk: .75, range: 20 },
-  breaker:  { name: '破盾妖', hp: 1.05, speed: 11, atk: .9, range: 8 },
-  elite:    { name: '巡山精英', hp: 2.8, speed: 11, atk: 2.4, range: 8 },
-  boss:     { name: '妖王', hp: 1, speed: 12, atk: 1, range: 12 },
-  scroll:   { name: '经卷', hp: 1, speed: 0, atk: 0, range: 0 }
+  normal:   { name: '巡山小妖', hp: 1, speed: 15, atk: 1, range: 6, r: 3.6 },
+  armor:    { name: '铁甲妖', hp: 1.3, speed: 9, atk: 1, range: 6, physical: .5, r: 3.6 },
+  resist:   { name: '御法妖', hp: 1.15, speed: 12, atk: 1, range: 7, magicTaken: .5, r: 3.6 },
+  assassin: { name: '影袭妖', hp: .8, speed: 25, atk: 1.35, range: 6, r: 3.6 },
+  ranged:   { name: '弓妖', hp: .85, speed: 13, atk: .85, range: 27, r: 3.6 },
+  flying:   { name: '飞妖', hp: .8, speed: 20, atk: .9, range: 14, r: 3.6 },
+  healer:   { name: '回春妖', hp: .9, speed: 11, atk: .6, range: 23, r: 3.6 },
+  summoner: { name: '招魂妖', hp: 1.1, speed: 10, atk: .75, range: 24, r: 3.6 },
+  hexer:    { name: '禁疗妖', hp: .95, speed: 12, atk: .75, range: 20, r: 3.6 },
+  breaker:  { name: '破盾妖', hp: 1.05, speed: 11, atk: .9, range: 8, r: 3.6 },
+  elite:    { name: '巡山精英', hp: 2.8, speed: 11, atk: 2.4, range: 8, r: 5.04 },
+  boss:     { name: '妖王', hp: 1, speed: 12, atk: 1, range: 12, r: 6.0 },
+  scroll:   { name: '经卷', hp: 1, speed: 0, atk: 0, range: 0, r: 3.6 }
+};
+
+/* 怪物碰撞圆半径（屏宽 %W，唯一真源 BATTLE_FOES[kind].r）；缺字段/非有限/非正回退分档。 */
+XY.foeR = function (kind) {
+  var f = XY.BATTLE_FOES && XY.BATTLE_FOES[kind];
+  if (f && typeof f.r === 'number' && isFinite(f.r) && f.r > 0) return f.r;
+  return kind === 'elite' ? 5.04 : kind === 'boss' ? 6.0 : 3.6;
 };
 
 /* 旧行军路线使用的编队模板。 */

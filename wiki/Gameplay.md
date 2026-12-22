@@ -17,12 +17,12 @@
 ## 护法圈（v0.4.25 工作区 · 硬墙 / 无耐久 / 不可打破）
 
 - **核心循环**：取消单体普攻与单体技能，所有攻击体现在护法圈——怪触圈每 `0.5s` 吃圈伤（`ringTick()` 唯一伤害入口），圈外怪不掉血；怪自己的圆圈=血量（`drawFoeArc` 血弧），耗尽即死并走既有击杀 / 经验 / 集火清除链路；圆圈是**硬墙**（怪不能进圈）且**不可打破**（无耐久、无破圈、无 `ring.hp`）。治疗=扩圈、护盾=圈上防护装置。
-- **几何**：圆心=存活英雄质心 `ringCenter()`；半径按屏宽 `R = min(rmax, max(r0 + rAdd, maxHeroDist + pad))`（`r0=32`、`rmax=45`、`pad=8`、`aspect=1.78`；`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）；触圈判定 `ringDist(e, s.ringC) ≤ R + (boss ? bossER : eR) + 1e-6`（`eR=2.5`、`bossER=5`；`ringDist` 按 `aspect` 纵向拉伸）；`wall(e)` 把圈内怪径向推到 `lim = R + eR/bossER`（`scroll` 跳过）。
+- **几何（v0.4.29 碰撞圆统一）**：圆心=存活英雄质心 `ringCenter()`；半径按屏宽 `R = min(rmax, max(r0 + ringAddNow(), maxHeroDist + pad))`（`r0=32`、`rmax=45`、`pad=8`、`aspect=1.78`；`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）；扩圈 `rAdd` 按 `expandRate=.25s` smoothstep 缓入缓出（`rAdd/rFrom/rT0/rDur/rUntil`）。怪物碰撞圆半径 `XY.foeR(kind)` 为唯一真源（`normal/armor/resist/assassin/ranged/flying/healer/summoner/hexer/breaker/scroll=3.6`、`elite=5.04`、`boss=6.0`，见 `BATTLE_FOES[kind].r`）；触圈判定 `ringDist(e, s.ringC) ≤ R + foeR(e.kind) + 1e-6`（`ringDist` 按 `aspect` 纵向拉伸）；`settle(e)` 把触圈/圈内怪（分离前记录 `wasTouch`）按圆 `lim = R + foeR(e.kind)` 径向贴回，墙优先不再二次 clamp（`scroll` 跳过）。
 - **圈伤公式（`XY.BALANCE.ring`，不热更；最终 `k=.77 / solo=1.5 / scroll=.8 / burst=3`）**：
-  - 配置：`{ r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, eR:2.5, bossER:5, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`。
+  - 配置：`{ r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`（旧全局 `eR/bossER` 已移除，改由 `BATTLE_FOES[kind].r` / `XY.foeR` 按怪种给碰撞半径）。
   - 每 0.5s 对每只触圈非 `fake` 怪、每名存活英雄结算 `strike(h,e,cfg.coef,cfg.magic,false,scale)`（走既有 `strike` 乘区与击杀 / 经验链路）：`scale = tick × spd / h.stats.interval × k × (s.team.length===1 ? solo : 1) × m × (e===s.focus ? focus : 1) × (e.kind==='scroll' ? scroll : 1)`。
   - `spd = 1 + (s.haste>0 ? .4 : 0) + (s.pierce>0 && h.id==='wukong' ? .5 : 0)`；`m = (mul ?? formMult) × (burst ? burst : 1) × (s.t < tickUntil ? tickMul : 1)`（`ringBurst(mul)` 走 `mul×burst×tickMul`，不吃 `formMult`）；`tickMul` 为每跳伤害倍率（`combo` ×2），不改变 0.5s 节拍。
-  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `rAdd=max(rAdd, r0×pct)`（甘露 +30% = +9.6，锋矢 32→41.6；普度 +20% = +6.4）；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
+  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `target=max(有效 rAdd, r0×pct)`（甘露 +30% = +9.6，锋矢 32→41.6；普度 +20% = +6.4），并记录 `rFrom=当前 ringAddNow()`、`rT0`、`rDur=expandRate`，由 `ringAddNow()` 按 smoothstep 在 0.25s 内缓入到目标；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
   - 受击表现 `markHit(u)`：`s.t - (u.hitAt ?? -9) >= .18` 才刷新 `hitUntil = s.t + .18`（`hurt` / `damageFoe` / 英雄 DoT 三处调用；`hitUntil` 驱动闪白）。
 - **12 个在用技能映射**（三槽 `h.cfg.skill/third/ult`；28 个休眠 kind 原样保留）：
 
@@ -42,8 +42,8 @@
 | 沙僧 | 绝技 | 不动明王 `reflect`（cd24） | 6s 分摊队友伤害（40%）并反伤（75%）；隐藏形态 `spike ×1.2` 6s（desc 不写） |
 
 - **单人 / 81 难特殊规则**：`solo` 仅单人出战（`s.team.length===1`，即 1–3 难无悟空前）生效 `solo=1.5`；`scroll` 仅 81 难经卷（`e.kind==='scroll'`）生效 `scroll=0.8`，经卷跳过走位 / 硬墙但仍吃圈伤，且击杀不计 `row.kills` / 击杀经验（沿用 `damageFoe` 既有逻辑，`ring-test` 断言 `kills===0, expGained===0`）；`light` 佛光圈仅单人 1–3 难（`s.team.length===1 && s.id<=3`）。
-- **走位与抖动**：怪只围圈逼近（非触圈才移动，`root>0` 不动），触圈非 boss / scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；选目标带 `+3` 滞回（`score` 含 `(e.target===h?3:0)` 并写回 `e.target`）；2 轮成对对称分离（`|dx|,|dy|<5` 内 `k=(5-dist)×.5/dist`，跳过 flying / scroll），分离前记录触圈怪 `pinned`，`clamp(3,97)→wall→clamp(3,97)` 时径向投影回 `lim`（保切向滑开，R-3）；boss 也走 approach（被墙挡在圈边吃 tick）；`scroll` 跳过走位 / 墙但仍吃圈伤。
-- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing`）与 `drawFoeArc`（底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；字段与画布契约见 `wiki/Frontend.md`。
+- **走位与抖动**：怪只围圈逼近（非触圈才移动，`root>0` 不动），触圈非 boss / scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；选目标带 `+3` 滞回（`score` 含 `(e.target===h?3:0)` 并写回 `e.target`）；2 轮成对对称分离（按环度量圆碰圆：`lim=foeR(p)+foeR(q)`，`k=(lim-d)×.5/d`，跳过 flying / scroll；重合时按 `seq` 取角度最小步推开），分离前记录触圈/圈内怪 `wasTouch`，`settle()` 统一 clamp 候选 → 贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp，保切向滑开，R-3）；boss 也走 approach（被墙挡在圈边吃 tick）；`scroll` 跳过走位 / 墙但仍吃圈伤。
+- **渲染摘要**：2D / 3D 共用 `ringLayer`（`seal` 双环 + 12 枚形态印记 + 8 枚装置 `bell`/`sandSwirl` + 16 枚 slow/bleed `spark` + 4 枚 root `glyphDing` + tick 圈闪相位前 0.22s + 扩圈/缩圈残影 `ghostRpx`）与 `drawFoeArc(c,u,p,t)`（血圈=怪物碰撞圆：圆心 `p.gx/p.gy`、 striker 外沿 `p.rpx`，底圈 + 按 HP 比例的血弧，`hitUntil>t` 白闪）；触圈怪额外走 `contactFx`（接触弧 + `spark` + 0.32s 上升沿涟漪）；字段与画布契约见 `wiki/Frontend.md`。
 
 ## 三槽冷却与四阵型
 

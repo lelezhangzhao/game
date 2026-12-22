@@ -45,64 +45,64 @@
   "metrics": {
     "normal:1:15": {
       "win": true,
-      "elapsed": 53.4,
-      "minHp": 0.986,
+      "elapsed": 55.5,
+      "minHp": 0.988,
       "deaths": 0,
       "teamPower": 3333
     },
     "normal:1:101": {
       "win": true,
-      "elapsed": 54,
-      "minHp": 0.987,
+      "elapsed": 53.4,
+      "minHp": 0.986,
       "deaths": 0,
       "teamPower": 3333
     },
     "normal:1:202": {
       "win": true,
-      "elapsed": 54,
-      "minHp": 0.988,
+      "elapsed": 55.5,
+      "minHp": 0.987,
       "deaths": 0,
       "teamPower": 3333
     },
     "normal:7:15": {
       "win": true,
-      "elapsed": 135.6,
-      "minHp": 0.761,
+      "elapsed": 135.9,
+      "minHp": 0.742,
       "deaths": 0,
       "teamPower": 5249
     },
     "normal:7:101": {
       "win": true,
-      "elapsed": 132.3,
-      "minHp": 0.763,
+      "elapsed": 134.7,
+      "minHp": 0.718,
       "deaths": 0,
       "teamPower": 5249
     },
     "normal:7:202": {
       "win": true,
-      "elapsed": 131.7,
-      "minHp": 0.771,
+      "elapsed": 135,
+      "minHp": 0.781,
       "deaths": 0,
       "teamPower": 5249
     },
     "normal:27:15": {
       "win": true,
-      "elapsed": 113.1,
-      "minHp": 0.596,
+      "elapsed": 107.4,
+      "minHp": 0.627,
       "deaths": 0,
       "teamPower": 15047
     },
     "normal:27:101": {
       "win": true,
-      "elapsed": 114,
-      "minHp": 0.596,
+      "elapsed": 114.3,
+      "minHp": 0.517,
       "deaths": 0,
       "teamPower": 15047
     },
     "normal:27:202": {
       "win": true,
-      "elapsed": 114.9,
-      "minHp": 0.564,
+      "elapsed": 108.9,
+      "minHp": 0.594,
       "deaths": 0,
       "teamPower": 15047
     },
@@ -122,8 +122,8 @@
     },
     "normal:51:202": {
       "win": true,
-      "elapsed": 105.9,
-      "minHp": 0.589,
+      "elapsed": 105.6,
+      "minHp": 0.552,
       "deaths": 0,
       "teamPower": 28487
     },
@@ -151,42 +151,42 @@
     "weak:7:15": {
       "win": true,
       "elapsed": 143.4,
-      "minHp": 0.713,
+      "minHp": 0.727,
       "deaths": 0,
       "teamPower": 5000
     },
     "weak:27:15": {
       "win": true,
-      "elapsed": 125.1,
-      "minHp": 0.382,
+      "elapsed": 131.4,
+      "minHp": 0.23,
       "deaths": 0,
       "teamPower": 12279
     },
     "weak:51:15": {
       "win": true,
-      "elapsed": 120.9,
-      "minHp": 0.13,
+      "elapsed": 120.6,
+      "minHp": 0.097,
       "deaths": 0,
       "teamPower": 24584
     },
     "strong:7:15": {
       "win": true,
-      "elapsed": 117,
+      "elapsed": 121.5,
       "minHp": 0.805,
       "deaths": 0,
       "teamPower": 6095
     },
     "strong:27:15": {
       "win": true,
-      "elapsed": 99.6,
-      "minHp": 0.684,
+      "elapsed": 96.3,
+      "minHp": 0.68,
       "deaths": 0,
       "teamPower": 18534
     },
     "strong:51:15": {
       "win": true,
       "elapsed": 90.6,
-      "minHp": 0.689,
+      "minHp": 0.708,
       "deaths": 0,
       "teamPower": 33354
     }

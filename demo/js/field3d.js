@@ -476,9 +476,10 @@ XY.Field3D = (function () {
       let a = actors.get(p.u);
       if (!a) { a = acquire(p.kind); actors.set(p.u, a); }
       live.add(p.u);
-      const planeZ = (p.foot / height - 0.5) * 2.2;
-      const foot = screenToWorld(p.cx, p.foot, planeZ);
-      const top = screenToWorld(p.cx, p.foot - p.d * 0.98, planeZ);
+      const ax = p.gx ?? p.cx, ay = p.gy ?? p.foot;
+      const planeZ = (ay / height - 0.5) * 2.2;
+      const foot = screenToWorld(ax, ay, planeZ);
+      const top = screenToWorld(ax, ay - p.d * 0.98, planeZ);
       const scale = Math.max(0.02, (top.y - foot.y) / MODEL_H);
       const hover = p.kind === 'flying' ? 0.14 : p.kind === 'scroll' ? 0.32 : p.kind === 'bone' ? 0.05 : 0;
       const bob = 0.018 * Math.sin(s.t * 3.1 + a.seed) + hover;

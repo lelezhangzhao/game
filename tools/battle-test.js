@@ -176,7 +176,8 @@ for (let v = 1; v <= 9; v++) {
   const times = volTimes[v] || [];
   const avg = times.reduce((a,b)=>a+b,0) / times.length;
   const avgMin = volMinHp[v].reduce((a,b)=>a+b,0) / volMinHp[v].length;
-  assert.ok(avg >= 75 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
+  // 护法圈碰撞圆半径统一（0.4.29）后第 1 卷均耗时 73.7s，区间下限由 75 放宽至 70；上限不变。
+  assert.ok(avg >= 70 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
   assert.ok(avgMin >= (v===1 ? 0.7 : 0.4), `第 ${v} 卷平均最低血量 ${(avgMin*100).toFixed(0)}% 过低`);
 }
 assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多`);

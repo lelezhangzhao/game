@@ -54,30 +54,30 @@ Nginx（makefuturable.xyz）
 
 ### 配置与状态
 
-- `XY.BALANCE.ring = { r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, eR:2.5, bossER:5, focus:1.3, burst:3, scroll:.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`。
-- `s.ring = { rAdd, rUntil, form, formMult, formUntil, tickMul, tickUntil, edges:{slow,root,bleed}, guard, guardUntil, next, bursts }`：`begin()` 每段重建（`next = ring.tick`），不落盘；`s.ringC / s.ringR` 由 `ringGeom()` 每帧派生（圆心与半径，屏宽%）。
+- `XY.BALANCE.ring = { r0:32, rmax:45, aspect:1.78, pad:8, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`；怪物碰撞圆半径改由 `BATTLE_FOES[kind].r`（`XY.foeR(kind)`，normal 等 3.6 / elite 5.04 / boss 6.0）唯一提供，旧 `eR/bossER` 移除（v0.4.29）。
+- `s.ring = { rAdd, rFrom, rT0, rDur, rUntil, form, formMult, formUntil, tickMul, tickUntil, edges:{slow,root,bleed}, guard, guardUntil, next, bursts }`：`begin()` 每段重建（`next = ring.tick`），不落盘；`s.ringC / s.ringR` 由 `ringGeom()` 每帧派生（圆心与半径，屏宽%）；`ringAddNow()` 按 `expandRate` smoothstep 返回当前有效扩圈量。
 - `makeFoe` 增 `root:0, target:null, hitAt:-9, seq:++s.seq`；英雄 `begin()` 增 `seq:-4+i, target:null, hitAt:-9`。
 - 恢复兼容：checkpoint 字段不变、旧档无需迁移；`normalizeCd`（`saved.length>=5` 取 `[saved[0], 0, saved[4]]`，否则取前 3 项，非法值归 0）与 `normalizeUses`（按三槽 id 白名单过滤，兼容旧数值）原样保留。
 
 ### battle.js 函数契约
 
-- **几何**：`ringCfg()` 取 `XY.BALANCE.ring`；`ringAspect()` 优先 `s.aspect`，回退 `ring.aspect`；`ringCenter()` 返回存活英雄质心；`ringDist(u,c) = hypot(u.x-c.x, (u.y-c.y)*aspect)`；`ringRadius(c) = min(rmax, max(r0 + (rUntil>t ? rAdd : 0), maxHeroDist + pad))`；`ringGeom()` 先清过期 `form/tickMul/rAdd/guard/edges` 再写 `s.ringC/s.ringR`；`ringTouch(e)` 判定 `ringDist(e, ringC) <= ringR + (e.kind==='boss' ? bossER : eR) + 1e-6`；`wall(e)` 对非 `scroll` 且 `d<lim && d>1e-4` 径向投影到 `lim = ringR + eR/bossER`（只推不拉）。
-- **形态/增益**：`ringSetForm(name,mult,dur)` 按 `prio`：高优先覆盖低并重置倍率/到期；同优先 `formMult=max`、`formUntil=max`；低忽略。`ringAddR(pct,dur)` 取 `max(rAdd, r0*pct)` 并延后 `rUntil`；`ringAddTick(mul,dur)` 取 max 并延后；`ringEdge(kind,dur)`（slow/root/bleed）每项 `dur/until` 取 max；`ringGuard(kind,dur)`（仅 bell/sand，kind 覆盖、`guardUntil` 取 max）。
+- **几何**：`ringCfg()` 取 `XY.BALANCE.ring`；`ringAspect()` 优先 `s.aspect`，回退 `ring.aspect`；`ringCenter()` 返回存活英雄质心；`ringDist(u,c) = hypot(u.x-c.x, (u.y-c.y)*aspect)`；`ringRadius(c) = min(rmax, max(r0 + ringAddNow(), maxHeroDist + pad))`；`ringGeom()` 先清过期 `form/tickMul/rAdd(含 rFrom/rT0/rDur)/guard/edges` 再写 `s.ringC/s.ringR`；`foeR(kind)` 读 `XY.foeR`（回退常量）；`foeLim(e) = ringR + foeR(e.kind)`；`ringTouch(e)` 判定 `ringDist(e, ringC) <= foeLim(e) + 1e-6`。
+- **形态/增益**：`ringSetForm(name,mult,dur)` 按 `prio`：高优先覆盖低并重置倍率/到期；同优先 `formMult=max`、`formUntil=max`；低忽略。`ringAddR(pct,dur)` 取 `from=ringAddNow()`、`target=max(有效 rAdd, r0*pct)`，写 `rFrom/rAdd/rT0/rDur(expandRate)/rUntil`；`ringAddTick(mul,dur)` 取 max 并延后；`ringEdge(kind,dur)`（slow/root/bleed）每项 `dur/until` 取 max；`ringGuard(kind,dur)`（仅 bell/sand，kind 覆盖、`guardUntil` 取 max）。
 - **伤害**：`ringTick(mul, burst=false)` 为唯一入口——`ringGeom()` → 仅 `fake` 跳过 → `m = (mul ?? formMult) * (burst ? burst : 1) * (s.t<tickUntil ? tickMul : 1)` → 对触圈怪先挂 `edges`（`slow/root/bleed` 取 max），再对每名存活英雄 `spd = 1 + (haste>0?.4:0) + (pierce>0 && wukong?.5:0)`、`scale = tick * spd / h.stats.interval * k * (team.length===1?solo:1) * m * (e===focus?focus:1) * (e.kind==='scroll'?scroll:1)`，调 `strike(h,e,h.cfg.coef,h.cfg.magic,false,scale)`；`ringBurst(mul) = ringTick(mul,true)`（不吃 `formMult`）。
 - **受击节流**：`markHit(u)` 仅当 `s.t - (u.hitAt ?? -9) >= .18` 时写 `hitAt = s.t`、`hitUntil = s.t + .18`；调用点 `hurt()`、`damageFoe()`、`advance()` 英雄 DoT。
 - **`strike(h,e,coef,magic,area=false,scale=1)`**：原乘区不变（armor/克制/暴击/阵型/锥形悟空集火 ×1.5/`magicTaken|physical`/boost 1.3/shield .12|.24/copies .25/scroll 集火 ×1.5），末尾 `damageFoe(e, damage*scale)`，仇恨按 `(damage*scale)/e.max*18`。
 - **`turn(h,dt)`**：仅递减 `h.cd`（3 槽）与 `h.lock`；自动托管（`s.auto && s.t>=1.2 && 未手动接管`）按 `order=[0,1,2]` 调 `cast(h,i)`；无普攻/连击/锥形瞬移/solo halo。
 - **`cast(h,i)`**：校验冷却/次数/锁定/存活/有敌/`s.delay`；12 个在用 kind（heal/barrier/pudu/dash/rush/combo/water/thunder/bombard/taunt/circle/reflect）全部映射护法圈（表见 `wiki/Gameplay.md`）；`cast()` 共 40 个 `case`（`skill-test` 采集 `KINDS.size===40`），其余 28 kind（含 `revive`）保留休眠；无 `aegis/suppress/CAST_FX`，`splash()/halo()` 保留定义但不再调用。
 - **`attack(dt)`**：先 `approach()`（boss 也走，被墙挡在圈边吃 tick）；boss / 环境仍保留重击链路，boss 保留既有普攻。
-- **`approach(dt,party,foes)`**：`ringGeom()` → 逐怪选目标（评分含 `+(e.target===h?3:0)` 滞回并写回 `e.target`）、技能（healer 治疗/summoner 召唤）、`touch=ringTouch(e)`；非触圈且 `root<=0` 且非 `scroll` 才移动；触圈非 boss/scroll 每 2.0s 隔圈攻 `hurt(unit, s.damage*cfg.atk*.06)`（hexer healCut 3s、breaker 清盾）→ 记录触圈怪 `pinned`（与 `ringTouch` 同容差，R-3）→ 2 轮成对对称分离（`|dx|,|dy|<5` 内 `k=(5-dist)*.5/dist`，flying/scroll 跳过）→ `clamp(3,97)` → `pinned` 径向投影回 `lim` → `wall(e)` → `clamp(3,97)`；`scroll` 全程跳过走位/分离/墙，仍吃圈伤；assassin flank 条件 `e.x>32 && unit!==sand` 保留。
+- **`approach(dt,party,foes)`**：`ringGeom()` → 逐怪选目标（评分含 `+(e.target===h?3:0)` 滞回并写回 `e.target`）、技能（healer 治疗/summoner 召唤）、`touch=ringTouch(e)`；非触圈且 `root<=0` 且非 `scroll` 才移动；触圈非 boss/scroll 每 2.0s 隔圈攻 `hurt(unit, s.damage*cfg.atk*.06)`（hexer healCut 3s、breaker 清盾）→ 记录 `wasTouch`（与 `ringTouch` 同容差，R-3）→ 2 轮成对对称分离（环度量圆碰圆 `lim=foeR(p)+foeR(q)`、`k=(lim-d)*.5/d`，flying/scroll 跳过，重合按 `seq` 取角度最小步）→ `settle(e)`：clamp 候选 → 触圈/圈内按 `lim=R+foeR(kind)` 径向贴回 → 边界折回（墙优先、不二次 clamp），`scroll` 跳过；`scroll` 全程跳过走位/分离/墙，仍吃圈伤；assassin flank 条件 `e.x>32 && unit!==sand` 保留。
 - **`advance(dt)` 新帧序**：状态/effects 衰减 → `spawn()/mechanism()` → 阵形自动跟随 → 英雄归位 lerp（`formCd<=2.4` 清 `shift`）→ `ringGeom()` → 到期 `bursts`（`ringBurst(b.mul)` + 圆心 `jiuchi` 特效）→ `while(s.t>=s.ring.next){ ringTick(); s.ring.next += tick }` → `tally()`/阵形匹配 → 敌 `bleed/root/slow` → `turn()` → 英雄 DoT（`markHit`）→ 焦点清理 → `attack(dt)`。
 - **`begin()`**：重建 `s.ring` 与英雄 `seq/target/hitAt`、末尾 `ringGeom()`；产出 checkpoint `{stageId, wave, team:{id:{hp, cd[3], uses}}, earned, formation, stats}`（`s.ring` 不入档）。
 
 ### field.js 契约
 
-- `XY.Field.info()` 新字段（图集未就绪返回 `null`）：`mode / renderer / over / canvas / ring / order`（定义见 `wiki/Frontend.md`）；`ringLayer` 绘制护法圈地面层、`drawFoeArc` 绘制敌方弧形血圈；`s.aspect = height/width` 每帧写入；`place/seq` 与 `Math.round(foot*100)` 量化分桶 + `seq` 升序（R-2）；`lastOrder` 暴露 `order`；`stop()` 清理 `view/under/over` canvas 与 `lastOrder`。
+- `XY.Field.info()` 新字段（图集未就绪返回 `null`）：`mode / renderer / over / canvas / ring / view / foeRings / order`（定义见 `wiki/Frontend.md`）；`ringLayer` 绘制护法圈地面层（含 tick 闪与扩圈残影）、`drawFoeArc` 绘制敌方碰撞圆血圈、`contactFx` 绘制接触反馈；`s.aspect = height/width` 每帧写入；`place/seq` 与 `Math.round(foot*100)` 量化分桶 + `seq` 升序（R-2）；`lastOrder` 暴露 `order`；`stop()` 清理 `view/under/over` canvas 与 `lastOrder`。
 - 画布数：3D = 3（under + Three + over/view）、2D PIXI = 2（`renderer.view` + over 2D）、2D 回退 = 1。
-- 约束：`field3d.js` 零改动；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处；图集 86 帧 / cols 10 / rows 9 / 1920×1728（含 `spike`）。
+- 约束：`field3d.js` 仅怪物锚点改读 `p.gx/p.gy`（v0.4.29）；`field.js` 无 `Math.random`、`new Path2D` 仅 2 处；图集 86 帧 / cols 10 / rows 9 / 1920×1728（含 `spike`）。
 
 ### 热更与不改清单
 

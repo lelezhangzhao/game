@@ -18,6 +18,10 @@ XY.Field = (function () {
   let mode3d, under, uctx, layer, over, octx;
   let frames, pool, used, targets, lastOrder;
   const clamp = x => Math.min(1,Math.max(0,x));
+  // 怪物半径（屏宽 %）：与 battle 同源读 XY.foeR；无 data.js（effect-test 等）时本地回退同值。
+  const foeR = k => (typeof XY.foeR === 'function') ? XY.foeR(k) : (k === 'elite' ? 5.04 : k === 'boss' ? 6.0 : 3.6);
+  let ghostRpx = 0;
+  const touchFx = new Map();
 
   function paint() {
     atlas = document.createElement('canvas');
@@ -374,7 +378,7 @@ XY.Field = (function () {
     under?.remove(); over?.remove();
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
     under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null;
-    width=height=0;
+    width=height=0; ghostRpx=0; touchFx.clear();
   }
 
   // 两条路径共用同一图集、绘制顺序和屏幕坐标。WebGL 每帧只更新池内精灵。
@@ -437,6 +441,12 @@ XY.Field = (function () {
     const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
     blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.38+.06*Math.sin(t*2.6),t*.38,fc);
     blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.12,-t*.22,fc);
+    // tick 圈闪（相位前 0.22s）与半径残影（扩圈显内圈拖影、到期缩圈保留旧大圈）；复用 seal 帧，不新增印章。
+    const tk=(XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5, ph=s.t%tk;
+    if(ph<.22){ const q=1-ph/.22, tw=Rpx*2.323*(1+.02*q); blit('seal',cx,cy,tw,tw,.18*q,t*.38,0xfff0c0); }
+    ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+24);
+    const dg=Math.abs(ghostRpx-Rpx);
+    if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
     if(form&&RING_FSTAMP[form]){
       for(let i=0;i<12;i++){
         const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
@@ -467,20 +477,41 @@ XY.Field = (function () {
       }
     }
   }
-  function drawFoeArc(c,u,cx,cy,d,t) {
+  // 血圈=碰撞圆：圆心用逻辑点 p.gx/p.gy，描边外沿=p.rpx（rg+lw/2）。
+  function drawFoeArc(c,u,p,t) {
     if(!c) return;
-    const p=clamp(u.hp/(u.max||u.hp)), rg=Math.max(6,d*.52), lw=Math.max(2,d*.055);
+    const pct=clamp(u.hp/(u.max||u.hp)), rg=Math.max(2,p.rpx-p.lw/2), lw=p.lw;
     const col=({boss:'#ff4d6d',elite:'#ff8a3d',healer:'#5ad8a2',armor:'#8fb3c4',resist:'#a99bff',flying:'#49ccde'}[u.kind])||'#ffb36b';
     c.save();
     c.lineWidth=lw;
     c.globalAlpha=.78; c.strokeStyle='rgba(41,21,42,.78)';
-    c.beginPath(); c.arc(cx,cy,rg,0,TAU); c.stroke();
-    if(p>0){
+    c.beginPath(); c.arc(p.gx,p.gy,rg,0,TAU); c.stroke();
+    if(pct>0){
       const hit=u.hitUntil>t;
       c.globalAlpha=hit?.55:.92; c.strokeStyle=hit?'#ffffff':col;
-      c.beginPath(); c.arc(cx,cy,rg,-Math.PI/2,-Math.PI/2+TAU*p); c.stroke();
+      c.beginPath(); c.arc(p.gx,p.gy,rg,-Math.PI/2,-Math.PI/2+TAU*pct); c.stroke();
     }
     c.restore();
+  }
+  // 接触反馈（over 层）：接触弧 + 接触点 spark + 上升沿 0.32s 涟漪；判定与 battle.ringTick 同源，复用既有帧。
+  function contactFx(c,p,u,s,t) {
+    const C=s.ringC, Rpx=s.ringR*width/100, Cx=C.x*width/100, Cy=C.y*height/100;
+    const dist=Math.hypot(u.x-C.x,(u.y-C.y)*(s.aspect||height/width));
+    if(!(dist<=s.ringR+foeR(u.kind)+1e-6)){ touchFx.delete(p.seq); return; }
+    const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.hypot(dx,dy), ang=Math.atan2(dy,dx);
+    const span=Math.max(.12,Math.min(.42,p.rpx/Math.max(1,Rpx)*2.2));
+    const col=u.kind==='boss'?'#ff4d6d':u.kind==='elite'?'#ff8a3d':'#ffd27a';
+    c.save();
+    c.lineWidth=Math.max(2,p.rpx*.14); c.strokeStyle=col;
+    c.globalAlpha=.55+.25*Math.sin(t*9.4);
+    c.beginPath(); c.arc(Cx,Cy,Rpx,ang-span,ang+span); c.stroke();
+    c.restore();
+    const k=Math.max(1,dPx), Tx=Cx+dx/k*Rpx, Ty=Cy+dy/k*Rpx;
+    blit('spark',Tx,Ty,p.rpx*.9,p.rpx*.9,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
+    let t0=touchFx.get(p.seq);
+    if(t0===undefined){ t0=t; touchFx.set(p.seq,t); }
+    const q=(t-t0)/.32;
+    if(q<1){ const sz=p.rpx*(1.2+.6*q); blit('seal',Tx,Ty,sz,sz,(1-q)*.5,t*1.6,0xffe9a0); }
   }
 
   const colors={
@@ -811,8 +842,9 @@ XY.Field = (function () {
       const hit=clamp((u.hitUntil-t)/.18)||0, attack=clamp((u.attackUntil-t)/.24)||0;
       const lift=kind==='flying'?.16+.05*wave:.018*wave;
       x=x*width/100; y=y*height/100;
-      units.push({u,ally,seq,kind:dyes[kind]?kind:'normal',x,y,foot:y+d*.34,d,dir,wave,hit,attack,
-        cx:x+d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08),cy:y-d*lift});
+      const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
+      units.push({u,ally,seq,kind:dyes[kind]?kind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,gx,gy,rpx,lw,
+        cx:gx+d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08),cy:gy-d*lift});
     }
     s.team.forEach((u,i)=>place(u,i,true)); s.foes.forEach((u,i)=>place(u,i,false));
     formation(units.filter(p=>p.ally),s,size,flash);
@@ -860,7 +892,9 @@ XY.Field = (function () {
       }
     }
     for(const p of units) {
-      if(!p.u.fake) blit('shadow',p.x,p.foot,p.d*.87,p.d*.29,.56);
+      if(p.u.fake) continue;
+      if(p.ally) blit('shadow',p.x,p.foot,p.d*.87,p.d*.29,.56);
+      else blit('shadow',p.x,p.foot,Math.min(p.d*.87,p.rpx*1.9),Math.min(p.d*.29,p.rpx*.55),.56);
     }
     layer='over';
     for(const p of units) {
@@ -898,15 +932,17 @@ XY.Field = (function () {
       }
     }
     for(const e of s.effects||[]) effect(e,t,size);
-    const arc=overCtx();
-    for(const {u,d,cx,cy,ally} of units) {
+    const actx=overCtx(), ringOn=!!(s.ringC&&s.ringR!=null);
+    for(const p of units) {
+      const {u,d,cx,cy,ally}=p;
       if (ally) {
         const w=d*.54,h=Math.max(3,d*.058),y=Math.max(h,cy-d*.44);
         const hp=clamp(u.hp/(u.max||u.hp));
         blit('bar',cx,y,w+3,h+2,.92,0,0x29152a);
         blit('bar',cx-w*(1-hp)/2,y,w*hp,h,1,0,0x66f2ac);
       } else if (!u.fake) {
-        drawFoeArc(arc,u,cx,cy,d,t);
+        drawFoeArc(actx,u,p,t);
+        if(actx&&ringOn) contactFx(actx,p,u,s,t);
       }
       if (s.focus===u) {
         const b=d*(1.32+.05*Math.sin(t*8)); blit('focus',cx,cy,b,b);
@@ -935,6 +971,8 @@ XY.Field = (function () {
     mode:mode3d?'3d':'2d',renderer:!!renderer,over:!!(octx||ctx),
     canvas:1+(mode3d?2:0)+(octx?1:0),
     ring:state&&state.ringC&&state.ringR?{x:state.ringC.x,y:state.ringC.y,r:state.ringR,form:(state.ring&&state.ring.form)||null}:null,
+    view:width&&height?{w:width,h:height}:null,
+    foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>({seq:p.seq,x:p.gx,y:p.gy,r:p.rpx})),
     order:lastOrder||[]
   }:null};
 })();
