@@ -47,8 +47,8 @@ python3 tools/glyphs-build.py --check
 - 校验字符清单、数据块 JSON 结构、路径字符合法性、禁用片段（`<text` / `fillText|strokeText` /
   `<use` / `http`）、体积预算（raw ≤ 640×1024B 且 gzip(mtime=0) ≤ 260×1024B）与 `field.js` 4 个调用点；
   成功打印 `[glyph-check] OK chars=<N> digits=10 sym=5 field=4 raw=<B> gzip=<B>`。
-- gzip 口径：`--check`/本 README 的 gzip 数值为 Python `gzip.compress(mtime=0)` 口径（209,342B）；
-  `tools/glyph-test.js` 体积断言为 Node `zlib.gzipSync(level 9)` 口径（208,654B）；两者均 ≤260KB 预算。
+- gzip 口径：`--check`/本 README 的 gzip 数值为 Python `gzip.compress(mtime=0)` 口径（205,005B）；
+  `tools/glyph-test.js` 体积断言为 Node `zlib.gzipSync(level 9)` 口径（203,591B）；两者均 ≤260KB 预算。
 - 本地逐字节幂等复验（需要字体 + fontTools）：
 
 ```bash
