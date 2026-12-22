@@ -183,7 +183,7 @@ assert.match(screen.innerHTML, /万象/);
 
 // 时装：获得 → 穿戴 → 试穿零战力。
 click('goWardrobe');
-assert.match(screen.innerHTML, /零战力承诺/);
+assert.match(screen.innerHTML, /fit-grid/);
 const ownedChangan = s.meta.wardrobe.owned.includes('tang_changan');
 const glamourBefore = XY.Fashion.glamour(s);
 if (!ownedChangan) XY.Fashion.grant(s, 'tang_changan');

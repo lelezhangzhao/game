@@ -352,8 +352,9 @@ XY.UI = (() => {
     const saved=XY.State.save();
     const lvNow=XY.State.expInfo?XY.State.expInfo():null;
     const lvLine=lvNow?'Lv.'+lvNow.level+(leveled?' · 升级！':'')+(lvNow.maxed?' · 已满级':' · 经验 '+lvNow.exp+'/'+lvNow.need):'Lv.'+(s.level||1);
+    const gainsHTML=gains.length?`<div class="settle-gains">${gains.map((g,i)=>row('收获 '+(i+1),g)).join('')}</div>`:'';
     const body=scene(st,`<strong>${XY.Glyph.render(`${win?'已渡':'已撤回'} · ${st.name}`)}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
-      tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gains.map((g,i)=>row('收获 '+(i+1),g)).join('')+row('等级',lvLine)+row('现有银两',s.silver)+
+      tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gainsHTML+row('等级',lvLine)+row('现有银两',s.silver)+
       (next?row('下一难',next.name):'')+(win?`<div class="settle-links">${btn('back','回营地')}${btn('map','自选关卡',false,false,'map')}</div>`:btn('back','回营地'));
     XY.Music?.scene(win ? 'settleWin' : 'settleFail');
     page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next',next?'前往下一难':'再次挑战',true,false,next?'march':'retry'),{

@@ -273,8 +273,7 @@ XY.MetaUI = (function () {
       ${row('获得奖励', rewards.length ? rewards.join('、') : '无')}
       ${row('当前等级', 'Lv.' + (s.level || 1) + ((s.level || 1) > lvBefore ? ' · 升级！' : ''))}
       ${row('今日剩余次数', left + ' 次')}
-      ${row('通关标记', res.ok && res.first ? '首次通关' : '已通')}
-      <section class="card"><h3>${XY.Glyph.render('扫荡')}</h3><p data-gx-keep>回到历练页，点击该难度的「扫荡」即可消耗次数领取奖励，无需再战。</p></section>`;
+      ${row('通关标记', res.ok && res.first ? '首次通关' : '已通')}`;
     metaPage('历练告捷', body, {
       again: () => {
         s.run = null;
@@ -369,7 +368,6 @@ XY.MetaUI = (function () {
       ${pulls}
       <section class="card gacha-box">
         <h3>${XY.Glyph.render('顺风耳 · 乾坤袋')}</h3>
-        <p data-gx-keep>单抽 1 寻宝令 / 1500 银两；十连 9 折且必出灵品以上。每 60 抽必出神品，重复仙 / 神品转灵蕴 60 / 150。新手前 10 抽必出灵品以上。</p>
         <div class="gacha-btns">
           ${btn('pullT1', '寻宝令 · 单抽', true, !canT1)}
           ${btn('pullT10', '寻宝令 · 十连（9 折）', true, !canT10)}
@@ -378,6 +376,7 @@ XY.MetaUI = (function () {
         </div>
       </section>
       <details class="fold"><summary>${XY.Glyph.render('概率公示')}</summary>
+        <p data-gx-keep>单抽 1 寻宝令 / 1500 银两；十连 9 折且必出灵品以上。新手前 10 抽必出灵品以上。</p>
         <table class="rate-table"><thead><tr><th>${XY.Glyph.render('品阶')}</th><th>${XY.Glyph.render('概率')}</th><th>${XY.Glyph.render('可得')}</th></tr></thead><tbody>${rates}</tbody></table>
         <p data-gx-keep>十连保底：若十抽内无灵品以上，最后一抽提升为灵品。神品保底：累计 60 抽必出神品。重复仙 / 神品转灵蕴 60 / 150。</p>
       </details>
@@ -460,8 +459,7 @@ XY.MetaUI = (function () {
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('风华值')} <b>${F.glamour(s)}</b></span><span>${XY.Glyph.render('已收集')} <b>${F.ownedCount(s)}/${F.collectibles().length}</b></span></div>
       ${trial ? `<section class="card"><h3>${XY.Glyph.render('体验时装')}</h3><p data-gx-keep>${trial.name} 试用中，至 ${fmtTime(trial.until)} 失效。装备永久时装后以永久时装为准。</p></section>` : ''}
       ${heroCards}
-      <section class="fit-card"><div class="fit-head"><div><h3>${XY.Glyph.render('坐骑 · 宠物皮肤')}</h3><p data-gx-keep>只计风华，不改战斗数值</p></div></div>${skins}</section>
-      <section class="card"><h3>${XY.Glyph.render('零战力承诺')}</h3><p data-gx-keep>所有时装、坐骑与宠物皮肤仅改变立绘配色与配饰，不影响任何战斗数值；风华值记录收藏成就。</p></section>`;
+      <section class="fit-card"><div class="fit-head"><div><h3>${XY.Glyph.render('坐骑 · 宠物皮肤')}</h3><p data-gx-keep>只计风华，不改战斗数值</p></div></div>${skins}</section>`;
     metaPage('时装', body, actions, { back: world, tab: 'world', seal: '时装', scene: 'wardrobe' });
   }
 
@@ -481,28 +479,28 @@ XY.MetaUI = (function () {
       <span><b>${XY.Glyph.render(`${m.n} 位妖王`)}</b><small>${XY.Glyph.render(rewardText(m.reward) + (m.title ? ' + 称号「' + m.title + '」' : ''))}</small></span>
       <button class="has-ico" data-do="codex-${m.n}" ${m.can ? '' : 'disabled'}>${btnIco('claim', '领')}<span class="btn-tx">${XY.Glyph.render(m.claimed ? '已领' : m.can ? '领取' : (info.count + '/' + m.n))}</span></button>
     </div>`).join('');
-    const vols = XY.VOLUMES.map((vname, vi) => {
+    const cell = st => {
+      if (c.boss.includes(st.id)) {
+        const aria = `${st.boss} · ${XY.UI.number(st)} · ${st.name} · 已降服 · ${XY.Meta.stageFlavor(st)}`;
+        return `<div class="codex-entry seen boss" role="img" aria-label="${aria}" title="${aria}"><img class="portrait" src="${XY.portrait(st.id)}" alt=""></div>`;
+      }
+      if (c.seen.includes(st.id)) {
+        const aria = `${st.boss} · ${XY.UI.number(st)} · ${st.name} · 已见踪迹，尚未降服`;
+        return `<div class="codex-entry seen" role="img" aria-label="${aria}" title="${aria}"><span class="codex-sil">${XY.Glyph.render('？')}</span></div>`;
+      }
+      const hint = st.id === 1 ? '西行起点' : '通关第' + XY.UI.cn(st.id - 1) + '难后现形';
+      const aria = `第${XY.UI.cn(st.id)}难 · ${hint}`;
+      return `<div class="codex-entry locked" role="img" aria-label="${aria}" title="${aria}"><span class="codex-sil">${XY.Glyph.render('？')}</span></div>`;
+    };
+    const rows = XY.VOLUMES.map((vname, vi) => {
       const start = vi * 9;
-      const entries = XY.STAGES.slice(start, start + 9).map(st => {
-        if (c.boss.includes(st.id)) {
-          return `<div class="codex-entry seen"><img class="portrait" src="${XY.portrait(st.id)}" alt="">
-            <span><b>${XY.Glyph.render(st.boss)}</b><small>${XY.Glyph.render(`${XY.UI.number(st)} · ${st.name} · 已降服`)}<br><span data-gx-keep>${XY.Meta.stageFlavor(st)}</span></small></span></div>`;
-        }
-        if (c.seen.includes(st.id)) {
-          return `<div class="codex-entry seen"><span class="codex-sil">${XY.Glyph.render('？')}</span>
-            <span><b>${XY.Glyph.render(st.boss)}</b><small>${XY.Glyph.render(`${XY.UI.number(st)} · ${st.name} · 已见踪迹，尚未降服`)}</small></span></div>`;
-        }
-        const hint = st.id === 1 ? '西行起点' : '通关第' + XY.UI.cn(st.id - 1) + '难后现形';
-        return `<div class="codex-entry locked"><span class="codex-sil">${XY.Glyph.render('？')}</span>
-          <span><b>${XY.Glyph.render('？？？')}</b><small>${XY.Glyph.render(`第${XY.UI.cn(st.id)}难 · ${hint}`)}</small></span></div>`;
-      }).join('');
-      const volCount = c.boss.filter(id => id > start && id <= start + 9).length;
-      return `<details class="fold vol"><summary>${XY.Glyph.render(`卷${XY.UI.cn(vi + 1)} · ${vname}（${volCount}/9）`)}</summary><div class="codex-list">${entries}</div></details>`;
+      const cells = XY.STAGES.slice(start, start + 9).map(cell).join('');
+      return `<div class="codex-row"><span class="codex-vol">${XY.Glyph.render('卷' + XY.UI.cn(vi + 1))}</span><div class="codex-cells" title="${vname}">${cells}</div></div>`;
     }).join('');
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('已入册')} <b>${info.count}/${info.total}</b></span><span>${XY.Glyph.render('已见妖王')} <b>${seenAll}</b></span></div>
       <div class="progress"><i style="width:${Math.min(100, info.count / info.total * 100)}%"></i></div>
       <section class="card"><h3>${XY.Glyph.render('图鉴里程碑')}</h3>${milestones}</section>
-      ${vols}`;
+      <div class="codex-matrix">${rows}</div>`;
     const actions = {};
     info.milestones.forEach(m => {
       actions['codex-' + m.n] = () => {

@@ -393,7 +393,7 @@ XY.Meta = (function () {
   function stageFlavor(stage) {
     if (!stage) return '';
     const weak = Object.keys(XY.FIVE).find(k => XY.FIVE[k] === stage.elem) || '水';
-    return stage.boss + '盘踞' + stage.name + '，属' + stage.elem + '行，最怕' + weak + '法。' + (stage.note || '');
+    return stage.boss + ' · ' + stage.elem + '·怕' + weak + (stage.note ? '　' + stage.note : '');
   }
 
   function hasRedDot(s, now) {

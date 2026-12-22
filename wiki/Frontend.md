@@ -43,7 +43,7 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
 | `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、自动续关、音乐/音效/振动）、战斗入口、检查点/结算（默认停留、自选关卡、下一难预告、按自动续关设置续行）/续行、失败恢复、战术评级；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
-| `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（副本说明折叠 + 奖励图标×数量）/万象/寻宝/时装/图鉴页面与点击分发；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex） | `XY.MetaUI.*` |
+| `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（副本说明折叠 + 奖励图标×数量，胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex） | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含自动续关与旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
 
 ## 页面层级（最多跳一次）

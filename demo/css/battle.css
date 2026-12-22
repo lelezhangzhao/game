@@ -74,3 +74,8 @@
 .bt-skills .sk3d{--sk:20px}
 .bt-skills button.has-sk .btn-ico{display:none}
 @media(prefers-reduced-motion:reduce){.sk3d-gloss::after{animation:none;opacity:0}.sk3d-face{transform:none;transition:none}}
+/* 减字 P2：重击倒计时进度环 */
+.bt-notice.bt-warn{position:relative;overflow:hidden}
+.bt-notice.bt-warn::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#fff4dc,#ffd27a);transform-origin:left;animation:warnDrain 6s linear forwards;pointer-events:none}
+@keyframes warnDrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.bt-notice.bt-warn::after{animation:none;transform:scaleX(.35)}}

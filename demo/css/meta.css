@@ -286,3 +286,27 @@ button.primary .ico3d.btn-ico .ico3d-fb{color:#7a3a1c}
 @media (prefers-reduced-motion: reduce){
   .ico3d.btn-ico .ico3d-img,.has-ico{transition:none}
 }
+
+/* 减字 P2：图鉴 9×9 点阵与动效（可领脉冲 / 奖励飞入 / 稀有度呼吸） */
+.codex-matrix{display:flex;flex-direction:column;gap:5px;margin-top:10px;padding:10px;background:#fffaf0;border:1px solid var(--rule);border-radius:14px}
+.codex-row{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px}
+.codex-vol{font-size:10px;color:#6b6455;white-space:nowrap}
+.codex-cells{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+.codex-matrix .codex-entry{position:relative;display:grid;place-items:center;aspect-ratio:1;min-width:0;padding:0;border-radius:6px;overflow:hidden;border:1px solid #e3d7bd;background:#f2ead9;font-size:11px}
+.codex-matrix .codex-entry.seen{background:#efe4cc}
+.codex-matrix .codex-entry.seen.boss{border-color:#c98a2a;box-shadow:0 0 0 1px #c98a2a55}
+.codex-matrix .codex-entry .portrait{width:100%;height:100%;max-width:none;object-fit:cover;border-radius:0;border:0;display:block}
+.codex-matrix .codex-entry .codex-sil{font-size:11px;opacity:.55}
+.codex-matrix .codex-entry.locked{opacity:.6}
+@keyframes dotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.45);opacity:.55}}
+@keyframes chestPulse{0%,100%{box-shadow:0 0 0 0 #c98a2a55}50%{box-shadow:0 0 0 7px #c98a2a00}}
+@keyframes gainIn{0%{opacity:0;transform:translateY(10px) scale(.98)}100%{opacity:1;transform:none}}
+.npc em,.world-card em,.tabbar button em{animation:dotPulse 1.6s ease-in-out infinite}
+.chest.can,.sign-day.today{animation:chestPulse 1.8s ease-in-out infinite}
+.settle-gains .row{animation:gainIn .42s cubic-bezier(.2,.9,.25,1) both}
+.settle-gains .row:nth-child(2){animation-delay:.06s}
+.settle-gains .row:nth-child(3){animation-delay:.12s}
+.settle-gains .row:nth-child(4){animation-delay:.18s}
+@media (prefers-reduced-motion: reduce){
+  .npc em,.world-card em,.tabbar button em,.chest.can,.sign-day.today,.settle-gains .row{animation:none!important}
+}
