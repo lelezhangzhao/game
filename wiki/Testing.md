@@ -24,7 +24,7 @@ CLI 契约、影响面选择、基线治理与排错见 `docs/verification.md`�
 
 **钩子**：`.githooks/pre-commit` 执行 `bash tools/verify.sh --fast`；`.githooks/pre-push` 执行
 `python3 tools/verify.py --pre-push-check`（要求 `latest.json` 指向报告 `verdict=PASS`、`git_head == HEAD`、
-`dirty == false`、`mode ∈ {changed, full}`）；安装：`git config core.hooksPath .githooks`。
+`dirty == false`、`mode ∈ {changed, full}`）；安装：`git config core.hooksPath .githooks`。分支规则见 `skills/feature-branch-workflow/SKILL.md`：feature 临时分支 push 与 merge 后的 push 都必须在干净树、当前 HEAD 上跑过 `--changed`/`--full`；`--no-ff` 合并会生成新 merge commit，须在 merge 提交上重跑门禁后再 push `master`。
 
 **CI（`.github/workflows/deploy.yml` → `test` job）**：安装 `server/requirements.txt` +
 `server/requirements-dev.txt`（含 `playwright==1.55.0`、`pillow==11.0.0`）并安装 CJK 字体
