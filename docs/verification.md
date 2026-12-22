@@ -272,8 +272,9 @@ git config core.hooksPath .githooks
 ## 十三、当前实测基线（2026-12-22）
 
 - 矩阵：25 项（node 21 项 + syntax + pytest + smoke + browser:buttons）；`--fast` 5 项。
-- `browser:buttons`：64 用例全过（原 53 + 本需求新增 4 + 并行音乐 `music_routes` 1 + 并行交互反馈 4 + 本 run 品牌 2），269/269 按钮已点击、未覆盖 0、789 步、2629 断言、全量耗时约 200.8s（200823ms）；逐项实测数字见 `docs/button-e2e.md` 第六节与 `wiki/Testing.md`。
+- `browser:buttons`：64 用例全过（原 53 + 本需求新增 4 + 并行音乐 `music_routes` 1 + 并行交互反馈 4 + 本 run 品牌 2），269/269 按钮已点击、未覆盖 0、789 步、2630 断言（v0.4.30 新增 `BRAND_LOG[0]` 0.4.30 条目使 `brand_about` 108→109）、全量耗时约 203.1s（203109ms；`verify` 侧 `browser:buttons` 204.65s）；逐项实测数字见 `docs/button-e2e.md` 第六节与 `wiki/Testing.md`。
 - `verify --full --profile ci`：run `20261222-132533-2322066` 25/25 PASS、总耗时 219.85s（`node:brand` 0.25s、`browser:buttons` 201.89s）；clean 树复核 run `20261222-135709-2412767` 25/25 PASS、211.12s（`dirty=False`）。
+- v0.4.30 APK 构建内嵌 `verify:apk`（`--full --profile apk`，仅 `browser:buttons`）：run `20261222-143455-2515499` 1/1 PASS、204.65s、exit 0、warnings 11（视觉对比度非阻断）、`git_head=f4521a8`、`root=app/www`。
 - 难度基线：`tools/verify/baselines/difficulty.json`（normal 5 关 × 3 seed + weak/strong 3 关 × 1 seed，共 21 条 metrics）。
 - 视觉基线：10 张 PNG（390×844）+ `manifest.json`；基线环境 UA 为 HeadlessChrome 133 Linux。
 - 台账：`tools/verify/baselines/LEDGER.md` 含 difficulty / visual 两条 `initial baseline` 记录。
