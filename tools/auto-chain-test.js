@@ -313,4 +313,47 @@ assert.equal(starts.length, 2);
 assert.equal(starts[starts.length - 1][0].id, 28);
 assert.equal(screen.className, 'battle');
 
-process.stdout.write('通过双模式自动续关与选关重玩（新档主线自动续行 / 失败停下提示 / 前五难免费续行 / 香火复活续行 / 主线 81 全通与重游停结算 / 17→18 试炼缺 14 与 15→16 缺钥匙停结算并展示锁因 / 旧档无 mode 重游进下一难 / farm 同关重打含 81 / farm 首通未渡章节 / farm 失败复活保 mode 与再次挑战保留 farm）\n', () => process.exit(0));
+// 11) farm 手动停止回营：失败→结算回营→回营地停止；未失败→恢复页→放弃本场→回营地停止；均不再自动开战。
+state = XY.State.reset();
+for (let i = 1; i <= 28; i++) state.cleared[i] = true;
+state.stage = 29;
+state.run = { kind:'main', id:28, mode:'farm', formation:'锋矢', point:{ wave:2, team:{}, earned:120, formation:'锋矢', stats:stats() }, failed:false, freeUsed:false, earned:120, stats:stats() };
+starts = [];
+toast.textContent = '';
+XY.UI.end(false, 120, stats());
+assert.equal(state.run?.failed, true, 'farm 失败应进入恢复页等待手动停止');
+assert.equal(state.run.mode, 'farm');
+assert.equal(screen.className, 'story');
+assert.match(ungx(screen.innerHTML), /全队倒下/);
+click('leave');
+assert.equal(state.run, null, 'farm 失败结算回营应清除 run（手动停止）');
+assert.equal(screen.className, 'story');
+assert.match(ungx(screen.innerHTML), /第二十八难 · 回营/);
+assert.equal(starts.length, 0, 'farm 失败结算不应自动开战');
+click('back');
+assert.equal(screen.className, 'camp', '结算页回营地应停在营地');
+assert.equal(state.run, null, '回营地后 run 应保持为空（不自动重开 farm）');
+assert.equal(starts.length, 0, '回营地后不应自动开战');
+assert.match(ungx(screen.innerHTML), /第二十九难/, '营地应停留在第 29 难');
+assert.ok(!/自动重打/.test(ungx(screen.innerHTML)), '营地不应出现“自动重打”文案');
+assert.ok(!/自动重打/.test(toast.textContent), '手动停止后不应触发“自动重打”提示');
+
+// 11b) farm 未失败（有检查点）→ 从营地进恢复页（继续取经）→ 放弃本场 → 回营地停止。
+state.run = { kind:'main', id:28, mode:'farm', formation:'锋矢', point:{ wave:2, team:{}, earned:120, formation:'锋矢', stats:stats() }, failed:false, freeUsed:false, earned:120, stats:stats() };
+starts = [];
+click('tab:home');
+assert.equal(screen.className, 'story');
+assert.match(ungx(screen.innerHTML), /继续取经/);
+assert.match(ungx(screen.innerHTML), /放弃本场/);
+click('leave');
+assert.match(ungx(screen.innerHTML), /放弃本场/);
+assert.match(screen.innerHTML, /data-do="discard"/);
+assert.equal(state.run?.mode, 'farm', '确认放弃前 run 仍保留 farm');
+click('discard');
+assert.equal(state.run, null, '放弃本场应清除 run');
+assert.equal(screen.className, 'camp', '放弃本场后应回到营地');
+assert.equal(starts.length, 0, '放弃本场不应自动开战');
+assert.match(ungx(screen.innerHTML), /第二十九难/, '放弃回营后营地应停留在第 29 难');
+assert.ok(!/自动重打/.test(ungx(screen.innerHTML)), '放弃回营后不应出现“自动重打”文案');
+
+process.stdout.write('通过双模式自动续关与选关重玩（新档主线自动续行 / 失败停下提示 / 前五难免费续行 / 香火复活续行 / 主线 81 全通与重游停结算 / 17→18 试炼缺 14 与 15→16 缺钥匙停结算并展示锁因 / 旧档无 mode 重游进下一难 / farm 同关重打含 81 / farm 首通未渡章节 / farm 失败复活保 mode 与再次挑战保留 farm / farm 手动停止回营）\n', () => process.exit(0));
