@@ -1,13 +1,13 @@
 # 统一验证系统（verify）
 
 本仓库的质量门禁统一收敛到一个入口：`bash tools/verify.sh`（等价于 `python3 tools/verify.py`）。
-它用单一事实源 `tools/verify/matrix.json` 编排 **JS 语法检查、20 套 node 回归（含 4 套新领域测试与 glyph 图字回归）、
+它用单一事实源 `tools/verify/matrix.json` 编排 **JS 语法检查、21 套 node 回归（含 4 套新领域测试与 glyph 图字回归、brand 首页 LOGO 回归）、
 服务端 pytest、前端 smoke、全按钮真实点击 e2e**，并按改动路径做影响面选择、输出统一报告、
 管理难度/视觉基线台账。每次修改后都应跑这一套验证。
 
 相关文档：
 
-- 全按钮真实点击 e2e（当前基线 58 用例 = 原 53 + 本需求新增 4 + 并行音乐 `music_routes` 1；按钮覆盖门禁、扩展指南）：`docs/button-e2e.md`
+- 全按钮真实点击 e2e（当前基线 64 用例 = 原 53 + 本需求新增 4 + 并行音乐 `music_routes` 1 + 并行交互反馈 4 + 本 run 品牌 2；按钮覆盖门禁、扩展指南）：`docs/button-e2e.md`
 - 测试全景与 CI 门禁：`wiki/Testing.md`
 
 ## 一、快速开始
@@ -19,7 +19,7 @@ bash tools/verify.sh
 # 快速门禁（≤60s，pre-commit 用）：语法 + 4 套领域 node（difficulty/time/playability/field3d）+ selfcheck
 bash tools/verify.sh --fast
 
-# 全量（CI / 发版前）：全部 24 项（含全部旧 node + glyph + pytest + smoke + 全量 button-e2e）
+# 全量（CI / 发版前）：全部 25 项（含全部旧 node + glyph + brand + pytest + smoke + 全量 button-e2e）
 bash tools/verify.sh --full
 
 # 按 profile / 指定项 / 调试
@@ -38,7 +38,7 @@ python3 tools/verify.py --self-test
 |---|---|
 | `--fast` | 只跑 matrix 中 `fast: true` 的项（syntax + node:difficulty/time/playability/field3d） |
 | `--changed` | 默认模式：按改动文件路径选择受影响项（见第三节） |
-| `--full` | 按 matrix 顺序执行全部项（24 项：syntax + 20 node + pytest + smoke + browser:buttons） |
+| `--full` | 按 matrix 顺序执行全部项（25 项：syntax + 21 node + pytest + smoke + browser:buttons） |
 | `--profile {default,ci,release,apk}` | 执行 profile；`apk` 只跑 `profiles` 含 `apk` 的浏览器项（`browser:buttons`），默认 `root=app/www`，所有模式都强制走 apk profile 选择 |
 | `--base REF` | `--changed` 对比基准；默认 `origin/master` → `master` → `HEAD`，解析不到时退回 `git status` 列表 |
 | `--fail-fast` | 首个失败项即停止（剩余项记为未执行） |
@@ -92,11 +92,11 @@ python3 tools/verify.py --self-test
 | 领域 | 自动验证载体 | 关键断言 / 证据 |
 |---|---|---|
 | 难度 | `node:difficulty`（`tools/difficulty-test.js`，fast）；`node:battle`、`node:level`、`node:dungeon`、`node:skill`；`browser:buttons` 战斗用例 | normal/weak/strong 三档养成 × 多 seed（normal 3 seed）× 代表关 `[1,7,27,51,81]`（weak/strong `[7,27,51]`）模拟：normal 全胜、耗时 1-3 难 ≤160s 其余 60–180s、minHp≥0.10、deaths≤1、weak 不优于 normal、strong 全胜且关键指标不劣于 normal、teamPower 有限且随关递增；基线漂移带：win 不回退、elapsed ±20%、minHp ±0.15、teamPower ±8%（`tools/verify/baselines/difficulty.json`） |
-| 可玩性 | `node:playability`（`tools/playability-test.js`，fast）；`node:time`、`node:meta`、`node:gacha`、`node:fashion`、`node:meta-ui`、`node:bag-ui`、`node:support`、`node:auto-chain`；`browser:buttons` 中 `verify_play_core_loop` / `verify_play_corrupt_save` 与全量 58 用例按钮覆盖门禁 | 坏存档 fuzz（null/非对象/数组、level=9999/-5/'x'、silver 负数/NaN、heroes 非数组、cleared 异常、meta 缺失/垃圾、gear/slots 越界等）不抛异常且归一合法；81 难连续可达、解锁阈值、HERO_ORDER 顺序、首通奖励/`clearStage` 幂等、重复 `reward` 不重复首通解锁、经验等级不越界、无 NaN、Storage roundtrip；浏览器新号核心循环 + 坏档恢复正常可玩 + 全按钮发现=点击覆盖（退出码 3 门禁） |
+| 可玩性 | `node:playability`（`tools/playability-test.js`，fast）；`node:time`、`node:meta`、`node:gacha`、`node:fashion`、`node:meta-ui`、`node:bag-ui`、`node:support`、`node:auto-chain`；`browser:buttons` 中 `verify_play_core_loop` / `verify_play_corrupt_save` 与全量 64 用例按钮覆盖门禁 | 坏存档 fuzz（null/非对象/数组、level=9999/-5/'x'、silver 负数/NaN、heroes 非数组、cleared 异常、meta 缺失/垃圾、gear/slots 越界等）不抛异常且归一合法；81 难连续可达、解锁阈值、HERO_ORDER 顺序、首通奖励/`clearStage` 幂等、重复 `reward` 不重复首通解锁、经验等级不越界、无 NaN、Storage roundtrip；浏览器新号核心循环 + 坏档恢复正常可玩 + 全按钮发现=点击覆盖（退出码 3 门禁） |
 | 时间 | `node:time`（`tools/time-test.js`，fast）；`node:meta`、`node:battle`；`browser:buttons` 时间相关用例（签到/离线/续行/自动续关） | 05:00 日界/周界前后 1ms；tick 重复幂等、日常/周常重置；离线 8h 前后 incense 0/1；cap 8/12/16 及过期回落；领取后重置 + 重复领取 false；战斗步长 clamp `min(.3, Δ)*speed` 与倍速 1→2→3 循环；checkpoint 恢复不重置进度/计时；`autoNext` 语义 |
 | 3D 效果 | `node:field3d`（`tools/field3d-test.js`，fast）；`node:effect`；`browser:buttons` 的 `verify_3d_quality`、`battle_3d_smoke` | 静态/回退契约：three r187 文件与加载顺序、无 `Math.random`、SkinnedMesh/MeshToonMaterial/BackSide/vertexColors、`info()` 字段、无 THREE 时 `enabled()===false`/`mount()===false`/`info()===null`/`draw/stop/resize` 安全；浏览器强制 3D 后断言 `info()` 诊断字段（revision/units/models/width/height/ratio/pixelWidth/pixelHeight/calls/triangles/geometries/textures/frameMs/glError）、`.bt-ground` 像素统计（颜色数≥20、非背景 1%–99%；CI 软件渲染全屏 WebGL 实测可达 98.06%，上限留 1% 余量）与 350ms 帧差>0、360×640 resize 后 info/canvas 后备尺寸/ratio 一致、关闭强制开关回退 2D |
-| 逐元素显示 | `node:icon`、`node:meta-ui`、`node:fashion`、`node:ring`、`node:bag-ui`、`node:glyph`；`smoke`；`browser:buttons` 的 `verify_visual_elements` | `tools/e2e/visual.py` 的 `audit_elements()`：无横向溢出、可见交互元素 bbox≥16 且可访问名非空、同屏按钮重叠≤较小者 25%、文本截断、图片 `complete && naturalWidth>0`、canvas 尺寸>0、同源静态资源全部 2xx、WCAG AA 对比度（<3.0 致命，3.0–4.5 warning 写入 `h.warnings`）；`check_baseline()`：10 屏 390×844 截图与 `tools/verify/baselines/visual/` 基线比较（UA 一致时逐通道差>24 的差异像素 ≤1.0%；UA 不同时降级 32×32 块统计：块平均通道差均值 ≤12 且强差异块（>48）占比 ≤3%） |
-| 基础门禁 | `syntax`、全部 20 套 node、`pytest`、`smoke` | JS 语法；旧 15 套业务回归 + 新 4 套领域测试 + glyph 图字回归；服务端 19 个 pytest 用例；headless Chrome DOM 冒烟 |
+| 逐元素显示 | `node:icon`、`node:meta-ui`、`node:fashion`、`node:ring`、`node:bag-ui`、`node:glyph`、`node:brand`；`smoke`；`browser:buttons` 的 `verify_visual_elements` | `tools/e2e/visual.py` 的 `audit_elements()`：无横向溢出、可见交互元素 bbox≥16 且可访问名非空、同屏按钮重叠≤较小者 25%、文本截断、图片 `complete && naturalWidth>0`、canvas 尺寸>0、同源静态资源全部 2xx、WCAG AA 对比度（<3.0 致命，3.0–4.5 warning 写入 `h.warnings`）；`check_baseline()`：10 屏 390×844 截图与 `tools/verify/baselines/visual/` 基线比较（UA 一致时逐通道差>24 的差异像素 ≤1.0%；UA 不同时降级 32×32 块统计：块平均通道差均值 ≤12 且强差异块（>48）占比 ≤3%） |
+| 基础门禁 | `syntax`、全部 21 套 node、`pytest`、`smoke` | JS 语法；旧 15 套业务回归 + 新 4 套领域测试 + glyph 图字回归 + brand 首页 LOGO 回归；服务端 19 个 pytest 用例；headless Chrome DOM 冒烟 |
 
 `node:*` 的领域归属（`matrix.json`）：
 
@@ -112,6 +112,7 @@ python3 tools/verify.py --self-test
 | `node:gacha` | playability | `node:time` | time, playability |
 | `node:dungeon` | difficulty, playability | `node:playability` | playability |
 | `node:fashion` | display, playability | `node:field3d` | 3d, display |
+| `node:glyph` | display, foundation | `node:brand` | display, foundation |
 | `pytest` | foundation | `smoke` | foundation, display |
 | `browser:buttons` | playability, display, 3d, time | | |
 
@@ -132,7 +133,7 @@ python3 tools/verify.py --self-test
 
 预算：matrix `budgets = {fast_s:60, changed_s:300, full_s:480, apk_s:420}`；item `budget_s` 为预计值。
 超预算仅置 `budget_over: true` 并记 warning，不判失败；`timeout_s` 才真正失败（`error_class=timeout`）。
-预算概览：syntax 15s、旧 15 套 node 10s/套（battle 20s）、glyph 10s、新 4 套 node 15s/套、pytest 60s、smoke 30s、browser:buttons 300s。
+预算概览：syntax 15s、旧 15 套 node 10s/套（battle 20s）、glyph 10s、brand 10s、新 4  套 node 15s/套、pytest 60s、smoke 30s、browser:buttons 300s。
 
 ## 六、退出码与错误分类
 
@@ -216,7 +217,7 @@ git config core.hooksPath .githooks
   `bash tools/verify.sh --full --profile ci`（取代原先逐条 JS/node/pytest/smoke/button-e2e 步骤）；失败则 `publish` job 不执行。
   产物上传 `actions/upload-artifact@v4`（`if: always`）：`.artifacts/verify` 与 `.artifacts/button-e2e`（报告、失败截图）。
 - **APK**：`app/package.json` 的 `verify:apk` = `python3 ../tools/verify.py --full --profile apk --root www`；
-  `build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:apk`（替换原 `npm run verify:buttons`），对同步进 APK 的 `app/www` 做全量浏览器套件（含 58 用例、按钮覆盖门禁、3D/显示审计；基线缺失或覆盖门禁失败即构建失败）。原 `verify:buttons` 保留可单独复跑。
+  `build:android` 在 `gradlew assembleDebug` 后执行 `npm run verify:apk`（替换原 `npm run verify:buttons`），对同步进 APK 的 `app/www` 做全量浏览器套件（含 64 用例、按钮覆盖门禁、3D/显示审计；基线缺失或覆盖门禁失败即构建失败）。原 `verify:buttons` 保留可单独复跑。
 - 与 `app/package.json` 的 `verify:buttons`（`python3 ../tools/button-e2e.py --root www`）的关系：`verify:apk` 是统一入口包装，最终仍执行同一个 `tools/button-e2e.py --root <root>`（matrix 的 `browser:buttons` 项追加 `--root`）。
 
 ## 十、排错
@@ -256,7 +257,7 @@ git config core.hooksPath .githooks
 
 ## 十二、与 button-e2e 的关系
 
-- `browser:buttons` 矩阵项就是 `python3 tools/button-e2e.py`（全量 58 用例，按钮发现=点击覆盖门禁，退出码 0/1/2/3）。
+- `browser:buttons` 矩阵项就是 `python3 tools/button-e2e.py`（全量 64 用例，按钮发现=点击覆盖门禁，退出码 0/1/2/3）。
   verify 引擎负责调度、超时/预算、日志收集与报告汇总；e2e 自身的断言、按钮 key 归一化、fixture、mock 由 `tools/button-e2e.py` 与
   `tools/e2e/` 实现（详见 `docs/button-e2e.md`）。
 - 新增的四个浏览器用例也在同一套件内：`verify_play_core_loop`、`verify_play_corrupt_save`（可玩性/核心循环/坏档恢复）、
@@ -268,10 +269,11 @@ git config core.hooksPath .githooks
 - 更新视觉基线走统一入口 `--update-baselines --area visual`（等价于 `XY_UPDATE_BASELINES=1 python3 tools/button-e2e.py --case verify_visual_elements` 加台账）；
   单独更新 PNG 而不写台账不推荐。
 
-## 十三、当前实测基线（2026-12-21）
+## 十三、当前实测基线（2026-12-22）
 
-- 矩阵：24 项（node 20 项 + syntax + pytest + smoke + browser:buttons）；`--fast` 5 项。
-- `browser:buttons`：58 用例全过（本需求 57 + 并行音乐 `music_routes` 1），265/265 按钮已点击、未覆盖 0、735 步、2312 断言、全量耗时约 188s（187852ms）；逐项实测数字见 `docs/button-e2e.md` 第六节与 `wiki/Testing.md`。
+- 矩阵：25 项（node 21 项 + syntax + pytest + smoke + browser:buttons）；`--fast` 5 项。
+- `browser:buttons`：64 用例全过（原 53 + 本需求新增 4 + 并行音乐 `music_routes` 1 + 并行交互反馈 4 + 本 run 品牌 2），269/269 按钮已点击、未覆盖 0、789 步、2629 断言、全量耗时约 200.8s（200823ms）；逐项实测数字见 `docs/button-e2e.md` 第六节与 `wiki/Testing.md`。
+- `verify --full --profile ci`：run `20261222-132533-2322066` 25/25 PASS、总耗时 219.85s（`node:brand` 0.25s、`browser:buttons` 201.89s）；clean 树复核 run `20261222-135709-2412767` 25/25 PASS、211.12s（`dirty=False`）。
 - 难度基线：`tools/verify/baselines/difficulty.json`（normal 5 关 × 3 seed + weak/strong 3 关 × 1 seed，共 21 条 metrics）。
 - 视觉基线：10 张 PNG（390×844）+ `manifest.json`；基线环境 UA 为 HeadlessChrome 133 Linux。
 - 台账：`tools/verify/baselines/LEDGER.md` 含 difficulty / visual 两条 `initial baseline` 记录。
