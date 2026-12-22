@@ -46,7 +46,7 @@ Nginx（makefuturable.xyz）
 3. **数值热更新**：后端 `static/manifest.json` + 白名单字段，前端 `balance.js` 缓存后下次启动生效。
 4. **战斗检查点**：每段开局把 `{stageId, wave, team:{id:{hp, cd[3], uses}}, earned, formation, stats}` 写入 `s.run.point` 并落盘，重进从该段续战且不重复发奖；护法圈状态 `s.ring` 不入档，每段重建。
 5. **发布采用 Pull 模式**：CI 只发 Release 产物，服务器主动拉取并自检，无需仓库 Secrets 与 SSH 入站。
-6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 993 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 570,955B / gzip 201,910B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
+6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 991 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 569,742B / gzip 201,487B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
 
 ## 护法圈战斗子系统（v0.4.25 起；v0.4.29 圈碰圈碰撞圆统一；v0.4.30 2D/3D 视觉外廓避让）
 
