@@ -216,15 +216,15 @@ def battle_controls(h):
 
     # 战中阵形切换：每次切换 3 秒冷却（3 倍速约 1 秒）
     switches = [
-        ("雁行", "水阵扩展、悟空横扫", "龟甲"),
-        ("龟甲", "护住唐僧、沙僧挡怪", "锥形"),
-        ("锥形", "悟空集火突袭、后排易伤", "锋矢"),
-        ("锋矢", "正面攻防加成", None),
+        ("雁行", "横扫", "龟甲"),
+        ("龟甲", "减伤40%", "锥形"),
+        ("锥形", "集火", "锋矢"),
+        ("锋矢", "攻守", None),
     ]
     for name, tip, next_name in switches:
         h.click("do:form@" + name, settle=0.05)
         h.expect_eq(_form_active(h), name, name + " 高亮")
-        h.expect_in(name + "：" + tip, h.text(".bt-focus"), name + " 阵形说明")
+        h.expect_in(name + "·" + tip, h.text(".bt-focus"), name + " 阵形说明")
         h.expect_eq(btn_disabled(h, "do:form@" + name), True, name + " 切换后进入冷却")
         if next_name:
             _wait_form_ready(h, next_name)
@@ -246,7 +246,7 @@ def battle_controls(h):
 
     # 唐僧逐个施放三槽技能
     h.click("do:skill@0", settle=0.08)
-    h.expect_in("唐僧 · 甘露", inner_text(h, ".bt-legend"), "甘露施放提示")
+    h.expect_in("甘露", inner_text(h, ".bt-legend"), "甘露施放提示")
     _skills_hidden(h)
     h.click("do:select@tang", settle=0.08)
     _skills_visible(h)
@@ -254,12 +254,12 @@ def battle_controls(h):
     h.expect(re.match(r"^\d+s$", inner_text(h, '.bt-skills [data-id="0"]')), "甘露冷却读秒")
 
     h.click("do:skill@1", settle=0.08)
-    h.expect_in("唐僧 · 护身", inner_text(h, ".bt-legend"), "护身施放提示")
+    h.expect_in("护身", inner_text(h, ".bt-legend"), "护身施放提示")
     h.click("do:select@tang", settle=0.08)
     _skills_visible(h)
     _wait_skill_ready(h, 2)
     h.click("do:skill@2", settle=0.08)
-    h.expect_in("唐僧 · 普度", inner_text(h, ".bt-legend"), "普度施放提示")
+    h.expect_in("普度", inner_text(h, ".bt-legend"), "普度施放提示")
 
     # 孙悟空：本命、战技、绝技三槽逐一施放
     h.click("do:select@wukong", settle=0.08)
@@ -272,7 +272,7 @@ def battle_controls(h):
             _skills_visible(h)
         _wait_skill_ready(h, idx)
         h.click("do:skill@%d" % idx, settle=0.08)
-        h.expect_in("孙悟空 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
+        h.expect_in(skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
     # 猪八戒：三槽逐一施放
     h.click("do:select@bajie", settle=0.08)
@@ -284,7 +284,7 @@ def battle_controls(h):
             _skills_visible(h)
         _wait_skill_ready(h, idx)
         h.click("do:skill@%d" % idx, settle=0.08)
-        h.expect_in("猪八戒 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
+        h.expect_in(skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
     # 沙悟净：三槽逐一施放
     h.click("do:select@sha", settle=0.08)
@@ -296,7 +296,7 @@ def battle_controls(h):
             _skills_visible(h)
         _wait_skill_ready(h, idx)
         h.click("do:skill@%d" % idx, settle=0.08)
-        h.expect_in("沙悟净 · " + skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
+        h.expect_in(skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
     # 倍速回到 ×1
     h.click("do:speed", settle=0.05)
@@ -351,7 +351,7 @@ def battle_controls(h):
     )
     h.expect_eq(
         inner_text(h, ".center p"),
-        "全队倒下，自动西行中断。请香火复活续行，或结算回营整备。",
+        "败 · 香火续行",
         "失败续行说明",
     )
     run = h.state()["run"]
@@ -391,12 +391,12 @@ def battle_kill_exp(h):
         "HUD 初始等级",
     )
     h.click("do:resume", settle=0.1)
-    # 等击杀小怪：日志出现击杀与经验，全队 HUD 实时升到 Lv.16。
+    # 等击杀小怪：日志出现击杀，经验由头像等级与经验条实时刷新，全队 HUD 升到 Lv.16。
     h.wait_js(
         "() => { const el = document.querySelector('.bt-log');"
-        " return !!el && /击杀 [1-9]/.test(el.textContent) && /经验 \\+\\d+/.test(el.textContent); }",
+        " return !!el && /杀 [1-9]/.test(el.textContent); }",
         timeout=8000,
-        label="击杀小怪出现经验日志",
+        label="击杀小怪日志",
     )
     h.wait_js(
         "() => { const els = Array.from(document.querySelectorAll('.bt-party .bt-lv')).map(e => e.textContent.trim());"
@@ -440,7 +440,7 @@ def battle_auto_form(h):
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.expect_eq(label_of(h, "do:mode"), "手动", "初始手动托管")
     rec = h.js(
-        "() => { const m = document.querySelector('.bt-focus').textContent.match(/推荐([^ ｜]+)/); return m ? m[1] : ''; }"
+        "() => { const m = document.querySelector('.bt-focus').textContent.match(/荐·([^　 ]+)/); return m ? m[1] : ''; }"
     )
     h.expect_in(rec, ["锋矢", "雁行", "龟甲", "锥形"], "读取推荐阵形")
     away = "雁行" if rec != "雁行" else "龟甲"
@@ -451,7 +451,7 @@ def battle_auto_form(h):
     h.expect_eq(h.settings()["auto"], True, "自动托管设置")
     h.expect_eq(h.stored_settings()["auto"], True, "自动托管持久化")
     h.wait_js(
-        "() => { const b = document.querySelector('.bt-forms button.active'); const m = document.querySelector('.bt-focus').textContent.match(/推荐([^ ｜]+)/); return !!b && !!m && b.dataset.id === m[1]; }",
+        "() => { const b = document.querySelector('.bt-forms button.active'); const m = document.querySelector('.bt-focus').textContent.match(/荐·([^　 ]+)/); return !!b && !!m && b.dataset.id === m[1]; }",
         timeout=6000,
         label="自动托管切到推荐阵形",
     )
@@ -462,7 +462,7 @@ def battle_auto_form(h):
         "自动托管第一段三槽技能自动进入冷却",
     )
     h.wait_js(
-        "() => { const el = document.querySelector('.bt-legend'); return !!el && el.textContent.includes('自动托管 · 技能与阵形自动切换'); }",
+        "() => { const el = document.querySelector('.bt-legend'); return !!el && el.textContent.includes('自动托管'); }",
         timeout=6000,
         label="自动托管提示文案",
     )
@@ -516,13 +516,13 @@ def battle_3d_smoke(h):
           for (let xx = Math.floor(r.width * 0.45); xx < r.width * 0.95; xx += 12) {
             g.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX: r.left + xx, clientY: r.top + yy}));
             const t = document.querySelector('.bt-legend').textContent.trim();
-            if (t.startsWith('集火 · ')) return t;
+            if (t.startsWith('集火·')) return t;
           }
         }
       }
       return '';
     }""")
-    h.expect_in("集火 · ", picked, "3D 下点敌人可集火选中")
+    h.expect_in("集火·", picked, "3D 下点敌人可集火选中")
     h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")
 
 
@@ -556,7 +556,7 @@ def battle_ring(h):
     _wait_ring_tangent(h, "__ringSnap", "", timeout=10000)
 
     h.wait_js(
-        "() => { const el = document.querySelector('.bt-log'); return !!el && /伤害 [1-9]/.test(el.textContent); }",
+        "() => { const el = document.querySelector('.bt-log'); return !!el && /伤 [1-9]/.test(el.textContent); }",
         timeout=8000,
         label="战斗日志出现伤害",
     )
@@ -567,7 +567,7 @@ def battle_ring(h):
     h.click("do:skill@0", settle=0.02)
     h.wait_js(
         "() => { const i = XY.Field.info(); const l = document.querySelector('.bt-legend');"
-        " return !!i && !!i.ring && i.ring.r >= 41.59 && !!l && l.textContent.includes('唐僧 · 甘露'); }",
+        " return !!i && !!i.ring && i.ring.r >= 41.59 && !!l && l.textContent.includes('甘露'); }",
         timeout=4000,
         label="甘露后护法圈扩大（0.25s 坡道走满 r>=41.59）且 legend 提示",
     )

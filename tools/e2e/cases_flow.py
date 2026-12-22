@@ -115,7 +115,7 @@ def recovery_failed_nocus(h):
 def recovery_continue(h):
     h.wait_title("继续取经")
     h.expect_eq(inner_text(h, ".center h2"), "西梁女国 · 第一段", "续行标题")
-    h.expect_eq(inner_text(h, ".center p"), "从本段开头继续，不重复发奖。", "续行说明")
+    h.expect_eq(inner_text(h, ".center p"), "从本段继续", "续行说明")
     h.expect_eq(row_text(h, "本地检查点"), "第二十八难", "本地检查点")
     h.expect_eq(row_text(h, "出战阵型"), "锋矢", "出战阵型")
     h.expect_in("保存的只有进度", inner_text(h, "#screen .card"), "续行提示卡")

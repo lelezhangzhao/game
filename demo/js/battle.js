@@ -2,19 +2,19 @@
 XY.Battle = (function () {
   'use strict';
   const formations = {
-    锋矢: { atk: 1.2, taken: .8, color: '#ad4129', pos: [[36,52],[46,43],[46,61],[56,52]], tip: '正面攻防加成' },
-    雁行: { atk: 1, taken: 1, color: '#a84029', pos: [[35,51],[46,24],[46,77],[54,51]], tip: '水阵扩展、悟空横扫' },
-    龟甲: { atk: .8, taken: .6, color: '#217362', pos: [[43,51],[42,36],[42,66],[52,51]], tip: '护住唐僧、沙僧挡怪' },
-    锥形: { atk: 1, taken: 1, color: '#855928', pos: [[32,51],[60,51],[42,66],[47,51]], tip: '悟空集火突袭、后排易伤' }
+    锋矢: { atk: 1.2, taken: .8, color: '#ad4129', pos: [[36,52],[46,43],[46,61],[56,52]], tip: '攻守' },
+    雁行: { atk: 1, taken: 1, color: '#a84029', pos: [[35,51],[46,24],[46,77],[54,51]], tip: '横扫' },
+    龟甲: { atk: .8, taken: .6, color: '#217362', pos: [[43,51],[42,36],[42,66],[52,51]], tip: '减伤40%' },
+    锥形: { atk: 1, taken: 1, color: '#855928', pos: [[32,51],[60,51],[42,66],[47,51]], tip: '集火' }
   };
   const patterns = {
-    6: '神风致盲，雁行避风', 7: '三道幻影 · 点脚下有影的真身', 8: '龙吟震退前排，龟甲抵挡',
-    9: '每失去两成半血量便升起星盾', 16: '风墙击退前排', 18: '真火灼烧全队，治疗减半',
-    23: '冰河冻结前排，治疗减半', 27: '后排中毒，治疗锐减', 33: '镜像复制师徒，先破幻身',
-    36: '每三十秒收走一名队友', 42: '长鼻卷住后排，连续碾压', 45: '三魔共享生命，同时出手',
-    51: '雾中难以命中，雁行避雾', 52: '浓雾遮蔽，命中降低六成', 61: '寒、暑、尘每十五秒轮换',
-    63: '每十秒捣药回复 8% 生命', 72: '珠光无视防御，冲击全队', 80: '复制最强队友，镜像增强两成',
-    81: '抢救落水经卷，逐段晒干、修补。点经卷加快进度，龟甲抵挡大浪。'
+    6: '神风·雁行避风', 7: '三道幻影·点真身', 8: '龙吟·龟甲挡',
+    9: '失两成半血·星盾', 16: '风墙击退前排', 18: '真火·治疗减半',
+    23: '冰河·治疗减半', 27: '后排中毒·减疗', 33: '镜像·先破幻身',
+    36: '每三十秒收队友', 42: '长鼻卷后排', 45: '三魔共血·齐攻',
+    51: '雾中难中·雁行', 52: '浓雾·命中大减', 61: '寒暑尘轮换',
+    63: '每10s回血8%', 72: '珠光破防·冲全队', 80: '复制最强·镜像增',
+    81: '护经卷 · 龟甲挡浪'
   };
   const counters = { 7:'显露真身', 9:'星盾失效', 16:'风墙已定', 18:'真火已灭', 23:'冰雾消散', 27:'毒伤反弹',
     33:'镜像崩解', 36:'反扣妖王', 42:'斩断缠绕', 45:'三魔分离', 52:'浓雾散尽', 61:'锁定寒气', 63:'转药为甘露', 72:'珠光被收', 80:'镜像反噬' };
@@ -79,7 +79,7 @@ XY.Battle = (function () {
     return out;
   }
   function hint(stage) {
-    const tip = patterns[stage.id] || '点敌集火，再点取消。重击倒数时切到龟甲减伤';
+    const tip = patterns[stage.id] || '点敌集火 · 重击切龟甲';
     return tip + (stage.need ? ` · ${stage.need}${keyed(stage) ? '可破' : '可克制'}` : '');
   }
   function stop() {
@@ -172,7 +172,7 @@ XY.Battle = (function () {
     }
     s.initial = s.env ? s.main.max : s.count;
     const names = s.opts && s.opts.waveNames || ['山道伏兵','精英拦路'];
-    report(s.env ? tasks[wave-1] : ['',names[0]+' · 点敌人集火',names[1]+' · 冷却完毕自动施放绝技',stage.boss+' · 清场后现身'][wave]);
+    report(s.env ? tasks[wave-1] : ['', '点敌集火', '绝技自动', '妖王来袭'][wave]);
     ringGeom();
   }
   function home(h, form=s.form) {
@@ -220,7 +220,7 @@ XY.Battle = (function () {
           {name:h.cfg.name+'幻身', portrait:h.id, clone:h}));
       });
     }
-    report(stage.boss+'现身 · 留意重击');
+    report('妖王来袭');
   }
   function illusions() {
     s.focus = null;
@@ -234,7 +234,7 @@ XY.Battle = (function () {
     s.foes = [s.main];
     s.copies = false;
     s.focus = s.main;
-    report('识破幻影 · 真身已锁定');
+    report('真身锁定');
   }
   function report(text) { s.status = text; s.statusUntil = s.t+2.6; }
   function effect(type,u,r,time=.45,extra) {
@@ -290,7 +290,7 @@ XY.Battle = (function () {
       damageFoe(source,raw*.75);
       if (h.id==='sha' && s.t - h.reflectFxAt >= .15) { h.reflectFxAt = s.t; effect('reflectHit',source,8,.3,{dir:source.x>h.x?1:-1}); }
     }
-    if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下了'); }
+    if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下'); }
   }
   function target(h) {
     if (alive(s.focus) && !s.focus.fake) return s.focus;
@@ -636,7 +636,7 @@ XY.Battle = (function () {
     }
     h.attackUntil=s.t+.26;
     const light = skill.kind === 'pudu' && s.team.length === 1 && s.id <= 3;
-    report(h.cfg.name+' · '+(light ? '佛光普照' : skill.name));
+    report(light ? '佛光普照' : skill.name);
     sound(skill === h.cfg.ult ? 'ult' : 'cast');
   }
   function turn(h,dt) {
@@ -658,7 +658,7 @@ XY.Battle = (function () {
       s.shield = s.fog = 0;
       s.team.forEach(h => h.lock = 0);
       s.foes.filter(e => e.clone).forEach(e => { e.hp = 0; });
-      report(`${s.stage.need} · ${counters[id]}`);
+      report(counters[id]);
     }
     const counter = s.counter;
     const team = allies(), front = team.find(h => h.id === 'wukong') || team[0];
@@ -667,7 +667,7 @@ XY.Battle = (function () {
     if (id === 9 && !counter && rate(main)<=1-(s.cycle+1)*.25 && s.cycle<3) {
       s.cycle++; s.shield = 8;
     }
-    if (id === 7 && s.copies && t%20>10) { reveal(); s.focus = null; report('幻影散去 · 继续迎战'); }
+    if (id === 7 && s.copies && t%20>10) { reveal(); s.focus = null; report('幻影散去'); }
     if (id === 61) s.weather = counter ? 0 : Math.floor(t/15)%3;
     if (t<s.pulse) return;
     const sec = s.pulse++;
@@ -704,7 +704,7 @@ XY.Battle = (function () {
         party.forEach(h => { h.dotUntil = s.t + 4; h.dotDps = damage * .25; });
         if (s.id === 8 && s.form !== '龟甲') party[0].lock = 2;
         s.heavy = 20-2*s.phase;
-        report(s.form === '龟甲' && !pure ? '龟甲生效 · 已卸去重击' : '重击落下 · 留意全队血量与毒瘴');
+        report(s.form === '龟甲' && !pure ? '龟甲挡住' : '重击落下');
         sound('hurt');
       }
     }
@@ -774,7 +774,7 @@ XY.Battle = (function () {
         if (tick > 0) {
           h.hp = Math.max(0, h.hp - tick);
           markHit(h);
-          if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下了'); }
+          if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下'); }
         }
       }
     }
@@ -789,7 +789,7 @@ XY.Battle = (function () {
       s.delay = 1.6;
       s.earned = Math.round(s.total*[0,.2,.5,1][s.wave]);
       snapshotExp();
-      report(s.wave === 3 ? '功成 · 取经路上再进一步' : '此段已过 · 休整回气');
+      report(s.wave === 3 ? '功成' : '此段已过');
       return;
     }
     s.phase = remaining()<.3 ? 3 : remaining()<.65 ? 2 : 1;
@@ -931,7 +931,7 @@ XY.Battle = (function () {
           <img alt="" src="${XY.portrait(id, XY.Fashion ? XY.Fashion.skinFor(XY.State.get(), id) : null)}"><b>${XY.Glyph.render(hudLabel)} <span class="bt-lv">Lv.${lvNow}</span></b><div class="bt-track"><i></i></div><div class="bt-track bt-exp"><i></i></div>
           <div class="bt-dots">${slots}</div></button>`;
         }).join('')}</div>
-        <div class="bt-legend" data-gx-keep>点头像手动施法 · 技能冷却完毕即可释放</div>
+        <div class="bt-legend" data-gx-keep>点头像施法</div>
         <div class="bt-skills" hidden>${skillSlotNames.map((slot,i) => `<button class="bt-skill has-ico" data-do="skill" data-id="${i}" aria-label="${slot}">${uiIco(SKILL_ICO[i])}<span class="btn-tx"></span></button>`).join('')}</div>
         <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">${XY.Glyph.render('暂停')}</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">${XY.Glyph.render('× ' + s.speed)}</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
       </div>
@@ -951,16 +951,16 @@ XY.Battle = (function () {
   }
   function notice() {
     if (s.delay) return s.wave === 3 ? '功成' : '整装出发';
-    if (s.warning) return `${s.env ? '巨浪' : s.id === 7 ? '白骨爪' : '重击'} ${s.heavy.toFixed(1)} 秒 · ${s.form === '龟甲' ? '龟甲已就位' : '切龟甲'}`;
-    if (s.env) return '护住经卷 · 点经卷加快进度';
-    if (!boss()) return {雁行:'妖潮密集 · 横扫清群',锋矢:'正面迎敌 · 攻守兼备',锥形:'点选回春/招魂/禁疗/破盾妖集火',龟甲:'影袭妖绕后 · 保护唐僧'}[s.advice];
-    if (s.copies) return patterns[7];
-    if (s.shield) return '星盾护体 · 法宝可破';
-    if (s.id === 61 && !s.counter) return '三犀合力 · '+['寒气冰封','暑热灼烧','尘沙遮眼'][s.weather || 0];
-    if (s.breakAt) return `${s.stage.trait} · ${s.stage.need}蓄力 ${Math.ceil(s.breakAt-s.t+s.bossAt)} 秒`;
-    if (s.counter) return `${s.stage.need} · ${counters[s.id]}`;
-    if (s.id === 7) return '真身显露 · 留意白骨爪';
-    return patterns[s.id] || ['','初战 · 留意重击','变招 · 攻势加快','猛攻 · 全力迎击'][s.phase];
+    if (s.warning) return `${s.env ? '巨浪' : '重击'}${Math.ceil(s.heavy)}s·${s.form === '龟甲' ? '就位' : '切龟甲'}`;
+    if (s.env) return '护经卷 · 点卷加速';
+    if (!boss()) return {雁行:'密群·横扫',锋矢:'正面·攻守',锥形:'集火特殊妖',龟甲:'护住唐僧'}[s.advice];
+    if (s.copies) return '点有影真身';
+    if (s.shield) return '星盾·法宝可破';
+    if (s.id === 61 && !s.counter) return '三犀·'+['寒冰','灼热','沙尘'][s.weather || 0];
+    if (s.breakAt) return `${s.stage.need}·${Math.ceil(s.breakAt-s.t+s.bossAt)}s`;
+    if (s.counter) return counters[s.id];
+    if (s.id === 7) return '真身·留意白骨爪';
+    return patterns[s.id] || ['','初战·防重击','变招·加速','猛攻·全力'][s.phase];
   }
   function text(sel,value) {
     const node = $(sel);
@@ -988,8 +988,8 @@ XY.Battle = (function () {
     const f=tally();
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false };
     const lvText = 'Lv.' + lv.level;
-    text('.bt-focus',`推荐${s.advice} ｜ ${form}：${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.auto&&selected?` · 手动接管${selected.cfg.name}`:'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
-    text('.bt-log',`${form}　伤害 ${Math.round(f.damage)}　击杀 ${f.kills}　${lv.maxed ? '经验 已满级' : '经验 +' + (s.expGained || 0)}`);
+    text('.bt-focus',`荐·${s.advice}　${form}·${formations[form].tip}`+(s.auto?' · 自动跟随':'')+(s.auto&&selected?` · 手动接管${selected.cfg.name}`:'')+(s.formCd?` · ${Math.ceil(s.formCd)}s`:''));
+    text('.bt-log',`${form}　伤 ${Math.round(f.damage)} · 杀 ${f.kills}`);
     const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
     s.team.forEach(h => {
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
@@ -1026,7 +1026,7 @@ XY.Battle = (function () {
     });
     $('.bt-skills').hidden = !selected;
     $('.bt-legend').hidden = !!selected;
-    text('.bt-legend',s.statusUntil>s.t?s.status:focus?'集火 · '+focus.name:auto?'自动托管 · 技能与阵形自动切换':'点头像手动施法 · 技能冷却完毕即可释放');
+    text('.bt-legend',s.statusUntil>s.t?s.status:focus?`集火·${focus.name}`:auto?'自动托管':'点头像施法');
     text('[data-do="mode"] .btn-tx',auto ? '自动' : '手动');
     text('[data-do="speed"] .btn-tx','× '+s.speed);
   }
@@ -1036,7 +1036,7 @@ XY.Battle = (function () {
     if (!b && !s.paused && !s.delay && event.target.closest('.bt-ground')) {
       const e=XY.Field.pick(event,s);
       if(e && s.copies && !e.fake)reveal();
-      else {s.focus=s.focus===e?null:e;if(e?.fake)report('幻影无伤 · 再看看脚下');}
+      else {s.focus=s.focus===e?null:e;if(e?.fake)report('幻影无伤');}
       return render();
     }
     if (!b || b.disabled) return;
