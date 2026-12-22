@@ -1,5 +1,5 @@
 (() => {
-  const settings = {v:2, sound:true, music:true, vibrate:true, auto:true, autoNext:false, formation:'锋矢', speed:1};
+  const settings = {v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1};
   const key = 'xy_settings_v1';
   let restoredAuto = false;
   const urlSoundOff = /[?&]sound=0(?:&|$)/.test(location.search);
@@ -7,7 +7,7 @@
   try {
     const old = JSON.parse(localStorage.getItem(key));
     const legacy = !!old && Number(old.v) !== 2;
-    for (const k of ['sound','vibrate','auto','autoNext']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
+    for (const k of ['sound','vibrate','auto']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
     if (typeof old?.music === 'boolean') settings.music = old.music;
     else if (old && old.sound === false) settings.music = false;
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
