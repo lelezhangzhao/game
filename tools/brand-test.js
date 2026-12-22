@@ -17,7 +17,7 @@ const ungx = s => String(s).replace(/<span class="gx"[\s\S]*?<\/span><\/span>/g,
 const SITE_URL = 'https://makefuturable.xyz/xiyou-dl/';
 const PRIVACY_URL = 'https://makefuturable.xyz/xiyou/privacy.html';
 const FIXED_NOW = 1768449600000; // 与 e2e fixtures.FIXED_MS 一致（2026-01-15 12:00 +08:00），保证确定性
-const EXPECT_LOGS = ['自动续关与选关重玩', '品牌徽章与元页改进', '护法圈与怪圈一致', '全界面图字化', '全页面独立配乐'];
+const EXPECT_LOGS = ['界面排版修复', '自动续关与选关重玩', '品牌徽章与元页改进', '护法圈与怪圈一致', '全界面图字化', '全页面独立配乐'];
 
 let checks = 0;
 let passed = 0;
@@ -161,10 +161,10 @@ test('B2', 'PRIVACY_URL 常量', () => {
   return PRIVACY_URL;
 });
 
-test('B3', 'BRAND_LOG 5 条与摘要文案', () => {
-  eq((uiSrc.match(/\{ v: '/g) || []).length, 5, 'ui.js BRAND_LOG 条目数');
+test('B3', 'BRAND_LOG 6 条与摘要文案', () => {
+  eq((uiSrc.match(/\{ v: '/g) || []).length, 6, 'ui.js BRAND_LOG 条目数');
   for (const log of EXPECT_LOGS) includes(uiSrc, log, 'BRAND_LOG 文案');
-  return '5 条：' + EXPECT_LOGS.join(' / ');
+  return '6 条：' + EXPECT_LOGS.join(' / ');
 });
 
 test('B4', 'BRAND_LOG[0].v === data.js XY.VERSION', () => {
@@ -351,13 +351,13 @@ test('C10', '折叠 更新记录 与题记', () => {
   return 'fold open / 更新记录 / 八十一难 · 一路向西';
 });
 
-test('C11', '5 条 BRAND_LOG 与首条版本', () => {
+test('C11', '6 条 BRAND_LOG 与首条版本', () => {
   const html = c.screen.innerHTML;
-  eq((html.match(/<li data-gx-keep>/g) || []).length, 5, 'brand-log li 数');
+  eq((html.match(/<li data-gx-keep>/g) || []).length, 6, 'brand-log li 数');
   const first = (html.match(/<li data-gx-keep>([\s\S]*?)<\/li>/) || [])[1] || '';
   ok(first.startsWith('<b>v' + c.sb.XY.VERSION + '</b>'), '首条应以 <b>v' + c.sb.XY.VERSION + '</b> 开头，实际 ' + first.slice(0, 40));
   for (const log of EXPECT_LOGS) includes(html, log, '面板');
-  return '5 li / v' + c.sb.XY.VERSION + ' / 5 条文案';
+  return '6 li / v' + c.sb.XY.VERSION + ' / 6 条文案';
 });
 
 test('C12', '外链与收起按钮', () => {
