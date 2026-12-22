@@ -232,6 +232,18 @@ def rich_week_state():
     return s
 
 
+def sweep_all_state():
+    """rich 的全首通变体：六档均已首通（扫荡均可用），今日次数重置为 2/2。"""
+    s = rich_state()
+    m = s["meta"]["dungeon"]
+    m["cleared"] = {
+        "garden:0": True, "garden:1": True, "garden:2": True,
+        "forge:0": True, "forge:1": True, "forge:2": True,
+    }
+    m["left"] = {"garden": 2, "forge": 2}
+    return s
+
+
 def codex81_state():
     s = rich_state()
     s["meta"]["codex"] = {
@@ -493,6 +505,11 @@ def _unlocked3():
 @fixture("rich_week")
 def _rich_week():
     return {"storage": _state_storage(rich_week_state()), "mock": None}
+
+
+@fixture("sweep_all")
+def _sweep_all():
+    return {"storage": _state_storage(sweep_all_state()), "mock": None}
 
 
 @fixture("codex81")

@@ -93,6 +93,10 @@ assert.match(toast.textContent, /已领取/);
 assert.ok(s.meta.activity.claimed.includes(60));
 assert.ok(s.meta.activity.claimed.includes(100));
 assert.ok(s.meta.tickets > ticketsBefore, '100 宝箱应给寻宝令');
+// 无可领奖励时一键领取应禁用（节点已 disabled），node 桩直接触发 action 验证空态防御 toast 保留。
+assert.match(screen.innerHTML, /data-do="claimAll"[^>]*\bdisabled\b/, '无可领时一键领取应禁用');
+click('claimAll');
+assert.match(toast.textContent, /暂无可领取奖励/, 'claimAll 空态防御保留');
 click('back'); // 回签到
 assert.match(screen.innerHTML, /签到/);
 click('back'); // 回客栈
@@ -135,8 +139,18 @@ click('back');
 assert.match(screen.innerHTML, /历练/);
 assert.ok(screen.innerHTML.includes('data-do="sweep-garden-0"'));
 const silverBeforeSweep = s.silver;
+const toastBeforeSweep = toast.textContent; // node 桩 toast.hidden 不可靠，只断言 textContent 未变
+const randBeforeSweep = Math.random;
+Math.random = () => 0.99; // 不触发果园 30% 概率强化符，保证结果条文案确定
 click('sweep-garden-0');
-assert.match(screen.innerHTML, /class="dw-result"[^>]*>上次扫荡 · 人参果园·凡：/);
+Math.random = randBeforeSweep;
+assert.equal(toast.textContent, toastBeforeSweep, '扫荡成功不再弹 toast');
+assert.doesNotMatch(toast.textContent, /扫荡完成/);
+assert.match(screen.innerHTML, /data-view="历练"/, 'metaPage 应输出 data-view');
+assert.equal((screen.innerHTML.match(/class="dw-result"/g) || []).length, 1, '全页唯一 .dw-result');
+assert.ok(ungx(screen.innerHTML).includes('上次扫荡 · 人参果园·凡：银两 +4000、经验 +200　今日剩余 0 次'), '扫荡结果条文案（剩余次数取当前）');
+assert.match(ungx(screen.innerHTML), /class="badge"[^>]*>今日剩余 0 次</, '果园徽章应更新为今日剩余 0 次');
+assert.ok(screen.innerHTML.indexOf('data-diff="garden-0"') < screen.innerHTML.indexOf('class="dw-result"'), '结果条位于被扫行之后');
 assert.ok(s.silver >= silverBeforeSweep + 4000);
 
 // 副本失败不扣次数。
@@ -151,6 +165,28 @@ assert.match(screen.innerHTML, /次数未扣除/);
 assert.equal(XY.Dungeon.leftOf(s, 'forge'), leftForge, '副本失败不扣次数');
 click('back');
 assert.match(screen.innerHTML, /火焰山/);
+
+// 炼器坊首通后扫荡：同名强化符在结果条聚合为一条（aggRewards）。
+click('fight-forge-0');
+const randBeforeForgeWin = Math.random;
+Math.random = () => 0.99;
+XY.UI.end(true, 0, {});
+Math.random = randBeforeForgeWin;
+assert.match(screen.innerHTML, /历练告捷/);
+click('back');
+assert.match(screen.innerHTML, /火焰山/);
+assert.ok(screen.innerHTML.includes('data-do="sweep-forge-0"'));
+const toastBeforeForgeSweep = toast.textContent;
+const randBeforeForgeSweep = Math.random;
+Math.random = () => 0.99;
+click('sweep-forge-0');
+Math.random = randBeforeForgeSweep;
+assert.equal(toast.textContent, toastBeforeForgeSweep, 'forge 扫荡成功不再弹 toast');
+assert.equal((screen.innerHTML.match(/class="dw-result"/g) || []).length, 1, 'forge 扫荡后全页唯一 .dw-result');
+assert.ok(ungx(screen.innerHTML).includes('上次扫荡 · 炼器坊·凡：强化符 20% ×2、功德 +40、经验 +300　今日剩余 0 次'), 'forge 结果条聚合同名强化符');
+assert.ok(!ungx(screen.innerHTML).includes('强化符 20% ×1、强化符 20% ×1'), '同名强化符不重复展开');
+assert.match(ungx(screen.innerHTML), /class="badge"[^>]*>今日剩余 0 次</, '炼器坊徽章应更新为今日剩余 0 次');
+assert.ok(screen.innerHTML.indexOf('data-diff="forge-0"') < screen.innerHTML.indexOf('class="dw-result"'), 'forge 结果条位于被扫行之后');
 
 // 万象 → 寻宝：单抽扣令并展示结果与记录。
 click('tab:world');

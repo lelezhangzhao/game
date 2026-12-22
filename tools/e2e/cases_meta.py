@@ -20,6 +20,123 @@ def _texts(h, selector):
     )
 
 
+def _result_info(h):
+    return h.js(
+        "() => { const els = document.querySelectorAll('#screen .dw-result'); const el = els[0];"
+        " const prev = el ? el.previousElementSibling : null;"
+        " return { count: els.length, prevDiff: prev && prev.dataset ? prev.dataset.diff : null,"
+        " role: el ? el.getAttribute('role') : null, ariaLive: el ? el.getAttribute('aria-live') : null,"
+        " keep: el ? el.hasAttribute('data-gx-keep') : false }; }"
+    )
+
+
+def _expect_no_toast(h, label):
+    h.expect_eq(h.toast_now(), "", label + "：成功不 toast")
+    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, label + "：#toast.hidden 为 true")
+
+
+def _expect_result_strip(h, text, prev_diff, label):
+    info = _result_info(h)
+    h.expect_eq(info["count"], 1, label + "：全页唯一 .dw-result")
+    h.expect_eq(info["prevDiff"], prev_diff, label + "：结果条紧邻 " + prev_diff + " 行")
+    h.expect_eq(info["role"], "status", label + "：role=status")
+    h.expect_eq(info["ariaLive"], "polite", label + "：aria-live=polite")
+    h.expect_eq(info["keep"], True, label + "：data-gx-keep")
+    h.expect_eq(h.text(".dw-result"), text, label + "：行内结果文案")
+
+
+def _fold_states(h):
+    return h.js("() => Array.from(document.querySelectorAll('#screen details.fold')).map(d => !!d.open)")
+
+
+def _panel_scroll_top(h):
+    return h.js("() => { const p = document.querySelector('#screen .panel'); return p ? p.scrollTop : -1; }")
+
+
+def _set_fold(h, index, is_open):
+    h.js(
+        "(arg) => { const d = document.querySelectorAll('#screen details.fold')[arg.i]; if (d) d.open = arg.v; }",
+        {"i": index, "v": is_open},
+    )
+
+
+def _do_key(key):
+    return key[3:] if key.startswith("do:") else key
+
+
+def _scroll_target_visible(h, key, prefer=40):
+    """把 .panel 滚到目标按钮完整可见且 scrollTop 取 prefer（不足则对齐到底），返回实际 scrollTop。"""
+    return h.js(
+        """(arg) => {
+          const panel = document.querySelector('#screen .panel');
+          const btn = document.querySelector('#screen [data-do="' + arg.doKey + '"]');
+          if (!panel || !btn) return -1;
+          panel.scrollTop = 0;
+          const pr = panel.getBoundingClientRect();
+          const br = btn.getBoundingClientRect();
+          const margin = 8;
+          const relTop = br.top - pr.top;
+          const relBottom = br.bottom - pr.top;
+          let top;
+          if (relBottom + margin <= pr.height) top = Math.min(arg.prefer, Math.max(0, relTop - margin));
+          else top = relBottom - pr.height + margin;
+          panel.scrollTop = Math.max(0, Math.round(top));
+          return panel.scrollTop;
+        }""",
+        {"doKey": _do_key(key), "prefer": prefer},
+    )
+
+
+def _target_fully_visible(h, key, label=""):
+    res = h.js(
+        """(arg) => {
+          const panel = document.querySelector('#screen .panel');
+          const btn = document.querySelector('#screen [data-do="' + arg.doKey + '"]');
+          if (!panel || !btn) return { ok: false, why: 'missing' };
+          const pr = panel.getBoundingClientRect();
+          const br = btn.getBoundingClientRect();
+          const ok = br.width > 0 && br.height > 0
+            && br.top >= pr.top - 0.5 && br.bottom <= pr.bottom + 0.5
+            && br.left >= 0 && br.right <= window.innerWidth + 0.5
+            && br.top >= -0.5 && br.bottom <= window.innerHeight + 0.5;
+          return { ok, why: ok ? '' : 'out of panel/viewport',
+            br: { top: br.top, bottom: br.bottom, left: br.left, right: br.right },
+            pr: { top: pr.top, bottom: pr.bottom, height: pr.height },
+            vw: window.innerWidth, vh: window.innerHeight };
+        }""",
+        {"doKey": _do_key(key)},
+    )
+    h.expect(res["ok"], (label or key) + " 应完整位于可见区域: %r" % res)
+
+
+def _strip_layout_check(h):
+    """滚到底让 .dw-result 可见后，检查无按钮遮挡、无文档横向溢出、结果条自身不溢出。"""
+    return h.js(
+        """() => {
+          const panel = document.querySelector('#screen .panel');
+          const strip = document.querySelector('#screen .dw-result');
+          if (!panel || !strip) return { ok: false, hits: ['missing'], inPanel: false, docOverflow: 0, stripOverflow: 0 };
+          panel.scrollTop = panel.scrollHeight - panel.clientHeight;
+          const sr = strip.getBoundingClientRect();
+          const pr = panel.getBoundingClientRect();
+          const hits = [];
+          for (const b of document.querySelectorAll('#screen button')) {
+            const r = b.getBoundingClientRect();
+            if (!(r.width > 0 && r.height > 0)) continue;
+            const ox = Math.min(sr.right, r.right) - Math.max(sr.left, r.left);
+            const oy = Math.min(sr.bottom, r.bottom) - Math.max(sr.top, r.top);
+            if (ox > 0.5 && oy > 0.5) hits.push(b.getAttribute('data-do') || 'btn');
+          }
+          return {
+            ok: hits.length === 0, hits,
+            inPanel: sr.top >= pr.top - 0.5 && sr.bottom <= pr.bottom + 0.5,
+            docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+            stripOverflow: strip.scrollWidth - strip.clientWidth,
+          };
+        }"""
+    )
+
+
 def _dungeon_fail_page(h, name, diff):
     diff_name = ["凡", "灵", "仙"][diff]
     h.wait_title("副本中断")
@@ -202,8 +319,10 @@ def activity_week(h):
         "周常领取记录",
     )
 
-    h.expect_eq(btn_disabled(h, "do:claimAll"), True, "无奖励时一键领取禁用")
+    h.expect_eq(btn_disabled(h, "do:claimAll"), True, "空态一键领取禁用")
+    clear_toast(h)
     h.click_disabled("do:claimAll", check_state=True)
+    h.expect_eq(h.toast_now(), "", "空态禁用点击不弹 toast")
     for key in ("do:chest-30", "do:weekChest", "do:task-clear15"):
         h.click_disabled(key, check_state=True)
 
@@ -211,6 +330,156 @@ def activity_week(h):
     h.wait_title("签到")
     h.click("do:back", settle=0.1)
     h.wait_title("客栈")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("activity_claimall_disabled", "rich_week", "一键领取：可领时启用、领取后禁用、禁用点击无 toast 无状态变化", timeout=20000)
+def activity_claimall_disabled(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:inn", settle=0.1)
+    h.wait_title("客栈")
+    h.click("do:sign", settle=0.1)
+    h.wait_title("签到")
+    h.click("do:activity", settle=0.1)
+    h.wait_title("活跃")
+    h.expect_eq(btn_disabled(h, "do:claimAll"), False, "可领态一键领取启用")
+
+    h.click("do:claimAll", settle=0.1)
+    h.expect_toast_contains("已领取 9 项：")
+    s = h.state()
+    m = s["meta"]
+    h.expect_eq(m["activity"]["claimed"], [30, 60, 100], "日常宝箱领取记录")
+    h.expect_eq(
+        sorted(m["week"]["claimed"]),
+        sorted(["chest", "clear15", "dungeon6", "gacha10", "enhance20", "offline3"]),
+        "周常领取记录",
+    )
+
+    h.expect_eq(btn_disabled(h, "do:claimAll"), True, "领取后一键领取禁用")
+    clear_toast(h)
+    h.click_disabled("do:claimAll", check_state=True)
+    h.expect_eq(h.toast_now(), "", "禁用点击不弹 toast")
+    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "禁用点击 #toast.hidden")
+
+    h.click("do:back", settle=0.1)
+    h.wait_title("签到")
+    h.click("do:back", settle=0.1)
+    h.wait_title("客栈")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("meta_keep_scroll_fold", "rich", "元页同视图重绘保滚动与折叠；离开再回恢复默认", timeout=20000)
+def meta_keep_scroll_fold(h):
+    h.wait_title("一路向西")
+    h.page.set_viewport_size({"width": 390, "height": 640})
+
+    # 1. 活跃：折叠状态保持 + 领取任务后保持滚动
+    h.click("do:tab:inn", settle=0.1)
+    h.wait_title("客栈")
+    h.click("do:sign", settle=0.1)
+    h.wait_title("签到")
+    h.click("do:activity", settle=0.1)
+    h.wait_title("活跃")
+    h.expect_eq(_fold_states(h), [True], "活跃来源默认展开")
+    _set_fold(h, 0, False)
+    h.click("do:task-clear15", settle=0.08)
+    h.expect_toast_contains("周活跃 +60")
+    h.expect_eq(_fold_states(h), [False], "同视图重绘保持折叠关闭")
+    h.expect("clear15" in h.state()["meta"]["week"]["claimed"], "clear15 领取入账")
+
+    _set_fold(h, 0, True)
+    before = _scroll_target_visible(h, "do:task-enhance20")
+    h.expect(before > 0, "活跃页滚动定位 enhance20: %r" % before)
+    _target_fully_visible(h, "do:task-enhance20")
+    h.click("do:task-enhance20", settle=0.08)
+    h.expect_toast_contains("周活跃 +60")
+    h.expect_eq(_fold_states(h), [True], "同视图重绘保持折叠展开")
+    after = _panel_scroll_top(h)
+    h.expect(abs(after - before) <= 2, "活跃页同视图重绘保滚动: before=%r after=%r" % (before, after))
+    h.expect("enhance20" in h.state()["meta"]["week"]["claimed"], "enhance20 领取入账")
+
+    _set_fold(h, 0, False)
+    h.click("do:back", settle=0.1)
+    h.wait_title("签到")
+    h.click("do:activity", settle=0.1)
+    h.wait_title("活跃")
+    h.expect_eq(_fold_states(h), [True], "离开再回活跃来源恢复默认展开")
+    h.expect_eq(_panel_scroll_top(h), 0, "离开再回活跃页滚动归零")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+    # 2. 寻宝：4 处折叠 + 抽卡后保持
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goGacha", settle=0.1)
+    h.wait_title("寻宝")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen details.fold').length"), 4, "寻宝页 4 处折叠")
+    h.expect_eq(_fold_states(h), [False, False, False, False], "寻宝折叠默认闭合")
+    h.expect_eq(h.expand_details(), 4, "展开寻宝 4 处折叠")
+    h.expect_eq(_fold_states(h), [True, True, True, True], "寻宝折叠已展开")
+    h.set_gacha_rng(0)
+    before = _scroll_target_visible(h, "do:pullT1")
+    h.expect(before > 0, "寻宝页滚动定位 pullT1: %r" % before)
+    _target_fully_visible(h, "do:pullT1")
+    h.click("do:pullT1", settle=0.1)
+    h.expect_toast_contains("寻宝完成")
+    h.expect_eq(_fold_states(h), [True, True, True, True], "寻宝同视图重绘保持折叠")
+    h.expect_eq(h.expand_details(), 0, "寻宝重绘后折叠均已展开")
+    after = _panel_scroll_top(h)
+    h.expect(abs(after - before) <= 2, "寻宝同视图重绘保滚动: before=%r after=%r" % (before, after))
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goGacha", settle=0.1)
+    h.wait_title("寻宝")
+    h.expect_eq(_fold_states(h), [False, False, False, False], "离开再回寻宝折叠恢复默认")
+    h.expect_eq(_panel_scroll_top(h), 0, "离开再回寻宝滚动归零")
+
+    # 3. 图鉴：减字 P2（ca8559b）已由 9 卷 fold 改为 9×9 点阵（details.fold 为 0），仅剩滚动保持可测
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goCodex", settle=0.1)
+    h.wait_title("西游图鉴")
+    h.expect_eq(_fold_states(h), [], "图鉴页无 details.fold（减字 P2 后为点阵）")
+    before = _scroll_target_visible(h, "do:codex-10")
+    h.expect(before > 0, "图鉴页滚动定位 codex-10: %r" % before)
+    _target_fully_visible(h, "do:codex-10")
+    # 前置活跃任务 clear15/enhance20 各给经验 +100（exp=200）；图鉴 +200 → 400 触发升至 Lv.16（Lv15 需求 329，余 71）
+    h.click("do:codex-10", settle=0.08)
+    h.expect_toast("里程碑奖励：银两 +2000、经验 +200 · 升至 Lv.16")
+    s = h.state()
+    h.expect_eq(s["silver"], 52000, "图鉴 10 里程碑银两")
+    h.expect_eq(s["level"], 16, "图鉴 10 里程碑等级（含前置任务经验 +200）")
+    h.expect_eq(s["exp"], 71, "图鉴 10 里程碑经验（400 - Lv15 需求 329）")
+    after = _panel_scroll_top(h)
+    h.expect(abs(after - before) <= 2, "图鉴同视图重绘保滚动: before=%r after=%r" % (before, after))
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goCodex", settle=0.1)
+    h.wait_title("西游图鉴")
+    h.expect_eq(_panel_scroll_top(h), 0, "离开再回图鉴滚动归零")
+
+    # 4. 时装：穿戴后保持滚动，离开再回归零
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goWardrobe", settle=0.1)
+    h.wait_title("时装")
+    h.expect_eq(btn_disabled(h, "do:wear-tang_jinlan"), False, "锦襕袈裟可穿")
+    before = _scroll_target_visible(h, "do:wear-tang_jinlan")
+    h.expect(before > 0, "时装页滚动定位 tang_jinlan: %r" % before)
+    _target_fully_visible(h, "do:wear-tang_jinlan")
+    h.click("do:wear-tang_jinlan", settle=0.08)
+    h.expect_toast("已换上 · 锦襕袈裟")
+    h.expect_eq(h.state()["meta"]["wardrobe"]["equipped"]["tang"], "", "唐僧回退默认款")
+    after = _panel_scroll_top(h)
+    h.expect(abs(after - before) <= 2, "时装同视图重绘保滚动: before=%r after=%r" % (before, after))
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goWardrobe", settle=0.1)
+    h.wait_title("时装")
+    h.expect_eq(_panel_scroll_top(h), 0, "离开再回时装滚动归零")
+
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
@@ -573,7 +842,7 @@ def codex81(h):
     h.wait_title("一路向西")
 
 
-@case("dungeon_sweep", "rich", "历练页副本扫荡原地结果条与次数、奖励、活动记录")
+@case("dungeon_sweep", "rich", "历练页副本扫荡原地结果条（无 toast/唯一/紧邻/无障碍/聚合）与次数、奖励、活动记录")
 def dungeon_sweep(h):
     h.wait_title("一路向西")
     h.click("do:tab:dungeon", settle=0.1)
@@ -584,7 +853,13 @@ def dungeon_sweep(h):
     h.set_random(0.99)
 
     h.click("do:sweep-garden-0", settle=0.1)
-    h.expect_eq(inner_text(h, ".dw-result"), "上次扫荡 · 人参果园·凡：银两 +4000、经验 +200　今日剩余 1 次", "果园扫荡行内结果")
+    _expect_no_toast(h, "果园扫荡")
+    _expect_result_strip(
+        h,
+        "上次扫荡 · 人参果园·凡：银两 +4000、经验 +200　今日剩余 1 次",
+        "garden-0",
+        "果园扫荡",
+    )
     s = h.state()
     d = s["meta"]["dungeon"]
     h.expect_eq(s["silver"], 54000, "果园扫荡银两")
@@ -596,7 +871,14 @@ def dungeon_sweep(h):
     h.expect_eq(_texts(h, ".dw-card .badge")[0], "今日剩余 1 次", "果园次数徽章")
 
     h.click("do:sweep-forge-0", settle=0.1)
-    h.expect_eq(inner_text(h, ".dw-result"), "上次扫荡 · 炼器坊·凡：强化符 20% ×2、功德 +40、经验 +300　今日剩余 1 次", "炼器坊扫荡行内结果")
+    _expect_no_toast(h, "炼器坊扫荡")
+    _expect_result_strip(
+        h,
+        "上次扫荡 · 炼器坊·凡：强化符 20% ×2、功德 +40、经验 +300　今日剩余 1 次",
+        "forge-0",
+        "炼器坊扫荡",
+    )
+    h.expect_not_in("强化符 20% ×1、强化符 20% ×1", h.text(".dw-result"), "同名强化符已聚合")
     s = h.state()
     d = s["meta"]["dungeon"]
     h.expect_eq(s["meta"]["merit"], 540, "炼器坊扫荡功德")
@@ -611,6 +893,209 @@ def dungeon_sweep(h):
     clear_toast(h)
     for key in ("do:sweep-garden-1", "do:sweep-garden-2", "do:sweep-forge-1", "do:sweep-forge-2"):
         h.click_disabled(key, check_state=True)
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("dungeon_sweep_keep", "sweep_all", "扫荡原地更新：节点保持、结果条、不弹 toast、保滚动与不遮挡", timeout=20000)
+def dungeon_sweep_keep(h):
+    h.wait_title("一路向西")
+    h.page.set_viewport_size({"width": 390, "height": 640})
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.set_random(0.99)
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 2 次"], "初始副本次数")
+
+    # 滚到底并等两帧，确保 Playwright 点击不触发 scrollIntoView
+    h.js("() => { const p = document.querySelector('#screen .panel'); p.scrollTop = p.scrollHeight - p.clientHeight; }")
+    h.js("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    scroll_info = h.js(
+        """() => {
+          const p = document.querySelector('#screen .panel');
+          const b = document.querySelector('#screen [data-do="sweep-forge-2"]');
+          if (!p || !b) return { scrollTop: -1, inView: false };
+          const r = b.getBoundingClientRect();
+          const inView = r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+          window.__swKeep = { panel: p, btn: b, row: document.querySelector('#screen .diff-row[data-diff="forge-2"]'),
+            panelTop: p.scrollTop,
+            btnRect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom } };
+          return { scrollTop: p.scrollTop, inView };
+        }"""
+    )
+    h.expect(scroll_info["scrollTop"] > 0, "390x640 历练页可滚动: %r" % scroll_info)
+    h.expect(scroll_info["inView"], "滚动后 sweep-forge-2 应完整在视口内: %r" % scroll_info)
+
+    h.click("do:sweep-forge-2", settle=0.1)
+
+    keep = h.js(
+        """() => {
+          const b = document.querySelector('#screen [data-do="sweep-forge-2"]');
+          const row = document.querySelector('#screen .diff-row[data-diff="forge-2"]');
+          const panel = document.querySelector('#screen .panel');
+          const k = window.__swKeep;
+          const r = b ? b.getBoundingClientRect() : null;
+          return {
+            btnSame: b === k.btn, btnConnected: !!(k.btn && k.btn.isConnected),
+            rowSame: row === k.row, rowConnected: !!(k.row && k.row.isConnected),
+            panelSame: panel === k.panel,
+            panelCount: document.querySelectorAll('#screen .panel').length,
+            panelTop: panel ? panel.scrollTop : -1,
+            beforeTop: k.panelTop,
+            btnRect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null,
+            beforeRect: k.btnRect,
+          };
+        }"""
+    )
+    h.expect_eq(keep["btnSame"], True, "被点 sweep-forge-2 节点引用不变")
+    h.expect_eq(keep["btnConnected"], True, "被点按钮仍挂载")
+    h.expect_eq(keep["rowSame"], True, "被扫 .diff-row 节点引用不变")
+    h.expect_eq(keep["rowConnected"], True, "被扫行仍挂载")
+    h.expect_eq(keep["panelSame"], True, ".panel 节点引用不变（未整页重建）")
+    h.expect_eq(keep["panelCount"], 1, "全页唯一 .panel")
+
+    h.expect_eq(h.toast_now(), "", "扫荡成功不 toast")
+    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "扫荡成功 #toast.hidden 为 true")
+    h.expect_eq(h.dialogs, [], "扫荡成功未弹 confirm/alert")
+    h.expect_eq(h.js("() => getComputedStyle(document.getElementById('toast')).pointerEvents"), "none", "toast 不拦截点击")
+
+    _expect_result_strip(
+        h,
+        "上次扫荡 · 炼器坊·仙：强化符 20% ×4、功德 +140、经验 +1200　今日剩余 1 次",
+        "forge-2",
+        "炼器坊仙扫荡",
+    )
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 1 次"], "扫荡后副本次数徽章")
+    h.expect(
+        h.js("() => !!document.querySelector('#screen .dw-card[data-dungeon=forge] .badge .gx')"),
+        "炼器坊徽章走图字化（.gx）",
+    )
+
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["left"]["forge"], 1, "炼器坊剩余次数")
+    h.expect_eq(d["left"]["garden"], 2, "果园次数不变")
+    h.expect_eq(s["meta"]["merit"], 640, "扫荡功德")
+    h.expect_eq(s["charms"]["20"], 4, "扫荡强化符 20%")
+    h.expect_eq(s["level"], 18, "扫荡后等级")
+    h.expect_eq(s["exp"], 137, "扫荡后经验")
+    h.expect_eq(s["meta"]["activity"]["pts"], 80, "扫荡活跃度")
+    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 1, "扫荡活跃计数")
+    h.expect_eq(s["silver"], 50000, "扫荡不改银两")
+
+    h.expect(keep["beforeTop"] > 0, "滚动基线应大于 0: %r" % keep["beforeTop"])
+    h.expect(
+        abs(keep["panelTop"] - keep["beforeTop"]) <= 2,
+        "原地更新保滚动: before=%r after=%r" % (keep["beforeTop"], keep["panelTop"]),
+    )
+    for edge in ("left", "top", "right", "bottom"):
+        delta = abs(keep["btnRect"][edge] - keep["beforeRect"][edge]) if keep["btnRect"] else 999
+        h.expect(delta <= 0.5, "被扫行按钮 %s 位移 %.2fpx 应 <= 0.5px" % (edge, delta))
+
+    layout = _strip_layout_check(h)
+    h.expect_eq(layout["ok"], True, "结果条不与任何可见按钮重叠: %r" % (layout["hits"],))
+    h.expect_eq(layout["inPanel"], True, "滚到底后结果条完整位于面板内")
+    h.expect(layout["docOverflow"] <= 0.5, "文档无横向溢出: %r" % layout["docOverflow"])
+    h.expect(layout["stripOverflow"] <= 1, "结果条自身无横向溢出: %r" % layout["stripOverflow"])
+
+    h.expect_eq(btn_disabled(h, "do:sweep-forge-1"), False, "同卡另一档仍可扫")
+
+    h.click("do:tab:inn", settle=0.1)
+    h.wait_title("客栈")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    _expect_result_strip(
+        h,
+        "上次扫荡 · 炼器坊·仙：强化符 20% ×4、功德 +140、经验 +1200　今日剩余 1 次",
+        "forge-2",
+        "切页签回历练",
+    )
+    h.expect_eq(_texts(h, ".dw-card .badge")[1], "今日剩余 1 次", "切页签回后炼器坊徽章")
+
+    # 刷新：lastSweep 仅内存 → 结果条消失；存档状态保留（必须用 page.reload，h.reload 会清 localStorage）
+    h.page.reload()
+    h.wait_js(
+        "() => !!(window.XY && XY.State && XY.State.get && XY.State.get() && document.getElementById('screen') && document.getElementById('screen').children.length)",
+        timeout=8000,
+        label="重载初始化",
+    )
+    h.wait_title("一路向西")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .dw-result').length"), 0, "刷新后结果条消失")
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 1 次"], "刷新后副本次数保留")
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["left"]["forge"], 1, "刷新后炼器坊剩余次数")
+    h.expect_eq(s["meta"]["merit"], 640, "刷新后功德保留")
+    h.expect_eq(s["charms"]["20"], 4, "刷新后强化符保留")
+    h.expect_eq(s["level"], 18, "刷新后等级保留")
+    h.expect_eq(s["exp"], 137, "刷新后经验保留")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("dungeon_sweep_chain", "sweep_all", "连点扫荡不吞：两次后耗尽禁用", timeout=20000)
+def dungeon_sweep_chain(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:dungeon", settle=0.1)
+    h.wait_title("历练")
+    h.set_random(0.99)
+    h.js(
+        "() => { window.__swChain = { panel: document.querySelector('#screen .panel'),"
+        " btn: document.querySelector('#screen [data-do=\"sweep-forge-2\"]') }; }"
+    )
+
+    h.click("do:sweep-forge-2", settle=0.08)
+    h.click("do:sweep-forge-2", settle=0.08)
+
+    s = h.state()
+    d = s["meta"]["dungeon"]
+    h.expect_eq(d["left"]["forge"], 0, "两次扫荡后炼器坊次数归零")
+    h.expect_eq(d["left"]["garden"], 2, "果园次数不变")
+    h.expect_eq(s["meta"]["merit"], 780, "两次扫荡功德")
+    h.expect_eq(s["charms"]["20"], 8, "两次扫荡强化符 20%")
+    h.expect_eq(s["level"], 21, "两次扫荡后等级")
+    h.expect_eq(s["exp"], 37, "两次扫荡后经验")
+    h.expect_eq(s["meta"]["activity"]["pts"], 95, "两次扫荡活跃度")
+    h.expect_eq(s["meta"]["activity"]["counts"]["dungeon"], 2, "两次扫荡活跃计数")
+    h.expect_eq(s["silver"], 50000, "两次扫荡不改银两")
+
+    h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 2 次", "今日剩余 0 次"], "耗尽后副本次数徽章")
+    _expect_result_strip(
+        h,
+        "上次扫荡 · 炼器坊·仙：强化符 20% ×4、功德 +140、经验 +1200　今日剩余 0 次",
+        "forge-2",
+        "连点后结果条",
+    )
+
+    keep = h.js(
+        """() => {
+          const b = document.querySelector('#screen [data-do="sweep-forge-2"]');
+          const panel = document.querySelector('#screen .panel');
+          return {
+            btnSame: b === window.__swChain.btn,
+            btnConnected: !!(b && b.isConnected),
+            btnDisabled: !!(b && b.disabled),
+            panelSame: panel === window.__swChain.panel,
+          };
+        }"""
+    )
+    h.expect_eq(keep["btnSame"], True, "连点后 sweep-forge-2 节点引用不变")
+    h.expect_eq(keep["btnConnected"], True, "连点后 sweep-forge-2 仍挂载")
+    h.expect_eq(keep["btnDisabled"], True, "耗尽后 sweep-forge-2 disabled")
+    h.expect_eq(keep["panelSame"], True, "连点后 .panel 未重建")
+
+    for key in ("do:fight-forge-0", "do:fight-forge-1", "do:fight-forge-2",
+                "do:sweep-forge-0", "do:sweep-forge-1", "do:sweep-forge-2"):
+        h.expect_eq(btn_disabled(h, key), True, key + " 耗尽禁用")
+    h.expect_eq(btn_disabled(h, "do:sweep-garden-0"), False, "果园扫荡不受影响")
+    h.expect_eq(btn_disabled(h, "do:fight-garden-0"), False, "果园挑战不受影响")
+
+    h.expect_eq(h.toast_now(), "", "连点扫荡不 toast")
+    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "连点扫荡 #toast.hidden")
+
+    h.click_disabled("do:sweep-forge-2", check_state=True)
+
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")
 
