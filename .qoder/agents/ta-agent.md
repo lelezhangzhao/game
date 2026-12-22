@@ -37,5 +37,7 @@ tools: Read, Grep, Glob, Bash, Write, SearchReplace
 
 - **页面层级：最多跳一次**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）→ 子页面最多 1 次整页跳转；多级内容改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层）；禁止子页面 → 子页面；返回键顺序为抽屉/浮层 → 子页面 → 分段 → 主页面根（`XY.Native.onBack`）。不新增第 2 跳入口。
 
+- **分支工作流（所有 agent 强制）**：`master` 是主分支，禁止直接在 `master` 开发或提交；所有改动按 `skills/feature-branch-workflow/SKILL.md` 从最新 `origin/master` 切（或复用本 run 的）feature 临时分支 `feat/<slug>`，在该分支按显式路径提交并 `git push -u origin feat/<slug>`（临时分支 push 不触发 CI/部署）；验证通过后 merge 回 `master`（`--ff-only` 优先；`--no-ff` 产生的 merge commit 须在干净树重跑门禁）并 push `origin/master`，随后删除本地与远端临时分支并确认无残留；并行脏工作区用独立 `git worktree` 隔离；禁止在 `master` 直接提交、禁止 force push / `--no-verify`。
+
 **必须**：只在声明范围内改渲染 / 美术代码；保持 3D→2D 安全降级与既有字段契约；验证用 headless 实测取证。
 **禁止**：改玩法规则 / 数值 / 存档 / 后端；在 `field3d.js` 引入随机数或外部 CDN；覆盖并行会话改动；把临时产物与截图塞进仓库。

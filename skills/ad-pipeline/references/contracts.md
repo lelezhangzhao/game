@@ -9,6 +9,7 @@
   "run_id": "20261218-1430-bag-sort",
   "level": "L",
   "stage": "proposal",
+  "branch": "feat/20261218-1430-bag-sort",
   "attempts": 0,
   "verdict": null,
   "degraded": [],
@@ -27,6 +28,7 @@
 ```
 
 `stage` 取值：`intake` / `proposal` / `awaiting_user` / `architecture` / `implementation` / `acceptance` / `done` / `blocked`。
+`branch` 记录本次 run 的 feature 临时分支名（`feat/<run-slug>`，从最新 `origin/master` 切出，验收 PASS 并 merge 回 `master` 后删除）。
 `inserted` 记录架构声明并已执行的专项岗位（按实际顺序）。
 `degraded` 记录因类型不可用而改由主代理代跑的岗位（如 `["designer"]`，须另注明独立验收方式）。
 
@@ -39,6 +41,8 @@
   > <原话>
 - 开工 git status 基线：
   <git status --short 输出或「clean」>
+- 开工分支与基点：<当前分支 / origin/master 短 hash>
+- 本次 feature 临时分支：feat/<run-slug>
 ```
 
 ## 01-proposal.md（proposer · 制作人 / 主策划）
@@ -98,7 +102,7 @@
 # 实现报告
 ## 实现摘要（做/未做）
 ## 变更文件
-## 提交与推送（commit hash、push 结论、远端 HEAD 核对）
+## 提交与推送（feature 临时分支名、commit hash、push 结论、merge 到 master 的方式/提交、临时分支已删除确认）
 ## 测试证据（命令、passed/failed/skipped、用例/按钮/断言计数；涉及界面须含 `node tools/nav-test.js` 与 `python3 tools/button-e2e.py`）
 ## CI/部署证据（不触发 CI 须写明；部署文件/健康检查/回滚路径）
 ## 复现步骤与未完成/风险项
@@ -111,7 +115,7 @@
 ## 逐条验收
 - AC-1：PASS / FAIL / 未验证 — 证据：<命令输出摘要或 文件:行 或 commit hash>
 - AC-2：...
-## AGENTS.md 合规检查（wiki/strategy 同步、tools/e2e 用例、显式路径提交、CI/部署/APK、合规、密钥、页面层级：无第 2 跳整页跳转且同页分段/页内面板/子页面规则与测试同步）
+## AGENTS.md 合规检查（wiki/strategy 同步、tools/e2e 用例、显式路径提交、功能分支工作流：feature 临时分支已 merge 到 master 并删除、CI/部署/APK、合规、密钥、页面层级：无第 2 跳整页跳转且同页分段/页内面板/子页面规则与测试同步）
 ## 越界改动检查（对照 02 岗位归属矩阵）
 ## VERDICT: PASS / FAIL
 ## 返工单（FAIL 时必填）
@@ -131,7 +135,7 @@ run 目录：results/pipeline/<run-id>/
 需求摘要：<1-3 句>
 本岗位归属文件（来自 02-architecture.md）：<路径列表；越界即停下上报>
 验证命令：<...>
-必须遵守：AGENTS.md、strategy.md 已定口径、docs/button-e2e.md、.trae/skills/push-after-changes/SKILL.md
+必须遵守：AGENTS.md、strategy.md 已定口径、docs/button-e2e.md、skills/feature-branch-workflow/SKILL.md（feature 临时分支开发/合并/删除，强制）、.trae/skills/push-after-changes/SKILL.md
 输出格式：按角色规格（由主代理写入 <产物路径>）
 只读岗位禁止修改任何文件与有副作用的 git/构建/部署命令。
 ```
