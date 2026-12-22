@@ -36,7 +36,7 @@ h1,h2,h3,p{margin:0}h2{font-size:21px}small,.note{color:var(--muted);font-size:1
 .chart{flex:1;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior:contain;min-height:200px}
 .land{height:100%;position:relative;width:280%;background:url(../assets/map/world.webp) center/100% 100%}
 .pin{position:absolute;translate:-50% -50%;display:grid;justify-items:center;padding:0;background:none;color:white;min-width:70px;line-height:1.25;--paint:#53665f;text-shadow:0 1px #0002;filter:drop-shadow(0 2px 3px #17221344)}
-.pin i,.pin span{background:var(--paint);border:1px solid #fff3cc}.pin i{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;font:700 18px var(--font)}.pin span{padding:4px 9px;border-radius:5px;font-size:14px;max-width:112px}
+.pin > i,.pin > span{background:var(--paint);border:1px solid #fff3cc}.pin > i{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;font:700 18px var(--font)}.pin > span{padding:4px 9px;border-radius:5px;font-size:14px;line-height:1.3;max-width:112px;text-align:center}
 .pin.free{--paint:var(--jade)}.pin.chosen{--paint:var(--accent);z-index:2}.pin.chosen i{outline:2px solid #f3c77c;outline-offset:2px}
 .chapters{display:flex;align-items:center;gap:8px}.chapters button{padding:3px;width:38px;font-size:22px}.chapters select{font-size:15px;padding:5px;background:transparent;max-width:37vw}
 .chapters button.has-ico{display:inline-flex;align-items:center;justify-content:center;padding:2px;gap:0}

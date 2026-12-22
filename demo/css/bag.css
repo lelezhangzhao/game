@@ -4,7 +4,7 @@
 }
 .xy-bag header,.xy-bag .bag-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .xy-bag header strong { font-size:21px; }
-.xy-bag header span { color:#a4432b; font-weight:bold; }
+.xy-bag header > span { color:#a4432b; font-weight:bold; }
 .xy-bag .bag-scroll { overflow-y:auto; flex:1; min-height:0; overscroll-behavior:contain; }
 .xy-bag .bag-scroll > * + * { margin-top:10px; }
 .xy-bag .bag-dark,.xy-bag .bag-card { padding:14px; border-radius:9px; background:#fffdf3; }
@@ -43,7 +43,7 @@
 /* 装备页（方案 D：人形居中 · 十槽左右各 5 格 · 水墨金箔浮雕图标） */
 .xy-bag .eq-top{flex:none;gap:8px;min-height:38px}
 .xy-bag .eq-top strong{font-size:19px;letter-spacing:.04em;margin-right:auto;white-space:nowrap}
-.xy-bag .eq-top span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.xy-bag .eq-top > span{font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .xy-bag .eq-back{flex:none;min-height:34px;padding:4px 9px;font-size:13px;background:#ece3cd;letter-spacing:0}
 .xy-bag .eq-scroll{display:flex;flex-direction:column;gap:8px;overflow-y:auto;flex:1;min-height:0;overscroll-behavior:contain}
 .xy-bag .eq-heroes{display:flex;align-items:center;gap:6px;flex:none;min-height:36px}
@@ -95,7 +95,7 @@
 .xy-bag .eq-cta:disabled{opacity:.5;filter:grayscale(.4)}
 .xy-bag .eq-all{flex:none;width:66px;min-height:50px;padding:4px 2px;font-size:12px;line-height:1.15;border-radius:11px;background:linear-gradient(180deg,#fff6dc,#eedcb8);border:1.5px solid #b8934e;color:#6b4520;box-shadow:0 2px 0 #b6965f,0 3px 6px #3a221333;letter-spacing:0}
 .xy-bag .eq-confirm{position:relative;z-index:2;display:flex;align-items:center;gap:5px;margin:0 4px;padding:6px 8px;border-radius:9px;background:#fff4d9;border:1px solid #d8a94c;font-size:11.5px;color:#5b3a1a;line-height:1.3}
-.xy-bag .eq-confirm span{flex:1;min-width:0}
+.xy-bag .eq-confirm > span{flex:1;min-width:0}
 .xy-bag .eq-confirm button{flex:none;min-height:30px;padding:3px 9px;font-size:11.5px;border-radius:7px;background:#b9472b;color:#fff6df;letter-spacing:0}
 .xy-bag .eq-confirm button+button{background:#e8dcc0;color:#5b3a1a}
 .xy-bag .eq-detail{flex:none;padding:9px 12px;border-radius:11px;background:#fffdf3;border:1px solid #e2d3b4;box-shadow:0 1px 3px #3a221314;min-height:52px}
@@ -259,6 +259,8 @@
   .xy-bag .eq-pool-row{flex-wrap:wrap;gap:4px 6px}
   .xy-bag .eq-pool-info{flex:1 1 100%}
   .xy-bag .eq-pool-act button{font-size:11px;padding:3px 7px}
+  .xy-bag .eq-actions button.has-ico{gap:1px;padding-inline:1px;font-size:11.5px}
+  .xy-bag .eq-actions button .btn-ico{width:15px;height:15px}
 }
 @media(max-height:700px){
   .xy-bag .eq-pool-group{padding:7px 10px}
