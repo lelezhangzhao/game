@@ -584,7 +584,7 @@ XY.Field = (function () {
     const scale=(1+.3*Math.max(e.impactQ,e.preQ))*(u.kind==='elite'?1.3:1);
     if(e.spark) blitB('spark',Tx,Ty,p.rpx*.9*scale,p.rpx*.9*scale,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
     if(!bladeReduced && e.impactQ>0) blitB('bladeArc',Tx,Ty,p.rpx*1.9,p.rpx*.7,.25+.35*e.impactQ,ang,0xfff3c4);
-    if(u.kind==='boss' && e.hitQ>0 && bladeStat.bossRing<BLADE.maxBossRing && blitB('seal',Tx,Ty,p.rpx*(1+(1-e.hitQ)*2.2),p.rpx*(1+(1-e.hitQ)*2.2),.5*e.hitQ,t*1.6,0xffe9a0)) bladeStat.bossRing++;
+    if(!bladeReduced && u.kind==='boss' && e.hitQ>0 && bladeStat.bossRing<BLADE.maxBossRing && blitB('seal',Tx,Ty,p.rpx*(1+(1-e.hitQ)*2.2),p.rpx*(1+(1-e.hitQ)*2.2),.5*e.hitQ,t*1.6,0xffe9a0)) bladeStat.bossRing++;
   }
 
   // ---------- 兵典 100 式：武器图集 + 护法刀轮 + 敌方兵械环（纯表现，wOn=false 时全路径回退） ----------
