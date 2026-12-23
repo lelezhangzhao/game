@@ -32,6 +32,30 @@ XY.Field = (function () {
   let watlas = null, wframes = null, wbase = null, wstage = null, wpool = [], wused = 0, wLeft = 0, wOn = false;
   const WTILE = 128, WCOLS = 10, WMAX = 26;
   const touchFx = new Map();
+  // 圈沿刀轮 / 本命飞刀 / 碰撞反馈（纯表现，只读 battle 态；无 ring 时整族不绘）。
+  const BLADE = {
+    tiers:[{min:1,n:4,frame:'bladeMoon',ks:.24},{min:26,n:5,frame:'bladeFang',ks:.26},{min:51,n:6,frame:'bladeCleaver',ks:.28}],
+    sizeMin:16, sizeMax:34, rev:.5, dir:1, pre:.22, hit:.24, enter:.15, exit:.12, gloss:.15,
+    ink:0x29152a, alphaInk:.35, alphaBody:1, alphaGloss:.55, alphaTrail:.42,
+    defColor:0xffd27a, bellColor:0xffd166, sandColor:0xe8b45a,
+    arcR:1.06, squash:.55, yOff:.06, orbCap:.62, buffWin:3.2,
+    maxBlits:58, maxTrail:12, maxSpikes:3, liveSparks:6, maxExit:2, maxBossRing:1,
+    vibe:{boss:12, elite:8, other:0, cd:.5},
+    heroes:{
+      tang:{n:1,frame:'bladeMoon',korb:.72,rev:.25,dir:1,trail:.45,c1:0xf4cf7a,c2:0xfff3c4,ct:0xfff3c4},
+      wukong:{n:3,frame:'bladeFang',korb:.80,rev:.75,dir:1,trail:.90,c1:0xffc24d,c2:0xfffaf0,ct:0xff9a3c},
+      bajie:{n:2,frame:'bladeMoon',korb:.86,rev:.50,dir:-1,trail:.70,c1:0x4fb8a8,c2:0xd5f6ee,ct:0x43deff},
+      sha:{n:2,frame:'bladeCleaver',korb:.70,rev:.25,dir:1,trail:.40,c1:0xb57a3d,c2:0xf0c57a,ct:0xe8b45a}
+    }
+  };
+  // mount 期预建 tint 的闭合枚举（4 新刀帧 × 会应用到的全部 tint 色；0xffffff 不建画布故略）。
+  const BLADE_TINTS=[0x29152a,0xffd27a,0xffd166,0xe8b45a,0xffc94d,0x43deff,0xff6328,0x9af0ff,0xffd45e,0x8ff08a,
+    0xf4cf7a,0xfff3c4,0xffc24d,0xfffaf0,0xff9a3c,0x4fb8a8,0xd5f6ee,0xb57a3d,0xc68d4a,0xffe08a,0xffe9a0,0xff8a3d,0xfff0c0];
+  let bLeft=0, bladeReduced=false, vibeAt=-9, lastBlades=null;
+  const bladeFx=new Map();
+  let bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0};
+  let bladeWheelInfo=null, bladeHeroInfo=null;
+  const tkOf=()=>(typeof XY!=='undefined'&&XY&&XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5;
 
   function paint() {
     atlas = document.createElement('canvas');
@@ -320,6 +344,25 @@ XY.Field = (function () {
     stamp('glyphSha',()=>glyph('沙',88,4));
     stamp('glyphDing',()=>glyph('定',88,4));
     stamp('spike',()=>path('M0 -30 L11 6 L0 -2 L-11 6Z','white',null));
+    // 圈沿刀轮等级档 + 本命飞刀：4 枚纯白剪影（tint 由调用方给，只用 path/oval/pair，不用 glyph）。
+    stamp('bladeMoon',()=>{ // 弯月外刃 + 内弧背脊（designer 参考主形）
+      path('M-6 -46 Q30 -34 34 8 Q30 30 14 40 Q24 12 12 -14 Q2 -34 -6 -46Z','white',null);
+      path('M-6 -46 Q-26 -30 -30 4 Q-28 26 -14 40 Q-20 14 -12 -14 Q-8 -32 -6 -46Z','white',null);
+      pair(()=>oval(0,-40,3,4,'white',null));
+    });
+    stamp('bladeFang',()=>{ // 尖齿短刀：主刃 + 3 齿
+      path('M0 -48 L14 -6 L10 40 L0 30 L-10 40 L-14 -6Z','white',null);
+      for(const y of [8,20,32]) path(`M10 ${y}L20 ${y+4}L10 ${y+8}Z`,'white',null);
+      for(const y of [8,20,32]) path(`M-10 ${y}L-20 ${y+4}L-10 ${y+8}Z`,'white',null);
+    });
+    stamp('bladeCleaver',()=>{ // 厚背开山刀：宽刃 + 背脊双线
+      path('M-16 -44 H16 Q22 -20 18 26 L0 40 L-18 26 Q-22 -20 -16 -44Z','white',null);
+      path('M-10 -38V22M10 -38V22',null,'white',3);
+      oval(0,-40,14,5,'white',null);
+    });
+    stamp('bladeArc',()=>{ // 新月刃光带（无 ink 描边）
+      path('M-40 22 Q0 -46 40 22 Q0 -18 -40 22Z','white',null);
+    });
     // 两段式：收集全部帧后按 10 列动态分行绘制，避免帧超出画布被裁切。
     const cols = 10, rows = Math.max(1, Math.ceil(defs.length / cols));
     atlas.width = cols * tile; atlas.height = rows * tile;
@@ -451,7 +494,6 @@ XY.Field = (function () {
   const RING_FSTAMP={spike:'spike',water:'water',fire:'fire',thunder:'spark',light:'falun',sand:'sandSwirl',venom:'lotus'};
   function ringLayer(s,t,W,H) {
     const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
-    if (wOn && XY.ARMORY && XY.ARMORY.pickBlades) { armoryRing(s,r,t,W,H); return; }
     const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
     const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
     blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.38+.06*Math.sin(t*2.6),t*.38,fc);
@@ -462,6 +504,7 @@ XY.Field = (function () {
     ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
     const dg=Math.abs(ghostRpx-Rpx);
     if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
+    bladeWheel(s,r,t,cx,cy,Rpx);
     if(form&&RING_FSTAMP[form]){
       for(let i=0;i<12;i++){
         const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
@@ -602,6 +645,33 @@ XY.Field = (function () {
     return true;
   }
 
+  // 刀族预算发射：与 blit 同早退判（alpha<=0/无 w,h 不计不画），同帧实发 ≤BLADE.maxBlits；计数与实际一一对应。
+  function blitB(key,x,y,w,h=w,alpha=1,angle=0,tint=0xffffff) {
+    if (alpha<=0 || !w || !h) return false;
+    if (bLeft<=0) return false;
+    bLeft--; bladeStat.blits++;
+    blit(key,x,y,w,h,alpha,angle,tint);
+    return true;
+  }
+  // 预建 (帧,tint) 缓存画布（仅 2D 路径；PIXI 走 sp.tint）——与 blit 懒建逻辑完全同构，供 mount 期预热。
+  function tintCache(key,tint) {
+    if (renderer || !frames) return;
+    const f=frames.get(key);
+    if (!f || tint===0xffffff) return;
+    f.colors ||= new Map();
+    if (f.colors.has(tint)) return;
+    const img=document.createElement('canvas'); img.width=img.height=tile;
+    const c2=img.getContext('2d'); c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+    c2.globalCompositeOperation='multiply'; c2.fillStyle='#'+tint.toString(16).padStart(6,'0'); c2.fillRect(0,0,tile,tile);
+    c2.globalCompositeOperation='destination-in'; c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+    f.colors.set(tint,img);
+  }
+  function warmBladeTints() {
+    if (renderer || !frames) return;
+    for (const k of ['bladeMoon','bladeFang','bladeCleaver','bladeArc']) for (const c of BLADE_TINTS) tintCache(k,c);
+  }
+  const reduceMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
+
   // 当前主角等级：优先 XY.State.expInfo()，其次 s.expBase，默认 1，夹在 [1,120]。
   function curLevel(s) {
     let v=null;
@@ -617,78 +687,44 @@ XY.Field = (function () {
     return v>120 ? 120 : v;
   }
 
-  // 我方护法刀轮：等级→刀数/刀池、form 覆盖/圈心/亮闪、twin 双持、ghost 旧影刀、guard/edges 挂件。
-  function armoryRing(s,r,t,W,H) {
-    const A=XY.ARMORY;
-    const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
-    const plan=A.pickBlades(curLevel(s),s);
-    const N=Math.max(1,plan.count|0);
-    const form=plan.form, fc=RING_FCOLOR[form]||0xffd27a;
-    blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.22+.04*Math.sin(t*2.6),t*.38,0xffe2a0);
-    blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.10,-t*.22,fc);
-    // 扩圈内影 / 缩圈拖影：缓动半径，dg>1 时 ≤2 枚旧影刀（qa 计数前预热 ~45 帧消除）。
-    ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
-    const dg=Math.abs(ghostRpx-Rpx);
-    const tileW=Math.max(4,A.LEN[N]*Rpx/A.TIP_K);
-    const rc=Rpx-tileW*.47;
-    const tk=(XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5, ph=s.t%tk, q=ph<.22?1-ph/.22:0;
-    if(dg>1) {
-      const gR=Math.max(2,ghostRpx-tileW*.47), ga=Math.min(.18,dg*.007);
-      const ng=Math.min(2,plan.blades.length);
-      for(let i=0;i<ng;i++) {
-        const th=t*TAU/2+i*TAU/N;
-        blitW(plan.blades[i],cx+Math.cos(th)*gR,cy+Math.sin(th)*gR,tileW,tileW,ga,th,0);
-      }
-      blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
+  // 圈沿刀轮主色：form > 沙 guard > 钟 guard > 默认（只读 battle ring 态）。
+  function bladeColor(r,t) {
+    if (r && r.form && r.formUntil>t && RING_FCOLOR[r.form]) return RING_FCOLOR[r.form];
+    if (r && r.guard==='sand' && r.guardUntil>t) return BLADE.sandColor;
+    if (r && r.guard==='bell' && r.guardUntil>t) return BLADE.bellColor;
+    return BLADE.defColor;
+  }
+  // 相位：真实战斗取 s.ring.next - s.t（battle.js 每 tick 累加），合成夹具无 next 回退 tk-(s.t%tk)。
+  function nextPhase(s,tk) {
+    const r=s.ring;
+    let ph=(r && Number.isFinite(r.next)) ? (r.next - s.t) : (tk - (s.t % tk));
+    ph=Math.min(tk,Math.max(0,ph)); if(!(ph>0)) ph=tk;
+    const since=tk-ph;
+    return {phase:ph, since, preQ: ph<BLADE.pre?1-ph/BLADE.pre:0, hitQ: since<BLADE.hit?1-since/BLADE.hit:0};
+  }
+  // 圈沿刀轮（等级档 4/5/6）：3 层/把（墨影→主色→高光），刀心严格=Rpx（本层禁 lerp），恒 0.5 圈/s 刃尖朝外。
+  function bladeWheel(s,r,t,cx,cy,Rpx) {
+    const lv=curLevel(s), ti=lv<=25?0:lv<=50?1:2, tier=BLADE.tiers[ti];
+    const n=tier.n, frame=tier.frame;
+    const size=Math.min(BLADE.sizeMax,Math.max(BLADE.sizeMin,Rpx*tier.ks));
+    const rc=Rpx, col=bladeColor(r,t);
+    const tk=tkOf(), np=nextPhase(s,tk), preQ=bladeReduced?0:np.preQ;
+    for(let i=0;i<n;i++) {
+      const thk=bladeReduced ? i*TAU/n : (t*TAU*BLADE.rev + i*TAU/n);
+      const px=cx+Math.cos(thk)*rc, py=cy+Math.sin(thk)*rc, ang=thk+Math.PI/2;
+      blitB(frame,px,py,size*1.12,size*1.12,BLADE.alphaInk,ang,BLADE.ink);
+      blitB(frame,px,py,size,size,BLADE.alphaBody,ang,col);
+      if(!bladeReduced) blitB(frame,px,py,size*.72,size*.72,Math.min(1,BLADE.alphaGloss+BLADE.gloss*preQ),ang,0xffffff);
     }
-    for(let i=0;i<N;i++) {
-      const no=plan.blades[i%plan.blades.length];
-      if(!no) break;
-      const th=t*TAU/2+i*TAU/N;
-      const px=cx+Math.cos(th)*rc, py=cy+Math.sin(th)*rc;
-      const tw=tileW*(1+.10*q);
-      blitW(no,px,py,tw,tw,1,th,q*.85);
-      const it=A.byNo[no];
-      if(it && it.twin) {
-        const th2=th-.16;
-        blitW(no,cx+Math.cos(th2)*rc,cy+Math.sin(th2)*rc,tileW*.88,tileW*.88,.92,th2+Math.PI,0);
-      }
+    let trail=0;
+    if(!bladeReduced && preQ>0) {
+      const th0=t*TAU*BLADE.rev, alpha=.18+.30*preQ;
+      trail=alpha;
+      blitB('bladeArc',cx+Math.cos(th0)*rc*BLADE.arcR,cy+Math.sin(th0)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th0+Math.PI/2,col);
+      const th1=th0+TAU/Math.max(1,n);
+      blitB('bladeArc',cx+Math.cos(th1)*rc*BLADE.arcR,cy+Math.sin(th1)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th1+Math.PI/2,col);
     }
-    if(plan.center) blitW(plan.center,cx,cy,Rpx*.52,Rpx*.52,1,t*TAU/4,0);
-    if(form==='light') blit('falun',cx,cy,Rpx*1.18,Rpx*.42,.42+.10*Math.sin(t*3),-t*1.4,RING_FCOLOR.light);
-    if(form && RING_FSTAMP[form]) {
-      for(let i=0;i<12;i++) {
-        const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        const sz=form==='spike'?Rpx*.34:Rpx*.3;
-        blit(RING_FSTAMP[form],px,py,sz,sz,.82,a+Math.PI/2,fc);
-      }
-    }
-    if(r.guard && r.guardUntil>t) {
-      const fade=Math.min(1,(r.guardUntil-t)*2);
-      for(let i=0;i<8;i++) {
-        const a=i*TAU/8-t*.6, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        if(r.guard==='bell') blit('bell',px,py,Rpx*.5,Rpx*.5,.8*fade,a+Math.PI/2,0xffd166);
-        else blit('sandSwirl',px,py,Rpx*.52,Rpx*.3,.8*fade,a+Math.PI/2,0xe8b45a);
-      }
-      if(plan.guard) blitW(plan.guard,cx,cy+Rpx,Rpx*.34,Rpx*.34,.85,Math.PI/2,0);
-    }
-    const ed=r.edges||{}, slow=ed.slow&&ed.slow.until>t, bleed=ed.bleed&&ed.bleed.until>t, root=ed.root&&ed.root.until>t;
-    if(slow||bleed) {
-      const col=slow?0x9beaff:0xff6b6b;
-      for(let i=0;i<16;i++) {
-        const a=i*TAU/16-t*(slow?1.1:.7), px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        blit('spark',px,py,Rpx*.16,Rpx*.2,.55,a,i%2?0xffffff:col);
-      }
-    }
-    if(root) {
-      for(let i=0;i<4;i++) {
-        const a=i*TAU/4+t*.15, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        blit('glyphDing',px,py,Rpx*.42,Rpx*.42,.8,0,0xffe9a0);
-      }
-    }
-    if(plan.edges.slow) blitW(116,cx+Rpx,cy,Rpx*.26,Rpx*.26,.8,Math.PI/2,0);
-    if(plan.edges.root) blitW(135,cx,cy+Rpx,Rpx*.30,Rpx*.30,.85,0,0);
-    if(plan.edges.bleed) blitW(140,cx-Rpx,cy,Rpx*.26,Rpx*.26,.8,-Math.PI/2,0);
+    bladeWheelInfo={n,frame,ti:ti+1,rpx:rc,cx,cy,color:col,trail,phase:np.phase};
   }
 
   // 敌方兵械环：elite/boss 无条件入选，常规 kind 需贴圈；elite+boss 在前、常规在后，各按 seq 升序，总数 ≤10。
