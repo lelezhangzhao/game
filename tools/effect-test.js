@@ -24,14 +24,19 @@ const NEW_STAMPS = [
   'fo', 'foHead', 'falun', 'jingu', 'jindou', 'huoyan', 'dou',
   'rake', 'tianhe', 'lotus', 'star',
   'staff', 'sandSwirl', 'sandDune', 'mingwang', 'mingFlame', 'bell', 'glyphSha', 'glyphDing',
-  'spike'
+  'spike',
+  // 护法刀轮等级档 4/5/6 帧 + 相位刃光（run 20261223-1338-orbit-blades-proposal 裁决 4：86 → 90 帧，仍 10×9）
+  'bladeMoon', 'bladeFang', 'bladeCleaver', 'bladeArc'
 ];
+assert.equal(NEW_STAMPS.length, 24, '新特效帧应为 24 项');
 
 // 1) 源码约束：无新增 Math.random、特效层不 new Path2D、无旧能量字样
 assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不应使用 Math.random');
 assert.equal((battleSrc.match(/Math\.random/g) || []).length, 6, 'battle.js 不应新增 Math.random');
 assert.ok(!/rage/i.test(battleSrc), 'battle.js 不应出现 rage 字样');
 assert.equal((fieldSrc.match(/new Path2D/g) || []).length, 2, 'Path2D 只允许在 paint 中创建');
+// 刀族全走图集 blitB，不得新增任何音频调用（触圈铃声仍由 battle 侧 ringDing 单一入口）
+assert.ok(!/XY\.Sound|Sound\.play/.test(fieldSrc), 'field.js 不得新增音频调用（XY.Sound / Sound.play）');
 // 护法圈：field.info() 暴露 foeRings（血圈=碰撞圆），圆心 gx/gy 与半径 foeR 同源
 for (const key of ['foeRings', 'gx', 'foeR']) {
   assert.ok(fieldSrc.includes(key), 'field.js 应含 ' + key + '（foeR 同源 / info().foeRings 暴露 p.gx）');
@@ -133,7 +138,7 @@ const scene = {
 };
 XY.Field.mount(host, scene);
 const info = XY.Field.info();
-assert.equal(info.count, 86, '图集应为 86 帧（原 66 + 新 20）');
+assert.equal(info.count, 90, '图集应为 90 帧（原 66 + 新 24）');
 assert.equal(info.cols, 10);
 assert.equal(info.rows, 9);
 assert.equal(info.width, 1920);
@@ -146,6 +151,20 @@ assert.equal(info.foeRings.length, 1, 'foeRings 应含 1 只非 fake 怪');
 assert.equal(info.foeRings[0].x, 300, 'foeRings.x 应为像素坐标 80*375/100');
 assert.ok(Math.abs(info.foeRings[0].y - 320.16) <= 1e-9, 'foeRings.y 应为像素坐标 48*667/100');
 assert.ok(Math.abs(info.foeRings[0].r - 13.5) <= 1e-9, '无 data.js 时 foeR 回退 3.6 → r=3.6*375/100');
+// B5｜无 ring 稳定值（该沙盒缺 State/BALANCE/Settings/navigator/matchMedia/armory → 「缺依赖不崩」最小复现证据）
+assert.ok(info.blades, 'info().blades 契约应始终存在（无 ring 时为 idle 值）');
+assert.equal(info.blades.enabled, false, '无 ringC/ringR 时 blades.enabled 应为 false');
+assert.equal(info.blades.reduced, false, '无 matchMedia 时 blades.reduced 应回退 false');
+assert.deepEqual(info.blades.wheel, null, '无 ring 时 blades.wheel 应为 null');
+assert.equal(info.blades.blits, 0, '无 ring 时刀族 blitB 实发应为 0');
+assert.equal(info.blades.spikes, 0, '无 ring 时 blades.spikes 应为 0');
+assert.equal(info.blades.exits, 0, '无 ring 时 blades.exits 应为 0');
+assert.equal(info.blades.level, 1, '缺 XY.State 时 blades.level 应回退 1');
+assert.equal(info.blades.tier, 1, 'level=1 → tier=1');
+assert.equal(info.blades.count, 4, 'tier1 基线刀数 4（无 ring 不加本命刀）');
+assert.equal(info.blades.max, 14, 'blades.max 应恒为 14');
+assert.equal(info.blades.heroes.length, 4, 'blades.heroes 应为固定 4 项');
+assert.ok(info.blades.heroes.every(h => h.orbRpx === 0 && h.buff === null), '无 ring 时 heroes 每项 orbRpx=0 且 buff=null');
 // 视觉居中（无 ringC/ringR，不 push）：foeViews 1 项，x=自身碰撞圆心 300、y=gy−d*lift、
 // d=min(size*factor, FOE_D_K*rpx=24.3)，r=r2d∈[(K2D.normal+0.15)*d, 0.9*d] 且 ≤1.62*rpx
 const fv = info.foeViews;
@@ -173,21 +192,23 @@ for (const [k, pose] of [['tang', 0], ['wukong', 2], ['sha', 1], ['normal', 0], 
 for (const k of NEW_STAMPS) assert.ok(keys.has(k), '缺少新特效帧 ' + k);
 for (const k of LEGACY) assert.ok(keys.has(k), '缺少旧特效帧 ' + k);
 for (const k of ['dash', 'buddha', 'jingu', 'wukong2', 'fo', 'glyphDing']) assert.ok(keys.has(k), '图集末段帧被裁切：' + k);
-// 所有字面量 blit 帧必须存在于图集
-const literal = [...new Set([...fieldSrc.matchAll(/blit\('([a-zA-Z0-9]+)'/g)].map(m => m[1]))];
+// 所有字面量 blit/blitB 帧必须存在于图集（B3：覆盖面扩大到刀族预算发射器）
+const literal = [...new Set([...fieldSrc.matchAll(/blitB?\('([a-zA-Z0-9]+)'/g)].map(m => m[1]))];
 assert.ok(literal.length >= 25);
-for (const k of literal) assert.ok(keys.has(k), 'blit 引用了未定义帧 ' + k);
+for (const k of literal) assert.ok(keys.has(k), 'blit/blitB 引用了未定义帧 ' + k);
 // 两次绘制一致（确定性）：同一 scene 重绘，drawImage 次数/排序/外切信息完全一致
 counter.draw = 0; XY.Field.draw(scene);
 const draw1 = counter.draw;
 const order1 = JSON.stringify(XY.Field.info().order);
 const rings1 = JSON.stringify(XY.Field.info().foeRings);
 const views1 = JSON.stringify(XY.Field.info().foeViews);
+const blades1 = JSON.stringify(XY.Field.info().blades);
 counter.draw = 0; XY.Field.draw(scene);
 assert.equal(counter.draw, draw1, '两次绘制应产生相同 drawImage 次数');
 assert.equal(JSON.stringify(XY.Field.info().order), order1, '两次绘制排序应一致');
 assert.equal(JSON.stringify(XY.Field.info().foeRings), rings1, '两次绘制外切信息应一致');
 assert.equal(JSON.stringify(XY.Field.info().foeViews), views1, '两次绘制视觉居中信息应一致');
+assert.equal(JSON.stringify(XY.Field.info().blades), blades1, '两次绘制 blades 契约应逐字节一致');
 
 // 4) 逐特效渲染：每个特效在其生命周期内都应真实产出 drawImage
 const variants = [
@@ -235,4 +256,4 @@ XY.Field.draw(scene);
 XY.Field.stop();
 assert.equal(XY.Field.info(), null, 'stop 后应清空图集信息');
 
-console.log('通过技能特效回归：86 帧图集无裁切，20 新帧 + 17 专属特效 + 7 旧特效全部可绘制；info().foeRings/view/ring/foeViews 契约（视觉居中 + FOE_D_K=1.8，r∈[0.59d,0.9d] 且 ≤1.62*rpx）与两次绘制一致');
+console.log('通过技能特效回归：90 帧图集无裁切，24 新帧 + 17 专属特效 + 7 旧特效全部可绘制；字面量 blit/blitB 帧 ' + literal.length + ' 个均在图集；无 ring 时 blades 稳定值（enabled=false/wheel=null/blits=0/heroes 4 项 orbRpx=0 buff=null）；info().foeRings/view/ring/foeViews/blades 契约（视觉居中 + FOE_D_K=1.8，r∈[0.59d,0.9d] 且 ≤1.62*rpx）与两次绘制逐字节一致；field.js 零音频调用');

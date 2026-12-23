@@ -451,7 +451,7 @@ test(14, '图集不变量（mini-VM）', () => {
   ctx.XY.Field.mount(host, scene);
   const info = ctx.XY.Field.info();
   assert.ok(info, 'Field.info() 应返回图集信息');
-  assert.equal(info.count, 86, 'count 应为 86');
+  assert.equal(info.count, 90, 'count 应为 90');
   assert.equal(info.cols, 10, 'cols 应为 10');
   assert.equal(info.rows, 9, 'rows 应为 9');
   assert.equal(info.width, 1920, 'width 应为 1920');
@@ -468,7 +468,7 @@ test(14, '图集不变量（mini-VM）', () => {
   assert.equal(typeof global.XY, 'undefined', '宿主 global.XY 不应被设置');
   assert.equal(typeof global.window, 'undefined', '宿主 global.window 不应被设置');
   assert.equal(typeof global.document, 'undefined', '宿主 global.document 不应被设置');
-  return 'count 86 / cols 10 / rows 9 / 1920×1728；keys ' + keys.size + ' 含 fo/glyphSha/glyphDing；counter.text=' + counter.text + '；draw=' + counter.draw + '；host 全局未污染';
+  return 'count 90 / cols 10 / rows 9 / 1920×1728；keys ' + keys.size + ' 含 fo/glyphSha/glyphDing；counter.text=' + counter.text + '；draw=' + counter.draw + '；host 全局未污染';
 });
 
 if (failed) {
