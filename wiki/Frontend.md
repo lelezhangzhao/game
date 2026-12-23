@@ -144,7 +144,7 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 
 ### CSS 开关与生效链
 
-- `body[data-skill-theme]` 是 CSS 侧唯一开关：`battle.css` 末尾追加 `body[data-skill-theme="dunhuang"] .battle .bt-skills …` / `="glaze" …` 覆写 `--sk-*` 令牌与四态色值。
+- `body[data-skill-theme]` 是 CSS 侧唯一开关：`battle.css` 末尾追加 `body[data-skill-theme="dunhuang"] .battle .bt-skills …` / `="glaze" …` 覆写 `--sk-*` 令牌与四态色值；B/C 就绪态脉冲走新增的 `@keyframes skReadyRingTheme`（环色 `var(--sk-gold)` 按主题解析）；同步追加第 4 个独立 `prefers-reduced-motion` 块，以 `body[data-skill-theme="dunhuang"|"glaze"] … button.bt-sk-ready{animation:none}` 保证 reduce 下主题级动画亦被禁用（特异度 (0,4,2) 压过原 (0,3,1) 块）。
 - 战斗 DOM 与「我的」页互斥（`battle.js start()→mount()` 重建 `#screen`，退出 `stop()` 去 `.battle`）；切主题后下次进战斗 = 全新 DOM，`render()` 首帧以 `getTheme()` 现值注入 img src，天然刷新、零 churn、无需并键。
 - 应用点：`main.js` 在 `XY.State.load()` 之后、`XY.UI.home()` 之前调用 `XY.SkillIcon.setTheme(settings.skillTheme)`。
 
@@ -157,16 +157,17 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 ### 「我的」页同页三选一入口
 
 - 位置：`ui.js profile()` 内「技能与阵形」行之后新增 `row('技能风格', themeRow(prefs))`。
-- DOM 结构：三枚 `<button class="sk-theme[ is-on]" data-do="theme:<k>" aria-pressed="<true|false>" data-gx-keep><img class="sk-theme-thumb" src="..." alt="" draggable="false">+ XY.Glyph.render(名称)</button>`。
+- DOM 结构：三枚 `<button class="sk-theme[ is-on]" data-do="theme:<k>" aria-pressed="<true|false>"><img class="sk-theme-thumb" src="..." alt="" draggable="false">+ XY.Glyph.render(名称)</button>`（**不带 `data-gx-keep`**：主题名已登记进图字表，该行必须被可见 CJK 扫描覆盖，不得用 keep 绕过）。新增可见 CJK 文案必须先用 `python3 tools/glyphs-build.py --font /usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc --index 2` 重建图字表登记，不得用 `data-gx-keep` 绕过扫描。
 - 前缀 `theme:` 与现有 `toggle:` 完全分离，`cases_core.py:189-193` 的 toggle==4 硬断不受影响。
-- Handler：`theme:t=>{if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();}`。
+- Handler：先探测 `XY.SkillIcon && XY.SkillIcon.setTheme`；不可用时 `toast('技能风格暂不可用')` 并 `return`（不写 prefs、不落存档，保持当前选中态，与 `main.js:82` 启动守卫对称，防止存档与生效主题失同步）；可用时按序：值域校验（非法→`ink`）→ `prefs.skillTheme=t` → `XY.Settings.save()` → `XY.SkillIcon.setTheme(t)` → `profile()`。
 - 页面层级：同页行内控件，不开新页、不做第 2 跳、不加抽屉。
 
 ### 本轮不含内容
 
 - 施放特效三套化、人物动作主题化、铭牌样式——属第二轮。
 - `battle.js` 零改动（G1：`dataset.sk` 不并 theme 键）。
-- `cloud.js`、`server/**`、`tools/e2e/**`、`tools/*-test.js`、版本号五处、`deploy/**` 均未改动。
+- `cloud.js`、`server/**`、版本号五处、`deploy/**` 未改动；`tools/e2e/cases_battle.py`（+173 −0）、`tools/e2e/cases_core.py`（+69 −0）、`tools/skill-test.js`（+69 −0）**仅纯追加**（0 删除行），既有 A 套断言行逐字未动。
+- 本轮实际交付：三套主题资产（各 12 枚 192×192 WebP：`skills` / `skills-dunhuang` / `skills-glaze`）、「我的」页可切换入口、四态分主题配色覆写（`battle.css` 追加段）；B/C 就绪态脉冲新增 `@keyframes skReadyRingTheme`（`var(--sk-gold)` 主题化环色）与第 4 个独立 `prefers-reduced-motion` 块；图字表由 1061 字扩至 1066 字（新增 `墨/敦/煌/珐/琅`，支持主题行去除 `data-gx-keep`）。
 
 ## 资源与渲染约定
 
