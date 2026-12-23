@@ -56,11 +56,30 @@ SKILL_DORMANT = [
 SKILL_SIZE = 128
 SKILL_Q = 78
 SKILL_PAD = 6
-# 水墨令符子目录与参数
+# 水墨令符子目录与参数（A 套基线：192/q78/满幅；ink 产物字节必须恒等，故 tile/save 参数不得改动）
 SKILL_INK_SUBDIR = 'ink'
 SKILL_INK_SIZE = 192
 SKILL_INK_Q = 78
 SKILL_INK_CROP = 1.0
+# 三主题构建表（run 20261223-1925-skill-theme-assets · 架构 §2-F）
+#   - ink：A 水墨令符，保持 192/q78/crop=1.0 且 ladder=[] 永不降级；输出 demo/assets/skills（字节恒等）。
+#   - dunhuang：B 敦煌金身，与 ink 同基线；ladder 用于单枚 >= 20000 B 时逐级降级（192/78 → 176/76 → 128/78）。
+#   - glaze：C 琉璃珐琅，深底大面积渐变风险最高；同 ladder 阶梯。
+# 每主题读取 app/assets/skills-src/{sub}/{name}.png → tile(size,crop) → save(quality=q,method=6)。
+# 单枚预算 20000 B、每套 12 枚合计 204800 B（对齐 tools/skill-test.js 现有 A 套阈值口径）。
+THEMES = {
+    'ink':      dict(sub='ink',      out='demo/assets/skills',
+                     size=SKILL_INK_SIZE, q=SKILL_INK_Q, crop=SKILL_INK_CROP,
+                     ladder=[]),
+    'dunhuang': dict(sub='dunhuang', out='demo/assets/skills-dunhuang',
+                     size=SKILL_INK_SIZE, q=SKILL_INK_Q, crop=SKILL_INK_CROP,
+                     ladder=[(176, 76, 1.0), (128, 78, 1.0)]),
+    'glaze':    dict(sub='glaze',    out='demo/assets/skills-glaze',
+                     size=SKILL_INK_SIZE, q=SKILL_INK_Q, crop=SKILL_INK_CROP,
+                     ladder=[(176, 76, 1.0), (128, 78, 1.0)]),
+}
+SKILL_BUDGET_SINGLE = 20000
+SKILL_BUDGET_SUM = 204800
 
 
 def cutout(img, name, size=SIZE, pad=PAD, mark_x=0.82):
@@ -123,45 +142,75 @@ def tile(img, size=SKILL_SIZE, crop=0.84):
     return img.crop((x0, y0, x0 + cw, y0 + ch)).resize((size, size), Image.Resampling.LANCZOS)
 
 
+def build_skills(root, only=None):
+    """按 THEMES 遍历三主题；ink 分支调用完全相同的 tile()/save() 参数保证产物字节恒等；
+    单枚 >= SKILL_BUDGET_SINGLE 且主题带 ladder 时逐级降级重建；SKILL_BUDGET_SUM 为每套硬预算。
+    ladder 耗尽仍超线（或 ink 意外超线）→ 只打印告警，由调用方决定退路（架构 §10）；不改 A 套阈值。"""
+    for key, t in THEMES.items():
+        if only and key != only:
+            continue
+        src_dir = root / 'app/assets/skills-src' / t['sub']
+        out_dir = root / t['out']
+        out_dir.mkdir(parents=True, exist_ok=True)
+        total = 0
+        maxb = 0
+        warn = []
+        for name in SKILL:
+            png = src_dir / f'{name}.png'
+            if not png.exists():
+                raise SystemExit(f'[{key}] 缺少母版：{png}')
+            dst = out_dir / f'{name}.webp'
+            # 首次：与旧 --skills/ink 分支等价的 tile+save 调用（同 size、同 crop、同 q、同 method=6）
+            tile(Image.open(png), t['size'], crop=t['crop']).save(
+                dst, 'WEBP', quality=t['q'], method=6)
+            b = dst.stat().st_size
+            if b >= SKILL_BUDGET_SINGLE:
+                for (sz, q, cr) in t['ladder']:
+                    tile(Image.open(png), sz, crop=cr).save(
+                        dst, 'WEBP', quality=q, method=6)
+                    b = dst.stat().st_size
+                    print(f'[{key}] {name}: ladder -> {sz}/{q}/{cr} => {b} B')
+                    if b < SKILL_BUDGET_SINGLE:
+                        break
+                else:
+                    # ladder 耗尽（或 ink ladder=[] 空循环）仍 >= 预算 → 记告警，不改 A 阈值（架构 §10 由调用方决定退路）
+                    if b >= SKILL_BUDGET_SINGLE:
+                        warn.append((name, b))
+            total += b
+            maxb = max(maxb, b)
+            print(f'[{key}] {name:9s} -> {dst.relative_to(root)} ({b} B)')
+        print(f'[{key}] done: {len(SKILL)} icons, sum={total} B (<= {SKILL_BUDGET_SUM}), max={maxb} B (< {SKILL_BUDGET_SINGLE})')
+        if total > SKILL_BUDGET_SUM:
+            print(f'[{key}] WARN: sum {total} B 超预算 {SKILL_BUDGET_SUM} B（架构 §10 退路：本轮只发已通过主题）')
+        for (n, bb) in warn:
+            print(f'[{key}] WARN: {n} {bb} B >= {SKILL_BUDGET_SINGLE} B 且 ladder 已耗尽')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', default=str(ROOT / 'app/assets/icons-src/wood'))
     ap.add_argument('--out', default=str(ROOT / 'demo/assets/icons'))
-    ap.add_argument('--skills', action='store_true', help='构建技能十式 12 枚水墨图标（ink/ 优先）')
+    ap.add_argument('--skills', action='store_true', help='构建三主题技能图标（ink/dunhuang/glaze）')
+    ap.add_argument('--theme', default=None, choices=list(THEMES.keys()),
+                    help='仅构建指定主题（默认全建，配合 --skills）')
     args = ap.parse_args()
     if args.skills:
-        src_default = ROOT / 'app/assets/skills-src'
-        out_default = ROOT / 'demo/assets/skills'
-        src = Path(args.src) if args.src != str(ROOT / 'app/assets/icons-src/wood') else src_default
-        out = Path(args.out) if args.out != str(ROOT / 'demo/assets/icons') else out_default
-        names = SKILL
-    else:
-        src, out, names = Path(args.src), Path(args.out), NAMES
+        build_skills(ROOT, only=args.theme)
+        return
+    src, out, names = Path(args.src), Path(args.out), NAMES
     out.mkdir(parents=True, exist_ok=True)
     total = 0
     for name in names:
-        # 优先取 ink/ 子目录 PNG（水墨令符满幅），回退 src/{name}.webp（旧 tile 裁切）
-        ink_src = src / SKILL_INK_SUBDIR / f'{name}.png'
-        webp_src = src / f'{name}.webp'
-        if args.skills and ink_src.exists():
-            icon = tile(Image.open(ink_src), SKILL_INK_SIZE, crop=SKILL_INK_CROP)
-            dst = out / f'{name}.webp'
-            icon.save(dst, 'WEBP', quality=SKILL_INK_Q, method=6)
-        elif args.skills and webp_src.exists():
-            icon = tile(Image.open(webp_src), SKILL_SIZE)
-            dst = out / f'{name}.webp'
-            icon.save(dst, 'WEBP', quality=SKILL_Q, method=6)
+        f = src / f'{name}.webp'
+        if not f.exists():
+            raise SystemExit(f'缺少源图：{f}')
+        if name in LEGACY:
+            size, pad, mark, q = SIZE, PAD, 0.82, LEGACY_Q
         else:
-            f = webp_src if args.skills else src / f'{name}.webp'
-            if not f.exists():
-                raise SystemExit(f'缺少源图：{f}')
-            if name in LEGACY:
-                size, pad, mark, q = SIZE, PAD, 0.82, LEGACY_Q
-            else:
-                size, pad, mark, q = SMALL_SIZE, max(6, round(SMALL_SIZE * PAD / SIZE)), 0.70, SMALL_Q
-            icon = cutout(Image.open(f), name, size, pad, mark)
-            dst = out / f'{name}.webp'
-            icon.save(dst, 'WEBP', quality=q, method=6)
+            size, pad, mark, q = SMALL_SIZE, max(6, round(SMALL_SIZE * PAD / SIZE)), 0.70, SMALL_Q
+        icon = cutout(Image.open(f), name, size, pad, mark)
+        dst = out / f'{name}.webp'
+        icon.save(dst, 'WEBP', quality=q, method=6)
         kb = dst.stat().st_size / 1024
         total += kb
         print(f'{name:9s} -> {dst.relative_to(ROOT)} ({kb:.1f} KB)')
