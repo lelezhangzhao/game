@@ -118,15 +118,15 @@
 
 /* ====== S2 三主题四态配色：B 敦煌金身 / C 琉璃珐琅（A 套 L1-117 一字未动） ====== */
 /* 选择器：body[data-skill-theme="<k>"] .battle .bt-skills …（A 套默认无属性 / ="ink" 走上文原规则） */
-/* 覆写仅限令牌与四态颜色：--sk-tile / 槽高 / border-radius / @keyframes / reduce 块 均不新增不修改 */
-/* 环色互异：A #b98a3c(185,138,60) / B #c9973a(201,151,58) / C #e2b65c(226,182,92) — animation:none 令静态值即得 */
+/* 覆写仅限令牌与四态颜色：--sk-tile / 槽高 / border-radius 均不新增不修改；动画与 reduce 覆写见文件末尾 R1 段 */
+/* 环色互异：A #b98a3c(185,138,60) / B #c9973a(201,151,58) / C #e2b65c(226,182,92) — 静态 box-shadow 与 skReadyRingTheme 同色 */
 /* Locked 互异：A #b23a2a(178,58,42) / B #b0462f(176,70,47) / C #d4553a(212,85,58) */
 /* Cool conic 互异：A #2b1d16 / B #1f4e5f / C #071a15（均带 d9 alpha 保留 var(--skfill) 扇形遮罩结构） */
 /* Used 三主题共享 L107 grayscale(1)，无需主题覆写 */
 body[data-skill-theme="dunhuang"] .battle .bt-skills{--sk-paper:#e9dec4;--sk-ink:#1f4e5f;--sk-seal:#b0462f;--sk-gold:#c9973a}
 body[data-skill-theme="glaze"] .battle .bt-skills{--sk-paper:#0d2620;--sk-ink:#071a15;--sk-seal:#d4553a;--sk-gold:#e2b65c}
-body[data-skill-theme="dunhuang"] .battle .bt-skills button.bt-sk-ready{box-shadow:0 0 6px 1px #c9973a,0 0 0 2px #c9973a;animation:none}
-body[data-skill-theme="glaze"] .battle .bt-skills button.bt-sk-ready{box-shadow:0 0 6px 1px #e2b65c,0 0 0 2px #e2b65c;animation:none}
+body[data-skill-theme="dunhuang"] .battle .bt-skills button.bt-sk-ready{box-shadow:0 0 6px 1px #c9973a,0 0 0 2px #c9973a;animation-name:skReadyRingTheme}
+body[data-skill-theme="glaze"] .battle .bt-skills button.bt-sk-ready{box-shadow:0 0 6px 1px #e2b65c,0 0 0 2px #e2b65c;animation-name:skReadyRingTheme}
 body[data-skill-theme="dunhuang"] .battle .bt-skills button.bt-sk-cool{background-image:conic-gradient(#1f4e5fd9 var(--skfill),transparent 0)}
 body[data-skill-theme="dunhuang"] .battle .bt-skills button.bt-sk-cool .bt-sk-ico::after{background:conic-gradient(#1f4e5fd9 var(--skfill),#1f4e5f00 0)}
 body[data-skill-theme="glaze"] .battle .bt-skills button.bt-sk-cool{background-color:#12352c;background-image:conic-gradient(#071a15d9 var(--skfill),transparent 0)}
@@ -134,3 +134,14 @@ body[data-skill-theme="glaze"] .battle .bt-skills button.bt-sk-cool .bt-sk-ico::
 body[data-skill-theme="dunhuang"] .battle .bt-skills button.bt-sk-locked{border-color:#b0462f}
 body[data-skill-theme="glaze"] .battle .bt-skills button.bt-sk-locked{border-color:#d4553a}
 body[data-skill-theme="glaze"] .battle .bt-skills .btn-tx{color:#f1e7cd}
+
+/* ====== R1 返工（DEF-2）：B/C 主题「就绪」态恢复呼吸脉冲，与 A 套反馈一致 ====== */
+/* 仅新增两段：skReadyRingTheme 关键帧 + 文件末尾独立 reduce 块。A 套 L1-117、--sk-tile(L87)、槽高(L89)、
+   .bt-area / .bt-dots / .bt-controls / .bt-forms 均一字未动；skReadyRing / skCastPop / skSweep / warnDrain 不新增不修改。 */
+/* 关键帧用 var(--sk-gold) 而非硬编码色值：环色随 L126/127 的主题令牌覆写自动取 B #c9973a / C #e2b65c，
+   时长与缓动沿用 L100 的 animation 简写（2.4s ease-in-out infinite，特异度更低但只被 animation-name 覆写）。 */
+/* L128/129 保留各自的静态 box-shadow 主题色：动画关闭（reduce）或非动画期仍得主题色，e2e 四态指纹口径不失效。 */
+@keyframes skReadyRingTheme{0%,100%{box-shadow:0 0 4px 0 var(--sk-gold),0 0 0 2px var(--sk-gold)}50%{box-shadow:0 0 10px 3px var(--sk-gold),0 0 0 2px var(--sk-gold)}}
+/* 主题选择器特异度(0,4,2) 高于 L117 的 (0,3,1)，故 reduce 覆写必须另起尾块才能压住 animation-name；
+   skill-test S8 取最后一个 reduce 块并要求含三条 A 段字面串，故本块内一并重复（块数 3→4 仍满足 rmBlocks>=3）。 */
+@media(prefers-reduced-motion:reduce){body[data-skill-theme="dunhuang"] .battle .bt-skills button.bt-sk-ready{animation:none}body[data-skill-theme="glaze"] .battle .bt-skills button.bt-sk-ready{animation:none}.battle .bt-skills button.bt-sk-ready{animation:none}.battle .bt-party button.bt-atk-pulse{animation:none}.bt-sk-ico{animation:none}}
