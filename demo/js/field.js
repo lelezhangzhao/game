@@ -31,7 +31,7 @@ XY.Field = (function () {
   // 兵典 100 式武器图集（离屏 10×10×128，不并入主图集；wOn=false 时全路径回退旧实现）。
   let watlas = null, wframes = null, wbase = null, wstage = null, wpool = [], wused = 0, wLeft = 0, wOn = false;
   const WTILE = 128, WCOLS = 10, WMAX = 26;
-  const touchFx = new Map();
+  // m5（评审）：原 `touchFx` 为只写不读的死 Map（仅 delete/clear），状态已由 bladeFx + sweepTouch 承担 → 整体删除。
   // 圈沿刀轮 / 本命飞刀 / 碰撞反馈（纯表现，只读 battle 态；无 ring 时整族不绘）。
   const BLADE = {
     tiers:[{min:1,n:4,frame:'bladeMoon',ks:.24},{min:26,n:5,frame:'bladeFang',ks:.26},{min:51,n:6,frame:'bladeCleaver',ks:.28}],
@@ -41,7 +41,7 @@ XY.Field = (function () {
     glossHi:.85, thunderHi:.35, attackHi:.35,
     defColor:0xffd27a, bellColor:0xffd166, sandColor:0xe8b45a,
     arcR:1.06, squash:.55, yOff:.06, orbCap:.62, buffWin:3.2,
-    maxBlits:58, maxTrail:12, maxSpikes:3, liveSparks:6, maxExit:2, maxBossRing:1,
+    maxBlits:58, maxTrail:12, maxSpikes:3, maxExit:2, maxBossRing:1,
     vibe:{boss:12, elite:8, other:0, cd:.5},
     heroes:{
       tang:{n:1,frame:'bladeMoon',korb:.72,rev:.25,dir:1,trail:.45,c1:0xf4cf7a,c2:0xfff3c4,ct:0xfff3c4},
@@ -449,7 +449,7 @@ XY.Field = (function () {
     under?.remove(); over?.remove();
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
     under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null; lastViews=[];
-    width=height=0; ghostRpx=0; touchFx.clear();
+    width=height=0; ghostRpx=0;
     bLeft=0; vibeAt=-9; bladeReduced=false; lastBlades=null; bladeFx.clear(); bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0}; bladeWheelInfo=null; bladeHeroInfo=null;
     watlas=wframes=wbase=wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
@@ -575,16 +575,15 @@ XY.Field = (function () {
     c.restore();
   }
   // 接触反馈（over 层）：B 段呼吸弧 + A 段交击 spark/刃光 + C 段 elite×1.3/boss 扩散环 + D 段残光；判定与 contactPlan 同源，全部走 blitB 预算。
-  // 早退只由「无 bladeFx 条目」触发（DEF-C）：e.touch===false 仍可能处于 D 段，须先发残光再清 touchFx；D 段残光是 exits 计数的唯一绘制点。
+  // 早退只由「无 bladeFx 条目」触发（DEF-C）：e.touch===false 仍可能处于 D 段，须先发残光再返回；D 段残光是 exits 计数的唯一绘制点。
   function contactFx(c,p,u,s,t) {
     const C=s.ringC, Rpx=s.ringR*width/100, Cx=C.x*width/100, Cy=C.y*height/100;
     const e=bladeFx.get(p.seq);
-    if(!e) { touchFx.delete(p.seq); return; }
+    if(!e) return;
     const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.max(1,Math.hypot(dx,dy)), ang=Math.atan2(dy,dx);
     const Tx=Cx+dx/dPx*Rpx, Ty=Cy+dy/dPx*Rpx;
-    if(!e.touch) {   // D 段：只发残光（不画呼吸弧、不发 spark / A 段刃光 / boss 扩散环），随后清陈旧 touchFx
+    if(!e.touch) {   // D 段：只发残光（不画呼吸弧、不发 spark / A 段刃光 / boss 扩散环）
       if(e.drawExit) blitB('bladeArc',Tx,Ty,p.rpx*1.7,p.rpx*.65,.5*e.exitFade,ang,0xffe08a);
-      touchFx.delete(p.seq);
       return;
     }
     const span=Math.max(.12,Math.min(.42,p.rpx/Math.max(1,Rpx)*2.2));
@@ -602,7 +601,8 @@ XY.Field = (function () {
   }
 
   // ---------- 兵典 100 式：武器图集 + 护法刀轮 + 敌方兵械环（纯表现，wOn=false 时全路径回退） ----------
-  // 武器图集：10×10×128 离屏画布（不 appendChild、不并入主图集 86 帧）；PIXI 预建 100 格 Texture 并置于 stage 最底。
+  // 武器图集：10×10×128 离屏画布（不 appendChild、不并入主图集 90 帧）；PIXI 预建 100 格 Texture 并置于 stage 最底。
+  // 主图集 10×9=90 已装满：新增帧须扩 rows 并同步 tools/glyph-test.js / effect-test.js / armory-test.js 的帧数断言（90/10/9）。
   function paintWeapons() {
     watlas=null; wframes=null; wbase=null; wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
     const A=(typeof XY!=='undefined' && XY && XY.ARMORY) || null;
@@ -748,6 +748,8 @@ XY.Field = (function () {
     }
     let trail=0;
     if(!bladeReduced && preQ>0) {
+      // m1（PM 裁决）：相位刃光保留「第 0 把刀角」th0（与上方 for(i=0) 同相位），而非 contactPlan 算出的首个接触怪角；
+      // contactPlan 后于 ringLayer 运行，若取接触角需重构 draw() 顺序（纯计算前移），风险>收益 → 保留本偏差，wiki 口径记「指向第 0 把刀角度」。
       const th0=t*TAU*BLADE.rev, alpha=.18+.30*preQ;
       trail=alpha;
       blitB('bladeArc',cx+Math.cos(th0)*rc*BLADE.arcR,cy+Math.sin(th0)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th0+Math.PI/2,col);
@@ -910,7 +912,7 @@ XY.Field = (function () {
     cand.sort((a,b)=> b.prio-a.prio || a.seq-b.seq);
     // DEF-B：reduced-motion 下交击槽不分配（e.spark 保持全 false）⇒ blades.spikes=0；whiteA/contact/hitAlive 等数据仍照常计算。
     let alloc=0;
-    if(!bladeReduced) for(const e of cand) { if(alloc>=BLADE.maxSpikes || alloc>=BLADE.liveSparks) break; e.spark=true; alloc++; }
+    if(!bladeReduced) for(const e of cand) { if(alloc>=BLADE.maxSpikes) break; e.spark=true; alloc++; }  // M3：删去恒真的 `alloc>=BLADE.liveSparks` 死门禁（架构 line 212 修订，maxSpikes=3 已是唯一上限）
     bladeStat.spikes=alloc;
     // DEF-B：reduced-motion 下残光槽同样不分配 ⇒ blades.exits=0（exitFade 数据仍计算，供 foeRings 契约）。
     // scroll 不占 D 段槽（designer「scroll 不交击」）；只允许 live（仍出现在 foeRings 且会被 contactFx 绘制）的 seq 获槽 ⇒ exits 与实发一一对应。
@@ -927,7 +929,7 @@ XY.Field = (function () {
     const order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes;
     return order.map(id=>{const h=BLADE.heroes[id]||{};return{id,n:0,frame:h.frame||'bladeMoon',orbR:0,orbRpx:0,rev:h.rev||0,dir:h.dir||1,color:h.c1||BLADE.defColor,buff:null,ring:null};});
   }
-  // info 契约（02-architecture.md:258-297）：blades.spikes = 本帧交击槽获配数（≤maxSpikes=3），实发受 blits(58) 预算截断，可能少于获配数（DEF-D 口径）。
+  // info 契约（02-architecture.md:258-297）。口径（评审 B1，采方案 b，PM/architect 裁决）：blades.spikes / blades.exits = 本帧交击/命中与 D 段残光的**获槽数**（分别 ≤3/≤2），**实发受 blits≤58 截断**可少于获槽数；非饱和帧（blits<58）二者相等。
   // m3（评审）：blades.count 同帧总刀数 = (wheel 实存 ? tier 刀轮数 : 0) + Σ heroes[].n；本帧 ringLayer 早退（enabled 但 s.ring 缺失 → wheel=null）时**不得计入刀轮数**；无 ring 的 idle 回退仍为 tier 基线（=4，见稳定值矩阵）。
   function bladeInfo(s,t) {
     const enabled=!!(s && s.ringC && s.ringR!=null);
