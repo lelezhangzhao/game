@@ -79,3 +79,26 @@
 .bt-notice.bt-warn::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#fff4dc,#ffd27a);transform-origin:left;animation:warnDrain 6s linear forwards;pointer-events:none}
 @keyframes warnDrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){.bt-notice.bt-warn::after{animation:none;transform:scaleX(.35)}}
+
+/* ====== S2/S3 水墨令符技能栏：槽位版式 + 四态视觉指纹 ====== */
+@property --skfill{syntax:"<angle>";inherits:false;initial-value:0deg}
+.battle .bt-skills{--sk-paper:#f4ecd9;--sk-ink:#2b1d16;--sk-seal:#b23a2a;--sk-gold:#b98a3c;--sk-cyan:#4c6b66;--sk-ochre:#8a5a33}
+.battle .bt-skills button{height:clamp(52px,8.2vh,62px);border-radius:10px;border:2px solid transparent;overflow:visible}
+.battle .bt-skills .sk3d{--sk:52px}
+.battle .bt-skills button.bt-sk-locked .sk3d{--sk:48px}
+.battle .bt-skills button.bt-sk-used .sk3d{--sk:44px}
+.bt-sk-ico{display:flex;align-items:center;justify-content:center;width:100%;flex:1;min-height:0;overflow:visible;border-radius:10px;pointer-events:none}
+/* 四态：就绪 */
+.battle .bt-skills button.bt-sk-ready{box-shadow:0 0 6px 1px #b98a3c,0 0 0 2px #b98a3c;animation:skReadyRing 2.4s ease-in-out infinite}
+/* 四态：冷却（--skfill 由 JS 设置剩余遮罩角） */
+.battle .bt-skills button.bt-sk-cool{background-image:conic-gradient(#2b1d1680 var(--skfill),transparent 0)}
+/* 四态：用尽 */
+.battle .bt-skills button.bt-sk-used{filter:grayscale(1);opacity:.55}
+/* 四态：受制 */
+.battle .bt-skills button.bt-sk-locked{border-color:#b23a2a;border-style:solid}
+/* 施放脉冲 */
+.battle .bt-party button.bt-casting{animation:skCastPop .28s ease-out 1}
+@keyframes skReadyRing{0%,100%{box-shadow:0 0 4px 0 #b98a3c,0 0 0 2px #b98a3c}50%{box-shadow:0 0 10px 3px #b98a3c,0 0 0 2px #b98a3c}}
+@keyframes skCastPop{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
+/* 减弱动效覆写（独立 @media 块，不并入 L76 原有块） */
+@media(prefers-reduced-motion:reduce){.battle .bt-skills button.bt-sk-ready{animation:none}.battle .bt-party button.bt-casting{animation:none}.bt-sk-ico{animation:none}}
