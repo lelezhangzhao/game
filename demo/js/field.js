@@ -31,7 +31,45 @@ XY.Field = (function () {
   // 兵典 100 式武器图集（离屏 10×10×128，不并入主图集；wOn=false 时全路径回退旧实现）。
   let watlas = null, wframes = null, wbase = null, wstage = null, wpool = [], wused = 0, wLeft = 0, wOn = false;
   const WTILE = 128, WCOLS = 10, WMAX = 26;
-  const touchFx = new Map();
+  // m5（评审）：原 `touchFx` 为只写不读的死 Map（仅 delete/clear），状态已由 bladeFx + sweepTouch 承担 → 整体删除。
+  // 圈沿刀轮 / 本命飞刀 / 碰撞反馈（纯表现，只读 battle 态；无 ring 时整族不绘）。
+  const BLADE = {
+    tiers:[{min:1,n:4,frame:'bladeMoon',ks:.24},{min:26,n:5,frame:'bladeFang',ks:.26},{min:51,n:6,frame:'bladeCleaver',ks:.28}],
+    sizeMin:16, sizeMax:34, rev:.5, dir:1, pre:.22, hit:.24, enter:.15, exit:.12, gloss:.15,
+    ink:0x29152a, alphaInk:.35, alphaBody:1, alphaGloss:.55, alphaTrail:.42,
+    // m2 本命刀高光（02-architecture.md S10 裁决）：light/reflect 常量提亮 .85、thunder 8Hz 闪、attack 施法提亮；reduced 下三态退化常量 .55。
+    glossHi:.85, thunderHi:.35, attackHi:.35,
+    defColor:0xffd27a, bellColor:0xffd166, sandColor:0xe8b45a,
+    arcR:1.06, squash:.55, yOff:.06, orbCap:.62, buffWin:3.2,
+    maxBlits:58, maxTrail:12, maxSpikes:3, maxExit:2, maxBossRing:1,
+    vibe:{boss:12, elite:8, other:0, cd:.5},
+    heroes:{
+      tang:{n:1,frame:'bladeMoon',korb:.72,rev:.25,dir:1,trail:.45,c1:0xf4cf7a,c2:0xfff3c4,ct:0xfff3c4},
+      wukong:{n:3,frame:'bladeFang',korb:.80,rev:.75,dir:1,trail:.90,c1:0xffc24d,c2:0xfffaf0,ct:0xff9a3c},
+      bajie:{n:2,frame:'bladeMoon',korb:.86,rev:.50,dir:-1,trail:.70,c1:0x4fb8a8,c2:0xd5f6ee,ct:0x43deff},
+      sha:{n:2,frame:'bladeCleaver',korb:.70,rev:.25,dir:1,trail:.40,c1:0xb57a3d,c2:0xf0c57a,ct:0xe8b45a}
+    }
+  };
+  // mount 期预建 tint 的闭合枚举（4 新刀帧 × 会应用到的全部 tint 色；0xffffff 不建画布故略）。
+  // M1（评审 R4）：0xf0c57a = 沙僧 heroes.sha.c2，在 heroBlades 作为本命刀 gloss tint 发射，此前未预热 → draw 期懒建 1 块破 T7 增量 0，现补齐。
+  const BLADE_TINTS=[0x29152a,0xffd27a,0xffd166,0xe8b45a,0xffc94d,0x43deff,0xff6328,0x9af0ff,0xffd45e,0x8ff08a,
+    0xf4cf7a,0xfff3c4,0xffc24d,0xfffaf0,0xff9a3c,0x4fb8a8,0xd5f6ee,0xb57a3d,0xc68d4a,0xf0c57a,0xffe08a,0xffe9a0,0xff8a3d,0xfff0c0];
+  // M1 旧帧的「刀族用色」闭合表（枚举来源 = field.js 内刀族 blitB 发射点，见 contactFx/engraveFx）：
+  //   spark←contactFx 交击(0xffe08a)+bajie thunder 附魔(0x9af0ff)；seal←boss 扩散环(0xffe9a0)；
+  //   falun/lotus/star/bell/mingFlame/sandSwirl←tang light/heal/pudu/barrier + sha reflect/taunt 附魔。
+  // 这是硬编码闭合表，禁止运行时 push——保证 mount 一次建满、draw 热路径零懒建（armory A9：去掉 warmNew 例外仍成立）。
+  const BLADE_WARM_OLD=[
+    ['spark',[0xffe08a,0x9af0ff]], ['seal',[0xffe9a0]], ['falun',[0xffd45e]], ['lotus',[0xfff3c4]],
+    ['star',[0xffd45e]], ['bell',[0xffd166]], ['mingFlame',[0xffd166]], ['sandSwirl',[0xc68d4a]]
+  ];
+  // m2 附魔→拖尾角覆盖表（designer 03-designer-notes.md line 6「12 技能映射」精确值，不用 trail*(1+mul) 近似）：
+  //   rush=1.40 / dash=1.10 / bombard=0.80 / heal=0.45×1.3=0.585；其余 buff 用本命原值 BLADE.heroes[id].trail（.45/.90/.70/.40）。
+  const TRAIL_OVERRIDE={rush:1.40, dash:1.10, bombard:.80, heal:.585};
+  let bLeft=0, bladeReduced=false, vibeAt=-9, lastBlades=null;
+  const bladeFx=new Map();
+  let bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0};
+  let bladeWheelInfo=null, bladeHeroInfo=null;
+  const tkOf=()=>(typeof XY!=='undefined'&&XY&&XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5;
 
   function paint() {
     atlas = document.createElement('canvas');
@@ -320,6 +358,25 @@ XY.Field = (function () {
     stamp('glyphSha',()=>glyph('沙',88,4));
     stamp('glyphDing',()=>glyph('定',88,4));
     stamp('spike',()=>path('M0 -30 L11 6 L0 -2 L-11 6Z','white',null));
+    // 圈沿刀轮等级档 + 本命飞刀：4 枚纯白剪影（tint 由调用方给，只用 path/oval/pair，不用 glyph）。
+    stamp('bladeMoon',()=>{ // 弯月外刃 + 内弧背脊（designer 参考主形）
+      path('M-6 -46 Q30 -34 34 8 Q30 30 14 40 Q24 12 12 -14 Q2 -34 -6 -46Z','white',null);
+      path('M-6 -46 Q-26 -30 -30 4 Q-28 26 -14 40 Q-20 14 -12 -14 Q-8 -32 -6 -46Z','white',null);
+      pair(()=>oval(0,-40,3,4,'white',null));
+    });
+    stamp('bladeFang',()=>{ // 尖齿短刀：主刃 + 3 齿
+      path('M0 -48 L14 -6 L10 40 L0 30 L-10 40 L-14 -6Z','white',null);
+      for(const y of [8,20,32]) path(`M10 ${y}L20 ${y+4}L10 ${y+8}Z`,'white',null);
+      for(const y of [8,20,32]) path(`M-10 ${y}L-20 ${y+4}L-10 ${y+8}Z`,'white',null);
+    });
+    stamp('bladeCleaver',()=>{ // 厚背开山刀：宽刃 + 背脊双线
+      path('M-16 -44 H16 Q22 -20 18 26 L0 40 L-18 26 Q-22 -20 -16 -44Z','white',null);
+      path('M-10 -38V22M10 -38V22',null,'white',3);
+      oval(0,-40,14,5,'white',null);
+    });
+    stamp('bladeArc',()=>{ // 新月刃光带（无 ink 描边）
+      path('M-40 22 Q0 -46 40 22 Q0 -18 -40 22Z','white',null);
+    });
     // 两段式：收集全部帧后按 10 列动态分行绘制，避免帧超出画布被裁切。
     const cols = 10, rows = Math.max(1, Math.ceil(defs.length / cols));
     atlas.width = cols * tile; atlas.height = rows * tile;
@@ -371,6 +428,7 @@ XY.Field = (function () {
       octx=over.getContext('2d');
     }
     paintWeapons();
+    bladeReduced=reduceMotion(); warmBladeTints();
     if (window.ResizeObserver) {
       observer=new ResizeObserver(()=>{ if(state) draw(state); }); observer.observe(host);
     }
@@ -391,7 +449,8 @@ XY.Field = (function () {
     under?.remove(); over?.remove();
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
     under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null; lastViews=[];
-    width=height=0; ghostRpx=0; touchFx.clear();
+    width=height=0; ghostRpx=0;
+    bLeft=0; vibeAt=-9; bladeReduced=false; lastBlades=null; bladeFx.clear(); bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0}; bladeWheelInfo=null; bladeHeroInfo=null;
     watlas=wframes=wbase=wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
 
@@ -451,7 +510,6 @@ XY.Field = (function () {
   const RING_FSTAMP={spike:'spike',water:'water',fire:'fire',thunder:'spark',light:'falun',sand:'sandSwirl',venom:'lotus'};
   function ringLayer(s,t,W,H) {
     const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
-    if (wOn && XY.ARMORY && XY.ARMORY.pickBlades) { armoryRing(s,r,t,W,H); return; }
     const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
     const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
     blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.38+.06*Math.sin(t*2.6),t*.38,fc);
@@ -462,6 +520,7 @@ XY.Field = (function () {
     ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
     const dg=Math.abs(ghostRpx-Rpx);
     if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
+    bladeWheel(s,r,t,cx,cy,Rpx);
     if(form&&RING_FSTAMP[form]){
       for(let i=0;i<12;i++){
         const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
@@ -492,45 +551,58 @@ XY.Field = (function () {
       }
     }
   }
-  // 血圈=碰撞圆：圆心用逻辑点 p.gx/p.gy，描边外沿=p.rpx（rg+lw/2）。
+  // 血圈=碰撞圆：圆心用逻辑点 p.gx/p.gy，描边外沿=p.rpx（rg+lw/2）；命中/进入时叠加白晕白描（whiteA 衰减）。
   function drawFoeArc(c,u,p,t) {
     if(!c) return;
     const pct=clamp(u.hp/(u.max||u.hp)), rg=Math.max(2,p.rpx-p.lw/2), lw=p.lw;
     const col=({boss:'#ff4d6d',elite:'#ff8a3d',healer:'#5ad8a2',armor:'#8fb3c4',resist:'#a99bff',flying:'#49ccde'}[u.kind])||'#ffb36b';
+    const e=bladeFx.get(p.seq), whiteA=e?e.whiteA:0;
     c.save();
     c.lineWidth=lw;
     c.globalAlpha=.78; c.strokeStyle='rgba(41,21,42,.78)';
     c.beginPath(); c.arc(p.gx,p.gy,rg,0,TAU); c.stroke();
+    if(whiteA>0){
+      c.globalAlpha=.55+.20*whiteA; c.strokeStyle='#ffffff';
+      c.lineWidth=lw*((u.kind==='boss'?.8:u.kind==='elite'?.75:.5)+.5);
+      c.beginPath(); c.arc(p.gx,p.gy,rg,0,TAU); c.stroke();
+    }
     if(pct>0){
       const hit=u.hitUntil>t;
-      c.globalAlpha=hit?.55:.92; c.strokeStyle=hit?'#ffffff':col;
+      c.globalAlpha=hit?.55:whiteA>0?.55+.20*whiteA:.92; c.strokeStyle=hit?'#ffffff':col;
+      c.lineWidth=lw;
       c.beginPath(); c.arc(p.gx,p.gy,rg,-Math.PI/2,-Math.PI/2+TAU*pct); c.stroke();
     }
     c.restore();
   }
-  // 接触反馈（over 层）：接触弧 + 接触点 spark + 上升沿 0.32s 涟漪；判定与 battle.ringTick 同源，复用既有帧。
+  // 接触反馈（over 层）：B 段呼吸弧 + A 段交击 spark/刃光 + C 段 elite×1.3/boss 扩散环 + D 段残光；判定与 contactPlan 同源，全部走 blitB 预算。
+  // 早退只由「无 bladeFx 条目」触发（DEF-C）：e.touch===false 仍可能处于 D 段，须先发残光再返回；D 段残光是 exits 计数的唯一绘制点。
   function contactFx(c,p,u,s,t) {
     const C=s.ringC, Rpx=s.ringR*width/100, Cx=C.x*width/100, Cy=C.y*height/100;
-    const dist=Math.hypot(u.x-C.x,(u.y-C.y)*(s.aspect||height/width));
-    if(!(dist<=s.ringR+foeR(u.kind)+1e-6)){ touchFx.delete(p.seq); return; }
-    const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.hypot(dx,dy), ang=Math.atan2(dy,dx);
+    const e=bladeFx.get(p.seq);
+    if(!e) return;
+    const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.max(1,Math.hypot(dx,dy)), ang=Math.atan2(dy,dx);
+    const Tx=Cx+dx/dPx*Rpx, Ty=Cy+dy/dPx*Rpx;
+    if(!e.touch) {   // D 段：只发残光（不画呼吸弧、不发 spark / A 段刃光 / boss 扩散环）
+      if(e.drawExit) blitB('bladeArc',Tx,Ty,p.rpx*1.7,p.rpx*.65,.5*e.exitFade,ang,0xffe08a);
+      return;
+    }
     const span=Math.max(.12,Math.min(.42,p.rpx/Math.max(1,Rpx)*2.2));
     const col=u.kind==='boss'?'#ff4d6d':u.kind==='elite'?'#ff8a3d':'#ffd27a';
     c.save();
     c.lineWidth=Math.max(2,p.rpx*.14); c.strokeStyle=col;
-    c.globalAlpha=.55+.25*Math.sin(t*9.4);
+    c.globalAlpha=Math.min(1,.55+.25*Math.sin(t*9.4)+.15*e.preQ);
     c.beginPath(); c.arc(Cx,Cy,Rpx,ang-span,ang+span); c.stroke();
     c.restore();
-    const k=Math.max(1,dPx), Tx=Cx+dx/k*Rpx, Ty=Cy+dy/k*Rpx;
-    blit('spark',Tx,Ty,p.rpx*.9,p.rpx*.9,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
-    let t0=touchFx.get(p.seq);
-    if(t0===undefined){ t0=t; touchFx.set(p.seq,t); }
-    const q=(t-t0)/.32;
-    if(q<1){ const sz=p.rpx*(1.2+.6*q); blit('seal',Tx,Ty,sz,sz,(1-q)*.5,t*1.6,0xffe9a0); }
+    if(u.kind==='scroll') { if(!bladeReduced && e.scrollSweep) blitB('bladeArc',Tx,Ty,p.rpx*1.6,p.rpx*.7,.25,ang,0xffe08a); return; }  // M2：reduced 下掠光也归零（静态接触弧保留）
+    const scale=(1+.3*Math.max(e.impactQ,e.preQ))*(u.kind==='elite'?1.3:1);
+    if(e.spark) blitB('spark',Tx,Ty,p.rpx*.9*scale,p.rpx*.9*scale,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
+    if(!bladeReduced && e.impactQ>0) blitB('bladeArc',Tx,Ty,p.rpx*1.9,p.rpx*.7,.25+.35*e.impactQ,ang,0xfff3c4);
+    if(!bladeReduced && u.kind==='boss' && e.hitQ>0 && bladeStat.bossRing<BLADE.maxBossRing && blitB('seal',Tx,Ty,p.rpx*(1+(1-e.hitQ)*2.2),p.rpx*(1+(1-e.hitQ)*2.2),.5*e.hitQ,t*1.6,0xffe9a0)) bladeStat.bossRing++;
   }
 
   // ---------- 兵典 100 式：武器图集 + 护法刀轮 + 敌方兵械环（纯表现，wOn=false 时全路径回退） ----------
-  // 武器图集：10×10×128 离屏画布（不 appendChild、不并入主图集 86 帧）；PIXI 预建 100 格 Texture 并置于 stage 最底。
+  // 武器图集：10×10×128 离屏画布（不 appendChild、不并入主图集 90 帧）；PIXI 预建 100 格 Texture 并置于 stage 最底。
+  // 主图集 10×9=90 已装满：新增帧须扩 rows 并同步 tools/glyph-test.js / effect-test.js / armory-test.js 的帧数断言（90/10/9）。
   function paintWeapons() {
     watlas=null; wframes=null; wbase=null; wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
     const A=(typeof XY!=='undefined' && XY && XY.ARMORY) || null;
@@ -602,6 +674,34 @@ XY.Field = (function () {
     return true;
   }
 
+  // 刀族预算发射：与 blit 同早退判（alpha<=0/无 w,h 不计不画），同帧实发 ≤BLADE.maxBlits；计数与实际一一对应。
+  function blitB(key,x,y,w,h=w,alpha=1,angle=0,tint=0xffffff) {
+    if (alpha<=0 || !w || !h) return false;
+    if (bLeft<=0) return false;
+    bLeft--; bladeStat.blits++;
+    blit(key,x,y,w,h,alpha,angle,tint);
+    return true;
+  }
+  // 预建 (帧,tint) 缓存画布（仅 2D 路径；PIXI 走 sp.tint）——与 blit 懒建逻辑完全同构，供 mount 期预热。
+  function tintCache(key,tint) {
+    if (renderer || !frames) return;
+    const f=frames.get(key);
+    if (!f || tint===0xffffff) return;
+    f.colors ||= new Map();
+    if (f.colors.has(tint)) return;
+    const img=document.createElement('canvas'); img.width=img.height=tile;
+    const c2=img.getContext('2d'); c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+    c2.globalCompositeOperation='multiply'; c2.fillStyle='#'+tint.toString(16).padStart(6,'0'); c2.fillRect(0,0,tile,tile);
+    c2.globalCompositeOperation='destination-in'; c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+    f.colors.set(tint,img);
+  }
+  function warmBladeTints() {
+    if (renderer || !frames) return;
+    for (const k of ['bladeMoon','bladeFang','bladeCleaver','bladeArc']) for (const c of BLADE_TINTS) tintCache(k,c);
+    for (const [k,cs] of BLADE_WARM_OLD) for (const c of cs) tintCache(k,c);
+  }
+  const reduceMotion = () => { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } };
+
   // 当前主角等级：优先 XY.State.expInfo()，其次 s.expBase，默认 1，夹在 [1,120]。
   function curLevel(s) {
     let v=null;
@@ -617,78 +717,237 @@ XY.Field = (function () {
     return v>120 ? 120 : v;
   }
 
-  // 我方护法刀轮：等级→刀数/刀池、form 覆盖/圈心/亮闪、twin 双持、ghost 旧影刀、guard/edges 挂件。
-  function armoryRing(s,r,t,W,H) {
-    const A=XY.ARMORY;
-    const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
-    const plan=A.pickBlades(curLevel(s),s);
-    const N=Math.max(1,plan.count|0);
-    const form=plan.form, fc=RING_FCOLOR[form]||0xffd27a;
-    blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.22+.04*Math.sin(t*2.6),t*.38,0xffe2a0);
-    blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.10,-t*.22,fc);
-    // 扩圈内影 / 缩圈拖影：缓动半径，dg>1 时 ≤2 枚旧影刀（qa 计数前预热 ~45 帧消除）。
-    ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
-    const dg=Math.abs(ghostRpx-Rpx);
-    const tileW=Math.max(4,A.LEN[N]*Rpx/A.TIP_K);
-    const rc=Rpx-tileW*.47;
-    const tk=(XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5, ph=s.t%tk, q=ph<.22?1-ph/.22:0;
-    if(dg>1) {
-      const gR=Math.max(2,ghostRpx-tileW*.47), ga=Math.min(.18,dg*.007);
-      const ng=Math.min(2,plan.blades.length);
-      for(let i=0;i<ng;i++) {
-        const th=t*TAU/2+i*TAU/N;
-        blitW(plan.blades[i],cx+Math.cos(th)*gR,cy+Math.sin(th)*gR,tileW,tileW,ga,th,0);
-      }
-      blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
+  // 圈沿刀轮主色：form > 沙 guard > 钟 guard > 默认（只读 battle ring 态）。
+  function bladeColor(r,t) {
+    if (r && r.form && r.formUntil>t && RING_FCOLOR[r.form]) return RING_FCOLOR[r.form];
+    if (r && r.guard==='sand' && r.guardUntil>t) return BLADE.sandColor;
+    if (r && r.guard==='bell' && r.guardUntil>t) return BLADE.bellColor;
+    return BLADE.defColor;
+  }
+  // 相位：真实战斗取 s.ring.next - s.t（battle.js 每 tick 累加），合成夹具无 next 回退 tk-(s.t%tk)。
+  function nextPhase(s,tk) {
+    const r=s.ring;
+    let ph=(r && Number.isFinite(r.next)) ? (r.next - s.t) : (tk - (s.t % tk));
+    ph=Math.min(tk,Math.max(0,ph)); if(!(ph>0)) ph=tk;
+    const since=tk-ph;
+    return {phase:ph, since, preQ: ph<BLADE.pre?1-ph/BLADE.pre:0, hitQ: since<BLADE.hit?1-since/BLADE.hit:0};
+  }
+  // 圈沿刀轮（等级档 4/5/6）：3 层/把（墨影→主色→高光），刀心严格=Rpx（本层禁 lerp），恒 0.5 圈/s 刃尖朝外。
+  function bladeWheel(s,r,t,cx,cy,Rpx) {
+    const lv=curLevel(s), ti=lv<=25?0:lv<=50?1:2, tier=BLADE.tiers[ti];
+    const n=tier.n, frame=tier.frame;
+    const size=Math.min(BLADE.sizeMax,Math.max(BLADE.sizeMin,Rpx*tier.ks));
+    const rc=Rpx, col=bladeColor(r,t);
+    const tk=tkOf(), np=nextPhase(s,tk), preQ=bladeReduced?0:np.preQ;
+    for(let i=0;i<n;i++) {
+      const thk=bladeReduced ? i*TAU/n : (t*TAU*BLADE.rev + i*TAU/n);
+      const px=cx+Math.cos(thk)*rc, py=cy+Math.sin(thk)*rc, ang=thk+Math.PI/2;
+      blitB(frame,px,py,size*1.12,size*1.12,BLADE.alphaInk,ang,BLADE.ink);
+      blitB(frame,px,py,size,size,BLADE.alphaBody,ang,col);
+      if(!bladeReduced) blitB(frame,px,py,size*.72,size*.72,Math.min(1,BLADE.alphaGloss+BLADE.gloss*preQ),ang,0xffffff);
     }
-    for(let i=0;i<N;i++) {
-      const no=plan.blades[i%plan.blades.length];
-      if(!no) break;
-      const th=t*TAU/2+i*TAU/N;
-      const px=cx+Math.cos(th)*rc, py=cy+Math.sin(th)*rc;
-      const tw=tileW*(1+.10*q);
-      blitW(no,px,py,tw,tw,1,th,q*.85);
-      const it=A.byNo[no];
-      if(it && it.twin) {
-        const th2=th-.16;
-        blitW(no,cx+Math.cos(th2)*rc,cy+Math.sin(th2)*rc,tileW*.88,tileW*.88,.92,th2+Math.PI,0);
-      }
+    let trail=0;
+    if(!bladeReduced && preQ>0) {
+      // m1（PM 裁决）：相位刃光保留「第 0 把刀角」th0（与上方 for(i=0) 同相位），而非 contactPlan 算出的首个接触怪角；
+      // contactPlan 后于 ringLayer 运行，若取接触角需重构 draw() 顺序（纯计算前移），风险>收益 → 保留本偏差，wiki 口径记「指向第 0 把刀角度」。
+      const th0=t*TAU*BLADE.rev, alpha=.18+.30*preQ;
+      trail=alpha;
+      blitB('bladeArc',cx+Math.cos(th0)*rc*BLADE.arcR,cy+Math.sin(th0)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th0+Math.PI/2,col);
+      const th1=th0+TAU/Math.max(1,n);
+      blitB('bladeArc',cx+Math.cos(th1)*rc*BLADE.arcR,cy+Math.sin(th1)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th1+Math.PI/2,col);
     }
-    if(plan.center) blitW(plan.center,cx,cy,Rpx*.52,Rpx*.52,1,t*TAU/4,0);
-    if(form==='light') blit('falun',cx,cy,Rpx*1.18,Rpx*.42,.42+.10*Math.sin(t*3),-t*1.4,RING_FCOLOR.light);
-    if(form && RING_FSTAMP[form]) {
-      for(let i=0;i<12;i++) {
-        const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        const sz=form==='spike'?Rpx*.34:Rpx*.3;
-        blit(RING_FSTAMP[form],px,py,sz,sz,.82,a+Math.PI/2,fc);
-      }
+    bladeWheelInfo={n,frame,ti:ti+1,rpx:rc,cx,cy,color:col,trail,phase:np.phase};
+  }
+  // 附魔→圈侧驱动字段名（info 用）。
+  function ringOfEng(e) {
+    return e==='light'||e==='dash'||e==='thunder'||e==='water'||e==='circle' ? 'form'
+      : e==='heal'||e==='pudu' ? 'rAdd'
+      : e==='barrier'||e==='taunt' ? 'guard'
+      : e==='combo' ? 'tickMul' : e==='rush' ? 'edges' : e==='bombard' ? 'bursts' : e==='reflect' ? 'hero' : null;
+  }
+  // 12 技能附魔判据（只读 battle 态，每英雄短路取最高优先级）。
+  function engraveOf(s,u,t) {
+    const r=s.ring; if(!r) return null;
+    const B=(typeof XY!=='undefined'&&XY&&XY.BALANCE&&XY.BALANCE.ring)||{};
+    const r0=(B.r0)||24, ed=r.edges||{};
+    if(u.id==='tang') {
+      if(r.form==='light'&&r.formUntil>t) return 'light';
+      if(r.rUntil>t && (r.rAdd||0) >= r0*.30-1e-6) return 'heal';
+      if(r.rUntil>t && (r.rAdd||0) >= r0*.20-1e-6) return 'pudu';
+      if(r.guard==='bell'&&r.guardUntil>t) return 'barrier';
+      return null;
     }
-    if(r.guard && r.guardUntil>t) {
-      const fade=Math.min(1,(r.guardUntil-t)*2);
-      for(let i=0;i<8;i++) {
-        const a=i*TAU/8-t*.6, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        if(r.guard==='bell') blit('bell',px,py,Rpx*.5,Rpx*.5,.8*fade,a+Math.PI/2,0xffd166);
-        else blit('sandSwirl',px,py,Rpx*.52,Rpx*.3,.8*fade,a+Math.PI/2,0xe8b45a);
-      }
-      if(plan.guard) blitW(plan.guard,cx,cy+Rpx,Rpx*.34,Rpx*.34,.85,Math.PI/2,0);
+    if(u.id==='wukong') {
+      if(r.tickUntil>t && (r.tickMul||1)>1) return 'combo';
+      if(r.form==='spike'&&r.formUntil>t&&ed.slow&&ed.slow.until>t) return 'rush';
+      if(r.form==='spike'&&r.formUntil>t) return 'dash';
+      return null;
     }
-    const ed=r.edges||{}, slow=ed.slow&&ed.slow.until>t, bleed=ed.bleed&&ed.bleed.until>t, root=ed.root&&ed.root.until>t;
-    if(slow||bleed) {
-      const col=slow?0x9beaff:0xff6b6b;
-      for(let i=0;i<16;i++) {
-        const a=i*TAU/16-t*(slow?1.1:.7), px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        blit('spark',px,py,Rpx*.16,Rpx*.2,.55,a,i%2?0xffffff:col);
-      }
+    if(u.id==='bajie') {
+      if(r.form==='thunder'&&r.formUntil>t) return 'thunder';
+      if(r.form==='water'&&r.bursts&&r.bursts.length&&r.bursts.some(b=>b.at>t)) return 'bombard';
+      if(r.form==='water'&&r.formUntil>t) return 'water';
+      return null;
     }
-    if(root) {
-      for(let i=0;i<4;i++) {
-        const a=i*TAU/4+t*.15, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
-        blit('glyphDing',px,py,Rpx*.42,Rpx*.42,.8,0,0xffe9a0);
-      }
+    if(u.id==='sha') {
+      if((u.reflectUntil||0)>t) return 'reflect';
+      if(r.guard==='sand'&&r.guardUntil>t) return 'taunt';
+      if(r.form==='spike'&&r.formUntil>t) return 'circle';
+      return null;
     }
-    if(plan.edges.slow) blitW(116,cx+Rpx,cy,Rpx*.26,Rpx*.26,.8,Math.PI/2,0);
-    if(plan.edges.root) blitW(135,cx,cy+Rpx,Rpx*.30,Rpx*.30,.85,0,0);
-    if(plan.edges.bleed) blitW(140,cx-Rpx,cy,Rpx*.26,Rpx*.26,.8,-Math.PI/2,0);
+    return null;
+  }
+  // 附魔额外装饰（走 blitB 预算；armory-test 满编帧 form 无/无 buff → 不触发）。
+  function engraveFx(id,eng,hx,hy,size,t) {
+    if(!eng || bladeReduced) return;
+    const ang=t*3;
+    if(id==='tang') {
+      if(eng==='light') blitB('falun',hx,hy,size*2.4,size*2.4,.8,-t*1.4,RING_FCOLOR.light);
+      else if(eng==='heal') blitB('lotus',hx-size*1.2,hy,size*1.1,size*1.1,.7,0,0xfff3c4);
+      else if(eng==='pudu') {   // m2（designer line 6 pudu→星芒+高光）：「高光 ×1 + lotus 改 star」——star 主征 + 额外一枚高光掠光（blitB 预算内；首行已 bladeReduced 门）
+        blitB('star',hx,hy-size*2,size*1.2,size*1.2,.7,t*1.4,0xffd45e);
+        blitB('bladeArc',hx,hy,size*1.6,size*.6,.8,-t*1.4,0xffd45e);
+      }
+      else if(eng==='barrier') blitB('bell',hx,hy,size*2.6,size*2.6,.6,0,0xffd166);
+    } else if(id==='wukong') {
+      // m2：combo 半相位影与刃光改到 heroBlades 逐把发射（按 designer「半相位影 θ−π/n、α.35、1 枚/把 + 刃光」），本处不再降级为英雄中心 1 枚 bladeMoon。
+      if(eng==='dash'||eng==='rush') blitB('bladeArc',hx,hy,size*1.6,size*.6,.5,ang,0xff9a3c);
+    } else if(id==='bajie') {
+      if(eng==='thunder') blitB('spark',hx,hy,size*1.6,size*1.6,.6,t*6,0x9af0ff);
+      else if(eng==='bombard'||eng==='water') blitB('bladeArc',hx,hy,size*1.7,size*.6,.5,ang,0x43deff);
+    } else if(id==='sha') {
+      if(eng==='reflect') blitB('mingFlame',hx,hy,size*2.6,size*2.6,.6,t*1.2,0xffd166);
+      else if(eng==='taunt') blitB('sandSwirl',hx,hy,size*2.4,size*1.2,.6,t*2,0xc68d4a);
+      else if(eng==='circle') blitB('staff',hx,hy,size*2.2,size*2.2,.4,ang,0xffffff);
+    }
+  }
+  // 四人本命飞刀（8 把）：轨道绕人、y 压扁 0.55、3 层 + 每把 1 拖尾；阵亡不绘；施法闪提亮。
+  function heroBlades(s,units,t) {
+    const Rpx=s.ringR*width/100, order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes, out=[];
+    for(let idx=0;idx<order.length;idx++) {
+      const id=order[idx], h=BLADE.heroes[id];
+      if(!h) continue;
+      const p=units.find(q=>q.ally && q.u && q.u.id===id);
+      const alive=!!(p && p.u.hp>0);
+      const eng=alive?engraveOf(s,p.u,t):null;
+      const n=alive?h.n:0;
+      const orbRpx=alive?Math.min(p.d*h.korb, Rpx*BLADE.orbCap)*(eng==='barrier'?1.15:eng==='water'?1.08:1):0;
+      const orbR=(width&&alive)?orbRpx/(width/100):0;
+      if(alive) {
+        const hx=p.cx, hy=p.cy + p.d*BLADE.yOff;
+        const attack=Math.min(1,Math.max(0,((p.u.attackUntil||0)-t)/.24));
+        // m2：拖尾角走「buff→角覆盖表」（TRAIL_OVERRIDE），不再用 h.trail*(1+buffMul) 乘法近似；无覆盖的 buff 回退本命原值 h.trail。
+        const trailAng=(eng&&TRAIL_OVERRIDE[eng]!=null)?TRAIL_OVERRIDE[eng]:h.trail;
+        const size=Math.max(10,orbRpx*.42), bodyCol=eng==='taunt'?0xc68d4a:h.c1;
+        // m2 高光 + M2 reduced 收口：light/reflect→常量 .85、thunder→8Hz 闪、attack→施法提亮；reduced 下三态全部退化为静态常量 .55（BLADE.alphaGloss）。
+        let glossA=BLADE.alphaGloss;
+        if(!bladeReduced) {
+          if(eng==='light'||eng==='reflect') glossA=BLADE.glossHi;
+          if(eng==='thunder') glossA+=BLADE.thunderHi*Math.abs(Math.sin(t*50));
+          glossA+=BLADE.attackHi*attack;
+        }
+        glossA=Math.min(1,glossA);
+        for(let k=0;k<n;k++) {
+          const th=h.dir*TAU*h.rev*t + idx*TAU/4 + k*TAU/n;
+          const px=hx+Math.cos(th)*orbRpx, py=hy+Math.sin(th)*orbRpx*BLADE.squash, ang=th+Math.PI/2;
+          blitB(h.frame,px,py,size*1.12,size*1.12,BLADE.alphaInk,ang,BLADE.ink);
+          blitB(h.frame,px,py,size,size,BLADE.alphaBody,ang,bodyCol);
+          blitB(h.frame,px,py,size*.72,size*.72,glossA,ang,h.c2);
+          if(!bladeReduced && bladeStat.trails<BLADE.maxTrail && blitB('bladeArc',px,py,size*1.25,size*.55,BLADE.alphaTrail,ang-h.dir*trailAng,h.ct)) bladeStat.trails++;
+          // m2：wukong combo 逐把半相位影（刀后 θ−π/n、α .35、1 枚/把，bladeMoon 残影形状），reduced 下不发射。
+          if(!bladeReduced && eng==='combo') {
+            const sTh=th-Math.PI/n;
+            blitB('bladeMoon',hx+Math.cos(sTh)*orbRpx,hy+Math.sin(sTh)*orbRpx*BLADE.squash,size,size,.35,sTh+Math.PI/2,bodyCol);
+          }
+        }
+        if(!bladeReduced && eng==='combo') blitB('bladeArc',hx,hy,size*1.6,size*.6,.5,t*3,h.ct);   // m2：combo 刃光（英雄中心）
+        engraveFx(id,eng,hx,hy,size,t);
+      }
+      out.push({id,n,frame:h.frame,orbR,orbRpx,rev:h.rev,dir:h.dir,color:eng==='taunt'?0xc68d4a:h.c1,buff:eng,ring:ringOfEng(eng)});
+    }
+    bladeHeroInfo=out;
+  }
+  // 振动（Node 安全）：reduced / 无 Settings / 未开启 vibrate / 静音 / 无 navigator → 0 次调用。
+  function vibe(ms) {
+    try {
+      if (bladeReduced || !(ms>0)) return;
+      const g=(typeof XY!=='undefined'&&XY&&XY.Settings&&XY.Settings.get)?XY.Settings.get():null;
+      if(!g || g.vibrate!==true) return;
+      if(g.sound===false) return;
+      if(typeof navigator==='undefined' || !navigator.vibrate) return;
+      navigator.vibrate([ms]);
+    } catch (e) {}
+  }
+  function sweepTouch(live) {
+    for(const [seq,e] of bladeFx) if(!live.has(seq) || (!e.touch && e.exitFade<=0)) bladeFx.delete(seq);
+  }
+  // 接触判定与限流（两遍法：先判定/选槽，再绘制；fake 完全跳过、scroll 仅掠光不占槽）。
+  function contactPlan(s,units,t) {
+    const tk=tkOf(), np=nextPhase(s,tk), live=new Set(), cand=[];
+    for(const p of units) {
+      const u=p.u;
+      if(p.ally || u.fake) continue;
+      live.add(p.seq);
+      let e=bladeFx.get(p.seq); if(!e) { e={a0:-9,exit0:-9,prev:false}; bladeFx.set(p.seq,e); }
+      e.seq=p.seq; e.kind=u.kind;
+      const C=s.ringC, asp=s.aspect||(height/width)||1;
+      const dist=Math.hypot(u.x-C.x,(u.y-C.y)*asp);
+      const touch=dist<=s.ringR+foeR(u.kind)+1e-6;
+      if(touch && !e.prev) { e.a0=t; e.prev=true; e.exit0=-9; }
+      if(!touch && e.prev) { e.exit0=t; e.prev=false; }
+      e.touch=touch;
+      e.contact=touch && u.kind!=='scroll';
+      // M2（评审）：装饰性 tick 预兆在 reduced-motion 下归零→ contactFx 接触弧退回 master 原式 .55+.25·sin(t·9.4)，“静态接触弧”名副其实。
+      // foeRings 契约口径：preQ = tick 预兆 0..1；reduced 行下恒 0（架构契约表已声明 reduced 行装饰性预兆归零）；impactQ/hitAlive/whiteA 仍照计。
+      e.preQ=(touch&&!bladeReduced)?np.preQ:0; e.hitQ=touch?np.hitQ:0;
+      e.hitAlive=(u.hitUntil>t)?Math.min(1,Math.max(0,(u.hitUntil-t)/.18)):0;
+      e.impactQ=(touch && (t-e.a0)<BLADE.enter)?1-(t-e.a0)/BLADE.enter:0;
+      e.whiteA=Math.max(e.hitAlive,e.impactQ);
+      e.exitFade=(!touch && e.exit0>=0 && (t-e.exit0)<BLADE.exit)?1-(t-e.exit0)/BLADE.exit:0;
+      e.prio=u.kind==='boss'?2:u.kind==='elite'?1:0;
+      e.scrollSweep=false; e.spark=false; e.drawExit=false;
+      if(u.kind==='scroll') { e.scrollSweep=e.hitQ>0; e.prio=-1; e.contact=false; }
+      if(e.contact && (e.impactQ>0 || e.hitQ>0)) cand.push(e);
+    }
+    cand.sort((a,b)=> b.prio-a.prio || a.seq-b.seq);
+    // DEF-B：reduced-motion 下交击槽不分配（e.spark 保持全 false）⇒ blades.spikes=0；whiteA/contact/hitAlive 等数据仍照常计算。
+    let alloc=0;
+    if(!bladeReduced) for(const e of cand) { if(alloc>=BLADE.maxSpikes) break; e.spark=true; alloc++; }  // M3：删去恒真的 `alloc>=BLADE.liveSparks` 死门禁（架构 line 212 修订，maxSpikes=3 已是唯一上限）
+    bladeStat.spikes=alloc;
+    // DEF-B：reduced-motion 下残光槽同样不分配 ⇒ blades.exits=0（exitFade 数据仍计算，供 foeRings 契约）。
+    // scroll 不占 D 段槽（designer「scroll 不交击」）；只允许 live（仍出现在 foeRings 且会被 contactFx 绘制）的 seq 获槽 ⇒ exits 与实发一一对应。
+    const exiting=bladeReduced ? [] : [...bladeFx.values()].filter(e=>e.exitFade>0 && e.kind!=='scroll' && live.has(e.seq));
+    const chosen=exiting.sort((a,b)=>a.seq-b.seq).slice(0,BLADE.maxExit);
+    const chosenSet=new Set(chosen.map(e=>e.seq));
+    for(const e of bladeFx.values()) e.drawExit = e.exitFade>0 && chosenSet.has(e.seq);
+    bladeStat.exits=chosenSet.size;
+    const topA=cand.find(e=>e.impactQ>0);
+    if(topA) { const ms=BLADE.vibe[topA.kind==='boss'?'boss':topA.kind==='elite'?'elite':'other']; if(ms>0 && (t-vibeAt)>=BLADE.vibe.cd) { vibe(ms); vibeAt=t; } }
+    sweepTouch(live);
+  }
+  function idleHeroes() {
+    const order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes;
+    return order.map(id=>{const h=BLADE.heroes[id]||{};return{id,n:0,frame:h.frame||'bladeMoon',orbR:0,orbRpx:0,rev:h.rev||0,dir:h.dir||1,color:h.c1||BLADE.defColor,buff:null,ring:null};});
+  }
+  // info 契约（02-architecture.md:258-297）。口径（评审 B1，采方案 b，PM/architect 裁决）：blades.spikes / blades.exits = 本帧交击/命中与 D 段残光的**获槽数**（分别 ≤3/≤2），**实发受 blits≤58 截断**可少于获槽数；非饱和帧（blits<58）二者相等。
+  // m3（评审）：blades.count 同帧总刀数 = (wheel 实存 ? tier 刀轮数 : 0) + Σ heroes[].n；本帧 ringLayer 早退（enabled 但 s.ring 缺失 → wheel=null）时**不得计入刀轮数**；无 ring 的 idle 回退仍为 tier 基线（=4，见稳定值矩阵）。
+  function bladeInfo(s,t) {
+    const enabled=!!(s && s.ringC && s.ringR!=null);
+    const lv=curLevel(s), tier=lv<=25?1:lv<=50?2:3, w=bladeWheelInfo, heros=bladeHeroInfo||idleHeroes();
+    const sumH=heros.reduce((a,h)=>a+h.n,0);
+    const wheelObj=(enabled&&w)?{n:w.n,frame:w.frame,r:s.ringR,rpx:w.rpx,cx:w.cx,cy:w.cy,rev:BLADE.rev,dir:BLADE.dir,color:w.color,trail:w.trail,phase:w.phase}:null;
+    const wheelCount=wheelObj?BLADE.tiers[tier-1].n:(enabled?0:BLADE.tiers[tier-1].n);   // m3：enabled 且 wheel===null → 不计刀轮；无 ring idle → tier 基线 4
+    return {
+      enabled, reduced:bladeReduced, level:lv, tier,
+      count: wheelCount + (enabled?sumH:0), max:14,
+      wheel: wheelObj,
+      heroes: heros,
+      spikes: bladeStat.spikes, exits: bladeStat.exits, blits: bladeStat.blits
+    };
+  }
+  function idleBlades() {
+    const lv=curLevel(state), tier=lv<=25?1:lv<=50?2:3;
+    return {enabled:false,reduced:bladeReduced,level:lv,tier,count:BLADE.tiers[tier-1].n,max:14,wheel:null,heroes:idleHeroes(),spikes:0,exits:0,blits:0};
   }
 
   // 敌方兵械环：elite/boss 无条件入选，常规 kind 需贴圈；elite+boss 在前、常规在后，各按 seq 升序，总数 ≤10。
@@ -1057,6 +1316,7 @@ XY.Field = (function () {
   function draw(s) {
     if (!host || !s) return;
     state=s; targets.length=0; used=0; lastViews=[]; wused=0; wLeft=WMAX;
+    bLeft=BLADE.maxBlits; bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0}; bladeWheelInfo=null; bladeHeroInfo=null;
     if (width!==host.clientWidth || height!==host.clientHeight) {
       width=host.clientWidth; height=host.clientHeight;
       if (renderer) {
@@ -1196,8 +1456,10 @@ XY.Field = (function () {
         }
       }
     }
+    if(s.ringC&&s.ringR!=null) heroBlades(s,units,t);
     for(const e of s.effects||[]) effect(e,t,size);
     const actx=overCtx(), ringOn=!!(s.ringC&&s.ringR!=null);
+    if(ringOn) contactPlan(s,units,t);
     for(const p of units) {
       const {u,d,cx,cy,ally}=p;
       if (ally) {
@@ -1219,6 +1481,7 @@ XY.Field = (function () {
       for(let i=wused;i<wpool.length;i++) wpool[i].visible=false;
       renderer.render(stage);
     }
+    lastBlades=bladeInfo(s,t);
     if(mode3d && window.XY && XY.Field3D) XY.Field3D.draw(s,units,size);
   }
 
@@ -1241,7 +1504,8 @@ XY.Field = (function () {
     canvas:1+(mode3d?2:0)+(octx?1:0),
     ring:state&&state.ringC&&state.ringR?{x:state.ringC.x,y:state.ringC.y,r:state.ringR,form:(state.ring&&state.ring.form)||null}:null,
     view:width&&height?{w:width,h:height}:null,
-    foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>({seq:p.seq,x:p.gx,y:p.gy,r:p.rpx})),
+    foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>{const e=bladeFx.get(p.seq)||{};return{seq:p.seq,x:p.gx,y:p.gy,r:p.rpx,kind:p.u.kind,fake:false,contact:!!e.contact,touch:(e.touch&&e.a0!=null&&e.a0>=0&&state)?Math.max(0,state.t-e.a0):0,impactQ:e.impactQ||0,preQ:e.preQ||0,hitAlive:e.hitAlive||0,whiteA:e.whiteA||0,spark:!!e.spark,exitFade:e.exitFade||0};}),
+    blades:lastBlades||idleBlades(),
     foeViews:lastViews || [],
     order:lastOrder||[]
   }:null};

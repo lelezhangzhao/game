@@ -4,8 +4,8 @@
  * T3 等级→刀数/刀形（K/L 池、light+1 封顶、twin 不翻倍、centered 不占位、center 规则）
  * T4 form/guard/edges 全表（spike 金池、water/thunder/light/fire/sand/venom、guard、edges）
  * T5 敌方映射（10 kind→141..150 与 +10 三触发、scroll/bone→null、elite 161..164、boss 六分支、twin 件数）
- * T6 旧基线不破（双沙盒 A 含 armory / B 不含：info() 86 帧与 order/foeRings/foeViews 全等；A 100 式重放）
- * T7 上限/懒图集/热路径（满编 26；任意帧 ≤26；1280×1280 仅 1 块；draw 期 createElement 增量 0；shadowBlur 0；刀锋半径≈Rpx）
+ * T6 旧基线不破（双沙盒 A 含 armory / B 不含：info() 90 帧与 order/foeRings/foeViews/blades 全等；A 100 式重放）
+ * T7 上限/懒图集/热路径（满编 blitW 恰 20（我方刀轮已移出武器图集）；任意帧 ≤20；1280×1280 仅 1 块；**A9 硬验收：mount 之后 draw 期 createElement 增量严格 0（无 warmNew 例外，依赖 field.js BLADE_TINTS+BLADE_WARM_OLD 闭合枚举）**；shadowBlur 0；圈沿刀轮三层结构刀心严格=Rpx；over-budget blitB 恰截 58；PERF_CEIL=135 保持不变（基线 77+预算 58；实测峰值 134，新增特效须自行抵消））
  * T8 纯表现红线（无 git 依赖静态断言：逻辑模块 battle/data/state/field3d 零 ARMORY 引用；armory.js 纯表现禁令全 0；field.js new Path2D=2 且不赋值 XY.VERSION；data.js XY.VERSION 合法且为唯一赋值点）
  * T9 index 通道（js/armory.js 恰 1 次且在 field3d/field 之前）
  * 桩：vm.createContext 双沙盒（A=glyphs→armory→field3d→field；B=glyphs→field3d→field，不含 armory）。
@@ -382,7 +382,7 @@ test('T2', '确定性（无随机/时间；双次 draw 全等；纯函数深等�
   jeq(P.pickFoe('boss', { id: 40, elem: '火' }, 3), P.pickFoe('boss', { id: 40, elem: '火' }, 3), 'pickFoe 同参两次应深等');
   assert.equal(P.pickKing({ id: 40, elem: '金' }), P.pickKing({ id: 40, elem: '金' }), 'pickKing 同参两次应相等');
   assert.equal(P.itemsOf('K'), P.itemsOf('K'), 'itemsOf 应返回同一引用');
-  // 独立沙盒：同 scene 连续两次 draw，drawImage/blitW 计数与 order/foeRings/foeViews 全等
+  // 独立沙盒：同 scene 连续两次 draw，drawImage/blitW 计数与 order/foeRings/foeViews/blades 全等
   const S2 = makeSandbox(true);
   S2.ctx.XY.BALANCE = { ring: { tick: .5 } };
   S2.ctx.XY.State = { expInfo: () => ({ level: 80 }) };
@@ -398,20 +398,26 @@ test('T2', '确定性（无随机/时间；双次 draw 全等；纯函数深等�
     return {
       img: S2.R.drawImg,
       wCount: S2.R.drawImg.filter(d => d.cw === 1280).length,
-      order: i.order, foeRings: i.foeRings, foeViews: i.foeViews
+      order: i.order, foeRings: i.foeRings, foeViews: i.foeViews,
+      blits: i.blades.blits, wheelN: i.blades.wheel ? i.blades.wheel.n : 0, tier: i.blades.tier
     };
   };
   const d1 = snap(), d2 = snap();
   assert.ok(d1.img.length > 0, 'draw 应产出 drawImage');
-  assert.ok(d1.wCount >= 26, '满编帧武器图集 drawImage 应 ≥26（实际 ' + d1.wCount + '）');
+  // A1：我方圈沿刀轮改走主图集（blitB）后，武器图集只剩敌方兵械环 10 elite × 2 件 = 20
+  assert.equal(d1.wCount, 20, '满编帧武器图集 drawImage 应恰 20（实际 ' + d1.wCount + '）');
   assert.equal(d1.img.length, d2.img.length, '两次 draw 的 drawImage 次数应一致');
   assert.equal(d1.wCount, d2.wCount, '两次 draw 的 blitW 次数应一致');
   assert.equal(JSON.stringify(d1.img), JSON.stringify(d2.img), '两次 draw 的 drawImage 序列应全等');
   jeq(d1.order, d2.order, '两次 draw 的 order 应全等');
   jeq(d1.foeRings, d2.foeRings, '两次 draw 的 foeRings 应全等');
   jeq(d1.foeViews, d2.foeViews, '两次 draw 的 foeViews 应全等');
+  // A2：刀族契约双 draw 全等 + 等级档（Lv80 → tier3 → 6 刀）
+  assert.equal(d1.blits, d2.blits, '两次 draw 的 blades.blits 应一致');
+  assert.equal(d1.wheelN, 6, 'Lv80 → tier3 → 圈沿刀轮应 6 把（实际 ' + d1.wheelN + '）');
+  assert.equal(d1.tier, 3, 'Lv80 应落 tier3（实际 ' + d1.tier + '）');
   F2.stop();
-  return 'armory/field 无 Math.random（armory 无 Date）；pickBlades/pickFoe/pickKing 同参深等；同 scene 双次 draw 的 drawImage ' + d1.img.length + ' 条（武器 ' + d1.wCount + '）与 order/foeRings/foeViews 全等';
+  return 'armory/field 无 Math.random（armory 无 Date）；pickBlades/pickFoe/pickKing 同参深等；同 scene 双次 draw 的 drawImage ' + d1.img.length + ' 条（武器 ' + d1.wCount + ' / 刀族 blits ' + d1.blits + '）与 order/foeRings/foeViews 全等；wheel.n=' + d1.wheelN + ' tier=' + d1.tier;
 });
 
 /* ── T3 等级→刀数/刀形 ── */
@@ -658,7 +664,7 @@ test('T6', '旧基线不破（双沙盒 A 含 armory / B 不含）', () => {
   const iA = FA.info(), iB = FB.info();
   assert.ok(iA && iB, 'info() 应返回');
   for (const [tag, inf] of [['A', iA], ['B', iB]]) {
-    assert.equal(inf.count, 86, tag + ' info().count 应保持 86');
+    assert.equal(inf.count, 90, tag + ' info().count 应保持 90（86+4 刀帧，10×9 装满）');
     assert.equal(inf.cols, 10, tag + ' cols 应 10');
     assert.equal(inf.rows, 9, tag + ' rows 应 9');
     assert.equal(inf.width, 1920, tag + ' width 应 1920');
@@ -673,7 +679,7 @@ test('T6', '旧基线不破（双沙盒 A 含 armory / B 不含）', () => {
   }
   assert.equal(SB.R.drawImg.filter(d => d.cw === 1280).length, 0, 'B 沙盒不应产出武器图集 drawImage');
   const iA2 = FA.info(), iB2 = FB.info();
-  for (const k of ['order', 'foeRings', 'foeViews', 'keys', 'ring', 'view']) {
+  for (const k of ['order', 'foeRings', 'foeViews', 'keys', 'ring', 'view', 'blades']) {
     assert.equal(JSON.stringify(iA2[k]), JSON.stringify(iB2[k]), 'info().' + k + ' 双沙盒应全等');
   }
   assert.equal(iA2.canvas, iB2.canvas, 'info().canvas 双沙盒应全等');
@@ -709,10 +715,13 @@ test('T6', '旧基线不破（双沙盒 A 含 armory / B 不含）', () => {
   FA.stop(); FB.stop();
   assert.equal(FA.info(), null, 'A stop 后 info 应为 null');
   assert.equal(FB.info(), null, 'B stop 后 info 应为 null');
-  return '双沙盒 info 86/10/9/1920×1728 与 order/foeRings/foeViews/keys/ring/view/canvas/mode 全等；B 无 1280 画布/无武器 drawImage；A 100 式重放 fill ' + replay.fill + ' + stroke ' + replay.stroke + '（每条合计 ' + replay.minFS + '–' + replay.maxFS + '）、fillText ' + replay.text + '、两次 ops 差异 ' + replay.diff;
+  return '双沙盒 info 90/10/9/1920×1728 与 order/foeRings/foeViews/keys/ring/view/blades/canvas/mode 全等（blades 全等即「无 ARMORY 也能出刀且契约一致」）；B 无 1280 画布/无武器 drawImage；A 100 式重放 fill ' + replay.fill + ' + stroke ' + replay.stroke + '（每条合计 ' + replay.minFS + '–' + replay.maxFS + '）、fillText ' + replay.text + '、两次 ops 差异 ' + replay.diff;
 });
 
 /* ── T7 上限 / 懒图集 / 热路径 ── */
+const TAU = Math.PI * 2;
+// 对齐 demo/js/field.js:36-58 的 BLADE 表（仅供独立验证绘制结构，不反读实现常量）
+const BLADE_REF = { rev: .5, alphaInk: .35, alphaBody: 1, alphaGloss: .55, gloss: .15, pre: .22 };
 test('T7', '上限 / 懒图集 / 热路径', () => {
   const sc = fullScene();
   const before = SA.canvases.length;
@@ -724,42 +733,141 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
   for (let k = 0; k < 45; k++) { sc.t = k / 60; SA.R.drawImg.length = 0; FA.draw(sc); pre.push(mainCount()); }
   const warm = [];
   for (let k = 0; k < 20; k++) { sc.t = 0.8 + k / 60; SA.R.drawImg.length = 0; FA.draw(sc); warm.push(mainCount()); }
-  assert.ok(pre.every(c => c <= 26), '预热期间任意帧 blitW 应 ≤26：' + pre.join(','));
-  assert.ok(warm.every(c => c <= 26), '稳定期任意帧 blitW 应 ≤26：' + warm.join(','));
-  assert.ok(warm.every(c => c === 26), '满编预热后单帧 blitW 应恰 26（实测 ' + warm.join(',') + '）');
+  // A6：WMAX=26 仍是武器图集硬上限；armoryRing 删除后我方圈沿刀轮改走主图集 blitB，
+  // blitW 只剩 foeBladePlan 的 slice(0,10) × count≤2 → 上界收敛到 20（旧 ≤26 改为更紧的 ≤20 / ===20）。
+  assert.ok(pre.every(c => c <= 20), '预热期间任意帧 blitW 应 ≤20：' + pre.join(','));
+  assert.ok(warm.every(c => c <= 20), '稳定期任意帧 blitW 应 ≤20：' + warm.join(','));
+  assert.ok(warm.every(c => c === 20), '满编预热后单帧 blitW 应恰 20（10 elite × 2 件；实测 ' + warm.join(',') + '）');
   assert.equal(SA.canvases.slice(before).filter(c => c.width === 1280 && c.height === 1280).length, 1, '多次 draw 后仍仅 1 块 1280×1280');
   assert.equal(SA.canvases.length, afterMount, 'mount 后 draw 期 createElement 增量应为 0（实测 ' + (SA.canvases.length - afterMount) + '）');
   assert.equal(SA.R.shadow, 0, '运行期 shadowBlur 赋值应为 0');
   assert.ok(!/shadowBlur/.test(armorySrc), 'armory.js 不应出现 shadowBlur');
   assert.ok(!/shadowBlur/.test(fieldSrc), 'field.js 不应出现 shadowBlur');
 
-  // 刀锋半径采样：t=1.3 → tick 亮闪 q=0 → 刀绘尺寸=tileW；刀心 = rc = Rpx-tileW*.47；最外点 = rc+tileW*TIP_K*.5 = Rpx
+  // ── T7-a 敌方兵械环不变（仍走武器图集 blitW）──
   sc.t = 1.3; SA.R.drawImg.length = 0; FA.draw(sc);
-  const mains = SA.R.drawImg.filter(d => d.cw === 1280 && d.comp === 'source-over');
-  assert.equal(mains.length, 26, '满编帧 blitW 应 26（实测 ' + mains.length + '）');
-  const cx = 50 * 375 / 100, cy = 50 * 667 / 100, Rpx = 20 * 375 / 100;
-  const tileW = A.LEN[6] * Rpx / A.TIP_K;
-  const rc = Rpx - tileW * .47;
-  const own = mains.slice(0, 6);
-  for (const d of own) {
-    const r = Math.hypot(d.tx - cx, d.ty - cy);
-    assert.ok(Math.abs(r - rc) < 1e-6, '我方刀心半径应=rc=' + rc + '（实测 ' + r + '）');
-    const outer = r + tileW * A.TIP_K * .5;
-    assert.ok(Math.abs(outer - Rpx) < 1e-6, '刀锋最外点应≈Rpx=' + Rpx + '（实测 ' + outer + '）');
+  const infT = FA.info();
+  const wM = SA.R.drawImg.filter(d => d.cw === 1280 && d.comp === 'source-over');
+  assert.equal(wM.length, 20, '满编帧 blitW 应恰 20（实测 ' + wM.length + '）');
+  const foesT = infT.foeRings;
+  assert.equal(foesT.length, 10, '满编帧 foeRings 应 10 只（实测 ' + foesT.length + '）');
+  assert.ok(foesT.every(f => f.kind === 'elite'), 'foeRings 应全为 elite');
+  for (let k = 0; k < 10; k++) {
+    const a = wM[k * 2], b = wM[k * 2 + 1];
+    assert.ok(a && b, '第 ' + k + ' 组应有两件');
+    assert.equal(+a.alpha.toFixed(6), 0.96, '第 ' + k + ' 组主件 α 应 .96');
+    assert.equal(+b.alpha.toFixed(6), 0.9, '第 ' + k + ' 组对侧件 α 应 .9');
+    const mx = (a.tx + b.tx) / 2, my = (a.ty + b.ty) / 2;
+    const hit = foesT.find(f => Math.hypot(mx - f.x, my - f.y) <= 1e-6 &&
+      Math.abs(Math.hypot(a.tx - f.x, a.ty - f.y) - f.r * 1.2) <= 1e-6 &&
+      Math.abs(Math.hypot(b.tx - f.x, b.ty - f.y) - f.r * 1.2) <= 1e-6);
+    assert.ok(hit, '第 ' + k + ' 组两件应关于某 elite 圆心对称且到怪心距离 = p.rpx×1.2');
   }
-  assert.equal(mains.length - own.length, 20, '10 elite × 2 件 = 20');
-  // 硬上限：31 候选（6 刀 + center + guard + 3 edges + 10 elite×2）被 wLeft 截到 26
+
+  // ── T7-b 我方圈沿刀轮改主图集（旧「兵典刀心公式 rc=Rpx−tileW×.47」退役，由以下更强断言替代）──
+  const cx = 50 * 375 / 100, cy = 50 * 667 / 100, Rpx = 20 * 375 / 100;
+  const winfo = infT.blades.wheel;
+  assert.ok(winfo, '有 ring 时 blades.wheel 应非 null');
+  assert.equal(winfo.rpx, Rpx, '刀心半径 info().blades.wheel.rpx 应严格 = Rpx=' + Rpx + '（实测 ' + winfo.rpx + '）');
+  assert.equal(winfo.n, 6, 'Lv80 → tier3 → 6 把（实测 ' + winfo.n + '）');
+  assert.equal(winfo.frame, 'bladeCleaver', 'tier3 帧名应为 bladeCleaver');
+  // 交击 spark 同样落在距圈心 Rpx 处（contactFx 取圈上切点），故本帧先确认 spikes===0 以保证半径窗纯净，
+  // 再逐把按解析刀心点位分组（不依赖半径窗反推）——避免将交击火花计入刀轮。
+  assert.equal(infT.blades.spikes, 0, 't=1.3 帧应无交击火花（半径窗纯净前提；实测 ' + infT.blades.spikes + '）');
+  const wm = SA.R.drawImg.filter(d => Math.abs(Math.hypot(d.tx - cx, d.ty - cy) - Rpx) <= 1);
+  assert.equal(wm.length, winfo.n * 3, '圈沿刀轮应 ' + winfo.n + ' 把 × 3 层 = ' + winfo.n * 3 + ' 次（实测 ' + wm.length + '）');
+  const preQw = winfo.phase < BLADE_REF.pre ? 1 - winfo.phase / BLADE_REF.pre : 0;
+  const expGloss = Math.min(1, BLADE_REF.alphaGloss + BLADE_REF.gloss * preQw);
+  for (let i = 0; i < winfo.n; i++) {
+    const thk = 1.3 * TAU * BLADE_REF.rev + i * TAU / winfo.n;
+    const px = cx + Math.cos(thk) * Rpx, py = cy + Math.sin(thk) * Rpx;
+    const grp = wm.filter(d => Math.hypot(d.tx - px, d.ty - py) <= 1e-6);
+    assert.equal(grp.length, 3, '第 ' + i + ' 把刀应有 3 层且刀心严格同点（实测 ' + grp.length + '）');
+    assert.ok(Math.abs(Math.hypot(grp[0].tx - cx, grp[0].ty - cy) - Rpx) <= 1e-6, '第 ' + i + ' 把刀心半径应=Rpx（‖rBlade−ringR‖≤1px 的直接证据）');
+    assert.ok(Math.abs(grp[0].alpha - BLADE_REF.alphaInk) <= 1e-9, '第 ' + i + ' 把墨影层 α 应 .35（实测 ' + grp[0].alpha + '）');
+    assert.ok(Math.abs(grp[1].alpha - BLADE_REF.alphaBody) <= 1e-9, '第 ' + i + ' 把主色层 α 应 1（实测 ' + grp[1].alpha + '）');
+    assert.ok(Math.abs(grp[2].alpha - expGloss) <= 1e-9, '第 ' + i + ' 把高光层 α 应 .55+.15×preQ=' + expGloss + '（实测 ' + grp[2].alpha + '）');
+    assert.deepEqual(grp.map(d => d.cw), [192, 192, 1920], '第 ' + i + ' 把三层应为 tint 缓存画布×2 + 主图集原帧（白 tint 高光）');
+  }
+  assert.ok(wm.every(d => d.comp === 'source-over'), '刀轮全层应 source-over（无 lighter 加法混合）');
+  // 硬上限：候选超预算时 blitB 恰截到 58（原 wLeft 26 截断能力同构迁移到 bLeft）
   const heavy = fullScene();
   heavy.ring = { form: 'light', formUntil: 10, guard: 'bell', guardUntil: 10, edges: { slow: { until: 10 }, root: { until: 10 }, bleed: { until: 10 } } };
   heavy.t = 1.3;
   SA.R.drawImg.length = 0; FA.draw(heavy);
   const heavyMains = mainCount();
-  assert.ok(heavyMains <= 26, '候选超限帧 blitW 应 ≤26（实测 ' + heavyMains + '）');
-  assert.equal(heavyMains, 26, '31 候选应被 wLeft 硬截到 26（实测 ' + heavyMains + '）');
+  assert.ok(heavyMains <= 20, '候选超限帧 blitW 应 ≤20（实测 ' + heavyMains + '）');
+  assert.equal(heavyMains, 20, 'heavy 帧 blitW 仍恰 20（我方刀轮不再占武器图集，原 31 候选→26 截断路径不再可达）');
   // 两次同 t draw 一致
   SA.R.drawImg.length = 0; FA.draw(heavy);
   assert.equal(mainCount(), heavyMains, '同 scene 重画 blitW 次数应一致');
-  return '满编 blitW 稳定 26；预热 ' + pre.length + ' 帧全部 ≤26；1280×1280 画布仅 1 块且 draw 期 createElement 增量 0；shadowBlur 0；刀心 rc=' + rc.toFixed(4) + ' → 刀锋最外点 ≈Rpx=' + Rpx + '（6 把采样）；31 候选被截到 26';
+
+  // ── A8 over-budget 夹具（新沙盒隔离 bladeFx 态）：blits 恰 58 / 同帧重画仍 58 / PERF_CEIL ──
+  const S3 = makeSandbox(true);
+  S3.ctx.XY.BALANCE = { ring: { tick: .5 } };
+  S3.ctx.XY.State = { expInfo: () => ({ level: 80 }) };
+  const F3 = S3.ctx.XY.Field;
+  const over = fullScene();
+  over.ring = { form: 'thunder', formUntil: 99, guard: 'bell', guardUntil: 99, rUntil: 99, rAdd: 24 * .30, tickUntil: 99, tickMul: 2, edges: {} };
+  over.team[3].reflectUntil = 99;
+  // 怪数保持 c13f5d5 基线 fullScene 口径（10 只全贴圈），其中 2 只改为 boss 以覆盖 boss 扩散环分支。
+  over.foes.forEach((f, i) => { if (i >= 8) { f.kind = 'boss'; f.hp = f.max = 900; f.hitUntil = 0; } });
+  F3.mount(HOST(), over);                     // 首帧 t=0：10 只贴圈怪同帧进入，a0=0
+  // A9（评审 M1 收口，去掉 warmNew 例外）：warmBladeTints() 在 mount 内执行（field.js:431），
+  // mount 返回时 (帧,tint) 缓存必须已闭合 ⇒ mount 之后**任何一帧** draw 期 document.createElement 增量严格 0。
+  const canvMount = S3.canvases.length;
+  assert.ok(canvMount > 0, 'mount 应已建出图集/tint 缓存画布（实测 ' + canvMount + ' 块）');
+  // 取 t=0.05 作为 over-budget 帧：进入上升沿 BLADE.enter=.15 未走完 → 每只贴圈怪 impactQ=1-0.05/0.15≈0.667>0
+  // → 候选 = 10 刃光 + 3 槽 spark（maxSpikes=3）+ 1 boss seal + 8 拖尾 + 4 附魔 + 18 刀轮 + 24 本命 = 68 > BLADE.maxBlits=58。
+  over.t = 0.05;
+  S3.R.drawImg.length = 0; F3.draw(over);      // 首帧（历史上此处懒建 tint 画布 = DEF-A 污染源；闭合表后应 0 块）
+  assert.equal(S3.canvases.length - canvMount, 0, 'A9：mount 之后首帧 draw 期 createElement 增量必须严格 0（实测 ' + (S3.canvases.length - canvMount) + ' 块 ⇒ BLADE_WARM_OLD/BLADE_TINTS 闭合表漏项）');
+  const warmCanvases = S3.canvases.length;
+  S3.R.drawImg.length = 0; F3.draw(over);
+  const ob = F3.info().blades;
+  assert.equal(ob.spikes, 3, 'over-budget 帧交击槽应满载 3（候选远超预算的证据；实测 ' + ob.spikes + '）');
+  assert.ok(ob.blits <= 58, '任意帧 blits 应 ≤58（实测 ' + ob.blits + '）');
+  assert.equal(ob.blits, 58, '候选超预算时 blitB 应恰截到 58（实测 ' + ob.blits + '）');
+  S3.R.drawImg.length = 0; F3.draw(over);
+  assert.equal(F3.info().blades.blits, 58, '同帧重画 blits 仍应 58');
+  assert.equal(S3.canvases.length, warmCanvases, '预热后同帧重画不应再新建画布');
+  assert.equal(S3.canvases.length - canvMount, 0, 'A9：预热帧 + 同帧重画后 createElement 增量仍应严格 0（实测 ' + (S3.canvases.length - canvMount) + '）');
+  // PERF_CEIL = 135：**保持 135 不改**（架构 C1 收敛口径 = c13f5d5 基线 fullScene 单帧 drawImage 实测 77 + BLADE.maxBlits 58 = 135）。
+  // 本套实测峰值 134（余量 1）。后续任何新增特效必须自行抵消（在下限内自削），否则应回架构改预算/抬基线口径，而不是抬本阈值。
+  // 口径：只计“绘制”的 drawImage。本沙盒所有画布（图集/武器图集/tint 缓存）共用一个 recorder，
+  // 首次懒建 tint 缓存画布时其内部 drawImage 也会计入（+2/画布，属记录器假象非真实热路开销，见 DEF-A）；
+  // A9 已把「draw 期懒建」收紧为严格 0（field.js 的 BLADE_TINTS + BLADE_WARM_OLD 闭合枚举），故两遍扫描与真实发版稳态等价。
+  const PERF_CEIL = 135;
+  let maxB = 0, maxTotal = 0, maxSpk = 0, maxEx = 0;
+  const canvPass1 = S3.canvases.length;
+  for (let k = 0; k < 120; k++) {                 // 预热扫描：仅守 blits 上限，不收集 (帧,tint) 缓存
+    over.t = 0.05 + k / 60; S3.R.drawImg.length = 0; F3.draw(over);
+    const i2 = F3.info();
+    assert.ok(i2.blades.blits <= 58, '预热第 ' + k + ' 帧 blits 应 ≤58（实测 ' + i2.blades.blits + '）');
+    assert.ok(i2.blades.spikes <= 3 && i2.blades.exits <= 2, '预热第 ' + k + ' 帧 spikes/exits 应 ≤3/≤2');
+  }
+  // A9 硬验收（评审 M1 闭环，**不再从等式里减掉首遍懒建数 warmNew**）：两遍扫描各自增量严格 0。
+  const warmNewPass1 = S3.canvases.length - canvPass1;
+  assert.equal(warmNewPass1, 0, 'A9：预热扫描 120 帧 draw 期不得懒建 tint 画布（实测 ' + warmNewPass1 + ' 块 ⇒ 该 (帧,tint) 未列入 field.js 的 BLADE_TINTS/BLADE_WARM_OLD 闭合表，请补齐预热表而非放宽本断言）');
+  for (let k = 0; k < 120; k++) {                 // 稳态扫描：PERF_CEIL 硬上限
+    over.t = 0.05 + k / 60; S3.R.drawImg.length = 0; F3.draw(over);
+    const i2 = F3.info();
+    assert.ok(i2.blades.blits <= 58, '第 ' + k + ' 帧 blits 应 ≤58（实测 ' + i2.blades.blits + '）');
+    assert.ok(S3.R.drawImg.length <= PERF_CEIL, '第 ' + k + ' 帧 drawImage 总数应 ≤' + PERF_CEIL + '（实测 ' + S3.R.drawImg.length + '）');
+    assert.equal(S3.canvases.length - canvPass1, 0, '第 ' + k + ' 帧 draw 期 createElement 增量应恒严格 0（实测 ' + (S3.canvases.length - canvPass1) + '）');
+    maxB = Math.max(maxB, i2.blades.blits);
+    maxSpk = Math.max(maxSpk, i2.blades.spikes);
+    maxEx = Math.max(maxEx, i2.blades.exits);
+    maxTotal = Math.max(maxTotal, S3.R.drawImg.length);
+  }
+  const warmNewPass2 = S3.canvases.length - canvPass1;
+  assert.equal(warmNewPass2, 0, 'A9：稳态扫描 draw 期 createElement 增量应严格 0（实测 ' + warmNewPass2 + ' 块）');
+  assert.equal(maxB, 58, 'over-budget 扫描峰值 blits 应恰 58（实测 ' + maxB + '）');
+  assert.ok(maxSpk <= 3, '峰值同帧交击火花应 ≤3（实测 ' + maxSpk + '）');
+  assert.ok(maxEx <= 2, '峰值同帧退出残光应 ≤2（实测 ' + maxEx + '）');
+  F3.stop();
+  assert.equal(F3.info(), null, 'over-budget 沙盒 stop 后 info 应为 null');
+  return '满编 blitW 稳定 20（≤20，WMAX=26 仍为硬上限）；预热 ' + pre.length + ' 帧全部 ≤20；1280×1280 画布仅 1 块且 draw 期 createElement 增量 0；shadowBlur 0；T7-a 10 组 elite 两件关于怪心对称且距离=p.rpx×1.2；T7-b 刀轮 ' + wm.length + ' 次/' + winfo.n + ' 把三层同点（α .35/1/' + expGloss.toFixed(6) + '）且刀心半径严格 =Rpx=' + Rpx + '；over-budget blits 峰值 ' + maxB + '（恰截 58，候选 68）、绘制侧 drawImage 峰值 ' + maxTotal + ' ≤PERF_CEIL=' + PERF_CEIL + '、spikes ' + maxSpk + '≤3、exits ' + maxEx + '≤2；mount 之后两遍各 120 帧 draw 期 createElement 增量严格 0（第 1 遍 ' + warmNewPass1 + ' 块 / 第 2 遍 ' + warmNewPass2 + ' 块，余量 ' + (PERF_CEIL - maxTotal) + '）';
 });
 
 /* ── T8 纯表现红线（无 git 依赖静态断言） ── */

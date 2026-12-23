@@ -6,6 +6,22 @@
  * 11) 容量 24/30/34 与 100 怪压力（AC-8）
  * 12) 怪物视觉居中于自身碰撞圆（FOE_D_K=1.8）与 foeViews 契约
  * 13) 触圈叮噹声（上升沿 / 0.4s 冷却 / 同帧优先级 / 参数与静音安全）
+ * —— 以下为本次「圈沿刀轮」新增段（14→21）；既有 14 段仅新增 1 条 foeRings 类型断言（基线 109626 → 109627），其余逐字未动 ——
+ * 15) 刀轮契约：等级三档 4/5/6 刀与 bladeMoon/bladeFang/bladeCleaver、三层结构、刀心半径=Rpx、相位∈(0,tick]、0.5 圈/s
+ * 16) 附魔判据：12 技能真实 cast 的 heroes[].buff/ring 优先级短路与轨道系数
+ * 17) 碰撞四态：A 进入 impactQ / B 预兆 preQ / C tick 命中 hitQ 独立获槽 / D 退出 exitFade + scroll/fake 语义
+ * 18) 交击限流：spikes≤3（prio desc→seq asc）、exits≤2、boss 扩散环≤1、blits≤58
+ * 19) 降级与振动：prefers-reduced-motion 静止均分角 / vibe 门禁链与 0.5 战斗秒冷却
+ * 20) 确定性：同 t 双 draw 的 foeRings+blades JSON 全等、40 帧脚本两次独立 mount 逐帧全等
+ * 21) 容量与预算：100 怪 blits≤58、count≤14、bladeFx 无陈旧泄漏、count 三段式口径（wheel===null 不计刀轮）
+ * 缺陷修复记录（历史，本套现全绿 exit 0）：
+ *   DEF-B（§19 reduced-motion 下 spikes/exits 未归零）、DEF-C（§17 blades.exits 声明的 D 段残光永不绘制）
+ *     → 已由生产提交 8227b43 修复；
+ *   评审 M1（draw 期 tint 懒建画布）、M2（reduced-motion 漏门：scroll 掠光 / preQ / gloss）、m2（附魔角覆盖表与逐把影）
+ *     → 已由生产提交 29fca39 修复；
+ *   评审 M3/M4（恒真死门禁 liveSparks、只写不读的死 Map touchFx）→ 已由生产提交 c23353c 删除，
+ *     §17 静态守卫相应收紧为「field.js 源码（去注释）不得再出现该标识符」。
+ * 断言计数（实测）：既有 14 段 109627 条 + 新增 7 段 1211 条（§15 156 / §16 364 / §17 80 / §18 26 / §19 77 / §20 8 / §21 500）= 110838。
  * 桩：battle-test 的 DOM/State/UI/Settings/LCG/performance + effect-test 的 canvas/ctx/FakePath2D；
  * 加载真实 data.js → state.js → glyphs.js → field.js → battle.js，经 XY.Field.info() 读真实 ring/order/foeRings。 */
 const assert = require('node:assert/strict');
@@ -15,23 +31,54 @@ const vm = require('node:vm');
 
 global.performance = { now: () => 0 };
 let frame, click, battle, result, checkpoint;
+// §15–§21 刀轮逐层取证开关：非 null 时 makeCtx().drawImage 追记一条 {cw,tx,ty,sw,sh,rot,tint,alpha,comp}。
+// 既有 14 段不读 REC，行为逐字不变（仅多几次属性赋值）。
+// R2 评审收口（T2）：追加 rot（rotate 累加）与 tint（tint 缓存画布上记录建它的 multiply fillStyle 色）——
+//   没有 rot 就无法反解 field.js:856 的拖尾角 `ang−dir·trailAng` 与 :860 的半相位影角；没有 tint 就无法断言 0xffd45e 等精确色。
+// RST：与 REC 并行的 stroke 取证（{alpha,lw,style,arc}），供 §19「reduced 下接触弧退回 .55+.25·sin(t·9.4)」硬断言使用。
+const TILE = 192, ATLAS_W = 1920, WEATLAS_W = 1280;
+let REC = null, RST = null, LAST_RST = null;
 
-function makeCtx() {
-  return {
+function makeCtx(owner) {
+  // 其余行为与原实现一致。
+  const st = { tx: 0, ty: 0, sx: 1, sy: 1, rot: 0, arc: null };
+  const ctx = {
     fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', lineJoin: '', font: '',
     textAlign: '', textBaseline: '', globalAlpha: 1, globalCompositeOperation: '',
-    save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, setTransform() {},
-    clearRect() {}, beginPath() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {},
-    closePath() {}, arc() {}, ellipse() {}, bezierCurveTo() {}, quadraticCurveTo() {},
-    fill() {}, stroke() {}, fillRect() {}, strokeRect() {},
-    drawImage() {}, fillText() {}, strokeText() {},
+    save() {}, restore() {},
+    translate(x, y) { st.tx = x; st.ty = y; st.sx = st.sy = 1; st.rot = 0; },
+    rotate(a) { st.rot += a; }, scale(x, y) { st.sx = x; st.sy = y == null ? x : y; },
+    setTransform() {},
+    clearRect() {}, beginPath() { st.arc = null; }, rect() {}, clip() {}, moveTo() {}, lineTo() {},
+    closePath() {}, ellipse() {}, bezierCurveTo() {}, quadraticCurveTo() {},
+    arc(x, y, r, a0, a1) { st.arc = { x, y, r, a0, a1 }; },
+    fill() {},
+    stroke() { if (RST) RST.push({ alpha: ctx.globalAlpha, lw: ctx.lineWidth, style: ctx.strokeStyle, arc: st.arc }); },
+    fillRect() {
+      // tint 缓存画布的身份：tintCache/blit 懒建路径都是 multiply + 6 位 hex fillStyle（field.js:694 / :482）。
+      if (owner && ctx.globalCompositeOperation === 'multiply' &&
+        /^#[0-9a-f]{6}$/.test(String(ctx.fillStyle))) owner.__tint = parseInt(String(ctx.fillStyle).slice(1), 16);
+    },
+    strokeRect() {},
+    drawImage(img) {
+      if (REC) REC.push({
+        cw: img && img.width, ch: img && img.height, tx: st.tx, ty: st.ty,
+        sw: TILE * st.sx, sh: TILE * st.sy, rot: st.rot,
+        tint: (img && typeof img.__tint === 'number') ? img.__tint : 0xffffff,
+        alpha: ctx.globalAlpha, comp: ctx.globalCompositeOperation
+      });
+    },
+    fillText() {}, strokeText() {},
     measureText() { return { width: 10 }; },
     createLinearGradient() { return { addColorStop() {} }; },
     createRadialGradient() { return { addColorStop() {} }; }
   };
+  return ctx;
 }
 function makeCanvas() {
-  return { width: 0, height: 0, style: {}, getContext() { return makeCtx(); }, remove() {} };
+  const cv = { width: 0, height: 0, style: {}, remove() {} };
+  cv.getContext = () => makeCtx(cv);
+  return cv;
 }
 class FakePath2D {
   moveTo() {} lineTo() {} closePath() {} arc() {} ellipse() {} rect() {}
@@ -598,6 +645,11 @@ function testTouch() {
   }
   const inf = XY.Field.info();
   assert.ok(Array.isArray(inf.foeRings), 'info().foeRings 应为数组');
+  // §D 追加（仅新字段类型，不改既有断言）：刀轮碰撞字段写入后 foeRings 仍为布尔/有限值，fake 恒 false
+  assert.ok(inf.foeRings.every(f => typeof f.contact === 'boolean' && typeof f.spark === 'boolean' &&
+    f.fake === false && Number.isFinite(f.touch) && Number.isFinite(f.impactQ) &&
+    Number.isFinite(f.preQ) && Number.isFinite(f.hitAlive) && Number.isFinite(f.whiteA) &&
+    Number.isFinite(f.exitFade)), 'foeRings 新字段类型应严格（contact/spark/fake 布尔、其余有限值）');
   assert.equal(inf.foeRings.length, 4, `foeRings 应含 4 只（不含 fake），实际 ${inf.foeRings.length}`);
   assert.ok(!inf.foeRings.some(f => f.seq === fake.seq), 'foeRings 不应含 fake');
   const bySeq = new Map(inf.foeRings.map(f => [f.seq, f]));
@@ -1610,6 +1662,1336 @@ function testFormationGeometry() {
   }
 }
 
+/* ══ 15)–21) 护法刀轮（AC-1/2/3/4/6/7/8；架构 §D）══
+ * 公用车位：合成战斗态 bladeScene() 直接驱动 realField.mount/draw（真实 field.js 单例、
+ * 真实 data.js BALANCE/foeR），t 逐帧可控；既有 14 段不受影响（新段在末尾调用序列）。
+ * 本沙盒不加载 armory.js → wOn=false → 零武器图集绘制，天然验证「无 ARMORY 也能出刀」。 */
+const TAU2 = Math.PI * 2;
+const BR = {   // 对齐 field.js:36-50 的 BLADE 表（独立验证用参考值，不反读实现）
+  tiers: [4, 5, 6], frames: ['bladeMoon', 'bladeFang', 'bladeCleaver'], ks: [.24, .26, .28],
+  sizeMin: 16, sizeMax: 34, rev: .5, pre: .22, hit: .24, enter: .15, exit: .12,
+  alphaInk: .35, alphaBody: 1, alphaGloss: .55, alphaTrail: .42, gloss: .15,
+  ink: 0x29152a, defColor: 0xffd27a, bellColor: 0xffd166, sandColor: 0xe8b45a,
+  arcR: 1.06, squash: .55, yOff: .06, orbCap: .62,
+  maxBlits: 58, maxTrail: 12, maxSpikes: 3, maxExit: 2, maxBossRing: 1,   // liveSparks 已由生产提交 c23353c 删除（架构 line 212 修订：maxSpikes=3 是唯一上限），本参考表同步删除
+  vibe: { boss: 12, elite: 8, other: 0, cd: .5 },
+  heroes: { tang: 1, wukong: 3, bajie: 2, sha: 2 },
+  heroFrame: { tang: 'bladeMoon', wukong: 'bladeFang', bajie: 'bladeMoon', sha: 'bladeCleaver' },
+  korb: { tang: .72, wukong: .80, bajie: .86, sha: .70 },
+  c1: { tang: 0xf4cf7a, wukong: 0xffc24d, bajie: 0x4fb8a8, sha: 0xb57a3d },
+  // m2（designer line 6「12 技能映射」精确值，02-architecture.md:295 与本表同步）：
+  //   拖尾角走 buff→角覆盖表（不是 trail*(1+mul) 近似）；无覆盖 buff 回退本命原值 .45/.90/.70/.40。
+  heroTrail: { tang: .45, wukong: .90, bajie: .70, sha: .40 },
+  trailOverride: { rush: 1.40, dash: 1.10, bombard: .80, heal: .585 },   // heal = tang.trail .45×1.3
+  heroDir: { tang: 1, wukong: 1, bajie: -1, sha: 1 },
+  heroRev: { tang: .25, wukong: .75, bajie: .50, sha: .25 },
+  c2: { tang: 0xfff3c4, wukong: 0xfffaf0, bajie: 0xd5f6ee, sha: 0xf0c57a },   // 本命刀 gloss tint
+  ct: { tang: 0xfff3c4, wukong: 0xff9a3c, bajie: 0x43deff, sha: 0xe8b45a },   // 本命刀拖尾 tint
+  glossHi: .85, thunderHi: .35, attackHi: .35, heroSizeK: .42, heroSizeFloor: 10,
+  arcContact: { base: .55, amp: .25, freq: 9.4, pre: .15 }   // field.js:593 接触弧 α = min(1, .55+.25·sin(t·9.4)+.15·preQ)
+};
+const tierOf = lv => (lv <= 25 ? 1 : lv <= 50 ? 2 : 3);
+const bladeSize = (rpx, ti) => Math.min(BR.sizeMax, Math.max(BR.sizeMin, rpx * BR.ks[ti - 1]));
+const nrmAng = a => { const x = a % TAU2; return x < 0 ? x + TAU2 : x; };
+const angDiff = (a, b) => Math.abs(nrmAng(a - b + Math.PI) - Math.PI);
+const HOST2 = () => ({ clientWidth: 400, clientHeight: 712, style: {}, appendChild() {} });
+function mkSynFoe(x, y, kind, seq, extra) {
+  return Object.assign({
+    kind, name: kind, hp: 1e9, max: 1e9, x, y, seq,
+    bleed: 0, slow: 0, root: 0, hitUntil: 0, attackUntil: 0,
+    next: 1e9, ability: 1e9, hate: new Map(), target: null, hitAt: -9,
+    fake: false, clone: false
+  }, extra || {});
+}
+// ring.next=null → nextPhase 回退 tk-(t%tk)；给定 next 则相位精确可控
+function bladeScene(o) {
+  const opt = o || {};
+  const hp = opt.dead ? 0 : 100;
+  const team = ['tang', 'wukong', 'bajie', 'sha'].map((id, i) => ({
+    id, kind: id, hp, max: 100, x: 50 - 14 + i * 9, y: 50 + 10 + (i % 2) * 5, attackUntil: 0, reflectUntil: 0
+  }));
+  const ring = Object.assign({
+    rAdd: 0, rFrom: 0, rT0: 0, rDur: 0, rUntil: 0, form: null, formMult: 1, formUntil: 0,
+    tickMul: 1, tickUntil: 0, guard: null, guardUntil: 0, edges: { slow: null, root: null, bleed: null },
+    next: null, bursts: []
+  }, opt.ring || {});
+  return {
+    t: opt.t || 0, id: 5, stage: { id: 5 }, form: '锋矢', formCd: 0, focus: null,
+    ring, ringC: { x: 50, y: 50 }, ringR: opt.ringR != null ? opt.ringR : 24,
+    aspect: 712 / 400, speed: 1, team, foes: opt.foes || [], effects: []
+  };
+}
+// 圈上切点（与 contactFx 同式）：Tx=Cx+dx/dPx*Rpx
+function tangentPx(sc, foe) {
+  const inf = realField.info();
+  const W = inf.view.w, H = inf.view.h;
+  const Cx = sc.ringC.x * W / 100, Cy = sc.ringC.y * H / 100, Rpx = sc.ringR * W / 100;
+  const gx = foe.x * W / 100, gy = foe.y * H / 100;
+  const dx = gx - Cx, dy = gy - Cy, d = Math.max(1, Math.hypot(dx, dy));
+  return { x: Cx + dx / d * Rpx, y: Cy + dy / d * Rpx, rpx: XY.foeR(foe.kind) * W / 100, Rpx, Cx, Cy, ang: Math.atan2(dy, dx) };
+}
+function drawSyn(sc) { REC = []; RST = []; realField.draw(sc); const r = REC; LAST_RST = RST; REC = null; RST = null; return r; }
+function mountSyn(sc) { realField.mount(HOST2(), sc); const r = REC; REC = null; return r; }
+// 刀轮墨影层（α=.35、tint 缓存画布、尺寸 size×1.12、半径严格=Rpx）的刀心角度集
+function inkAngles(rec, w, ti) {
+  // 保持「绘制序 = 刀序 i=0..n-1」（bladeWheel 内 for(i) 逐把推 ink→body→gloss），
+  // 因此返回数组的第 i 个元素即第 i 把刀的刀心角 —— 可按刀身份（而非排序集合）比对相位。
+  const size = bladeSize(w.rpx, ti), out = [];
+  for (const d of rec) {
+    if (d.cw !== TILE || Math.abs(d.alpha - BR.alphaInk) > 1e-9) continue;
+    if (Math.abs(d.sw - size * 1.12) > 1e-6 || Math.abs(d.sh - size * 1.12) > 1e-6) continue;
+    if (Math.abs(Math.hypot(d.tx - w.cx, d.ty - w.cy) - w.rpx) > 1) continue;
+    out.push(nrmAng(Math.atan2(d.ty - w.cy, d.tx - w.cx)));
+  }
+  return out;
+}
+// 排序副本（供集合层面交叉验证）
+const sortedAngles = A => [...A].sort((a, b) => a - b);
+// 同集合比较：两个已排序角度集按“逐元素环差”取最大偏差（集合相等 ⟺ 排序后逐元素相等）
+function angSetDev(A, B) {
+  if (A.length !== B.length) return Infinity;
+  const a = sortedAngles(A), b = sortedAngles(B);
+  let m = 0;
+  for (let i = 0; i < a.length; i++) m = Math.max(m, angDiff(a[i], b[i]));
+  return m;
+}
+// 同一刀心的三层（墨影/主色/高光）
+function layersAt(rec, w, th, ti) {
+  const size = bladeSize(w.rpx, ti);
+  const px = w.cx + Math.cos(th) * w.rpx, py = w.cy + Math.sin(th) * w.rpx;
+  const near = rec.filter(d => Math.hypot(d.tx - px, d.ty - py) <= 1e-6);
+  return {
+    ink: near.filter(d => Math.abs(d.sw - size * 1.12) <= 1e-6),
+    body: near.filter(d => Math.abs(d.sw - size) <= 1e-6),
+    gloss: near.filter(d => Math.abs(d.sw - size * .72) <= 1e-6)
+  };
+}
+
+/* ── R2（评审收口 T2）取证辅助：本命刀四层组解析（§16(F)/§19 共用）──
+ * field.js:850-856 对每把存活本命刀在同一 (px,py) 依次发 ink/body/gloss/trail 四层：
+ *   ink  sw=sh=size*1.12 α=.35 tint=BLADE.ink
+ *   body sw=sh=size      α=1   tint=（taunt?0xc68d4a:h.c1）= info().blades.heroes[].color
+ *   gloss sw=sh=size*.72 α=glossA tint=h.c2
+ *   trail bladeArc sw=size*1.25 sh=size*.55 α=.42 角=ang−dir×trailAng tint=h.ct
+ * 其中 size = max(10, orbRpx×.42)（field.js:837）、ang = th+π/2 ⇒ th = rot−π/2，
+ * hx = px−cos(th)×orbRpx、hy = py−sin(th)×orbRpx×squash（:852）——英雄中心可纯由记录反解。
+ * 归属靠「正向签名同点交集」（ink+body+gloss 三层必须同点位），不依赖绘制下标。 */
+function heroGroups(rec, h) {
+  const size = Math.max(BR.heroSizeFloor, h.orbRpx * BR.heroSizeK);
+  const same = (d, e) => Math.abs(d.tx - e.tx) <= 1e-6 && Math.abs(d.ty - e.ty) <= 1e-6;
+  const bodies = rec.filter(d => d.cw === TILE && Math.abs(d.alpha - BR.alphaBody) <= 1e-12 &&
+    Math.abs(d.sw - size) <= 1e-9 && Math.abs(d.sh - size) <= 1e-9 && d.tint === h.color);
+  const out = [];
+  for (const b of bodies) {
+    const grp = rec.filter(d => same(d, b));
+    const ink = grp.find(d => Math.abs(d.sw - size * 1.12) <= 1e-9 && Math.abs(d.sh - size * 1.12) <= 1e-9 &&
+      Math.abs(d.alpha - BR.alphaInk) <= 1e-12 && d.tint === BR.ink);
+    const gloss = grp.find(d => Math.abs(d.sw - size * .72) <= 1e-9 && Math.abs(d.sh - size * .72) <= 1e-9 &&
+      d.tint === BR.c2[h.id]);
+    if (!ink || !gloss) continue;
+    const trail = grp.find(d => Math.abs(d.sw - size * 1.25) <= 1e-9 && Math.abs(d.sh - size * .55) <= 1e-9 &&
+      Math.abs(d.alpha - BR.alphaTrail) <= 1e-12);
+    const th = nrmAng(b.rot - Math.PI / 2);
+    out.push({
+      size, body: b, ink, gloss, trail: trail || null, th, px: b.tx, py: b.ty,
+      hx: b.tx - Math.cos(th) * h.orbRpx,
+      hy: b.ty - Math.sin(th) * h.orbRpx * BR.squash
+    });
+  }
+  return out;
+}
+// 在 (x,y) 发同一帧某尺寸/α/tint 的 blitB 记录枚数（拖尾/掠光/影影计数用）
+function blitsAt(rec, x, y, w, hh, alpha, tint) {
+  return rec.filter(d => d.cw === TILE && Math.abs(d.tx - x) <= 1e-6 && Math.abs(d.ty - y) <= 1e-6 &&
+    Math.abs(d.sw - w) <= 1e-9 && Math.abs(d.sh - hh) <= 1e-9 &&
+    (alpha == null || Math.abs(d.alpha - alpha) <= 1e-12) &&
+    (tint == null || d.tint === tint));
+}
+// stroke 取证：接触弧 = 唯一以 (Cx,Cy) 为心、半径恰为 Rpx 的 stroke（field.js:594）
+function contactArc(rst, Cx, Cy, Rpx) {
+  return (rst || []).filter(d => d.arc && Math.abs(d.arc.x - Cx) <= 1e-6 && Math.abs(d.arc.y - Cy) <= 1e-6 &&
+    Math.abs(d.arc.r - Rpx) <= 1e-9);
+}
+
+/* ── 15) 刀轮契约：等级档 / 数量 / 半径 / 相位 / 0.5 圈速 / 刃光预兆 ── */
+function testBladeContract() {
+  const tk = XY.BALANCE.ring.tick;
+  const savedLevel = state.level;
+  const rows = [];
+  try {
+    // (a) 三档等级真覆盖：Lv10/Lv40/Lv90 → 4/5/6 刀与 bladeMoon/bladeFang/bladeCleaver
+    for (let ti = 1; ti <= 3; ti++) {
+      const lv = [10, 40, 90][ti - 1];
+      state.level = lv;
+      const sc = bladeScene({});
+      mountSyn(sc);
+      const rec = drawSyn(sc);
+      const inf = realField.info(), b = inf.blades, w = b.wheel;
+      assert.equal(b.enabled, true, `Lv${lv} 有 ring → blades.enabled 应 true`);
+      assert.equal(b.reduced, false, `Lv${lv} 无 matchMedia 桦 → reduced 应 false`);
+      assert.equal(b.level, lv, `blades.level 应取真实存档等级（实际 ${b.level}）`);
+      assert.equal(b.tier, tierOf(lv), `Lv${lv} 应落 tier${tierOf(lv)}（实际 ${b.tier}）`);
+      assert.equal(b.tier, ti, 'tier 与循环档应一致');
+      assert.equal(w.n, BR.tiers[ti - 1], `Lv${lv} 圈沿应 ${BR.tiers[ti - 1]} 刀（实际 ${w.n}）`);
+      assert.equal(w.frame, BR.frames[ti - 1], `Lv${lv} 帧名应 ${BR.frames[ti - 1]}（实际 ${w.frame}）`);
+      assert.equal(w.rev, BR.rev, 'wheel.rev 应 0.5 圈/s');
+      assert.equal(w.dir, 1, 'wheel.dir 应 +1');
+      assert.equal(w.r, sc.ringR, 'wheel.r 应 = state.ringR（逻辑 %）');
+      assert.equal(b.max, 14, 'blades.max 应 14');
+      assert.equal(b.heroes.length, 4, 'blades.heroes 应固定 4 项');
+      assert.deepEqual(b.heroes.map(h => h.id), ['tang', 'wukong', 'bajie', 'sha'], 'heroes 顺序应 = HERO_ORDER');
+      assert.deepEqual(b.heroes.map(h => h.n), ['tang', 'wukong', 'bajie', 'sha'].map(id => BR.heroes[id]), '存活英雄本命刀数应 1/3/2/2');
+      assert.deepEqual(b.heroes.map(h => h.frame), ['tang', 'wukong', 'bajie', 'sha'].map(id => BR.heroFrame[id]), '本命刀帧名应查表');
+      assert.deepEqual(b.heroes.map(h => h.color), ['tang', 'wukong', 'bajie', 'sha'].map(id => BR.c1[id]), '无附魔时主色应取 c1');
+      assert.ok(b.heroes.every(h => h.buff === null && h.ring === null), '无技能时 buff/ring 应全 null');
+      const sumH = b.heroes.reduce((a, h) => a + h.n, 0);
+      assert.equal(sumH, 8, 'Σ heroes[].n 应恰 8（≤ 8）');
+      assert.equal(b.count, w.n + sumH, `count 应 = wheel.n + Σ heroes.n（实际 ${b.count}）`);
+      assert.ok(b.count <= b.max, `count ${b.count} 应 ≤ max ${b.max}`);
+      assert.ok(w.phase > 0 && w.phase <= tk, `wheel.phase ${w.phase} 应 ∈ (0, ${tk}]`);
+      // 三层结构与刀心半径（本层禁 lerp）
+      const ang0 = sc.t * TAU2 * BR.rev;
+      const L = layersAt(rec, w, ang0, ti);
+      assert.equal(L.ink.length, 1, '第 0 把墨影层应恰 1 次');
+      assert.equal(L.body.length, 1, '第 0 把主色层应恰 1 次');
+      assert.equal(L.gloss.length, 1, '第 0 把高光层应恰 1 次');
+      assert.equal(L.ink[0].cw, TILE, '墨影层应走 tint 缓存画布（192）');
+      assert.equal(L.body[0].cw, TILE, '主色层应走 tint 缓存画布（192）');
+      assert.equal(L.gloss[0].cw, ATLAS_W, '高光层白 tint 应直取主图集（1920）');
+      assert.equal(L.ink[0].alpha, BR.alphaInk, '墨影层 α 应 .35');
+      assert.equal(L.body[0].alpha, BR.alphaBody, '主色层 α 应 1');
+      assert.ok(Math.abs(Math.hypot(L.ink[0].tx - w.cx, L.ink[0].ty - w.cy) - w.rpx) <= 1e-6, '刀心半径应严格 = wheel.rpx');
+      assert.ok(Math.abs(w.rpx - inf.ring.r * inf.view.w / 100) <= 1, `|wheel.rpx−ringR×view.w/100| ≤ 1px（实际 ${Math.abs(w.rpx - inf.ring.r * inf.view.w / 100)}）`);
+      assert.ok(rec.every(d => d.comp !== 'lighter'), '刀族应全程 source-over（无 lighter 加法混合）');
+      assert.ok(rec.every(d => d.cw !== WEATLAS_W), '无 armory.js 时不应出现武器图集（1280）绘制');
+      assert.equal(realField.info().foeRings.length, 0, '无怪时 foeRings 应空');
+      realField.stop();
+      assert.equal(realField.info(), null, 'stop 后 info() 应 null');
+      rows.push(`Lv${lv}→tier${ti}/${w.n}刀/${w.frame}`);
+    }
+    // (b) s.expBase 回退：XY.State.expInfo 抛错时仍不崩且走 expBase.level
+    const expInfo0 = XY.State.expInfo;
+    XY.State.expInfo = () => { throw new Error('no state'); };
+    try {
+      const sc2 = bladeScene({ ring: null });
+      sc2.expBase = { level: 40 };
+      mountSyn(sc2);
+      drawSyn(sc2);
+      const b2 = realField.info().blades;
+      assert.equal(b2.level, 40, '缺可用 XY.State 时应回退 s.expBase.level（实际 40）');
+      assert.equal(b2.tier, 2, 'expBase 回退后 tier 应为 2');
+      assert.equal(b2.wheel.n, 5, 'expBase 回退后应 5 刀');
+      realField.stop();
+    } finally { XY.State.expInfo = expInfo0; }
+    // (c) 缺 XY.State 时 level=1 → tier1/4 刀（不崩）
+    const State0 = XY.State;
+    delete XY.State;
+    try {
+      const sc3 = bladeScene({});
+      mountSyn(sc3); drawSyn(sc3);
+      const b3 = realField.info().blades;
+      assert.equal(b3.level, 1, '缺 XY.State 且无 expBase → level 应回退 1');
+      assert.equal(b3.wheel.n, 4, '缺 State → tier1 → 4 刀');
+      realField.stop();
+    } finally { XY.State = State0; }
+    // (d) 0.5 圈/s：英雄全阵亡使半径窗纯净（只剩刀轮），t 与 t+2 同相位、t+0.5 前进 90°
+    state.level = 90;
+    const sc4 = bladeScene({ dead: true });
+    sc4.ring.next = sc4.t + 0.25;              // phase=.25 → preQ=0、hitQ=0 → spikes=0（半径窗无火花污染）
+    mountSyn(sc4);
+    const w4info = realField.info().blades;
+    assert.equal(w4info.spikes, 0, '角度取证帧应无交击火花（spikes=0）');
+    assert.equal(w4info.count, 6, '英雄阵亡 → count 应只剩轮上 6 刀');
+    const t0 = sc4.t;
+    const rec0 = drawSyn(sc4); const w0 = realField.info().blades.wheel;
+    const a0 = inkAngles(rec0, w0, 3);
+    const t1 = sc4.t += 0.5; sc4.ring.next = sc4.t + 0.25;
+    const rec1 = drawSyn(sc4); const w1 = realField.info().blades.wheel;
+    const a1 = inkAngles(rec1, w1, 3);
+    const t2 = sc4.t += 1.5; sc4.ring.next = sc4.t + 0.25;   // 共 +2.0s
+    const rec2 = drawSyn(sc4); const w2 = realField.info().blades.wheel;
+    const a2 = inkAngles(rec2, w2, 3);
+    assert.equal(a0.length, 6, '刀轮墨影层应给出 6 个独立刀心（实际 ' + a0.length + '）');
+    assert.equal(a1.length, 6, 't+0.5 仍应 6 个刀心');
+    assert.equal(a2.length, 6, 't+2 仍应 6 个刀心');
+    for (let i = 0; i < 6; i++) {
+      // 绝对角锚点：thk = t·TAU·rev + i·TAU/n（按刀身份而非排序集合，刃尖均分 60°）
+      assert.ok(angDiff(a0[i], t0 * TAU2 * BR.rev + i * TAU2 / 6) <= 1e-9,
+        `第 ${i} 把初始绝对角应=t₀·0.5圈/s+i·60°（偏差 ${(angDiff(a0[i], t0 * TAU2 * BR.rev + i * TAU2 / 6) * 180 / Math.PI).toFixed(6)}°）`);
+      assert.ok(angDiff(a1[i], t1 * TAU2 * BR.rev + i * TAU2 / 6) <= 1e-9,
+        `第 ${i} 把在 t+0.5 的绝对角应=t₁·0.5圈/s+i·60°（偏差 ${(angDiff(a1[i], t1 * TAU2 * BR.rev + i * TAU2 / 6) * 180 / Math.PI).toFixed(6)}°）`);
+      assert.ok(angDiff(a2[i], t2 * TAU2 * BR.rev + i * TAU2 / 6) <= 1e-9,
+        `第 ${i} 把在 t+2 的绝对角应=t₂·0.5圈/s+i·60°（偏差 ${(angDiff(a2[i], t2 * TAU2 * BR.rev + i * TAU2 / 6) * 180 / Math.PI).toFixed(6)}°）`);
+      assert.ok(angDiff(a1[i] - Math.PI / 2, a0[i]) <= 1e-9,
+        `t+0.5 第 ${i} 把应整 90°（偏差 ${(angDiff(a1[i] - Math.PI / 2, a0[i]) * 180 / Math.PI).toFixed(6)}°）`);
+      assert.ok(angDiff(a2[i], a0[i]) <= 1e-9,
+        `t+2 第 ${i} 把应回环同相位（偏差 ${(angDiff(a2[i], a0[i]) * 180 / Math.PI).toFixed(6)}°）`);
+    }
+    // 集合层面交叉验证（与上面刀身份判定等价但抗层序依赖）
+    assert.ok(angSetDev(a2, a0) <= 1e-9, 't+2 角度集应与 t 集全等（集合层面）');
+    assert.ok(angSetDev(a1, a0.map(x => nrmAng(x + Math.PI / 2))) <= 1e-9,
+      't+0.5 角度集应等于 t 集 +90° 旋转集（集合层面）');
+    assert.ok(w0.phase > 0 && w0.phase <= XY.BALANCE.ring.tick, 'phase 应∈(0, tk]');
+    // (e) 刀心半径与圈半径逐帧一致（含合成扩圈 rAdd 扫 0..rmax）
+    let maxDev = 0;
+    for (let k = 0; k <= 12; k++) {
+      sc4.ringR = 24 + k * 1;                   // 直接注入半径变化（等价于 0.25s 坡道逐帧）
+      sc4.t += 1 / 60; sc4.ring.next = sc4.t + 0.25;
+      drawSyn(sc4);
+      const iw = realField.info();
+      maxDev = Math.max(maxDev, Math.abs(iw.blades.wheel.rpx - iw.ring.r * iw.view.w / 100));
+    }
+    assert.ok(maxDev <= 1e-9, `合成扩圈扫描中 |wheel.rpx−ringR×view.w/100| 最大 ${maxDev} 应 ≤ 1px（实测为零偏差）`);
+    realField.stop();
+    // (f) 刃光预兆：phase<.22 帧高光 α 高于 phase≥.22 帧（且 wheel.trail 同步）
+    const sc5 = bladeScene({ dead: true });
+    sc5.ring.next = sc5.t + 0.10;               // preQ = 1-0.10/0.22 = 0.5454…
+    mountSyn(sc5);
+    const recPre = drawSyn(sc5);
+    const i5 = realField.info(), w5 = i5.blades.wheel;
+    const preQ = 1 - 0.10 / BR.pre;
+    const gPre = layersAt(recPre, w5, sc5.t * TAU2 * BR.rev, 3).gloss;
+    assert.equal(gPre.length, 1, '预兆帧高光层应恰 1 次');
+    assert.ok(Math.abs(gPre[0].alpha - (BR.alphaGloss + BR.gloss * preQ)) <= 1e-9, `预兆帧高光 α 应 .55+.15×preQ=${(BR.alphaGloss + BR.gloss * preQ).toFixed(6)}（实际 ${gPre[0].alpha}）`);
+    assert.ok(Math.abs(w5.trail - (0.18 + 0.30 * preQ)) <= 1e-9, `预兆帧 wheel.trail 应 .18+.30×preQ（实际 ${w5.trail}）`);
+    sc5.ring.next = sc5.t + 0.25;               // preQ=0
+    const recIdle = drawSyn(sc5);
+    const w5b = realField.info().blades.wheel;
+    const gIdle = layersAt(recIdle, w5b, sc5.t * TAU2 * BR.rev, 3).gloss;
+    assert.ok(Math.abs(gIdle[0].alpha - BR.alphaGloss) <= 1e-12, `非预兆帧高光 α 应 .55（实际 ${gIdle[0].alpha}）`);
+    assert.ok(gPre[0].alpha > gIdle[0].alpha, `预兆帧高光 α ${gPre[0].alpha} 应高于非预兆帧 ${gIdle[0].alpha}`);
+    assert.equal(w5b.trail, 0, 'preQ=0 时 wheel.trail 应 0（无相位刃光）');
+    assert.ok(Math.abs(recIdle.length - recPre.length) === 2, '预兆帧应比非预兆帧多 2 次 bladeArc 相位刃光');
+    realField.stop();
+    console.log(`  刀轮契约：${rows.join(' / ')}；三层结构/白 tint 直取主图集/无 lighter/零 1280；t+0.5 前进 90°、t+2 回环；扩圈扫描 max |rpx−Rpx|=${maxDev.toExponential(1)}px；预兆高光 α ${gPre[0].alpha.toFixed(6)} > ${gIdle[0].alpha.toFixed(6)}`);
+  } finally { state.level = savedLevel; }
+}
+
+/* ── 16) 12 技能附魔（真实 XY.Battle cast）+ 优先级短路 + 轨道/主色系数 ── */
+function testBladeBuffs() {
+  const savedLevel = state.level;
+  const cast = (hero, idx) => { press({ do: 'select', id: hero }); press({ do: 'skill', id: String(idx) }); };
+  const buffs = () => realField.info().blades.heroes;
+  const withSolo = fn => {   // 单人前 3 难 → 普度走 solo 光形态（与 §4 同法）
+    const team4 = battle.team, id0 = battle.id;
+    battle.team = [battle.team.find(h => h.id === 'tang')];
+    battle.id = 3;
+    try { return fn(); } finally { battle.team = team4; battle.id = id0; }
+  };
+  const farFoe = () => { const inf = XY.Field.info(); return [mkFoe(inf.ring.x, 16, 1e9, { root: 1e9 })]; };
+  const hitCount = {};
+  const seen = new Set();
+  try {
+    state.level = 90;
+    // (A) 逐技能真实 cast → heroes[].buff / .ring 查表
+    const cases = [
+      ['tang', 0, 'tang', 'heal', 'rAdd'],
+      ['tang', 1, 'tang', 'barrier', 'guard'],
+      ['tang', 2, 'tang', 'pudu', 'rAdd'],
+      ['wukong', 0, 'wukong', 'dash', 'form'],
+      ['wukong', 1, 'wukong', 'rush', 'edges'],
+      ['wukong', 2, 'wukong', 'combo', 'tickMul'],
+      ['bajie', 0, 'bajie', 'water', 'form'],
+      ['bajie', 1, 'bajie', 'thunder', 'form'],
+      ['bajie', 2, 'bajie', 'bombard', 'bursts'],
+      ['sha', 0, 'sha', 'taunt', 'guard'],
+      ['sha', 1, 'sha', 'circle', 'form'],
+      ['sha', 2, 'sha', 'reflect', 'hero']
+    ];
+    for (const [hero, idx, wid, wantBuff, wantRing] of cases) {
+      setupNormal();
+      battle.foes = farFoe();
+      step(1);
+      assert.ok(buffs().every(h => h.buff === null), `${hero} 施法前应无附魔`);
+      cast(hero, idx);
+      step(1);
+      const hs = buffs();
+      const me = hs.find(h => h.id === wid);
+      assert.equal(me.buff, wantBuff, `${hero} 技能${idx} → ${wid}.buff 应 ${wantBuff}（实际 ${me.buff}）`);
+      assert.equal(me.ring, wantRing, `${wantBuff} 驱动字段应为 ${wantRing}（实际 ${me.ring}）`);
+      assert.equal(me.n, BR.heroes[wid], `${wid} 存活时 n 应 ${BR.heroes[wid]}`);
+      seen.add(wantBuff);
+      hitCount[wantBuff] = (hitCount[wantBuff] || 0) + 1;
+    }
+    // (B) light 附魔：单人普度（solo 分支）→ 仍走真实 cast
+    setupNormal();
+    battle.foes = farFoe();
+    step(1);
+    withSolo(() => { cast('tang', 2); });
+    step(1);
+    assert.equal(realField.info().ring.form, 'light', 'solo 普度应置 ring.form=light');
+    const lightH = buffs().find(h => h.id === 'tang');
+    assert.equal(lightH.buff, 'light', 'solo 普度 → tang.buff 应 light（实际 ' + lightH.buff + '）');
+    assert.equal(lightH.ring, 'form', 'light 驱动字段应为 form');
+    seen.add('light');
+    assert.equal(seen.size, 13, `附魔覆盖应为 13 种（12 技能 + solo light），实际 ${seen.size}`);
+    // (C) 优先级短路：tang heal(7.2) > pudu(4.8) > barrier；wukong combo > rush > dash；sha reflect > taunt > circle
+    setupNormal();
+    battle.foes = farFoe();
+    step(1);
+    cast('tang', 1);                                   // 先护身（bell）
+    cast('tang', 0);                                   // 再甘露（rAdd .30）→ 应 heal
+    step(1);
+    assert.equal(buffs().find(h => h.id === 'tang').buff, 'heal', 'tang 同时具备 bell+rAdd.30 应短路取 heal');
+    assert.equal(buffs().find(h => h.id === 'sha').buff, null, 'bell 不应误触 sha（sha 只认 sand）');
+    setupNormal();
+    battle.foes = farFoe();
+    step(1);
+    cast('wukong', 1);                                 // rush：spike + slow
+    cast('wukong', 2);                                 // combo：spike + tickMul
+    step(1);
+    const wu = buffs().find(h => h.id === 'wukong');
+    assert.equal(wu.buff, 'combo', 'wukong 同时具备 tick/spike+slow 应短路取 combo');
+    assert.equal(buffs().find(h => h.id === 'sha').buff, 'circle', 'spike 阵形下 sha 应回退 circle');
+    setupNormal();
+    battle.foes = farFoe();
+    step(1);
+    cast('sha', 0);                                    // taunt：sand
+    cast('sha', 2);                                    // reflect：reflectUntil + spike
+    step(1);
+    const sh = buffs().find(h => h.id === 'sha');
+    assert.equal(sh.buff, 'reflect', 'sha 同时具备 reflect/sand/spike 应短路取 reflect');
+    assert.equal(sh.ring, 'hero', 'reflect 驱动字段应为 hero');
+    // (D) 阵亡不绘：sha 阵亡 → n=0 / orbRpx=0 / buff=null
+    setupNormal();
+    battle.foes = farFoe();
+    step(1);
+    cast('sha', 0);
+    const shaU = battle.team.find(h => h.id === 'sha');
+    shaU.hp = 0;
+    step(1);
+    const shaH = buffs().find(h => h.id === 'sha');
+    assert.equal(shaH.n, 0, '阵亡英雄 n 应 0（实际 ' + shaH.n + '）');
+    assert.equal(shaH.orbRpx, 0, '阵亡英雄 orbRpx 应 0');
+    assert.equal(shaH.buff, null, '阵亡英雄 buff 应 null（不判附魔）');
+    assert.ok(realField.info().blades.count <= 14, '阵亡后总刀数仍应 ≤14');
+    XY.Battle.stop();
+    // (E) 轨道系数与主色（合成场景几何不变 → 比值精确）
+    const baseOf = ring => {
+      const sc = bladeScene({ ring });
+      mountSyn(sc);
+      drawSyn(sc);
+      const hs = realField.info().blades.heroes;
+      realField.stop();
+      return hs;
+    };
+    const plain = baseOf(null);
+    const bell = baseOf({ guard: 'bell', guardUntil: 1e9 });
+    const sand = baseOf({ guard: 'sand', guardUntil: 1e9 });
+    const water = baseOf({ form: 'water', formUntil: 1e9 });
+    const spikeSlow = baseOf({ form: 'spike', formUntil: 1e9, edges: { slow: { dur: 5, until: 1e9 }, root: null, bleed: null } });
+    const lightF = baseOf({ form: 'light', formUntil: 1e9 });
+    const thunderF = baseOf({ form: 'thunder', formUntil: 1e9 });
+    const bTan = plain.find(h => h.id === 'tang').orbRpx, aTan = bell.find(h => h.id === 'tang').orbRpx;
+    assert.ok(Math.abs(aTan / bTan - 1.15) <= 1e-9, `barrier 轨道系数应 1.15（实际 ${(aTan / bTan).toFixed(9)}）`);
+    assert.equal(bell.find(h => h.id === 'tang').buff, 'barrier', 'bell → tang barrier');
+    const bBa = plain.find(h => h.id === 'bajie').orbRpx, aBa = water.find(h => h.id === 'bajie').orbRpx;
+    assert.ok(Math.abs(aBa / bBa - 1.08) <= 1e-9, `water 轨道系数应 1.08（实际 ${(aBa / bBa).toFixed(9)}）`);
+    assert.equal(water.find(h => h.id === 'bajie').buff, 'water', 'water 形 → bajie water');
+    assert.equal(water.find(h => h.id === 'wukong').buff, null, 'water 不应误触 wukong');
+    assert.equal(sand.find(h => h.id === 'sha').color, 0xc68d4a, 'taunt 主色应 0xc68d4a（实际 0x' + sand.find(h => h.id === 'sha').color.toString(16) + '）');
+    assert.equal(sand.find(h => h.id === 'sha').buff, 'taunt', 'sand → sha taunt');
+    assert.equal(spikeSlow.find(h => h.id === 'wukong').buff, 'rush', 'spike+slow → wukong rush');
+    assert.equal(spikeSlow.find(h => h.id === 'sha').buff, 'circle', 'spike → sha circle');
+    assert.equal(lightF.find(h => h.id === 'tang').buff, 'light', 'form light → tang light');
+    assert.equal(thunderF.find(h => h.id === 'bajie').buff, 'thunder', 'form thunder → bajie thunder');
+    // thunder 附魔的高光脉动与拖尾加速不改变刀数/总预算
+    assert.ok(thunderF.every(h => Number.isFinite(h.orbRpx) && h.orbRpx > 0), '附魔后轨道半径应仍为正有限值');
+
+    /* ── (F) m2（评审 T2 收口）附魔数值硬断言：拖尾角覆盖表 / 本命刀高光 α / combo 半相位影 / pudu 掠光 ──
+     * 取证链：drawImage 记录带 rot/tint（本次 harness 补）⇒ 可反解 field.js:856 的 ang−dir×trailAng
+     * 与 :860/:863/:799 的新发射点；全部为硬断言，容差 ≤1e-9（角度）/1e-12（α）。 */
+    const R0 = XY.BALANCE.ring.r0 || 24;
+    const fxScene = (ring, o) => {
+      const opt = o || {};
+      const t = opt.t != null ? opt.t : 0.20;      // t=.20 → ph=.30 ≥ BLADE.pre(.22) → 无相位刃光，hero 拖尾不会被 maxTrail=12 截
+      const sc = bladeScene({ t, ring });
+      if (opt.hero && opt.hero.id) Object.assign(sc.team.find(x => x.id === opt.hero.id), opt.hero.patch);
+      mountSyn(sc);
+      const rec = drawSyn(sc);
+      const inf = realField.info();
+      realField.stop();
+      return { sc, t, rec, inf };
+    };
+    const RU = { form: 'spike', formUntil: 1e9, edges: { slow: { dur: 5, until: 1e9 }, root: null, bleed: null } };
+    const RS = { form: 'spike', formUntil: 1e9 };
+    const RW = { form: 'water', formUntil: 1e9, bursts: [{ at: 1e9 }] };
+    const trailRows = [
+      ['无附魔', null, {}],
+      ['rush', RU, { wukong: BR.trailOverride.rush }],
+      ['dash', RS, { wukong: BR.trailOverride.dash }],
+      ['bombard', RW, { bajie: BR.trailOverride.bombard }],
+      ['heal', { rUntil: 1e9, rAdd: R0 * .30 }, { tang: BR.trailOverride.heal }],
+      ['combo（无覆盖→本命）', { tickMul: 2, tickUntil: 1e9 }, {}],
+      ['light（无覆盖→本命）', { form: 'light', formUntil: 1e9 }, {}]
+    ];
+    const trailLog = [];
+    for (const [label, ring, over] of trailRows) {
+      const { rec, inf, t } = fxScene(ring);
+      const idxOf = id => inf.blades.heroes.findIndex(h => h.id === id);
+      for (const h of inf.blades.heroes) {
+        const want = over[h.id] != null ? over[h.id] : BR.heroTrail[h.id];
+        const gs = heroGroups(rec, h);
+        assert.equal(gs.length, h.n, `${label}：${h.id} 本命刀四层组（ink+body+gloss 同点）应恰 ${h.n} 组（实测 ${gs.length}）`);
+        for (const g of gs) {
+          assert.ok(g.trail, `${label}：${h.id} 每把本命刀应有 1 枚拖尾（maxTrail=12 未触顶）`);
+          assert.ok(Math.abs(g.trail.rot - (g.body.rot - h.dir * want)) <= 1e-9,
+            `${label}：${h.id} 拖尾角应=ang−dir×${want}（实测偏差 ${(g.trail.rot - (g.body.rot - h.dir * want)).toExponential(2)}）`);
+        }
+        if (label === '无附魔') {                       // 几何身份：所有把共一个英雄中心、半径严格=orbRpx、角=dir×2π×rev×t+idx×2π/4+k×2π/n
+          let maxCd = 0, maxRd = 0, maxAd = 0;
+          for (const g of gs) {
+            maxCd = Math.max(maxCd, Math.hypot(g.hx - gs[0].hx, g.hy - gs[0].hy));
+            maxRd = Math.max(maxRd, Math.abs(Math.hypot(g.px - g.hx, (g.py - g.hy) / BR.squash) - h.orbRpx));
+            const k = (gs.indexOf(g));
+            maxAd = Math.max(maxAd, angDiff(g.th, h.dir * TAU2 * h.rev * t + idxOf(h.id) * TAU2 / 4 + k * TAU2 / h.n));
+          }
+          assert.ok(maxCd <= 1e-6, `${h.id} 的 ${gs.length} 把刀应绕同一英雄中心（反解中心最大偏差 ${maxCd.toExponential(2)}px）`);
+          assert.ok(maxRd <= 1e-9, `${h.id} 刀心到反解英雄中心的半径应严格=orbRpx=${h.orbRpx}（偏差 ${maxRd.toExponential(2)}）`);
+          assert.ok(maxAd <= 1e-12, `${h.id} 轨道角应=dir×2π×rev×t+idx×90°+k×2π/n（最大偏差 ${(maxAd * 180 / Math.PI).toFixed(9)}°）`);
+        }
+        trailLog.push(`${label}/${h.id}:${want}`);
+      }
+    }
+    // (F2) 本命刀 gloss α：基 .55 / light与reflect .85 / thunder .55+.35|sin(t·50)| / attack 期 +.35×clamp((attackUntil−t)/.24)
+    const glossRows = [
+      ['无附魔', null, {}, { tang: BR.alphaGloss, wukong: BR.alphaGloss, bajie: BR.alphaGloss, sha: BR.alphaGloss }],
+      ['light', { form: 'light', formUntil: 1e9 }, {}, { tang: BR.glossHi, wukong: BR.alphaGloss, bajie: BR.alphaGloss, sha: BR.alphaGloss }],
+      ['reflect', null, { id: 'sha', patch: { reflectUntil: 1e9 } }, { tang: BR.alphaGloss, wukong: BR.alphaGloss, bajie: BR.alphaGloss, sha: BR.glossHi }],
+      ['attack 半窗', null, { id: 'wukong', patch: { attackUntil: 0.20 + 0.12 } }, { tang: BR.alphaGloss, wukong: BR.alphaGloss + BR.attackHi * 0.5, bajie: BR.alphaGloss, sha: BR.alphaGloss }],
+      ['attack 上钳', null, { id: 'sha', patch: { attackUntil: 0.20 + 0.48 } }, { tang: BR.alphaGloss, wukong: BR.alphaGloss, bajie: BR.alphaGloss, sha: Math.min(1, BR.alphaGloss + BR.attackHi) }]
+    ];
+    for (const [label, ring, hero, exp] of glossRows) {
+      const { rec, inf } = fxScene(ring, { hero });
+      for (const h of inf.blades.heroes) {
+        const gs = heroGroups(rec, h);
+        assert.equal(gs.length, h.n, `${label}：${h.id} 四层组应 ${h.n} 组`);
+        for (const g of gs) {
+          assert.ok(Math.abs(g.gloss.alpha - exp[h.id]) <= 1e-12,
+            `${label}：${h.id} 本命刀 gloss α 应 ${exp[h.id]}（实测 ${g.gloss.alpha}）`);
+        }
+      }
+    }
+    // thunder：8Hz 脉动非常量（取两个不同 t 各自等于公式，且两者不相等）
+    const th1 = fxScene({ form: 'thunder', formUntil: 1e9 }, { t: 0.20 });
+    const th2 = fxScene({ form: 'thunder', formUntil: 1e9 }, { t: 0.26 });
+    const thExp = t => Math.min(1, BR.alphaGloss + BR.thunderHi * Math.abs(Math.sin(t * 50)));
+    const thA = heroGroups(th1.rec, th1.inf.blades.heroes.find(h => h.id === 'bajie'));
+    const thB = heroGroups(th2.rec, th2.inf.blades.heroes.find(h => h.id === 'bajie'));
+    assert.equal(thA.length, BR.heroes.bajie, 'thunder：bajie 四层组应 2 组');
+    for (const g of thA) assert.ok(Math.abs(g.gloss.alpha - thExp(0.20)) <= 1e-12, `thunder t=.20 gloss α 应 .55+.35|sin(10)|=${thExp(0.20).toFixed(12)}（实测 ${g.gloss.alpha}）`);
+    for (const g of thB) assert.ok(Math.abs(g.gloss.alpha - thExp(0.26)) <= 1e-12, `thunder t=.26 gloss α 应 .55+.35|sin(13)|=${thExp(0.26).toFixed(12)}（实测 ${g.gloss.alpha}）`);
+    assert.notEqual(thA[0].gloss.alpha, thB[0].gloss.alpha, 'thunder gloss α 应随 t 脉动（非常量，与 designer「8Hz 闪烁」同口径）');
+    assert.ok(Math.abs(thA[0].gloss.alpha - thA[1].gloss.alpha) <= 1e-12, '同帧 bajie 两把刀 gloss α 应相同');
+    // (F3) combo 半相位影：逐把 1 枚（bladeMoon、α .35、角 θ−π/n、中心在英雄轨道半径上）+ 中心刃光 1 枚 α .5
+    const cb = fxScene({ tickMul: 2, tickUntil: 1e9 });
+    const wuH = cb.inf.blades.heroes.find(h => h.id === 'wukong');
+    assert.equal(wuH.buff, 'combo', 'combo 场景 wukong buff 应 combo');
+    const cbG = heroGroups(cb.rec, wuH);
+    assert.equal(cbG.length, 3, `combo：wukong n=3 应解析出 3 组四层（实测 ${cbG.length}）`);
+    let ghostAll = 0;
+    for (const h of cb.inf.blades.heroes) {
+      // 影身份：bladeMoon size×size、α .35、tint=本命主色（ink 层是 size*1.12 且 tint 0x29152a，不会混淆）
+      const size = Math.max(BR.heroSizeFloor, h.orbRpx * BR.heroSizeK);
+      const gh = cb.rec.filter(d => d.cw === TILE && Math.abs(d.sw - size) <= 1e-9 &&
+        Math.abs(d.sh - size) <= 1e-9 && Math.abs(d.alpha - BR.alphaInk) <= 1e-12 && d.tint === h.color);
+      ghostAll += gh.length;
+      assert.equal(gh.length, h.id === 'wukong' ? h.n : 0,
+        `combo：${h.id} 半相位影应 ${h.id === 'wukong' ? h.n + ' 枚（逐把 1 枚）' : '0 枚（非 combo）'}（实测 ${gh.length}）`);
+    }
+    assert.equal(ghostAll, 3, `combo：全场半相位影总数应恰=wukong n=3（实测 ${ghostAll}）`);
+    for (const g of cbG) {
+      const sTh = g.th - Math.PI / wuH.n;
+      const gx = g.hx + Math.cos(sTh) * wuH.orbRpx, gy = g.hy + Math.sin(sTh) * wuH.orbRpx * BR.squash;
+      const gh = blitsAt(cb.rec, gx, gy, g.size, g.size, BR.alphaInk, wuH.color);
+      assert.equal(gh.length, 1, `combo：第 ${cbG.indexOf(g)} 把应在 θ−π/3 处恰 1 枚影（实测 ${gh.length}）`);
+      assert.ok(Math.abs(angDiff(nrmAng(gh[0].rot - Math.PI / 2), sTh)) <= 1e-12, `combo：影角应=θ−π/n（偏差 ${(angDiff(nrmAng(gh[0].rot - Math.PI / 2), sTh) * 180 / Math.PI).toFixed(9)}°）`);
+      assert.ok(Math.abs(Math.hypot(gh[0].tx - g.hx, (gh[0].ty - g.hy) / BR.squash) - wuH.orbRpx) <= 1e-9,
+        'combo：影中心应在英雄轨道半径上（非英雄中心）');
+      assert.ok(Math.hypot(gh[0].tx - g.hx, gh[0].ty - g.hy) > 10,
+        `combo：影不应落在英雄中心（实测距中心 ${Math.hypot(gh[0].tx - g.hx, gh[0].ty - g.hy).toFixed(3)}px）`);
+      // 中心刃光：field.js:863 blitB('bladeArc',hx,hy,size*1.6,size*.6,.5,t*3,h.ct)
+      const mid = blitsAt(cb.rec, g.hx, g.hy, g.size * 1.6, g.size * .6, .5, BR.ct.wukong);
+      assert.ok(mid.length >= 1, 'combo：英雄中心应有 1 枚刃光（α .5）');
+      assert.ok(Math.abs(mid[0].rot - cb.t * 3) <= 1e-12, `combo：中心刃光角应=t×3（实测 ${mid[0].rot}）`);
+    }
+    assert.equal(blitsAt(cb.rec, cbG[0].hx, cbG[0].hy, cbG[0].size * 1.6, cbG[0].size * .6, .5, BR.ct.wukong).length, 1,
+      'combo：中心刃光全场应恰 1 枚（不随 n 叠加）');
+    // (F4) pudu 额外高光掠光：1 枚 bladeArc（α .8 / size*1.6×size*.6 / tint 0xffd45e / 角 −t×1.4）+ 1 枚 star
+    const pd = fxScene({ rUntil: 1e9, rAdd: R0 * .20 });
+    const tgH = pd.inf.blades.heroes.find(h => h.id === 'tang');
+    assert.equal(tgH.buff, 'pudu', 'pudu 场景 tang buff 应 pudu');
+    const pdG = heroGroups(pd.rec, tgH);
+    assert.equal(pdG.length, 1, 'pudu：tang n=1 应解析 1 组');
+    assert.ok(Math.abs(pdG[0].trail.rot - (pdG[0].body.rot - tgH.dir * BR.heroTrail.tang)) <= 1e-9,
+      'pudu：无覆盖 buff → 拖尾角应回退本命 .45');
+    const pArc = blitsAt(pd.rec, pdG[0].hx, pdG[0].hy, pdG[0].size * 1.6, pdG[0].size * .6, .8, 0xffd45e);
+    assert.equal(pArc.length, 1, `pudu：额外高光掠光应恰 1 枚（实测 ${pArc.length}）`);
+    assert.ok(Math.abs(pArc[0].rot + pd.t * 1.4) <= 1e-12, `pudu：掠光角应=−t×1.4（实测 ${pArc[0].rot}）`);
+    assert.equal(pArc[0].tint, 0xffd45e, 'pudu：掠光 tint 应 0xffd45e（BLADE_WARM_OLD 的 bladeArc 邻帧色）');
+    const pStar = blitsAt(pd.rec, pdG[0].hx, pdG[0].hy - pdG[0].size * 2, pdG[0].size * 1.2, pdG[0].size * 1.2, .7, 0xffd45e);
+    assert.equal(pStar.length, 1, `pudu：星芒 star 应恰 1 枚于英雄上方 2×size（实测 ${pStar.length}）`);
+    assert.ok(Math.abs(pStar[0].rot - pd.t * 1.4) <= 1e-12, 'pudu：star 角应=t×1.4');
+    for (const h of pd.inf.blades.heroes) {
+      if (h.id === 'tang') continue;
+      const gs = heroGroups(pd.rec, h);
+      const size = Math.max(BR.heroSizeFloor, h.orbRpx * BR.heroSizeK);
+      assert.equal(blitsAt(pd.rec, gs[0].hx, gs[0].hy, size * 1.6, size * .6, .8, 0xffd45e).length, 0,
+        `pudu：${h.id} 中心不应有掠光（eng==='pudu' 仅 tang）`);
+    }
+    const atkHalf = BR.alphaGloss + BR.attackHi * 0.5, atkClamp = Math.min(1, BR.alphaGloss + BR.attackHi);
+    console.log(`  附魔m2：拖尾角覆盖表 ${trailRows.length} 场景×4 人逐把零偏差（${trailLog.slice(0, 4).join(' ')} …）；gloss α 基 ${BR.alphaGloss}/light·reflect ${BR.glossHi}/thunder 脉动 ${thA[0].gloss.alpha.toFixed(6)}≠${thB[0].gloss.alpha.toFixed(6)}/attack ${atkHalf}→上钳 ${atkClamp}；combo 影 ${ghostAll} 枚+中心刃光 1 枚；pudu 掠光 1 枚+star 1 枚`);
+    console.log(`  附魔：12 技能真实 cast 逐条命中（heal/barrier/pudu/dash/rush/combo/water/thunder/bombard/taunt/circle/reflect）+ solo light = 13 态；优先级短路 tang/wukong/sha 三组通过；阵亡豁免；barrier 1.15 / water 1.08 / taunt 主色 0xc68d4a`);
+  } finally { state.level = savedLevel; }
+}
+/* ── 17) 碰撞四态（A 进入 / B 预兆 / C tick 命中 / D 退出残光）+ foeRings 新字段语义 ── */
+function testBladeCollision() {
+  const savedLevel = state.level;
+  state.level = 90;
+  const RR = 24, ASP = 712 / 400, tk = XY.BALANCE.ring.tick;
+  const d2r = d => d * Math.PI / 180;
+  // 与 contactPlan 同式的贴圈判据：hypot(dx,dy·asp) ≤ ringR + foeR(kind)（pad=0 即恰外切）
+  const place = (f, kind, dg, pad) => {
+    const D = RR + XY.foeR(kind) + (pad || 0);
+    f.x = 50 + D * Math.cos(d2r(dg));
+    f.y = 50 + D * Math.sin(d2r(dg)) / ASP;
+    return f;
+  };
+  const mkAt = (kind, dg, seq, pad, extra) =>
+    place(Object.assign(mkSynFoe(0, 0, kind, seq), extra || {}), kind, dg, pad);
+  const ringOf = seq => realField.info().foeRings.find(f => f.seq === seq);
+  const blitAt = (rec, pt, w, h, alpha) => rec.filter(d =>
+    Math.hypot(d.tx - pt.x, d.ty - pt.y) <= 1e-6 &&
+    Math.abs(d.sw - w) <= 1e-6 && Math.abs(d.sh - h) <= 1e-6 &&
+    Math.abs(d.alpha - alpha) <= 1e-9).length;
+  try {
+    /* (0) 静态守卫（架构 §D 对 §13 行的要求落在此处；R2 收口：随生产提交 c23353c 删除 liveSparks/touchFx 而同步收紧）：
+     *     刀族纯表现 → 不得新增音频调用；touchFx 死 Map 已整体删除；liveSparks 恒真死门禁已删（架构 line 212 修订）。 */
+    const fieldSrc = fs.readFileSync(path.join(__dirname, '../demo/js/field.js'), 'utf8');
+    const fieldCode = fieldSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/[^:]\/\/[^\n]*/g, '');   // 去注释：只审计代码（修订说明里允许出现旧名）
+    assert.ok(!/XY\.Sound|Sound\.play/.test(fieldSrc), 'field.js 不得新增音频调用（触圈叮噹仍唯一由 battle/audio 侧触发）');
+    assert.ok(!/touchFx/.test(fieldCode), 'touchFx 应已被整体删除（m5/架构 M4：只写不读的死 Map，状态由 bladeFx+sweepTouch 承担）——比旧的「仅禁 .set(」更严');
+    assert.ok(!/liveSparks/.test(fieldCode), 'BLADE.liveSparks 死门禁应已从代码中删除（M3：maxSpikes=3 是唯一上限）');
+    assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不得引入随机（确定性回放前提）');
+
+    /* ── (1) A 段：进入上升沿 ── */
+    const f = mkAt('normal', 20, 11, 3);              // 起帧在圈外
+    const f2 = mkAt('normal', 150, 12, 3);            // 稍后用于 D 段
+    const sc = bladeScene({ t: 0, foes: [f, f2] });
+    mountSyn(sc);
+    let rec = drawSyn(sc), b = realField.info().blades, fr = ringOf(11);
+    const blitsOut = b.blits;
+    assert.equal(fr.contact, false, '圈外怪 contact 应 false');
+    assert.equal(fr.touch, 0, '圈外怪 touch 应 0');
+    assert.equal(fr.impactQ, 0, '圈外怪 impactQ 应 0');
+    assert.equal(fr.preQ, 0, '圈外怪 preQ 应 0（未贴圈不吃相位预兆）');
+    assert.equal(fr.exitFade, 0, '圈外怪 exitFade 应 0');
+    assert.equal(fr.spark, false, '圈外怪不应占交击槽');
+    assert.equal(b.spikes, 0, '无贴圈怪时 spikes 应 0');
+    place(f, 'normal', 20, 0); sc.t = 0.10;
+    rec = drawSyn(sc); b = realField.info().blades; fr = ringOf(11);
+    assert.equal(fr.contact, true, '贴圈非 scroll 怪 contact 应 true');
+    assert.ok(Math.abs(fr.touch - (sc.t - 0.10)) <= 1e-12, '首帧 touch 应 = t−a0 = 0');
+    assert.equal(fr.impactQ, 1, '进入首帧 impactQ 应 1（A 段起点）');
+    assert.equal(fr.whiteA, 1, 'whiteA 应 = max(hitAlive,impactQ) = 1');
+    assert.equal(fr.spark, true, '进入帧应占 1 个交击槽');
+    assert.equal(b.spikes, 1, 'spikes 应恰为获槽数 1');
+    let p = tangentPx(sc, f), rpx = XY.foeR('normal') * 400 / 100;
+    assert.equal(blitAt(rec, p, rpx * .9 * 1.3, rpx * .9 * 1.3, .55 + .2 * Math.sin(sc.t * 8.2)), 1,
+      'A 段火花应实发 1 枚（尺寸 rpx·0.9·(1+0.3·max(impactQ,preQ))）');
+    assert.equal(blitAt(rec, p, rpx * 1.9, rpx * .7, .25 + .35 * fr.impactQ), 1, 'A 段刃光应实发 1 枚');
+    assert.equal(b.blits - blitsOut, 2, 'A 段进入帧相对圈外应恰增 2 次发射（火花+刃光）');
+    // 上升沿递减（enter=.15）
+    sc.t = 0.15; rec = drawSyn(sc); fr = ringOf(11); b = realField.info().blades;
+    assert.ok(fr.impactQ > 0 && fr.impactQ < 1, 'A 段中段 impactQ 应∈(0,1)');
+    assert.ok(Math.abs(fr.impactQ - (1 - (0.15 - 0.10) / 0.15)) <= 1e-12, 'impactQ 应线性 = 1−(t−a0)/enter');
+    assert.ok(Math.abs(fr.touch - (0.15 - 0.10)) <= 1e-12, 'touch 应 = 连续接触秒 t−a0');
+    assert.equal(fr.whiteA, fr.impactQ, 'hitAlive=0 时 whiteA 应恒等 impactQ');
+    sc.t = 0.26; rec = drawSyn(sc); fr = ringOf(11); b = realField.info().blades;
+    assert.equal(fr.impactQ, 0, 'A 段过 enter=0.15 后 impactQ 应 0');
+    assert.equal(fr.spark, false, 'A 段结束后应释放交击槽');
+    assert.equal(b.spikes, 0, 'A 段结束后 spikes 应 0');
+    assert.equal(fr.whiteA, 0, '无命中无进入时 whiteA 应 0');
+
+    /* ── (2) B 段：tick 预兆（相位刃光 + foeRings.preQ）── */
+    sc.t += 0.02; sc.ring.next = sc.t + 0.08;      // 先推进时钟再排相位 ⇒ phase 恰 = 0.08
+    rec = drawSyn(sc); b = realField.info().blades; fr = ringOf(11);
+    const w = b.wheel;
+    assert.ok(Math.abs(fr.preQ - (1 - 0.08 / BR.pre)) <= 1e-12, `贴圈怪 preQ 应 = 1−phase/pre（实际 ${fr.preQ} / 期望 ${1 - 0.08 / BR.pre}）`);
+    assert.equal(w.trail, .18 + .30 * fr.preQ, 'wheel.trail 应 = 相位刃光实发 α = .18+.30·preQ');
+    const size = bladeSize(w.rpx, 3);
+    const trails = rec.filter(d => Math.abs(d.sw - size * 1.5) <= 1e-6 && Math.abs(d.sh - size * .55) <= 1e-6);
+    assert.equal(trails.length, 2, '相位刃光应恰 2 枚');
+    assert.ok(trails.every(d => Math.abs(d.alpha - w.trail) <= 1e-12), '相位刃光 α 应等于 wheel.trail');
+    assert.ok(trails.every(d => Math.abs(Math.hypot(d.tx - w.cx, d.ty - w.cy) - w.rpx * BR.arcR) <= 1e-6),
+      '相位刃光半径应 = Rpx·arcR(1.06)（与刀心分离，不污染 Rpx 半径窗）');
+    assert.equal(ringOf(12).preQ, 0, '同帧圈外怪 preQ 必须 0（preQ 只在贴圈时吃相位）');
+    sc.t += 0.01; sc.ring.next = sc.t + 0.01; rec = drawSyn(sc); b = realField.info().blades;
+    assert.ok(Math.abs(b.wheel.trail - (.18 + .30 * (1 - 0.01 / BR.pre))) <= 1e-12, '预兆峰值 α 应随 phase 单调');
+    assert.ok(b.wheel.trail > w.trail, 'phase 越小预兆越强');
+
+    /* ── (3) C 段：tick 命中（hitQ 独立获槽 + hitAlive/whiteA）──
+     * 相位语义（nextPhase）：preQ=phase<0.22 ? 1−phase/0.22 : 0；hitQ=(tk−phase)<0.24 ? 1−(tk−phase)/0.24 : 0（tk=0.5）
+     * ⇒ 取 phase=0.24 得到「无 A 段（impactQ=0）、无 B 段（preQ=0）、无 C 段（hitQ=0）」的中性帧，
+     *   再取 phase=tk（since=0 ⇒ hitQ=1）得到纯 C 段帧；两帧同一 t，差值只可能来自 hitQ 获槽。 */
+    sc.t += 0.02; sc.ring.next = sc.t + 0.24;             // 中性相位：preQ=hitQ=0
+    rec = drawSyn(sc); b = realField.info().blades; fr = ringOf(11);
+    const blitsNoHit = b.blits;
+    assert.ok(Math.abs(fr.preQ) <= 1e-12, 'phase=0.24(>pre 0.22) 时 preQ 应 0');
+    assert.equal(fr.impactQ, 0, 'A 段已过 enter=0.15，impactQ 应 0');
+    assert.equal(fr.hitAlive, 0, '未命中时 hitAlive 应 0');
+    assert.equal(fr.whiteA, 0, '三态皆无时 whiteA 应 0');
+    assert.equal(fr.spark, false, 'impactQ=0 且 hitQ=0 时不应占交击槽');
+    assert.equal(b.spikes, 0, '中性帧 spikes 应 0');
+    assert.equal(fr.contact, true, '中性帧仍贴圈，contact 应 true（占槽与 contact 是两个判据）');
+    sc.ring.next = sc.t + tk;                             // phase=tk → since=0 → hitQ=1、preQ=0
+    rec = drawSyn(sc); b = realField.info().blades; fr = ringOf(11);
+    assert.equal(fr.preQ, 0, 'phase=tk 时 preQ 应 0');
+    assert.equal(fr.impactQ, 0, 'phase=tk 不改变 impactQ（A 段与 C 段解耦）');
+    assert.equal(fr.hitAlive, 0, 'hitQ 不写入 hitAlive（后者来自真实命中记录 hitUntil）');
+    assert.equal(fr.whiteA, 0, 'whiteA 不含 hitQ（仅 max(hitAlive,impactQ)）');
+    assert.equal(fr.spark, true, 'hitQ>0 应独立获槽（C 段不依赖 A 段上升沿，也不依赖 whiteA）');
+    assert.equal(b.spikes, 1, 'C 段 spikes 应为 1');
+    f.hitUntil = sc.t + 0.09;                             // hitAlive = 0.09/0.18 = 0.5（同帧重画，槽位不变）
+    rec = drawSyn(sc); b = realField.info().blades; fr = ringOf(11);
+    assert.ok(Math.abs(fr.hitAlive - 0.5) <= 1e-12, 'hitAlive 应 = clamp((hitUntil−t)/0.18) = 0.5');
+    assert.ok(Math.abs(fr.whiteA - fr.hitAlive) <= 1e-12, 'whiteA 应 = max(hitAlive,impactQ) = hitAlive');
+    assert.equal(fr.impactQ, 0, 'C 段命中时 impactQ 仍应 0（a0 已是旧事件）');
+    assert.equal(fr.spark, true, '命中帧仍占槽');
+    p = tangentPx(sc, f);
+    assert.equal(blitAt(rec, p, rpx * .9, rpx * .9, .55 + .2 * Math.sin(sc.t * 8.2)), 1,
+      'C 段火花应实发（normal 无 1.3 倍放大，scale=1+.3·max(impactQ,preQ)=1）');
+    assert.equal(b.blits - blitsNoHit, 1, 'C 段相对同帧中性相位应恰增 1 次发射（hitQ 换来的火花）');
+    // elite 的 1.3 倍放大
+    f.kind = 'elite';
+    place(f, 'elite', 20, 0);
+    rec = drawSyn(sc); fr = ringOf(11);
+    const rpxE = XY.foeR('elite') * 400 / 100;
+    p = tangentPx(sc, f);
+    assert.equal(fr.kind, 'elite', 'foeRings.kind 应透传');
+    assert.equal(blitAt(rec, p, rpxE * .9 * 1.3, rpxE * .9 * 1.3, .55 + .2 * Math.sin(sc.t * 8.2)), 1,
+      'C 段 elite 火花应 ×1.3 放大');
+
+    /* ── (4) D 段：退出（exitFade 0.12s 衰减、槽位计数）── */
+    place(f2, 'normal', 150, 0); sc.t += 0.02; drawSyn(sc);
+    assert.equal(ringOf(12).contact, true, 'f2 进入后 contact 应 true');
+    place(f2, 'normal', 150, 4); sc.t += 0.02;
+    rec = drawSyn(sc); b = realField.info().blades; fr = ringOf(12);
+    const recExit = rec, frExit = fr, pExit = tangentPx(sc, f2);
+    assert.equal(fr.contact, false, '退出帧 contact 应 false');
+    assert.equal(fr.touch, 0, '退出帧 touch 应归 0（a0 事件结束）');
+    assert.equal(fr.exitFade, 1, 'D 段进入帧 exitFade 应 1');
+    assert.equal(b.exits, 1, 'D 段应占 1 个残光槽（≤maxExit 2）');
+    sc.t += 0.06; drawSyn(sc); fr = ringOf(12);
+    assert.ok(Math.abs(fr.exitFade - .5) <= 1e-9, 'exitFade 应按 (t−exit0)/exit 线性衰减到 0.5');
+    sc.t += 0.07; drawSyn(sc); fr = ringOf(12); b = realField.info().blades;
+    assert.equal(fr.exitFade, 0, '过 exit=0.12 后 exitFade 应 0');
+    assert.equal(b.exits, 0, 'D 段结束后残光槽应释放');
+
+    /* ── (5) scroll：仅掠光、不占槽、不入 foeViews ── */
+    const fScroll = mkAt('scroll', 100, 13);
+    const sc2 = bladeScene({ t: 0, ring: { next: tk }, foes: [fScroll] });   // phase=tk → hitQ=1
+    mountSyn(sc2);
+    rec = drawSyn(sc2); b = realField.info().blades; fr = ringOf(13);
+    assert.ok(fr, 'scroll 仍应出现在 foeRings（仅 fake 被过滤）');
+    assert.equal(fr.contact, false, 'scroll contact 恒 false');
+    assert.equal(fr.spark, false, 'scroll 仅掠光，绝不占交击槽（spark===false）');
+    assert.equal(fr.impactQ > 0, true, 'impactQ 是无条件的几何时序量（scroll 亦会取到），但下方断言保证它不驱动 scroll 任何交击发射');
+    assert.equal(fr.whiteA, fr.impactQ, 'whiteA 定义=max(hitAlive,impactQ)（契约内通用量，scroll 不入 cand 故不占槽）');
+    assert.equal(b.spikes, 0, '只有 scroll 贴圈时 spikes 应 0（contact 被强制 false ⇒ 不入 cand）');
+    const pS = tangentPx(sc2, fScroll), rpxS = XY.foeR('scroll') * 400 / 100;
+    assert.equal(blitAt(rec, pS, rpxS * 1.6, rpxS * .7, .25), 1, 'scroll 掠光应恰 1 枚 bladeArc（α=.25）');
+    assert.equal(blitAt(rec, pS, rpxS * .9, rpxS * .9, .55 + .2 * Math.sin(sc2.t * 8.2)), 0, 'scroll 切点不应有火花发射');
+    assert.equal(blitAt(rec, pS, rpxS * 1.9, rpxS * .7, .25 + .35 * fr.impactQ), 0, 'scroll 即使 impactQ>0 也不应发 A 段刃光（contactFx 对 scroll 在掠光后 return）');
+    assert.equal(realField.info().foeViews.some(v => v.seq === 13), false, 'scroll 不入 foeViews（既有契约不变）');
+    realField.stop();
+
+    /* ── (6) fake：完全不入 foeRings、不占槽 ── */
+    const fk = mkAt('normal', 40, 14, 0, { fake: true });
+    const nm = mkAt('normal', 220, 15, 0);
+    const sc3 = bladeScene({ t: 0, foes: [fk, nm] });
+    mountSyn(sc3);
+    drawSyn(sc3);
+    b = realField.info().blades;
+    assert.equal(ringOf(14), undefined, 'fake 怪必须完全不入 foeRings');
+    assert.ok(realField.info().foeRings.every(x => x.fake === false), 'foeRings.fake 应恒 false');
+    assert.equal(b.spikes, 1, 'fake 不占交击槽（同帧仅 normal 获 1 槽）');
+    assert.ok(realField.info().foeViews.some(v => v.seq === 14 && v.fake === true), 'fake 仍应在 foeViews 中携带 fake:true（既有契约）');
+    realField.stop();
+    console.log('  碰撞四态：A impactQ 1→0.667→0（进入帧恰增 2 发射：火花+刃光）/ B preQ=1−phase/0.22 且 trail=.18+.30·preQ（刃光 2 枚 @Rpx·1.06）/ C hitQ 独立获槽 hitAlive=0.5（增 1 发射，elite×1.3）/ D exitFade 1→0.5→0（槽 1→0）；scroll 仅掠光 spark=false、不占槽、不入 foeViews；fake 完全不入 foeRings');
+
+    /* ── (7) DEF-C（置于段末，令上述取证先输出）：exits 声明的残光必须真的绘制 ── */
+    assert.equal(blitAt(recExit, pExit, rpx * 1.7, rpx * .65, .5 * frExit.exitFade), 1,
+      '缺陷 DEF-C：blades.exits=1 语义为「本帧处于 D 段且实际绘残光」，但 contactFx 在 !e.touch 处提前 return ⇒ D 段残光永不绘制（field.js:567 早退 vs :582 drawExit 分支为死代码）');
+  } finally { state.level = savedLevel; }
+}
+
+/* ── 18) 交击限流：spikes≤3（prio desc→seq asc）、exits≤2、boss 扩散环≤1、blits≤58 ── */
+function testBladeThrottle() {
+  const savedLevel = state.level;
+  state.level = 90;
+  const RR = 24, ASP = 712 / 400, tk = XY.BALANCE.ring.tick, d2r = d => d * Math.PI / 180;
+  const mkAt = (kind, dg, seq, extra) => {
+    const D = RR + XY.foeR(kind);
+    return Object.assign(mkSynFoe(50 + D * Math.cos(d2r(dg)), 50 + D * Math.sin(d2r(dg)) / ASP, kind, seq), extra || {});
+  };
+  const move = (f, kind, dg, pad) => {
+    const D = RR + XY.foeR(kind) + pad;
+    f.x = 50 + D * Math.cos(d2r(dg)); f.y = 50 + D * Math.sin(d2r(dg)) / ASP; return f;
+  };
+  // 某怪切点上「火花尺寸且 α 命中当前公式」的实发枚数（与 spikes 语义对照）
+  const sparkHits = (rec, sc, f) => {
+    const p = tangentPx(sc, f), rpx = XY.foeR(f.kind) * 400 / 100;
+    const e = realField.info().foeRings.find(x => x.seq === f.seq) || { impactQ: 0, preQ: 0 };
+    const scale = (1 + .3 * Math.max(e.impactQ, e.preQ)) * (f.kind === 'elite' ? 1.3 : 1);
+    return rec.filter(d => Math.hypot(d.tx - p.x, d.ty - p.y) <= 1e-6 &&
+      Math.abs(d.sw - rpx * .9 * scale) <= 1e-6 && Math.abs(d.sh - rpx * .9 * scale) <= 1e-6 &&
+      Math.abs(d.alpha - (.55 + .2 * Math.sin(sc.t * 8.2))) <= 1e-9).length;
+  };
+  try {
+    // (a) 预算内：3 怪同帧进入 → 3 槽全部实际绘制（计数与发射一一对应）
+    const fa = [mkAt('elite', 20, 101), mkAt('elite', 90, 102), mkAt('elite', 160, 103)];
+    const sc = bladeScene({ t: 0, foes: fa });
+    mountSyn(sc);
+    let rec = drawSyn(sc), b = realField.info().blades;
+    assert.equal(b.spikes, 3, '3 怪同帧进入应占满 3 槽');
+    assert.deepEqual(fa.map(ff => sparkHits(rec, sc, ff)), [1, 1, 1], '预算未耗尽时 3 槽应全部实发（计数与绘制一一对应）');
+    assert.ok(b.blits < BR.maxBlits, '(a) 帧应未饱和（实测 blits=' + b.blits + '，否则「实发=获槽」的前提不成立）');
+    assert.equal(fa.reduce((a, ff) => a + sparkHits(rec, sc, ff), 0), b.spikes,
+      '§18-a 非饱和帧（blits<58）火花实发枚数应恒等于 spikes 获槽数（口径：02-architecture.md:281）');
+    assert.ok(b.blits <= BR.maxBlits, '预算内帧 blits 应 ≤58（实际 ' + b.blits + '）');
+    realField.stop();
+
+    // (b) 优先级：boss(2) > elite(1) > normal(0)，同级 seq 升序；候选 6 → 只留 3
+    const fb = [mkAt('boss', 15, 5), mkAt('elite', 45, 2), mkAt('elite', 75, 7),
+      mkAt('normal', 105, 1), mkAt('normal', 135, 3), mkAt('normal', 165, 4)];
+    const sc2 = bladeScene({ t: 0, foes: fb });
+    mountSyn(sc2);
+    rec = drawSyn(sc2); b = realField.info().blades;
+    const info2 = realField.info();
+    assert.equal(b.spikes, BR.maxSpikes, '候选 6 只时 spikes 应被 maxSpikes 限到 3');
+    assert.deepEqual(info2.foeRings.filter(x => x.spark).map(x => x.seq).sort((x, y) => x - y), [2, 5, 7],
+      '获槽集合应为 prio desc → seq asc：boss5 + elite2 + elite7');
+    assert.ok(info2.foeRings.filter(x => x.kind === 'normal').every(x => x.spark === false),
+      'normal 在 boss/elite 存在时不应抢到槽位');
+    assert.equal(b.blits, BR.maxBlits, '候选远超预算时 blits 应恰截到 58（实测 ' + b.blits + '）');
+    assert.ok(b.blits <= BR.maxBlits, 'blits 恒 ≤58');
+    const drawn = fb.filter(ff => info2.foeRings.find(x => x.seq === ff.seq).spark)
+      .reduce((a, ff) => a + sparkHits(rec, sc2, ff), 0);
+    /* 评审 B1（采方案 b）硬断言：饱和帧（blits 恰 58）口径 = 「spikes/exits = 获槽数」而非实发数。 */
+    assert.equal(b.blits, BR.maxBlits, '§18-b 本帧必须为饱和帧（blits 恰 58），否则截断取证无效');
+    assert.ok(drawn <= b.spikes,
+      `§18-b 饱和帧火花实发枚数应 ≤ spikes 获槽数（口径：spikes=本帧交击获槽数 ≤3，实发受 blits≤58 截断可少于获槽；实测实发 ${drawn}、获槽 ${b.spikes}）`);
+    assert.equal(drawn, 2, `§18-b 饱和帧实发应恰 2 枚（实测 ${drawn}）——与获槽 3 不相等，正是 spikes 不等于实发数的直接证据`);
+    assert.ok(drawn < b.spikes, '§18-b 本帧应确实出现「获槽>实发」的截断（否则本组口径断言失去意义）');
+    console.log('  限流-截断（B1 口径）：6 候选 → spikes 获槽 ' + b.spikes + '、blits 恰 ' + b.blits + '（饱和），其中火花实发 ' + drawn + ' 枚 ≤ 获槽数 ⇒ 已升级为硬断言（非饱和帧实发===获槽见 §18-a）');
+
+    // (c) 同级内 seq 升序：4 只 normal(9,3,6,1) → 取 1,3,6
+    const fc = [mkAt('normal', 10, 9), mkAt('normal', 40, 3), mkAt('normal', 70, 6), mkAt('normal', 100, 1)];
+    const sc3 = bladeScene({ t: 0, foes: fc });
+    mountSyn(sc3); drawSyn(sc3);
+    const info3 = realField.info();
+    assert.deepEqual(info3.foeRings.filter(x => x.spark).map(x => x.seq).sort((x, y) => x - y), [1, 3, 6],
+      '同 prio 内应严格按 seq 升序取 3 槽（seq=9 落选）');
+    assert.equal(info3.blades.spikes, 3, 'spikes 上限 3 与候选数无关');
+    realField.stop();
+
+    // (d) boss 扩散环 ≤1：3 只 boss 同帧 tick 命中 → 仅 1 枚 seal
+    const fd = [mkAt('boss', 20, 201, { hitUntil: 1e9 }), mkAt('boss', 80, 202, { hitUntil: 1e9 }), mkAt('boss', 140, 203, { hitUntil: 1e9 })];
+    const sc4 = bladeScene({ t: 0, ring: { next: tk }, foes: fd });
+    mountSyn(sc4);
+    rec = drawSyn(sc4); b = realField.info().blades;
+    const rpxB = XY.foeR('boss') * 400 / 100;
+    let seals = 0;
+    for (const ff of fd) {
+      const p = tangentPx(sc4, ff);
+      seals += rec.filter(d => Math.hypot(d.tx - p.x, d.ty - p.y) <= 1e-6 &&
+        Math.abs(d.sw - rpxB) <= 1e-6 && Math.abs(d.sh - rpxB) <= 1e-6 && Math.abs(d.alpha - .5) <= 1e-9).length;
+    }
+    assert.equal(seals, BR.maxBossRing, '3 只 boss 同帧命中时扩散环应被 maxBossRing 限到 1 枚');
+    assert.equal(b.spikes, 3, '3 只 boss 应各占 1 槽（≤maxSpikes）');
+    assert.ok(b.blits <= BR.maxBlits, 'boss 场景 blits 仍 ≤58（实际 ' + b.blits + '）');
+    realField.stop();
+
+    // (e) exits ≤2：5 只同帧退出 → 数据全在（exitFade>0 共 5）但槽位仅 2
+    const fe = [];
+    for (let k = 0; k < 5; k++) fe.push(mkAt('normal', 20 + k * 40, 300 + k));
+    const sc5 = bladeScene({ t: 0, foes: fe });
+    mountSyn(sc5); drawSyn(sc5);
+    for (const ff of fe) move(ff, 'normal', 20 + fe.indexOf(ff) * 40, 4);   // 全部退到圈外
+    sc5.t += 0.02; drawSyn(sc5);
+    let info5 = realField.info();
+    assert.equal(info5.blades.exits, BR.maxExit, '5 只同帧退出时残光槽应恰限到 maxExit=2');
+    assert.equal(info5.foeRings.filter(x => x.exitFade > 0).length, 5, '限流只作用于绘制，foeRings 的 exitFade 数据应完整保留 5 项');
+    // 退出中的怪再入圈 → 上升沿重新计 a0（不与 D 段混淆）
+    move(fe[0], 'normal', 20, 0); sc5.t += 0.02; drawSyn(sc5);
+    info5 = realField.info();
+    assert.equal(info5.foeRings.find(x => x.seq === 300).impactQ, 1, '再入圈应重算 a0 → impactQ 回到 1');
+    assert.ok(info5.blades.exits <= BR.maxExit, 'exits 恒 ≤2');
+
+    // (f) 24 帧抖动进出 + 追加 15 只同帧贴圈：spikes/exits/blits 恒定在上限内
+    let mS = 0, mE = 0, mB = 0;
+    for (let k = 0; k < 24; k++) {
+      sc5.t += 1 / 60;
+      for (let i = 0; i < fe.length; i++) move(fe[i], fe[i].kind, 20 + i * 18, (k + i) % 3 === 0 ? 4 : 0);
+      drawSyn(sc5);
+      const i5 = realField.info();
+      mS = Math.max(mS, i5.blades.spikes); mE = Math.max(mE, i5.blades.exits); mB = Math.max(mB, i5.blades.blits);
+    }
+    for (let k = 0; k < 20; k++) sc5.foes.push(mkAt('normal', (k * 17) % 360, 400 + k));
+    sc5.t += 1 / 60; drawSyn(sc5);
+    const i6 = realField.info();
+    mS = Math.max(mS, i6.blades.spikes); mB = Math.max(mB, i6.blades.blits);
+    realField.stop();
+    assert.ok(mS <= BR.maxSpikes, '抖动 + 35 怪候选下 spikes 峰值应 ≤3（实测 ' + mS + '）');
+    assert.ok(mE <= BR.maxExit, 'exits 峰值应 ≤2（实测 ' + mE + '）');
+    assert.ok(mB <= BR.maxBlits, 'blits 峰值应 ≤58（实测 ' + mB + '）');
+    console.log('  限流：6 候选→spikes 3（boss5/elite2/elite7，normal 全落选）、同级 seq asc 取 {1,3,6}、3 boss 扩散环→1 枚、5 退出→槽 2 而 exitFade 数据仍 5 项、24 帧抖动峰值 spikes/exits/blits=' + mS + '/' + mE + '/' + mB);
+  } finally { state.level = savedLevel; }
+}
+
+/* ── 19) 降级：vibrate 门禁 / 无 armory 不崩 / prefers-reduced-motion ── */
+function testBladeDegrade() {
+  const savedLevel = state.level;
+  const savedPrefs = Object.assign({}, prefs);
+  const hadNav = typeof global.navigator !== 'undefined';
+  const nav0 = global.navigator;
+  const mm0 = global.matchMedia;
+  const S0 = XY.Settings;
+  state.level = 90;
+  const RR = 24, ASP = 712 / 400, d2r = d => d * Math.PI / 180;
+  const mkAt = (kind, dg, seq, pad, extra) => {
+    const D = RR + XY.foeR(kind) + (pad || 0);
+    return Object.assign(mkSynFoe(50 + D * Math.cos(d2r(dg)), 50 + D * Math.sin(d2r(dg)) / ASP, kind, seq), extra || {});
+  };
+  const move = (f, kind, dg, pad) => {
+    const D = RR + XY.foeR(kind) + pad;
+    f.x = 50 + D * Math.cos(d2r(dg)); f.y = 50 + D * Math.sin(d2r(dg)) / ASP; return f;
+  };
+  const mkScene = seq0 => bladeScene({ t: 0, foes: [mkAt('elite', 20, seq0), mkAt('boss', 70, seq0 + 1), mkAt('normal', 120, seq0 + 2)] });
+  let vibCalls = [];
+  const installNav = () => { global.navigator = { vibrate: pat => { vibCalls.push(pat); return true; } }; };
+  try {
+    /* ── (a) vibrate 门禁与冷却（非 reduced）── */
+    installNav(); prefs.vibrate = true; vibCalls = [];
+    let sc = mkScene(601);
+    mountSyn(sc); drawSyn(sc);
+    assert.deepEqual(vibCalls, [[12]], '显式开启时同帧应恰 1 次振动且取最高优先怪（boss 12ms）');
+    sc.foes.push(mkAt('elite', 200, 604)); sc.t += 0.2; drawSyn(sc);
+    assert.equal(vibCalls.length, 1, '0.5 战斗秒冷却内的新上升沿应被抑制（t=0.2）');
+    sc.t += 0.2; drawSyn(sc);
+    assert.equal(vibCalls.length, 1, '持续贴圈无新上升沿时不应重复振动（t=0.4）');
+    sc.foes.push(mkAt('elite', 240, 605)); sc.t += 0.2; drawSyn(sc);   // t=0.6 ≥ cd=0.5
+    assert.deepEqual(vibCalls, [[12], [8]], '冷却过后的新上升沿应放行（elite 8ms）');
+    realField.stop();
+    vibCalls = []; prefs.vibrate = false;
+    sc = mkScene(611); mountSyn(sc); drawSyn(sc); realField.stop();
+    assert.equal(vibCalls.length, 0, 'XY.Settings.get().vibrate!==true 时 vibrate 应 0 次');
+    delete global.navigator; prefs.vibrate = true; vibCalls = [];
+    sc = mkScene(621); mountSyn(sc); drawSyn(sc); realField.stop();
+    assert.equal(typeof global.navigator, 'undefined', '本用例应确实运行在无 navigator 环境');
+    assert.equal(vibCalls.length, 0, '无 navigator.vibrate 时应 0 次且不抛错');
+    installNav(); delete XY.Settings; vibCalls = [];
+    sc = mkScene(631); mountSyn(sc); drawSyn(sc); realField.stop(); XY.Settings = S0;
+    assert.equal(vibCalls.length, 0, '缺 XY.Settings 时应 0 次（取不到 vibrate:true）');
+    prefs.vibrate = true; prefs.sound = false; vibCalls = [];
+    sc = mkScene(641); mountSyn(sc); drawSyn(sc); realField.stop(); delete prefs.sound;
+    assert.equal(vibCalls.length, 0, '静音（sound===false）时应 0 次');
+    prefs.vibrate = true; vibCalls = [];
+    sc = bladeScene({ t: 0, foes: [mkAt('normal', 30, 651)] });
+    mountSyn(sc); drawSyn(sc); realField.stop();
+    assert.equal(vibCalls.length, 0, 'normal 怪 vibe.other=0ms → 不应振动');
+    prefs.vibrate = false;
+
+    /* ── (b) 无 armory.js（本沙盒天然）：零 1280 绘制且 reduced=false ── */
+    sc = bladeScene({ t: 0, foes: [mkAt('elite', 60, 661)] });
+    mountSyn(sc);
+    let rec = drawSyn(sc);
+    assert.ok(rec.every(d => d.cw !== 1280), '无 XY.ARMORY 时整帧应零武器图集（1280）绘制');
+    assert.equal(realField.info().blades.reduced, false, '缺 matchMedia 桩时 reduced 应回 false');
+    realField.stop();
+
+    /* ── (c) prefers-reduced-motion ── */
+    global.matchMedia = q => ({ matches: true, media: q, addEventListener() {}, removeEventListener() {} });
+    vibCalls = []; prefs.vibrate = true; installNav();
+    const fin = mkAt('elite', 20, 501), fex = mkAt('elite', 140, 502);
+    const scr = bladeScene({ t: 0, foes: [fin, fex] });
+    mountSyn(scr);
+    const recA = drawSyn(scr);
+    const iA = realField.info(), bA = iA.blades, wA = bA.wheel, frA = iA.foeRings.find(x => x.seq === 501);
+    const angA = inkAngles(recA, wA, 3);
+    scr.t = 1.0;
+    const recB = drawSyn(scr);
+    const wB = realField.info().blades.wheel;
+    const angB = inkAngles(recB, wB, 3);
+    fin.hitUntil = scr.t + 0.09;
+    const recC = drawSyn(scr);
+    const frC = realField.info().foeRings.find(x => x.seq === 501);
+    move(fex, 'elite', 140, 0); scr.t = 1.02; drawSyn(scr);
+    move(fex, 'elite', 140, 4); scr.t = 1.04;
+    drawSyn(scr);
+    const iE = realField.info(), bE = iE.blades;
+    const frEx = iE.foeRings.find(x => x.seq === 502);
+    /* ── (c2) 评审 M2/T2：reduced 三条硬断言（scroll 掠光归零 / preQ=0 使接触弧退回 master 原式 / 本命刀 gloss 恒 .55）──
+     * 同场景做「reduced / 非 reduced」对照，避免只靠单向断言漏过回归。 */
+    const setMM = on => { global.matchMedia = q => ({ matches: !!on, media: q, addEventListener() {}, removeEventListener() {} }); };
+    // 本组内「非 reduced 对照」场景不允许干扰上方 reduced 场景的 vibrate 取证（§19-a 已逐链路覆盖 vibrate）：
+    // 只在对照组内临时关开关，结束即恢复，既有 vibCalls 不变、既有零次断言含义逐字保留。
+    const vibGuard = prefs.vibrate; prefs.vibrate = false;
+    const heroTrailCount = (rec, hs) => hs.reduce((a, h) => {
+      const size = Math.max(BR.heroSizeFloor, h.orbRpx * BR.heroSizeK);
+      return a + rec.filter(d => d.cw === TILE && Math.abs(d.sw - size * 1.25) <= 1e-9 &&
+        Math.abs(d.sh - size * .55) <= 1e-9 && Math.abs(d.alpha - BR.alphaTrail) <= 1e-12).length;
+    }, 0);
+    // ① scroll 掠光：reduced 实发 0 枚（静态接触弧保留）；非 reduced 对照实发 1 枚
+    const mkScroll = () => { const f = mkAt('scroll', 20, 701, 0); return { f, sc: bladeScene({ t: 0, foes: [f], ring: { next: 0.5 } }) }; };
+    setMM(true);
+    let q1 = mkScroll();
+    mountSyn(q1.sc);
+    let recS = drawSyn(q1.sc);
+    let pS = tangentPx(q1.sc, q1.f);
+    const sweepReduced = blitsAt(recS, pS.x, pS.y, pS.rpx * 1.6, pS.rpx * .7, .25, 0xffe08a).length;
+    const arcReducedN = contactArc(LAST_RST, pS.Cx, pS.Cy, pS.Rpx).length;
+    realField.stop();
+    setMM(false);
+    let q2 = mkScroll();
+    mountSyn(q2.sc);
+    let recN = drawSyn(q2.sc);
+    let pN = tangentPx(q2.sc, q2.f);
+    const sweepNormal = blitsAt(recN, pN.x, pN.y, pN.rpx * 1.6, pN.rpx * .7, .25, 0xffe08a).length;
+    assert.equal(sweepNormal, 1, `非 reduced 对照：scroll 贴圈且 hitQ>0 时应恰发 1 枚掠光（实测 ${sweepNormal}，证明本组夹具确实能触发掠光）`);
+    assert.equal(sweepReduced, 0, `reduced：scroll 掠光实发应 0 枚（实测 ${sweepReduced}；field.js:596 首行 bladeReduced 门）`);
+    assert.equal(arcReducedN, 1, 'reduced：scroll 的静态接触弧仍应绘制（只删动态掠光，不删静态反馈）');
+    // ② preQ 归零且接触弧 α 退回 .55+.25·sin(t·9.4)（不含 +.15·preQ）
+    const tE = 0.20, sinE = Math.sin(tE * BR.arcContact.freq);
+    const mkElite = () => { const f = mkAt('elite', 60, 711, 0); return { f, sc: bladeScene({ t: tE, foes: [f], ring: { next: tE + 0.10 } }) }; };
+    setMM(true);
+    let e1 = mkElite();
+    mountSyn(e1.sc);
+    drawSyn(e1.sc);
+    const pE = tangentPx(e1.sc, e1.f);
+    const arcR1 = contactArc(LAST_RST, pE.Cx, pE.Cy, pE.Rpx);
+    const frR1 = realField.info().foeRings.find(x => x.seq === 711);
+    realField.stop();
+    setMM(false);
+    let e2 = mkElite();
+    mountSyn(e2.sc);
+    drawSyn(e2.sc);
+    const pE2 = tangentPx(e2.sc, e2.f);
+    const arcN1 = contactArc(LAST_RST, pE2.Cx, pE2.Cy, pE2.Rpx);
+    const frN1 = realField.info().foeRings.find(x => x.seq === 711);
+    realField.stop();
+    const expArcReduced = Math.min(1, BR.arcContact.base + BR.arcContact.amp * sinE);
+    const expArcNormal = Math.min(1, expArcReduced + BR.arcContact.pre * frN1.preQ);
+    assert.equal(frR1.preQ, 0, `reduced：foeRings[].preQ 应恒 0（实测 ${frR1.preQ}；field.js:902 (touch&&!bladeReduced)?np.preQ:0）`);
+    assert.ok(frN1.preQ > 0, `非 reduced 对照：同相位应 preQ>0（实测 ${frN1.preQ}，证明本组夹具确实能产生预兆）`);
+    assert.equal(arcR1.length, 1, `reduced：接触弧应恰 1 条（实测 ${arcR1.length}）`);
+    assert.ok(Math.abs(arcR1[0].alpha - expArcReduced) <= 1e-9,
+      `reduced：接触弧 α 应退回 master 原式 .55+.25·sin(t·9.4)=${expArcReduced.toFixed(12)}（实测 ${arcR1[0].alpha}，不得含 +.15·preQ）`);
+    assert.ok(Math.abs(arcN1[0].alpha - expArcNormal) <= 1e-9, `非 reduced：接触弧 α 应 .55+.25·sin+.15·preQ=${expArcNormal.toFixed(12)}（实测 ${arcN1[0].alpha}）`);
+    assert.ok(arcR1[0].alpha < arcN1[0].alpha, `reduced 接触弧应严格弱于非 reduced（${arcR1[0].alpha} < ${arcN1[0].alpha}）`);
+    // ③ 本命刀 gloss α 恒 .55（thunder 不闪 / attack 不提亮），取两个不同 t 证明常量
+    for (const tG of [0.20, 0.26]) {
+      setMM(true);
+      const scG = bladeScene({ t: tG, ring: { form: 'thunder', formUntil: 1e9, tickMul: 2, tickUntil: 1e9 } });
+      scG.team.find(x => x.id === 'wukong').attackUntil = 1e9;
+      mountSyn(scG);
+      const recG = drawSyn(scG);
+      const infG = realField.info();
+      realField.stop();
+      for (const h of infG.blades.heroes) {
+        const gs = heroGroups(recG, h);
+        assert.equal(gs.length, h.n, `reduced t=${tG}：${h.id} 仍应解析出 ${h.n} 组三层（ink/body/gloss）`);
+        for (const g of gs) {
+          assert.ok(Math.abs(g.gloss.alpha - BR.alphaGloss) <= 1e-12,
+            `reduced t=${tG}：${h.id}(buff=${h.buff}) gloss α 应恰 ${BR.alphaGloss}（实测 ${g.gloss.alpha}；thunder 不闪/attack 不提亮，field.js:844 的 !bladeReduced 门）`);
+        }
+      }
+      assert.equal(heroTrailCount(recG, infG.blades.heroes), 0,
+        `reduced t=${tG}：本命刀拖尾实发应 0 枚（maxTrail 不占用）`);
+      if (tG === 0.20) {
+        const wuG = infG.blades.heroes.find(h => h.id === 'wukong');
+        const sizeG = Math.max(BR.heroSizeFloor, wuG.orbRpx * BR.heroSizeK);
+        assert.equal(wuG.buff, 'combo', 'reduced 场景 wukong 确实应处于 combo（否则影/刃光归零断言无意义）');
+        assert.equal(recG.filter(d => d.cw === TILE && Math.abs(d.sw - sizeG) <= 1e-9 && Math.abs(d.sh - sizeG) <= 1e-9 &&
+          Math.abs(d.alpha - BR.alphaInk) <= 1e-12 && d.tint === wuG.color).length, 0,
+          'reduced：combo 半相位影应 0 枚（field.js:858 的 !bladeReduced 门）');
+        const g0 = heroGroups(recG, wuG)[0];
+        assert.equal(blitsAt(recG, g0.hx, g0.hy, sizeG * 1.6, sizeG * .6, .5, BR.ct.wukong).length, 0,
+          'reduced：combo 中心刃光应 0 枚（field.js:863 的 !bladeReduced 门）');
+        const tg0 = heroGroups(recG, infG.blades.heroes.find(h => h.id === 'bajie'))[0];
+        assert.equal(blitsAt(recG, tg0.hx, tg0.hy, sizeG, sizeG, .6, 0x9af0ff).length, 0,
+          'reduced：engraveFx 装饰（thunder spark）应 0 枚（field.js:795 首行 bladeReduced 门）');
+      }
+    }
+    prefs.vibrate = vibGuard;
+    console.log('  降级reduced取证(M2)：scroll 掠光 reduced ' + sweepReduced + ' 枚 vs 非 reduced ' + sweepNormal + ' 枚 / 接触弧 α reduced ' + arcR1[0].alpha.toFixed(6) + ' vs 非 reduced ' + arcN1[0].alpha.toFixed(6) + '（preQ ' + frR1.preQ + ' vs ' + frN1.preQ.toFixed(6) + '）/ 本命刀 gloss 恒 ' + BR.alphaGloss + '（thunder+combo+attack 叠加帧、两个 t）/ 本命拖尾 0 枚');
+    setMM(true);   // 回到 reduced，保证下方 DEF-B 口径取证与原来一致
+    realField.stop();
+    delete global.matchMedia;
+    prefs.vibrate = savedPrefs.vibrate === true;
+    const sizeR = bladeSize(wA.rpx, 3);
+    const winR = recA.filter(d => Math.abs(Math.hypot(d.tx - wA.cx, d.ty - wA.cy) - wA.rpx) <= 1e-6);
+    // 先出数，再断言（缺陷断言置末）
+    console.log('  降级(reduced)：reduced=' + bA.reduced + ' / 2 层×' + wA.n + ' 把（ink ' +
+      winR.filter(d => Math.abs(d.sw - sizeR * 1.12) <= 1e-6).length + ' body ' +
+      winR.filter(d => Math.abs(d.sw - sizeR) <= 1e-6).length + ' gloss ' +
+      winR.filter(d => Math.abs(d.sw - sizeR * .72) <= 1e-6).length + '）/ 静止均分角 ' +
+      angA.map(v => +(v * 180 / Math.PI).toFixed(3)).join(',') + ' / trail=' + wA.trail +
+      ' / whiteA=' + frA.whiteA + ' contact=' + frA.contact + ' hitAlive=' + frC.hitAlive.toFixed(4) +
+      ' / vibrate ' + vibCalls.length + ' 次 / 实测 spikes=' + bA.spikes + '、exits=' + bE.exits);
+    assert.equal(bA.reduced, true, 'matchMedia 命中 → blades.reduced 应 true');
+    assert.equal(wA.trail, 0, 'reduced 下 wheel.trail 必须 0（无拖尾/相位刃光）');
+    assert.equal(winR.filter(d => Math.abs(d.sw - sizeR * 1.12) <= 1e-6).length, wA.n, 'reduced 应保留墨影层 n 枚');
+    assert.equal(winR.filter(d => Math.abs(d.sw - sizeR) <= 1e-6).length, wA.n, 'reduced 应保留主色层 n 枚');
+    assert.equal(winR.filter(d => Math.abs(d.sw - sizeR * .72) <= 1e-6).length, 0, 'reduced 下高光层应为 0（2 层/把）');
+    assert.equal(recA.filter(d => Math.abs(d.sw - sizeR * 1.5) <= 1e-6 && Math.abs(d.sh - sizeR * .55) <= 1e-6).length, 0,
+      'reduced 下相位刃光应 0 枚');
+    assert.equal(angA.length, wA.n, 'reduced 刀轮仍应 n 把');
+    for (let k = 0; k < angA.length; k++) {
+      assert.ok(angDiff(angA[k], k * TAU2 / wA.n) <= 1e-12, `reduced 第 ${k} 把应静止在均分角 ${(k * 180 / wA.n).toFixed(3)}°`);
+      assert.ok(angDiff(angA[k], angB[k]) <= 1e-12, `reduced 下 t=0 与 t=1.0 的第 ${k} 把角度应完全一致（静止不转）`);
+    }
+    assert.equal(frA.contact, true, 'reduced 下 contact 仍应计算（静态接触弧保留）');
+    assert.equal(frA.whiteA, 1, 'reduced 下白闪 whiteA 仍应计算（A 段上升沿 = 1）');
+    assert.ok(frC.hitAlive > 0, 'reduced 下 hitAlive 仍应计算');
+    assert.ok(frEx.exitFade > 0, 'reduced 下 D 段数据仍应计算');
+    assert.equal(vibCalls.length, 0, 'reduced-motion 下 navigator.vibrate 应 0 次（vibe 首行 bladeReduced 门禁）');
+    assert.ok(recA.every(d => d.cw !== 1280), 'reduced 帧同样应零 1280 绘制');
+    /* ↓↓↓ 架构「稳定值矩阵」reduced 行：spikes=0 且 exits=0（DEF-B，置于段末使上述取证先输出）↓↓↓ */
+    assert.deepEqual([bA.spikes, bE.exits], [0, 0], '缺陷 DEF-B：reduced-motion 下 blades.spikes / blades.exits 应按架构「稳定值矩阵」reduced 行归零（02-architecture.md:295），实测 spikes=' + bA.spikes + '、exits=' + bE.exits + '（field.js:868-872 与 :874-877 选槽无 bladeReduced 门，:579 照样发射 spark）');
+  } finally {
+    Object.keys(prefs).forEach(k => { if (!(k in savedPrefs)) delete prefs[k]; });
+    Object.assign(prefs, savedPrefs);
+    if (hadNav) global.navigator = nav0; else delete global.navigator;
+    if (mm0) global.matchMedia = mm0; else delete global.matchMedia;
+    XY.Settings = S0;
+    state.level = savedLevel;
+    realField.stop();
+  }
+}
+
+/* ── 20) 确定性：同 t 双 draw 全等 + 帧序列可复现 ── */
+function testBladeDeterminism() {
+  const savedLevel = state.level;
+  state.level = 90;
+  const RR = 24, ASP = 712 / 400, d2r = d => d * Math.PI / 180;
+  const mkAt = (kind, dg, seq) => {
+    const D = RR + XY.foeR(kind);
+    return mkSynFoe(50 + D * Math.cos(d2r(dg)), 50 + D * Math.sin(d2r(dg)) / ASP, kind, seq);
+  };
+  const snap = () => {
+    const i = realField.info();
+    return JSON.stringify({ blades: i.blades, foeRings: i.foeRings, foeViews: i.foeViews, order: i.order });
+  };
+  const runScript = () => {
+    const foes = [mkAt('boss', 20, 701), mkAt('elite', 90, 702), mkAt('normal', 150, 703), mkAt('normal', 210, 704)];
+    const sc = bladeScene({ t: 0.4, ring: { next: 0.48 }, foes });
+    mountSyn(sc);
+    const out = [];
+    for (let k = 0; k < 40; k++) {
+      sc.t += 1 / 60;
+      sc.ring.next = sc.t + (k % 3) * 0.2;
+      for (let i = 0; i < foes.length; i++) {
+        const f = foes[i];
+        const dg = Math.atan2((f.y - 50) * ASP, f.x - 50) * 180 / Math.PI + 3;   // 当前角 +3°（可复现的绕行）
+        const D = RR + XY.foeR(f.kind) + ((k + i * 3) % 7 === 0 ? 4 : 0);
+        f.x = 50 + D * Math.cos(d2r(dg));
+        f.y = 50 + D * Math.sin(d2r(dg)) / ASP;
+      }
+      if (k % 9 === 8) foes[1].hitUntil = sc.t + 0.1;
+      drawSyn(sc);
+      out.push(snap());
+    }
+    realField.stop();
+    return out;
+  };
+  try {
+    // (a) 同一 t 两次 draw：foeRings / blades / order / foeViews 的 JSON 逐字全等
+    const sc = bladeScene({ t: 0.4, ring: { next: 0.48 }, foes: [mkAt('boss', 20, 801), mkAt('elite', 80, 802), mkAt('normal', 140, 803)] });
+    mountSyn(sc);
+    drawSyn(sc);
+    const i1 = realField.info();
+    const s1 = JSON.stringify(i1.foeRings), b1 = JSON.stringify(i1.blades), o1 = JSON.stringify(i1.order), v1 = JSON.stringify(i1.foeViews);
+    drawSyn(sc);
+    const i2 = realField.info();
+    assert.equal(JSON.stringify(i2.foeRings), s1, '同 t 双 draw 的 foeRings JSON 应全等');
+    assert.equal(JSON.stringify(i2.blades), b1, '同 t 双 draw 的 blades JSON 应全等');
+    assert.equal(JSON.stringify(i2.order), o1, '同 t 双 draw 的 order 应全等');
+    assert.equal(JSON.stringify(i2.foeViews), v1, '同 t 双 draw 的 foeViews 应全等（foeViews 字段集必须严格不变）');
+    assert.equal(i2.blades.blits, i1.blades.blits, '同 t 双 draw 的 blits 计数应相同');
+    realField.stop();
+    // (b) 帧序列可复现：两次独立 mount 走同一 40 帧脚本，逐帧快照全等
+    const A = runScript(), B = runScript();
+    assert.equal(A.length, 40, '脚本应产出 40 帧快照');
+    let diff = -1;
+    for (let k = 0; k < 40; k++) if (A[k] !== B[k]) { diff = k; break; }
+    assert.equal(diff, -1, diff < 0 ? '' : `第 ${diff} 帧 blades/foeRings/foeViews/order 快照不一致 ⇒ 刀族含隐藏态`);
+    const uniq = new Set(A).size;
+    assert.ok(uniq > 30, '40 帧快照应确有变化（排除恒定假阳性，实际 ' + uniq + ' 种）');
+    console.log('  确定性：同 t 双 draw 的 foeRings/blades/order/foeViews/blits 全等；40 帧脚本两次独立 mount 逐帧全等（' + uniq + ' 种快照）');
+  } finally { state.level = savedLevel; }
+}
+
+/* ── 21) 容量与预算：100 怪 / 抖动进出 / bladeFx 有界 / touchFx 无泄漏 ── */
+function testBladeCapacity() {
+  const savedLevel = state.level;
+  state.level = 90;
+  const RR = 24, ASP = 712 / 400, d2r = d => d * Math.PI / 180;
+  const foeAt = (kind, dg, seq, pad) => {
+    const D = RR + XY.foeR(kind) + pad;
+    return mkSynFoe(50 + D * Math.cos(d2r(dg)), 50 + D * Math.sin(d2r(dg)) / ASP, kind, seq);
+  };
+  const move = (f, dg, pad) => {
+    const D = RR + XY.foeR(f.kind) + pad;
+    f.x = 50 + D * Math.cos(d2r(dg)); f.y = 50 + D * Math.sin(d2r(dg)) / ASP; return f;
+  };
+  try {
+    // (a) 100 怪全部贴圈 60 帧：预算/数量/字段类型
+    const foes = [];
+    for (let k = 0; k < 100; k++) {
+      const kind = k % 10 === 0 ? 'boss' : k % 5 === 0 ? 'elite' : 'normal';
+      foes.push(foeAt(kind, k * 360 / 100, k + 1, -0.5));
+    }
+    const sc = bladeScene({ t: 0, foes });
+    mountSyn(sc);
+    let mB = 0, mS = 0, mE = 0, mFR = 0, mCount = 0, mEF = 0;
+    for (let k = 0; k < 60; k++) {
+      sc.t += 1 / 60; sc.ring.next = sc.t + (k % 4) * 0.13;
+      drawSyn(sc);
+      const i = realField.info(), b = i.blades;
+      mB = Math.max(mB, b.blits); mS = Math.max(mS, b.spikes); mE = Math.max(mE, b.exits);
+      mFR = Math.max(mFR, i.foeRings.length); mCount = Math.max(mCount, b.count);
+      mEF = Math.max(mEF, i.foeRings.filter(x => x.exitFade > 0).length);
+      assert.ok(i.foeRings.every(x => typeof x.contact === 'boolean' && typeof x.spark === 'boolean' &&
+        x.fake === false && [x.touch, x.impactQ, x.preQ, x.hitAlive, x.whiteA, x.exitFade].every(Number.isFinite)),
+        `第 ${k} 帧 foeRings 新字段应全为有限值/布尔且 fake 恒 false`);
+      assert.ok(b.count <= b.max, `第 ${k} 帧 count 应 ≤max=14（实际 ${b.count}）`);
+      assert.ok(b.spikes <= BR.maxSpikes && b.exits <= BR.maxExit && b.blits <= BR.maxBlits, `第 ${k} 帧三项上限应恒成立`);
+    }
+    const base100 = realField.info().blades.blits;   // 100 怪稳态帧发射数（对照组）
+    assert.equal(mB, BR.maxBlits, '100 怪贴圈时 blits 应恰被截到 58（实测峰值 ' + mB + '）');
+    assert.ok(mS <= BR.maxSpikes, 'spikes 恒 ≤3（实测 ' + mS + '）');
+    assert.ok(mE <= BR.maxExit, 'exits 恒 ≤2（实测 ' + mE + '）');
+    assert.equal(mFR, 100, 'foeRings 应覆盖全部 100 只非 fake 怪（实测 ' + mFR + '）');
+    assert.equal(mCount, 14, '满编总刀数应 = BLADE.max = 14 且不随怪数增长');
+    // (b) 90 帧抖动（进出 + 每 6 帧批量移除 12 只）：无陈旧条目、上限恒定
+    let stale = 0, mEF2 = 0, mB2 = 0, mS2 = 0, mE2 = 0;
+    for (let k = 0; k < 90 && sc.foes.length; k++) {
+      if (k % 6 === 5) sc.foes = sc.foes.slice(0, sc.foes.length - 12);
+      sc.t += 1 / 60;
+      for (let i = 0; i < sc.foes.length; i++) move(sc.foes[i], (i * 37 + k * 11) % 360, (k + i) % 4 === 0 ? 4 : 0);
+      drawSyn(sc);
+      const i2 = realField.info();
+      const live = new Set(sc.foes.map(ff => ff.seq));
+      if (i2.foeRings.some(x => !live.has(x.seq))) stale++;
+      mEF2 = Math.max(mEF2, i2.foeRings.filter(x => x.exitFade > 0).length);
+      mB2 = Math.max(mB2, i2.blades.blits); mS2 = Math.max(mS2, i2.blades.spikes); mE2 = Math.max(mE2, i2.blades.exits);
+      assert.ok(i2.blades.blits <= BR.maxBlits, '抖动帧 blits 应 ≤58');
+      assert.ok(i2.blades.spikes <= BR.maxSpikes, '抖动帧 spikes 应 ≤3');
+      assert.ok(i2.blades.exits <= BR.maxExit, '抖动帧 exits 应 ≤2');
+      assert.ok(i2.blades.count <= i2.blades.max, '抖动帧 count 应 ≤14');
+      // bladeFx 规模有界的黑盒代理：foeRings 条目 ≤ 在场怪数 + maxExit
+      assert.ok(i2.foeRings.length <= live.size + BR.maxExit, 'foeRings 条目数应 ≤ 在场怪数 + maxExit');
+    }
+    assert.equal(stale, 0, '不应出现「已移除怪仍留在 foeRings」的陈旧帧');
+    // (c) 清空后回到基础帧成本（无残留交击/残光）
+    const base = base100;
+    sc.foes = []; sc.t += 1 / 60; drawSyn(sc);
+    let i3 = realField.info();
+    assert.equal(i3.foeRings.length, 0, '清空怪后 foeRings 应空');
+    assert.equal(i3.blades.spikes, 0, '清空怪后 spikes 应 0');
+    assert.equal(i3.blades.exits, 0, '清空怪后 exits 应 0（bladeFx 无残留条目）');
+    sc.t += 1 / 60; drawSyn(sc);
+    i3 = realField.info();
+    assert.ok(i3.blades.blits < base, '空场帧应显著低于 100 怪帧的发射数（' + base + '→' + i3.blades.blits + '）');
+    realField.stop();
+    assert.equal(realField.info(), null, 'stop 后 info() 应整体 null（含 blades/foeRings；touchFx/bladeFx 已 clear）');
+    // (d) 重挂同场景 ⇒ 上升沿与预算计数可复现（无跨 mount 泄漏）
+    const f1 = foeAt('normal', 30, 901, 4);
+    const sc2 = bladeScene({ t: 0, foes: [f1] });
+    mountSyn(sc2); drawSyn(sc2);
+    const bFirst = realField.info().blades.blits;
+    assert.equal(realField.info().blades.spikes, 0, '首帧圈外怪不占槽');
+    move(f1, 30, 0); drawSyn(sc2);
+    const i4 = realField.info().blades;
+    assert.equal(i4.spikes, 1, '重挂后同 seq 怪再进入应重新占 1 槽（bladeFx 未跨 mount 泄漏）');
+    assert.equal(i4.blits, bFirst + 2, '重挂后同帧发射增量应仍为 2（与 §17 A 段同式）');
+    drawSyn(sc2);
+    assert.equal(realField.info().blades.blits, i4.blits, '同帧重画 blits 应稳定（预算每 draw 复位）');
+    realField.stop();
+    /* ── (e) 评审 m3/T2-4：blades.count 三段式口径（wheel===null 不计刀轮 / enabled=false 回 tier 基线 / 缺 State → level 1） ── */
+    const WSIZE = bladeSize(96, 3);                       // Rpx=24×400/100=96，Lv90 → tier3 ks=.28 → size=26.88
+    const wheelInkCount = rec => rec.filter(d => d.tint === BR.ink && Math.abs(d.sw - WSIZE * 1.12) <= 1e-9).length;
+    // e1：ringC/ringR 齐备但 s.ring 缺失 → ringLayer 早退 → wheel 必须 null 且 count 只计本命
+    const scN = bladeScene({ t: 0.2, ring: { next: null }, foes: [] });
+    mountSyn(scN);
+    const recW = drawSyn(scN);
+    const bW = realField.info().blades;
+    assert.equal(wheelInkCount(recW), BR.tiers[2], `e1 前提：有 s.ring 帧应确实绘出 tier3 的 ${BR.tiers[2]} 把刀轮墨影层（实测 ${wheelInkCount(recW)}）`);
+    assert.ok(bW.wheel && bW.count === BR.tiers[2] + 8, `e1 前提：有 ring 帧 count 应 = 刀轮 6 + 本命 8 = 14（实测 ${bW.count}）`);
+    scN.ring = null; scN.t = 0.3;
+    const recX = drawSyn(scN);
+    const bX = realField.info().blades;
+    const sumHX = bX.heroes.reduce((a, h) => a + h.n, 0);
+    assert.equal(bX.enabled, true, 'e1：ringC/ringR 齐备 → enabled 应 true（仅 s.ring 缺失）');
+    assert.equal(bX.wheel, null, `e1：本帧 ringLayer 早退 → wheel 必须 null（实测 ${JSON.stringify(bX.wheel)}）`);
+    assert.equal(wheelInkCount(recX), 0, `e1：整帧应零刀轮墨影层绘制（ringLayer 早退的直接绘制证据，实测 ${wheelInkCount(recX)}）`);
+    assert.equal(bX.count, sumHX, `e1：count 应只计本命 Σheroes[].n=${sumHX}，不得计入已不存在的刀轮（实测 ${bX.count}；契约 line 268/270）`);
+    assert.ok(bX.blits <= BR.maxBlits, `e1：blits 仍 ≤58（实测 ${bX.blits}）`);
+    assert.ok(bX.blits > 0, `e1：本命刀仍应照常发射（实测 ${bX.blits}）`);
+    realField.stop();
+    // e2：无 ringC → enabled=false → count 回 tier 基线、刀族零发射
+    const scY = bladeScene({ t: 0.2, foes: [] });
+    mountSyn(scY);
+    scY.ringC = null; scY.t = 0.3;
+    drawSyn(scY);
+    const bY = realField.info().blades;
+    assert.equal(bY.enabled, false, 'e2：缺 ringC → enabled 应 false');
+    assert.equal(bY.wheel, null, 'e2：无 ring → wheel 应 null');
+    assert.equal(bY.count, BR.tiers[bY.tier - 1], `e2：enabled=false 时 count 应回 tier 基线 ${BR.tiers[bY.tier - 1]}（实测 ${bY.count}）`);
+    assert.equal(bY.blits, 0, 'e2：无 ring → 刀族零发射');
+    assert.ok(bY.heroes.every(h => h.n === 0 && h.orbRpx === 0 && h.buff === null), 'e2：heroes 应回退 idle 4 项（n/orbRpx/buff = 0/0/null）');
+    realField.stop();
+    // e3：契约 line 294「无 ring 稳定值」逐键复现（Lv20 → tier1 → count=4）
+    state.level = 20;
+    const scZ = bladeScene({ t: 0.3, foes: [] });
+    scZ.ringC = null;
+    mountSyn(scZ); drawSyn(scZ);
+    const bZ = realField.info().blades;
+    assert.deepEqual([bZ.enabled, bZ.reduced, bZ.level, bZ.tier, bZ.wheel, bZ.count, bZ.max, bZ.spikes, bZ.exits, bZ.blits],
+      [false, false, 20, 1, null, 4, 14, 0, 0, 0], `无 ring 稳定值矩阵应逐键成立（实测 ${JSON.stringify(bZ)}）`);
+    assert.equal(bZ.heroes.length, 4, 'e3：heroes 仍应 4 项');
+    assert.ok(bZ.heroes.every(h => h.orbRpx === 0 && h.buff === null && h.ring === null), 'e3：无 ring 时 heroes 每项 orbRpx/buff/ring 应回退 0/null/null');
+    realField.stop();
+    // e4：契约 line 296 缺 XY.State → level=1、tier=1、wheel.n=4（count = 4+8）
+    state.level = 90;
+    const savedState = XY.State;
+    XY.State = {};
+    const scQ = bladeScene({ t: 0.2, ring: { next: null }, foes: [] });
+    mountSyn(scQ); drawSyn(scQ);
+    const bQ = realField.info().blades;
+    XY.State = savedState;
+    assert.deepEqual([bQ.level, bQ.tier, bQ.wheel && bQ.wheel.n, bQ.count],
+      [1, 1, BR.tiers[0], BR.tiers[0] + 8], `缺 XY.State → level=1/tier=1/wheel.n=4/count=12（实测 ${JSON.stringify([bQ.level, bQ.tier, bQ.wheel && bQ.wheel.n, bQ.count])}）`);
+    realField.stop();
+    // e5：等级档边界 1/25/26/50/51/120 的 tier/wheel.n/count 逐行吻合（count = 刀轮 + 本命 8）
+    for (const row of [[1, 4], [25, 4], [26, 5], [50, 5], [51, 6], [120, 6]]) {
+      state.level = row[0];
+      const scB = bladeScene({ t: 0.2, ring: { next: null }, foes: [] });
+      mountSyn(scB); drawSyn(scB);
+      const bB = realField.info().blades;
+      realField.stop();
+      assert.deepEqual([bB.level, bB.tier, bB.wheel.n, bB.count], [row[0], tierOf(row[0]), row[1], row[1] + 8],
+        `e5：Lv${row[0]} 的 level/tier/wheel.n/count 应逐项吻合（实测 ${JSON.stringify([bB.level, bB.tier, bB.wheel.n, bB.count])}）`);
+      assert.ok(bB.blits <= BR.maxBlits, `e5：Lv${row[0]} blits 应 ≤58（实测 ${bB.blits}）`);
+      assert.ok(bB.count <= bB.max, `e5：Lv${row[0]} count 应 ≤max=14（实测 ${bB.count}）`);
+    }
+    state.level = 90;
+    console.log('  容量：100 怪贴圈 60 帧 blits 峰值 ' + mB + '（恰截 58）/spikes ' + mS + '/exits ' + mE + '/foeRings ' + mFR + '/count ' + mCount + '(=max)/exitFade>0 峰值 ' + mEF + '；90 帧抖动（移出 12×15 批）陈旧帧 ' + stale + '、峰值 blits/spikes/exits=' + mB2 + '/' + mS2 + '/' + mE2 + '；空场回落 ' + base + '→' + i3.blades.blits + '；重挂上升沿槽位可复现；count 三段式 e1 wheel=null → count=' + sumHX + '（不计刀轮）/e2 无 ringC → count=' + bY.count + '/e3 Lv20 稳定值 count=4/e4 缺 State → count=' + bQ.count);
+  } finally { state.level = savedLevel; realField.stop(); }
+}
+
 testJitter();
 testHardWall();
 testHitThrottle();
@@ -1624,5 +3006,34 @@ testCapacity();
 testVisualViews();
 testRingDing();
 testFormationGeometry();
+
+/* 刀轮新增 7 段：逐段独立执行并聚合失败（不弱化任何断言：每段全部断言照常执行，
+ * 失败段落记录后仍 process.exitCode=1 并抛错，既有 14 段的失败依旧首错即停）。 */
+const bladeSegs = [
+  ['§15 刀轮契约', testBladeContract],
+  ['§16 附魔判据', testBladeBuffs],
+  ['§17 碰撞四态', testBladeCollision],
+  ['§18 交击限流', testBladeThrottle],
+  ['§19 降级与振动', testBladeDegrade],
+  ['§20 确定性', testBladeDeterminism],
+  ['§21 容量与预算', testBladeCapacity]
+];
+const bladeFails = [];
+for (const [name, fn] of bladeSegs) {
+  try {
+    fn();
+  } catch (e) {
+    if (!e || e.code !== 'ERR_ASSERTION') throw e;      // 沙盒崩溃/非断言错误照常抛出
+    bladeFails.push(name + ' → ' + String(e.message).split('\n')[0]);
+    console.log('  ✗ ' + name + ' 断言失败：' + String(e.message).split('\n')[0]);
+    if (process.env.RING_VERBOSE) console.log(e.message);
+  }
+}
 XY.Battle.stop();
-console.log('ring-test OK: 抖动/硬墙/圈伤/节流/参数/贴圈/分离/坡道到期/短画布/节拍/容量/视觉居中/叮噹声/四阵几何与影袭锁存 全通过');
+if (bladeFails.length) {
+  console.log('ring-test FAILED: 既有 14 段全通过；刀轮新增 7 段 ' + (7 - bladeFails.length) + '/7 通过、' +
+    bladeFails.length + ' 段失败：\n  - ' + bladeFails.join('\n  - '));
+  process.exitCode = 1;
+  throw new Error('blade segments failed: ' + bladeFails.length);
+}
+console.log('ring-test OK: 21 段全通过 —— 抖动/硬墙/圈伤/节流/参数/贴圈/分离/坡道到期/短画布/节拍/容量/视觉居中/叮噹声/四阵几何与影袭锁存 + 刀轮契约/附魔/碰撞/限流/降级/确定性/容量');
