@@ -423,6 +423,21 @@ _THEME_FINGERPRINT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skil
   return out;
 })"""
 
+# DEF-2 正向断言专用（S5 新增）：读 ready 态的 animation-* computed 值。
+# 沿用 _THEME_FINGERPRINT_JS 的「临时改类名 → 读 → 复原」纪律，因此不依赖真实战斗时序
+# （不需要槽位真的处于 ready），只要 bt-sk-ready 类名在，常规/主题 ready 规则就会命中，
+# animationName / animationDuration / animationIterationCount 可确定性取到；kept 自证零残留。
+_READY_ANIM_JS = r"""() => Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
+  const keep = b.className;
+  b.className = 'bt-skill has-ico bt-sk-ready';
+  const c = getComputedStyle(b);
+  const out = { id: b.dataset.id, theme: document.body.dataset.skillTheme,
+    name: c.animationName, dur: c.animationDuration, iter: c.animationIterationCount };
+  b.className = keep;
+  out.kept = b.className === keep;
+  return out;
+})"""
+
 # 三主题下战斗底栏布局守门（S4 新增）：页面根无横向溢出，.bt-dots/.bt-controls/.bt-forms 均未被挤压。
 _LAYOUT_JS = r"""() => {
   const de = document.documentElement;
@@ -1521,7 +1536,7 @@ def battle_ring(h):
     h.expect_in("集火·", picked, "2D 视觉中心点击可集火选中")
 
 
-@case("battle_skill_themes", "battle_full", "三主题战斗图标 src 硬枚举 / 四态指纹主题内与跨主题互异 / 静止无逐帧 churn / 390×844与390×640 底栏不被挤压", timeout=25000)
+@case("battle_skill_themes", "battle_full", "三主题战斗图标 src 硬枚举 / 四态指纹主题内与跨主题互异 / 静止无逐帧 churn / 390×844与390×640 底栏不被挤压 / ready 脉冲开关两侧（DEF-2）", timeout=25000)
 def battle_skill_themes(h):
     """S4：证明 XY.SkillIcon 主题维度在真实战斗中端到端生效（src 按主题目录拼接）、
     三套主题四态 CSS 指纹各自互异且不互相污染，battle.js 本轮零改动仍无逐帧 churn，
@@ -1603,3 +1618,48 @@ def battle_skill_themes(h):
         "churn 观察器阳性对照：主动写一次 data-f 应被记录（快照 %r）" % (ctl,),
     )
     h.click("do:resume", settle=0.08)
+
+    # ── S5 追加（DEF-2 正向断言）：ready 呼吸脉冲的「开 / 关」两侧均必须被锁住 ──────────
+    # R1 缺陷 DEF-2 的成因是 B/C 在**常规**规则里直接写 animation:none（脉冲丢失），
+    # 而既有 S8 静态契约（skill-test.js:242）只断「文件末尾 reduce 块含
+    # button.bt-sk-ready{animation:none}」子串，无法区分常规块与 reduce 块 ——
+    # 同类退化无人拦截。本段用真实浏览器 computed 兜住，两侧同时锁定：
+    #   非 reduce：ink=skReadyRing、dunhuang/glaze=skReadyRingTheme，且 2.4s / infinite（真脉冲）
+    #   reduce  ：三主题 animationName 必须仍为 none（AC-10 减弱动效不吃回归）
+    # harness context 固定 reduced_motion="reduce"（harness.py:277），故用 page.emulate_media
+    # 在**同一页**内切媒体取非 reduce 态：不另开 context（避免 fixture / init_script 重放
+    # 与断言计数口径分裂），读完立即切回 reduce，保持本用例既有观测与截图口径不变。
+    # 本块零点击（step 不增）；_READY_ANIM_JS 自行复原 className，对后续无残留。
+    _skills_visible(h)
+    _ANIM_WANT = {"ink": "skReadyRing", "dunhuang": "skReadyRingTheme", "glaze": "skReadyRingTheme"}
+    _THEMES3 = ("ink", "dunhuang", "glaze")
+    anim_open = {}
+    for tname in _THEMES3:
+        h.js("(t) => XY.SkillIcon.setTheme(t)", tname)
+        h.page.emulate_media(reduced_motion="no-preference")
+        h.page.wait_for_timeout(40)
+        anim_open[tname] = h.js(_READY_ANIM_JS)
+    h.page.emulate_media(reduced_motion="reduce")
+    h.page.wait_for_timeout(40)
+    anim_shut = {}
+    for tname in _THEMES3:
+        h.js("(t) => XY.SkillIcon.setTheme(t)", tname)
+        anim_shut[tname] = h.js(_READY_ANIM_JS)
+    for tname in _THEMES3:
+        rows = anim_open[tname]
+        h.expect_eq(len(rows), 3, "%s 非 reduce ready 动画可逐槽读取（三槽）" % tname)
+        h.expect_eq([r["name"] for r in rows], [_ANIM_WANT[tname]] * 3,
+                    "%s 非 reduce 下 ready animationName 应为 %s（实测 %r）" % (
+                        tname, _ANIM_WANT[tname], [r["name"] for r in rows]))
+        h.expect_eq([r["dur"] for r in rows], ["2.4s"] * 3,
+                    "%s 非 reduce ready 脉冲时长应沿用 A 套 2.4s（实测 %r）" % (
+                        tname, [r["dur"] for r in rows]))
+        h.expect_eq([r["iter"] for r in rows], ["infinite"] * 3,
+                    "%s 非 reduce ready 应为无限循环脉冲（实测 %r）" % (
+                        tname, [r["iter"] for r in rows]))
+        h.expect_eq([r["kept"] for r in rows], [True] * 3,
+                    "%s ready 动画采样后 className 完全复原" % tname)
+        h.expect_eq([r["name"] for r in anim_shut[tname]], ["none"] * 3,
+                    "%s reduce 下 ready animationName 必须为 none（AC-10，实测 %r）" % (
+                        tname, [r["name"] for r in anim_shut[tname]]))
+    h.js("() => XY.SkillIcon.setTheme('ink')")
