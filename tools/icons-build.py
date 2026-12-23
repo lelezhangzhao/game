@@ -30,7 +30,14 @@ LEGACY_Q = 86
 SMALL_Q = 80
 
 # 技能十式：在用 12 枚（IDS12），构建时优先取 ink/ 子目录水墨 PNG 满幅输出；
-# 休眠 28 枚在精绘后回补名单即可走旧 tile 路径（见 SKILL_DORMANT）。
+# 休眠 28 枚精绘后可回补进 SKILL 走旧 tile 路径（见 SKILL_DORMANT），但回补不是无前提动作：
+#   1) 只回补名单而不补 ink/ 母版时，`--skills` 会向 demo/assets/skills/ 一次写 40 枚，
+#      且新 28 枚落到 SKILL_SIZE=128、旧 12 枚仍是 SKILL_INK_SIZE=192 → 混尺寸目录（12@192 + 28@128）。
+#   2) 40 枚直接打破 tools/skill-test.js 的「demo/assets/skills 恰 12 枚 .webp」与文件名集合==IDS 断言，
+#      并连带 tools/icon-test.js 的资源清单与总体积预算（<384KB）。
+#      旧 tile 路径的裁切/品质口径（128/q78/crop .84）也与水墨 192/q78/crop 1.0 不一致。
+#   3) 回补必须同一次改动内同步：28 枚 ink/ 水墨母版（保持单一尺寸）、demo/js/skill-icons.js 的 SI.IDS
+#      与绘制映射、skill-test.js 的 IDS12/枚数断言、icon-test.js 清单与体积预算、相关 wiki 台账。
 SKILL = [
     'chongxiao', 'dasheng', 'ganlu', 'hengsao', 'hushen', 'jiuchi',
     'jindou', 'juanlian', 'liusha', 'pudu', 'tianpeng', 'xingyu'
