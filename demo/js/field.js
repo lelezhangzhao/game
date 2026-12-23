@@ -414,6 +414,7 @@ XY.Field = (function () {
       octx=over.getContext('2d');
     }
     paintWeapons();
+    bladeReduced=reduceMotion(); warmBladeTints();
     if (window.ResizeObserver) {
       observer=new ResizeObserver(()=>{ if(state) draw(state); }); observer.observe(host);
     }
@@ -435,6 +436,7 @@ XY.Field = (function () {
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
     under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null; lastViews=[];
     width=height=0; ghostRpx=0; touchFx.clear();
+    bLeft=0; vibeAt=-9; bladeReduced=false; lastBlades=null; bladeFx.clear(); bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0}; bladeWheelInfo=null; bladeHeroInfo=null;
     watlas=wframes=wbase=wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
 
@@ -535,41 +537,49 @@ XY.Field = (function () {
       }
     }
   }
-  // 血圈=碰撞圆：圆心用逻辑点 p.gx/p.gy，描边外沿=p.rpx（rg+lw/2）。
+  // 血圈=碰撞圆：圆心用逻辑点 p.gx/p.gy，描边外沿=p.rpx（rg+lw/2）；命中/进入时叠加白晕白描（whiteA 衰减）。
   function drawFoeArc(c,u,p,t) {
     if(!c) return;
     const pct=clamp(u.hp/(u.max||u.hp)), rg=Math.max(2,p.rpx-p.lw/2), lw=p.lw;
     const col=({boss:'#ff4d6d',elite:'#ff8a3d',healer:'#5ad8a2',armor:'#8fb3c4',resist:'#a99bff',flying:'#49ccde'}[u.kind])||'#ffb36b';
+    const e=bladeFx.get(p.seq), whiteA=e?e.whiteA:0;
     c.save();
     c.lineWidth=lw;
     c.globalAlpha=.78; c.strokeStyle='rgba(41,21,42,.78)';
     c.beginPath(); c.arc(p.gx,p.gy,rg,0,TAU); c.stroke();
+    if(whiteA>0){
+      c.globalAlpha=.55+.20*whiteA; c.strokeStyle='#ffffff';
+      c.lineWidth=lw*((u.kind==='boss'?.8:u.kind==='elite'?.75:.5)+.5);
+      c.beginPath(); c.arc(p.gx,p.gy,rg,0,TAU); c.stroke();
+    }
     if(pct>0){
       const hit=u.hitUntil>t;
-      c.globalAlpha=hit?.55:.92; c.strokeStyle=hit?'#ffffff':col;
+      c.globalAlpha=hit?.55:whiteA>0?.55+.20*whiteA:.92; c.strokeStyle=hit?'#ffffff':col;
+      c.lineWidth=lw;
       c.beginPath(); c.arc(p.gx,p.gy,rg,-Math.PI/2,-Math.PI/2+TAU*pct); c.stroke();
     }
     c.restore();
   }
-  // 接触反馈（over 层）：接触弧 + 接触点 spark + 上升沿 0.32s 涟漪；判定与 battle.ringTick 同源，复用既有帧。
+  // 接触反馈（over 层）：B 段呼吸弧 + A 段交击 spark/刃光 + C 段 elite×1.3/boss 扩散环 + D 段残光；判定与 contactPlan 同源，全部走 blitB 预算。
   function contactFx(c,p,u,s,t) {
     const C=s.ringC, Rpx=s.ringR*width/100, Cx=C.x*width/100, Cy=C.y*height/100;
-    const dist=Math.hypot(u.x-C.x,(u.y-C.y)*(s.aspect||height/width));
-    if(!(dist<=s.ringR+foeR(u.kind)+1e-6)){ touchFx.delete(p.seq); return; }
-    const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.hypot(dx,dy), ang=Math.atan2(dy,dx);
+    const e=bladeFx.get(p.seq);
+    if(!e || !e.touch) { touchFx.delete(p.seq); return; }
+    const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.max(1,Math.hypot(dx,dy)), ang=Math.atan2(dy,dx);
     const span=Math.max(.12,Math.min(.42,p.rpx/Math.max(1,Rpx)*2.2));
     const col=u.kind==='boss'?'#ff4d6d':u.kind==='elite'?'#ff8a3d':'#ffd27a';
     c.save();
     c.lineWidth=Math.max(2,p.rpx*.14); c.strokeStyle=col;
-    c.globalAlpha=.55+.25*Math.sin(t*9.4);
+    c.globalAlpha=Math.min(1,.55+.25*Math.sin(t*9.4)+.15*e.preQ);
     c.beginPath(); c.arc(Cx,Cy,Rpx,ang-span,ang+span); c.stroke();
     c.restore();
-    const k=Math.max(1,dPx), Tx=Cx+dx/k*Rpx, Ty=Cy+dy/k*Rpx;
-    blit('spark',Tx,Ty,p.rpx*.9,p.rpx*.9,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
-    let t0=touchFx.get(p.seq);
-    if(t0===undefined){ t0=t; touchFx.set(p.seq,t); }
-    const q=(t-t0)/.32;
-    if(q<1){ const sz=p.rpx*(1.2+.6*q); blit('seal',Tx,Ty,sz,sz,(1-q)*.5,t*1.6,0xffe9a0); }
+    const Tx=Cx+dx/dPx*Rpx, Ty=Cy+dy/dPx*Rpx;
+    if(u.kind==='scroll') { if(e.scrollSweep) blitB('bladeArc',Tx,Ty,p.rpx*1.6,p.rpx*.7,.25,ang,0xffe08a); return; }
+    const scale=(1+.3*Math.max(e.impactQ,e.preQ))*(u.kind==='elite'?1.3:1);
+    if(e.spark) blitB('spark',Tx,Ty,p.rpx*.9*scale,p.rpx*.9*scale,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
+    if(e.impactQ>0) blitB('bladeArc',Tx,Ty,p.rpx*1.9,p.rpx*.7,.25+.35*e.impactQ,ang,0xfff3c4);
+    if(u.kind==='boss' && e.hitQ>0 && bladeStat.bossRing<BLADE.maxBossRing && blitB('seal',Tx,Ty,p.rpx*(1+(1-e.hitQ)*2.2),p.rpx*(1+(1-e.hitQ)*2.2),.5*e.hitQ,t*1.6,0xffe9a0)) bladeStat.bossRing++;
+    if(e.drawExit) blitB('bladeArc',Tx,Ty,p.rpx*1.7,p.rpx*.65,.5*e.exitFade,ang,0xffe08a);
   }
 
   // ---------- 兵典 100 式：武器图集 + 护法刀轮 + 敌方兵械环（纯表现，wOn=false 时全路径回退） ----------
@@ -725,6 +735,169 @@ XY.Field = (function () {
       blitB('bladeArc',cx+Math.cos(th1)*rc*BLADE.arcR,cy+Math.sin(th1)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th1+Math.PI/2,col);
     }
     bladeWheelInfo={n,frame,ti:ti+1,rpx:rc,cx,cy,color:col,trail,phase:np.phase};
+  }
+  // 附魔→圈侧驱动字段名（info 用）。
+  function ringOfEng(e) {
+    return e==='light'||e==='dash'||e==='thunder'||e==='water'||e==='circle' ? 'form'
+      : e==='heal'||e==='pudu' ? 'rAdd'
+      : e==='barrier'||e==='taunt' ? 'guard'
+      : e==='combo' ? 'tickMul' : e==='rush' ? 'edges' : e==='bombard' ? 'bursts' : e==='reflect' ? 'hero' : null;
+  }
+  // 12 技能附魔判据（只读 battle 态，每英雄短路取最高优先级）。
+  function engraveOf(s,u,t) {
+    const r=s.ring; if(!r) return null;
+    const B=(typeof XY!=='undefined'&&XY&&XY.BALANCE&&XY.BALANCE.ring)||{};
+    const r0=(B.r0)||24, ed=r.edges||{};
+    if(u.id==='tang') {
+      if(r.form==='light'&&r.formUntil>t) return 'light';
+      if(r.rUntil>t && (r.rAdd||0) >= r0*.30-1e-6) return 'heal';
+      if(r.rUntil>t && (r.rAdd||0) >= r0*.20-1e-6) return 'pudu';
+      if(r.guard==='bell'&&r.guardUntil>t) return 'barrier';
+      return null;
+    }
+    if(u.id==='wukong') {
+      if(r.tickUntil>t && (r.tickMul||1)>1) return 'combo';
+      if(r.form==='spike'&&r.formUntil>t&&ed.slow&&ed.slow.until>t) return 'rush';
+      if(r.form==='spike'&&r.formUntil>t) return 'dash';
+      return null;
+    }
+    if(u.id==='bajie') {
+      if(r.form==='thunder'&&r.formUntil>t) return 'thunder';
+      if(r.form==='water'&&r.bursts&&r.bursts.length&&r.bursts.some(b=>b.at>t)) return 'bombard';
+      if(r.form==='water'&&r.formUntil>t) return 'water';
+      return null;
+    }
+    if(u.id==='sha') {
+      if((u.reflectUntil||0)>t) return 'reflect';
+      if(r.guard==='sand'&&r.guardUntil>t) return 'taunt';
+      if(r.form==='spike'&&r.formUntil>t) return 'circle';
+      return null;
+    }
+    return null;
+  }
+  // 附魔额外装饰（走 blitB 预算；armory-test 满编帧 form 无/无 buff → 不触发）。
+  function engraveFx(id,eng,hx,hy,size,t) {
+    if(!eng || bladeReduced) return;
+    const ang=t*3;
+    if(id==='tang') {
+      if(eng==='light') blitB('falun',hx,hy,size*2.4,size*2.4,.8,-t*1.4,RING_FCOLOR.light);
+      else if(eng==='heal') blitB('lotus',hx-size*1.2,hy,size*1.1,size*1.1,.7,0,0xfff3c4);
+      else if(eng==='pudu') blitB('star',hx,hy-size*2,size*1.2,size*1.2,.7,t*1.4,0xffd45e);
+      else if(eng==='barrier') blitB('bell',hx,hy,size*2.6,size*2.6,.6,0,0xffd166);
+    } else if(id==='wukong') {
+      if(eng==='combo') blitB('bladeMoon',hx,hy,size,size,.35,ang+Math.PI/2,0xffc24d);
+      else if(eng==='dash'||eng==='rush') blitB('bladeArc',hx,hy,size*1.6,size*.6,.5,ang,0xff9a3c);
+    } else if(id==='bajie') {
+      if(eng==='thunder') blitB('spark',hx,hy,size*1.6,size*1.6,.6,t*6,0x9af0ff);
+      else if(eng==='bombard'||eng==='water') blitB('bladeArc',hx,hy,size*1.7,size*.6,.5,ang,0x43deff);
+    } else if(id==='sha') {
+      if(eng==='reflect') blitB('mingFlame',hx,hy,size*2.6,size*2.6,.6,t*1.2,0xffd166);
+      else if(eng==='taunt') blitB('sandSwirl',hx,hy,size*2.4,size*1.2,.6,t*2,0xc68d4a);
+      else if(eng==='circle') blitB('staff',hx,hy,size*2.2,size*2.2,.4,ang,0xffffff);
+    }
+  }
+  // 四人本命飞刀（8 把）：轨道绕人、y 压扁 0.55、3 层 + 每把 1 拖尾；阵亡不绘；施法闪提亮。
+  function heroBlades(s,units,t) {
+    const Rpx=s.ringR*width/100, order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes, out=[];
+    for(let idx=0;idx<order.length;idx++) {
+      const id=order[idx], h=BLADE.heroes[id];
+      if(!h) continue;
+      const p=units.find(q=>q.ally && q.u && q.u.id===id);
+      const alive=!!(p && p.u.hp>0);
+      const eng=alive?engraveOf(s,p.u,t):null;
+      const n=alive?h.n:0;
+      const orbRpx=alive?Math.min(p.d*h.korb, Rpx*BLADE.orbCap)*(eng==='barrier'?1.15:eng==='water'?1.08:1):0;
+      const orbR=(width&&alive)?orbRpx/(width/100):0;
+      if(alive) {
+        const hx=p.cx, hy=p.cy + p.d*BLADE.yOff;
+        const attack=Math.min(1,Math.max(0,((p.u.attackUntil||0)-t)/.24));
+        const buffMul = eng==='rush'?.5:eng==='dash'||eng==='bombard'?.25:0;
+        const size=Math.max(10,orbRpx*.42), bodyCol=eng==='taunt'?0xc68d4a:h.c1;
+        for(let k=0;k<n;k++) {
+          const th=h.dir*TAU*h.rev*t + idx*TAU/4 + k*TAU/n;
+          const px=hx+Math.cos(th)*orbRpx, py=hy+Math.sin(th)*orbRpx*BLADE.squash, ang=th+Math.PI/2;
+          blitB(h.frame,px,py,size*1.12,size*1.12,BLADE.alphaInk,ang,BLADE.ink);
+          blitB(h.frame,px,py,size,size,BLADE.alphaBody,ang,bodyCol);
+          blitB(h.frame,px,py,size*.72,size*.72,Math.min(1,BLADE.alphaGloss+(eng==='thunder'?.35*Math.abs(Math.sin(t*50)):0)+.35*attack),ang,h.c2);
+          if(!bladeReduced && bladeStat.trails<BLADE.maxTrail && blitB('bladeArc',px,py,size*1.25,size*.55,BLADE.alphaTrail,ang-h.dir*h.trail*(1+buffMul),h.ct)) bladeStat.trails++;
+        }
+        engraveFx(id,eng,hx,hy,size,t);
+      }
+      out.push({id,n,frame:h.frame,orbR,orbRpx,rev:h.rev,dir:h.dir,color:eng==='taunt'?0xc68d4a:h.c1,buff:eng,ring:ringOfEng(eng)});
+    }
+    bladeHeroInfo=out;
+  }
+  // 振动（Node 安全）：reduced / 无 Settings / 未开启 vibrate / 静音 / 无 navigator → 0 次调用。
+  function vibe(ms) {
+    try {
+      if (bladeReduced || !(ms>0)) return;
+      const g=(typeof XY!=='undefined'&&XY&&XY.Settings&&XY.Settings.get)?XY.Settings.get():null;
+      if(!g || g.vibrate!==true) return;
+      if(g.sound===false) return;
+      if(typeof navigator==='undefined' || !navigator.vibrate) return;
+      navigator.vibrate([ms]);
+    } catch (e) {}
+  }
+  function sweepTouch(live) {
+    for(const [seq,e] of bladeFx) if(!live.has(seq) || (!e.touch && e.exitFade<=0)) bladeFx.delete(seq);
+  }
+  // 接触判定与限流（两遍法：先判定/选槽，再绘制；fake 完全跳过、scroll 仅掠光不占槽）。
+  function contactPlan(s,units,t) {
+    const tk=tkOf(), np=nextPhase(s,tk), live=new Set(), cand=[];
+    for(const p of units) {
+      const u=p.u;
+      if(p.ally || u.fake) continue;
+      live.add(p.seq);
+      let e=bladeFx.get(p.seq); if(!e) { e={a0:-9,exit0:-9,prev:false}; bladeFx.set(p.seq,e); }
+      e.seq=p.seq; e.kind=u.kind;
+      const C=s.ringC, asp=s.aspect||(height/width)||1;
+      const dist=Math.hypot(u.x-C.x,(u.y-C.y)*asp);
+      const touch=dist<=s.ringR+foeR(u.kind)+1e-6;
+      if(touch && !e.prev) { e.a0=t; e.prev=true; e.exit0=-9; }
+      if(!touch && e.prev) { e.exit0=t; e.prev=false; }
+      e.touch=touch;
+      e.contact=touch && u.kind!=='scroll';
+      e.preQ=touch?np.preQ:0; e.hitQ=touch?np.hitQ:0;
+      e.hitAlive=(u.hitUntil>t)?Math.min(1,Math.max(0,(u.hitUntil-t)/.18)):0;
+      e.impactQ=(touch && (t-e.a0)<BLADE.enter)?1-(t-e.a0)/BLADE.enter:0;
+      e.whiteA=Math.max(e.hitAlive,e.impactQ);
+      e.exitFade=(!touch && e.exit0>=0 && (t-e.exit0)<BLADE.exit)?1-(t-e.exit0)/BLADE.exit:0;
+      e.prio=u.kind==='boss'?2:u.kind==='elite'?1:0;
+      e.scrollSweep=false; e.spark=false; e.drawExit=false;
+      if(u.kind==='scroll') { e.scrollSweep=e.hitQ>0; e.prio=-1; e.contact=false; }
+      if(e.contact && (e.impactQ>0 || e.hitQ>0)) cand.push(e);
+    }
+    cand.sort((a,b)=> b.prio-a.prio || a.seq-b.seq);
+    let alloc=0;
+    for(const e of cand) { if(alloc>=BLADE.maxSpikes || alloc>=BLADE.liveSparks) break; e.spark=true; alloc++; }
+    bladeStat.spikes=alloc;
+    const chosen=[...bladeFx.values()].filter(e=>e.exitFade>0).sort((a,b)=>a.seq-b.seq).slice(0,BLADE.maxExit);
+    const chosenSet=new Set(chosen.map(e=>e.seq));
+    for(const e of bladeFx.values()) e.drawExit = e.exitFade>0 && chosenSet.has(e.seq);
+    bladeStat.exits=chosenSet.size;
+    const topA=cand.find(e=>e.impactQ>0);
+    if(topA) { const ms=BLADE.vibe[topA.kind==='boss'?'boss':topA.kind==='elite'?'elite':'other']; if(ms>0 && (t-vibeAt)>=BLADE.vibe.cd) { vibe(ms); vibeAt=t; } }
+    sweepTouch(live);
+  }
+  function idleHeroes() {
+    const order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes;
+    return order.map(id=>{const h=BLADE.heroes[id]||{};return{id,n:0,frame:h.frame||'bladeMoon',orbR:0,orbRpx:0,rev:h.rev||0,dir:h.dir||1,color:h.c1||BLADE.defColor,buff:null,ring:null};});
+  }
+  function bladeInfo(s,t) {
+    const enabled=!!(s && s.ringC && s.ringR!=null);
+    const lv=curLevel(s), tier=lv<=25?1:lv<=50?2:3, w=bladeWheelInfo, heros=bladeHeroInfo||idleHeroes();
+    const sumH=heros.reduce((a,h)=>a+h.n,0);
+    return {
+      enabled, reduced:bladeReduced, level:lv, tier,
+      count: BLADE.tiers[tier-1].n + (enabled?sumH:0), max:14,
+      wheel: (enabled&&w)?{n:w.n,frame:w.frame,r:s.ringR,rpx:w.rpx,cx:w.cx,cy:w.cy,rev:BLADE.rev,dir:BLADE.dir,color:w.color,trail:w.trail,phase:w.phase}:null,
+      heroes: heros,
+      spikes: bladeStat.spikes, exits: bladeStat.exits, blits: bladeStat.blits
+    };
+  }
+  function idleBlades() {
+    const lv=curLevel(state), tier=lv<=25?1:lv<=50?2:3;
+    return {enabled:false,reduced:bladeReduced,level:lv,tier,count:BLADE.tiers[tier-1].n,max:14,wheel:null,heroes:idleHeroes(),spikes:0,exits:0,blits:0};
   }
 
   // 敌方兵械环：elite/boss 无条件入选，常规 kind 需贴圈；elite+boss 在前、常规在后，各按 seq 升序，总数 ≤10。
@@ -1093,6 +1266,7 @@ XY.Field = (function () {
   function draw(s) {
     if (!host || !s) return;
     state=s; targets.length=0; used=0; lastViews=[]; wused=0; wLeft=WMAX;
+    bLeft=BLADE.maxBlits; bladeStat={blits:0,spikes:0,exits:0,trails:0,bossRing:0}; bladeWheelInfo=null; bladeHeroInfo=null;
     if (width!==host.clientWidth || height!==host.clientHeight) {
       width=host.clientWidth; height=host.clientHeight;
       if (renderer) {
@@ -1232,8 +1406,10 @@ XY.Field = (function () {
         }
       }
     }
+    if(s.ringC&&s.ringR!=null) heroBlades(s,units,t);
     for(const e of s.effects||[]) effect(e,t,size);
     const actx=overCtx(), ringOn=!!(s.ringC&&s.ringR!=null);
+    if(ringOn) contactPlan(s,units,t);
     for(const p of units) {
       const {u,d,cx,cy,ally}=p;
       if (ally) {
@@ -1255,6 +1431,7 @@ XY.Field = (function () {
       for(let i=wused;i<wpool.length;i++) wpool[i].visible=false;
       renderer.render(stage);
     }
+    lastBlades=bladeInfo(s,t);
     if(mode3d && window.XY && XY.Field3D) XY.Field3D.draw(s,units,size);
   }
 
@@ -1277,7 +1454,8 @@ XY.Field = (function () {
     canvas:1+(mode3d?2:0)+(octx?1:0),
     ring:state&&state.ringC&&state.ringR?{x:state.ringC.x,y:state.ringC.y,r:state.ringR,form:(state.ring&&state.ring.form)||null}:null,
     view:width&&height?{w:width,h:height}:null,
-    foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>({seq:p.seq,x:p.gx,y:p.gy,r:p.rpx})),
+    foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>{const e=bladeFx.get(p.seq)||{};return{seq:p.seq,x:p.gx,y:p.gy,r:p.rpx,kind:p.u.kind,fake:false,contact:!!e.contact,touch:(e.touch&&e.a0!=null&&e.a0>=0&&state)?Math.max(0,state.t-e.a0):0,impactQ:e.impactQ||0,preQ:e.preQ||0,hitAlive:e.hitAlive||0,whiteA:e.whiteA||0,spark:!!e.spark,exitFade:e.exitFade||0};}),
+    blades:lastBlades||idleBlades(),
     foeViews:lastViews || [],
     order:lastOrder||[]
   }:null};
