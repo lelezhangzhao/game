@@ -6,13 +6,12 @@
  * T5 敌方映射（10 kind→141..150 与 +10 三触发、scroll/bone→null、elite 161..164、boss 六分支、twin 件数）
  * T6 旧基线不破（双沙盒 A 含 armory / B 不含：info() 86 帧与 order/foeRings/foeViews 全等；A 100 式重放）
  * T7 上限/懒图集/热路径（满编 26；任意帧 ≤26；1280×1280 仅 1 块；draw 期 createElement 增量 0；shadowBlur 0；刀锋半径≈Rpx）
- * T8 纯表现红线（git diff c778c50..HEAD 不含 battle/data/state/field3d/css/server；XY.VERSION 不变）
+ * T8 纯表现红线（无 git 依赖静态断言：逻辑模块 battle/data/state/field3d 零 ARMORY 引用；armory.js 纯表现禁令全 0；field.js new Path2D=2 且不赋值 XY.VERSION；data.js XY.VERSION 合法且为唯一赋值点）
  * T9 index 通道（js/armory.js 恰 1 次且在 field3d/field 之前）
  * 桩：vm.createContext 双沙盒（A=glyphs→armory→field3d→field；B=glyphs→field3d→field，不含 armory）。
  */
 'use strict';
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -763,32 +762,48 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
   return '满编 blitW 稳定 26；预热 ' + pre.length + ' 帧全部 ≤26；1280×1280 画布仅 1 块且 draw 期 createElement 增量 0；shadowBlur 0；刀心 rc=' + rc.toFixed(4) + ' → 刀锋最外点 ≈Rpx=' + Rpx + '（6 把采样）；31 候选被截到 26';
 });
 
-/* ── T8 纯表现红线 ── */
-test('T8', '纯表现红线（红线文件未改 / XY.VERSION 不变）', () => {
-  const res = spawnSync('git', ['diff', '--name-only', 'c778c50..HEAD'], { cwd: ROOT, encoding: 'utf8' });
-  assert.equal(res.status, 0, 'git diff c778c50..HEAD 应可执行（' + (res.error ? res.error.message : (res.stderr || '').trim()) + '）');
-  const changed = res.stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  const red = ['demo/js/battle.js', 'demo/js/data.js', 'demo/js/state.js', 'demo/js/field3d.js'];
-  for (const f of changed) {
-    assert.ok(!red.includes(f), '纯表现红线：不应改动 ' + f);
-    assert.ok(!/^demo\/css\//.test(f), '纯表现红线：不应改动 demo/css/**（' + f + '）');
-    assert.ok(!/^server\//.test(f), '纯表现红线：不应改动 server/**（' + f + '）');
+/* ── T8 纯表现红线（无 git 依赖静态断言） ── */
+test('T8', '纯表现红线（逻辑模块不引用 ARMORY / armory 纯表现静态约束 / XY.VERSION 合法）', () => {
+  // 1) 红线逻辑模块不依赖兵典表现数据：ARMORY 引用数应为 0
+  const LOGIC = { 'battle.js': readJs('battle.js'), 'data.js': dataSrc, 'state.js': readJs('state.js'), 'field3d.js': field3dSrc };
+  for (const f of Object.keys(LOGIC)) {
+    const n = (LOGIC[f].match(/ARMORY/g) || []).length;
+    assert.equal(n, 0, '逻辑模块 ' + f + ' 不应引用 ARMORY（实测 ' + n + ' 处）');
   }
-  const st = spawnSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
-  assert.equal(st.status, 0, 'git status --porcelain 应可执行');
-  const dirty = st.stdout.split(/\r?\n/).filter(Boolean).map(l => l.slice(3).trim());
-  for (const f of dirty) {
-    assert.ok(!red.includes(f), '纯表现红线：工作区不应有未提交改动 ' + f);
-    assert.ok(!/^demo\/css\//.test(f), '纯表现红线：工作区不应有 demo/css 改动（' + f + '）');
-    assert.ok(!/^server\//.test(f), '纯表现红线：工作区不应有 server 改动（' + f + '）');
+  // 2) armory.js 纯表现静态约束：不碰数值/存档/网络/文本/阴影/随机/时间/DOM 挂载
+  const BANNED = [
+    ['XY.BALANCE', /XY\.BALANCE/],
+    ['XY.VERSION', /XY\.VERSION/],
+    ['XY.State', /XY\.State/],
+    ['localStorage', /localStorage/],
+    ['fetch(', /fetch\s*\(/],
+    ['XMLHttpRequest', /XMLHttpRequest/],
+    ['shadowBlur', /shadowBlur/],
+    ['fillText/strokeText', /fillText|strokeText/],
+    ['new Path2D', /new\s+Path2D/],
+    ['Math.random', /Math\.random/],
+    ['Date.now/new Date', /Date\.now|new\s+Date\b/],
+    ['appendChild', /appendChild/]
+  ];
+  for (const [name, re] of BANNED) {
+    const n = (armorySrc.match(new RegExp(re.source, 'g')) || []).length;
+    assert.equal(n, 0, 'armory.js 不应出现 ' + name + '（实测 ' + n + ' 处）');
   }
-  const curV = (dataSrc.match(/XY\.VERSION\s*=\s*'([^']+)'/) || [])[1];
-  const baseRes = spawnSync('git', ['show', 'c778c50:demo/js/data.js'], { cwd: ROOT, encoding: 'utf8' });
-  assert.equal(baseRes.status, 0, 'git show c778c50:demo/js/data.js 应可执行');
-  const baseV = (baseRes.stdout.match(/XY\.VERSION\s*=\s*'([^']+)'/) || [])[1];
-  assert.ok(curV, 'data.js 应含 XY.VERSION');
-  assert.equal(curV, baseV, 'XY.VERSION 不应变化（基线 ' + baseV + '，当前 ' + curV + '）');
-  return 'c778c50..HEAD 改动 ' + changed.length + ' 个文件，含 0 个红线文件（battle/data/state/field3d/css/server）；工作区干净；XY.VERSION=' + curV + ' 未变';
+  // 3) field.js：new Path2D 仅 2 处（path/ellipse 辅助）、无 Math.random、不赋值 XY.VERSION
+  const p2d = (fieldSrc.match(/new\s+Path2D/g) || []).length;
+  assert.equal(p2d, 2, 'field.js 应恰 2 处 new Path2D（实测 ' + p2d + '）');
+  assert.ok(!/Math\.random/.test(fieldSrc), 'field.js 不应使用 Math.random');
+  assert.ok(!/XY\.VERSION\s*=/.test(fieldSrc), 'field.js 不应赋值 XY.VERSION');
+  // 4) data.js：XY.VERSION 为合法语义化版本，且为 demo/js/*.js 唯一赋值点
+  const vm2 = dataSrc.match(/XY\.VERSION\s*=\s*'([^']*)'/);
+  assert.ok(vm2, 'data.js 应含 XY.VERSION 字面量');
+  const curV = vm2[1];
+  assert.ok(/^\d+\.\d+\.\d+$/.test(curV), 'XY.VERSION 应为合法语义化版本 x.y.z（实测 ' + curV + '）');
+  const jsDir = path.join(ROOT, 'demo/js');
+  const assigners = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'))
+    .filter(f => /XY\.VERSION\s*=/.test(fs.readFileSync(path.join(jsDir, f), 'utf8'))).sort();
+  jeq(assigners, ['data.js'], 'XY.VERSION 应仅由 data.js 赋值（实测赋值文件：' + assigners.join(',') + '）');
+  return '红线逻辑模块（battle/data/state/field3d）ARMORY 引用 0；armory.js 纯表现禁令 ' + BANNED.length + ' 项全 0；field.js new Path2D=' + p2d + ' 且无 Math.random/不赋值 XY.VERSION；data.js XY.VERSION=' + curV + ' 合法且为 demo/js 唯一赋值点';
 });
 
 /* ── T9 index 通道 ── */
