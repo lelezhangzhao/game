@@ -222,7 +222,9 @@ assert.ok(battleCss.includes('.bt-skills button{height:clamp(56px,8.4vh,64px)'),
 assert.ok(/\.bt-skills\{[^}]*--sk-tile:clamp\(30px,5\.4vh,42px\)/.test(battleCss), 'battle.css 令牌 --sk-tile 应由 vh 驱动');
 
 // S8 静态契约 2：battle.js 必须保留 dataset 三键守卫与施放脉冲类名（DOM churn 与四态互斥的前提）。
-for (const token of ['b.dataset.sk', 'b.dataset.st', 'b.dataset.f', "classList.toggle('bt-casting'", "ico.innerHTML"]) {
+// 类名口径：脉冲类为 bt-atk-pulse（h.attackUntil 驱动、挂在 .bt-party button），
+// 刻意不复用并行特性的 bt-casting（h.castUntil 驱动、作用于 img 的 filter/outline），同名会互相覆盖。
+for (const token of ['b.dataset.sk', 'b.dataset.st', 'b.dataset.f', "classList.toggle('bt-atk-pulse'", "ico.innerHTML"]) {
   assert.ok(battleSrc.includes(token), 'battle.js 缺少 ' + token);
 }
 assert.ok(/if \(b\.dataset\.sk !== sk\)[\s\S]{0,200}ico\.innerHTML/.test(battleSrc), 'battle.js 图标注入应受 dataset.sk 守卫（防每帧重写）');
@@ -236,6 +238,6 @@ const rmTail = rmBlocks[rmBlocks.length - 1];
 assert.ok(rmTail > battleCss.indexOf('@keyframes skCastPop'), '减弱动效块应置于技能栏动画定义之后（末尾独立块）');
 const rmTailCss = battleCss.slice(rmTail);
 assert.ok(rmTailCss.includes('.bt-sk-ico{animation:none}'), '末尾减弱动效块应关闭 .bt-sk-ico 动画');
-assert.ok(rmTailCss.includes('button.bt-casting{animation:none}'), '末尾减弱动效块应关闭 bt-casting 脉冲');
+assert.ok(rmTailCss.includes('button.bt-atk-pulse{animation:none}'), '末尾减弱动效块应关闭 bt-atk-pulse 脉冲');
 assert.ok(rmTailCss.includes('button.bt-sk-ready{animation:none}'), '末尾减弱动效块应关闭 ready 呼吸辉光');
 console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约');
