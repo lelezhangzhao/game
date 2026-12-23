@@ -217,16 +217,19 @@ XY.UI = (() => {
     XY.Music?.scene('profile');
     const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
+    const SKIN_THEMES=[['ink','水墨令符'],['dunhuang','敦煌金身'],['glaze','琉璃珐琅']];
+    const themeRow=prefs=>SKIN_THEMES.map(([k,n])=>{const on=prefs.skillTheme===k;return '<button class="sk-theme'+(on?' is-on':'')+'" data-do="theme:'+k+'" aria-pressed="'+on+'" data-gx-keep><img class="sk-theme-thumb" src="assets/skills'+(k==='ink'?'':'-'+k)+'/ganlu.webp" alt="" draggable="false">'+XY.Glyph.render(n)+'</button>'}).join('');
     const version = XY.VERSION || '0.4.0';
     const met = XY.Meta ? '<br>' + XY.Glyph.render(`功德 ${m.merit||0}　·　灵蕴 ${m.essence||0}　·　寻宝令 ${m.tickets||0}　·　限定券 ${m.limitedTickets||0}`) : '';
     const glam = XY.Fashion ? '<br>' + XY.Glyph.render(`风华值 ${XY.Fashion.glamour(s)}`) : '';
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
     const lvText = lv ? XY.Glyph.render(`　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}`) : '';
     page('我的 · 行者',card('西行手记',XY.Glyph.render(`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}`)+lvText+'<br>'+XY.Glyph.render(`银两 ${s.silver}　·　香火 ${s.incense}`)+met+glam,true)+
-      row('技能与阵形',toggle('auto','自动','手动'))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
+      row('技能与阵形',toggle('auto','自动','手动'))+row('技能风格',themeRow(prefs))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
       row('云端与存档',btn('cloud','存档 · 同步　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
+        theme:t=>{if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
         copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}

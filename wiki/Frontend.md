@@ -34,7 +34,7 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `music-manifest.js` | 数据 | 23 个页面/场景独立配乐台账：`page/title/bpm/mode/loopSec/instruments/synth`，`base='assets/music/'`、`ext='.mp3'`；`synth` 为无资源/无解码/`?music=synth` 时的程序化兜底曲名（camp/inn/battle/boss） | `XY.MusicManifest` |
 | `music.js` | 表现 | 背景音乐主路径：按台账加载 `assets/music/<scene>.mp3`（fetch→decodeAudioData、LRU 缓存 6、解锁 1.2s 后预取热门页、双 deck 0.45s 交叉淡化、`loopEnd=loopSec` 消 MP3 帧填充）；兜底回退程序化五声 4 曲（camp/inn/battle/boss，逻辑 `current` 仍为页面 id）；支持 `?music=0`、`?music=synth`、首次手势解锁、duck、挂起恢复 | `XY.Music.scene/cue/unlock/setOn/suspend/resume/duck/battleStart/battleVariant/battleEnd/status/log` |
 | `portraits.js` | 表现 | 头像/技能图标/全身立绘内联 SVG dataURL 缓存与皮肤配色 | `XY.portrait/skillIcon/fullBody` |
-| `skill-icons.js` | 表现 | 12 枚在用技能水墨令符注册表（按 skill id / kind 映射 `assets/skills/*.webp`，192×192 WebP 由 `tools/icons-build.py --skills` 从 `app/assets/skills-src/ink/` 母版满幅构建，缺图 `onerror` 回退单字水墨；休眠 kind 返回空串交 `portraits.js` 兜底）；同时供队伍卡 `.bt-dots` 三槽徽记与战斗 HUD 技能栏 `.bt-skills` 令符槽消费 | `XY.SkillIcon.*` |
+| `skill-icons.js` | 表现 | 12 枚在用技能图标注册表，三主题切换（ink/dunhuang/glaze）：`THEME_DIR` 映射目录、`setTheme(t)` 唯一写入 `document.body.dataset.skillTheme`、`html()` 按当前主题拼接 src；`BASE='assets/skills/'` 不变；缺图 `onerror` 回退单字水墨；休眠 kind 返回空串交 `portraits.js` 兜底；同时供队伍卡 `.bt-dots` 三槽徽记与战斗 HUD 技能栏 `.bt-skills` 令符槽消费 | `XY.SkillIcon.BASE/IDS/BY_KIND/iconId/html/setTheme/getTheme` |
 | `equip-icons.js` | 表现 | 十槽装备水墨金箔 3D 浮雕 SVG 图标 + 共享 defs 与缓存 | `XY.EquipIcon.*` |
 | `icons.js` | 表现 | 50 枚 3D 图标注册表（`assets/icons/*.webp` 50 枚）+ 单字兜底经 `XY.Glyph.render` | `XY.Icon.*` |
 | `glyphs.js` | 数据 + 表现 | 全界面图字注册表 + 运行时：`XY.Glyphs` 数据块（`v/font/license/units/asc/desc/chars/digits/sym/field`，由 `tools/glyphs-build.py` 生成，勿手改 `@glyph-data` 标记区）、字符清单 `tools/glyphs-chars.txt`（1061 字 + 10 数字 + 5 符号）、字体 Noto Serif CJK SC Bold（SIL OFL 1.1，`tools/fonts/`）、raw 618,632B / gzip 219,442B（Python `gzip.compress` 口径，Node gzip(level 9) 218,507B）、`.gx` DOM 结构、`field` 4 字预变换（`佛:88:4` / `斗:56:4` / `沙:88:4` / `定:88:4`）、缺字 `_warn` 告警、`?gx=0` / `xy_glyph_off=1` 降级开关 | `XY.Glyphs`、`XY.Glyph.render/mix/mark/setText/fieldPath/enabled/has/esc/SYM/_warn/_reset` |
@@ -44,9 +44,9 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（86 帧含 `spike`；`佛/斗/沙/定` 4 字经 `XY.Glyph.fieldPath` 绘制）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`（`wOn` 时由 `armoryRing` 画兵典刀轮，否则 legacy）、敌方兵械环 `foeBladePlan`/`drawFoeBlade`、武器图集 `paintWeapons`（10×10×128 离屏懒建）+ `blitW`（同帧硬上限 `WMAX=26`）、敌方弧形血圈 `drawFoeArc`、特效/命中拾取、2D 视觉居中 `planVisuals`（无外推；`FOE_D_K=1.8`/`K2D`/`K_UNKNOWN=0.71`）与 `info().foeViews`、3D 同帧回填、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、战斗 HUD 技能栏水墨令符四态渲染（`dataset.sk/st/f` 三键守卫 + `--skfill` 剩余遮罩角）、头像施放脉冲 `bt-atk-pulse`、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
-| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经 图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、音乐/音效/振动）、战斗入口、检查点/结算（双模式：主线逐关自动续关、选关重玩自动重打同关；停结算页再次挑战/自选关卡）/续行、失败恢复、战术评级；首页 mast LOGO 与「关于 · 一路向西」页内面板（brand）；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
+| `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、技能风格三选一、音乐/音效/振动）、战斗入口、检查点/结算（双模式：主线逐关自动续关、选关重玩自动重打同关；停结算页再次挑战/自选关卡）/续行、失败恢复、战术评级；首页 mast LOGO 与「关于 · 一路向西」页内面板（brand）；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（单副本「说书人 · 历练」12 档 3 段同页分段 `tier-seg-0/1/2`（第1至4档/第5至8档/第9至12档，`aria-pressed` 标记当前段）+ 单卡 `.dw-card[data-dungeon="daily"]` + 当前段 4 行 `.diff-row[data-tier="i"]`（`第N档 · Lv.10N`）+ 挑战 `fight-i` / 扫荡 `sweep-i` + 副本说明折叠 + 奖励图标×数量 + 装备掉率 chip（未首通「装备 100%」/ 已首通「装备 50%」/ 第 12 档「装备 100%」，与 `grantGear` 同口径）+ 未解锁总入口同页锁卡（`通关第9难解锁 · 十二档挑战：Lv.10 - Lv.120`），胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex）；历练扫荡原地结果条（`lastSweep {index,rewards}`、`sweepText(index,rewards,left)` 同名奖励聚合、`patchSweepCard(idx,r)` 单卡内 `.dw-result` 唯一结果条与徽章图字化）+ 返回顺序 `tierBack()`（非默认段 → 默认段 → 首页）+ `tab('dungeon')` 重置段 / `recoveryDungeon` 保留段 + `metaPage` 同视图保滚动/折叠记忆 + `claimAll` 空态禁用 | `XY.MetaUI.*` |
-| `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含旧档自动施法一次性恢复）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程 | `XY.Settings`、`XY.Native` |
+| `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含旧档自动施法一次性恢复、skillTheme 字段迁移）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程（State.load → SkillIcon.setTheme → UI.home） | `XY.Settings`、`XY.Native` |
 
 ## 页面层级（最多跳一次）
 
@@ -122,6 +122,51 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 - **文案与无障碍（口径不变）**：可见文案仍为 `未得 / 用尽 / 受制 / Ns / 技能名` 五口径（`label` 三元链与 `XY.Glyph.setText(tx, label)` 未动），未新增可见中文、未用 `content:` 造文字、未新增 `<button>`，状态全由几何（金环 / conic 遮罩 / 灰度 / 朱印 / 令牌收缩）表达；`aria-label = 槽位名 · 状态`（`skillSlotNames[i] + ' · ' + label`，仅变化时 `setAttribute`），槽位区分由图内印色 + `aria-label` 承担；页面层级不变（见「页面层级」的 `.bt-skills` 条，技能栏为对局内同页显隐控件）。
 - **减弱动效**：`skReadyRing`（就绪金环呼吸）与 `skCastPop`（头像脉冲）的 `animation:none` 写在 `battle.css` **文件末尾独立**的 `@media(prefers-reduced-motion:reduce)` 块（同时关 `.bt-sk-ico` 动画），不并入原有 `.sk3d` reduce 块——旧块内 `.sk3d-gloss::after` 之前不得出现 `}`（选择器字符串契约），新覆写必须另起一块且位置在 `@keyframes skCastPop` 之后；冷却进度由 CSS 变量 + `conic-gradient` 驱动（非 keyframes），reduce 下遮罩与读秒仍可读。
 - **回归入口**：`node tools/skill-test.js`（资产预算 + 三槽/12 枚映射 + 本轮新增 3 组静态契约：battle.css 四态类名与 `conic-gradient(` / `--skfill` / `@property --skfill{` / 槽高 / `--sk-tile`，battle.js `dataset.sk/st/f` + 守卫式 `innerHTML` + 四态优先级三元链，以及末尾独立 reduce 块）；`python3 tools/button-e2e.py --case battle`（`battle_controls` / `battle_auto_form` 的 Q1–Q14：图标枚举与 `.btn-ico==0`、四态互斥与指纹、冷却推进采样、`@property` 注册与 `--fill` 结构分离、used/locked/未得契约法、静止零 churn 与 churn 对照、注入恰好性、两档视口版式与 dots 守门、`bt-atk-pulse` 观察器）；断言明细与基线计数见 `wiki/Testing.md` 与 `docs/button-e2e.md`。
+
+## 技能图标主题切换（run 20261223-1925-skill-theme-assets）
+
+### 三套主题与目录映射
+
+| 主题 key | 显示名 | 资产目录 | CSS 选择器 |
+|---|---|---|---|
+| `ink` | 水墨令符 | `assets/skills/` | 默认（无属性 / `body[data-skill-theme="ink"]`） |
+| `dunhuang` | 敦煌金身 | `assets/skills-dunhuang/` | `body[data-skill-theme="dunhuang"]` |
+| `glaze` | 琉璃珐琅 | `assets/skills-glaze/` | `body[data-skill-theme="glaze"]` |
+
+目录名约定：ink 无后缀（`skills`，非 `skills-ink`）；另两套以 `-dunhuang` / `-glaze` 后缀区分。每套 12 枚 192×192 WebP，文件名与 `XY.SkillIcon.IDS` 一致。
+
+### `XY.SkillIcon.setTheme(t)` / `getTheme()` 契约
+
+- `setTheme(t)` 是 `document.body.dataset.skillTheme` 的**唯一写入点**；值域 `['ink','dunhuang','glaze']`，非法值安全回落 `ink`。
+- `getTheme()` 返回当前生效主题字符串。
+- `THEME_DIR` 内部映射：`{ink:'assets/skills/', dunhuang:'assets/skills-dunhuang/', glaze:'assets/skills-glaze/'}`；`html(skill)` 的 src 前缀为 `THEME_DIR[theme]||SKILL_ICON`，默认 ink 输出 `assets/skills/{id}.webp` 不变。
+- `BASE` 常量始终为 `'assets/skills/'`（`skill-test.js:17` 硬断）。
+
+### CSS 开关与生效链
+
+- `body[data-skill-theme]` 是 CSS 侧唯一开关：`battle.css` 末尾追加 `body[data-skill-theme="dunhuang"] .battle .bt-skills …` / `="glaze" …` 覆写 `--sk-*` 令牌与四态色值。
+- 战斗 DOM 与「我的」页互斥（`battle.js start()→mount()` 重建 `#screen`，退出 `stop()` 去 `.battle`）；切主题后下次进战斗 = 全新 DOM，`render()` 首帧以 `getTheme()` 现值注入 img src，天然刷新、零 churn、无需并键。
+- 应用点：`main.js` 在 `XY.State.load()` 之后、`XY.UI.home()` 之前调用 `XY.SkillIcon.setTheme(settings.skillTheme)`。
+
+### `settings.skillTheme` 持久化与迁移
+
+- 存储位置：`localStorage['xy_settings_v1']` 内 `skillTheme` 字段，默认 `'ink'`。
+- 旧档迁移（硬约束 5 幂等）：无该键或值不在值域内 → 落 `'ink'`；其余字段行为零变化。
+- **不进云档快照**（架构 G2：`XY.Cloud` payload 源为 `XY.State`，不引用 `XY.Settings`）。
+
+### 「我的」页同页三选一入口
+
+- 位置：`ui.js profile()` 内「技能与阵形」行之后新增 `row('技能风格', themeRow(prefs))`。
+- DOM 结构：三枚 `<button class="sk-theme[ is-on]" data-do="theme:<k>" aria-pressed="<true|false>" data-gx-keep><img class="sk-theme-thumb" src="..." alt="" draggable="false">+ XY.Glyph.render(名称)</button>`。
+- 前缀 `theme:` 与现有 `toggle:` 完全分离，`cases_core.py:189-193` 的 toggle==4 硬断不受影响。
+- Handler：`theme:t=>{if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();}`。
+- 页面层级：同页行内控件，不开新页、不做第 2 跳、不加抽屉。
+
+### 本轮不含内容
+
+- 施放特效三套化、人物动作主题化、铭牌样式——属第二轮。
+- `battle.js` 零改动（G1：`dataset.sk` 不并 theme 键）。
+- `cloud.js`、`server/**`、`tools/e2e/**`、`tools/*-test.js`、版本号五处、`deploy/**` 均未改动。
 
 ## 资源与渲染约定
 

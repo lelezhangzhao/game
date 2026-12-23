@@ -1,5 +1,5 @@
 (() => {
-  const settings = {v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1};
+  const settings = {v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1, skillTheme:'ink'};
   const key = 'xy_settings_v1';
   let restoredAuto = false;
   const urlSoundOff = /[?&]sound=0(?:&|$)/.test(location.search);
@@ -12,6 +12,7 @@
     else if (old && old.sound === false) settings.music = false;
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
     if ([1,2,3].includes(old?.speed)) settings.speed = old.speed;
+    if (!['ink','dunhuang','glaze'].includes(old?.skillTheme)) settings.skillTheme = 'ink'; else settings.skillTheme = old.skillTheme;
     // v1 版本点选头像会误把「自动托管」持久化关闭：首次迁移一次性恢复自动施法。
     if (legacy && old.auto === false) { settings.auto = true; restoredAuto = true; }
     if (legacy) {
@@ -78,6 +79,7 @@
     XY.Meta.boot(XY.State.get());
     XY.State.save();
   }
+  if (XY.SkillIcon && XY.SkillIcon.setTheme) XY.SkillIcon.setTheme(settings.skillTheme);
   XY.UI.home();
   if (restoredAuto) XY.UI.toast('已恢复自动施法 · 可在「我的」切换');
   XY.Cloud.init();
