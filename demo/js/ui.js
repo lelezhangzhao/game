@@ -229,7 +229,7 @@ XY.UI = (() => {
       row('云端与存档',btn('cloud','存档 · 同步　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
-        theme:t=>{if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();},
+        theme:t=>{if(!(XY.SkillIcon&&XY.SkillIcon.setTheme)){toast('技能风格暂不可用');return;}if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
         copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
