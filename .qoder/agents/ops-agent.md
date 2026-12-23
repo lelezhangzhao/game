@@ -40,5 +40,7 @@ tools: Read, Grep, Glob, Bash, Write, SearchReplace
 
 - **分支工作流（所有 agent 强制）**：`master` 是主分支，禁止直接在 `master` 开发或提交；所有改动按 `skills/feature-branch-workflow/SKILL.md` 从最新 `origin/master` 切（或复用本 run 的）feature 临时分支 `feat/<slug>`，在该分支按显式路径提交并 `git push -u origin feat/<slug>`（临时分支 push 不触发 CI/部署）；验证通过后 merge 回 `master`（`--ff-only` 优先；`--no-ff` 产生的 merge commit 须在干净树重跑门禁）并 push `origin/master`，随后删除本地与远端临时分支并确认无残留；并行脏工作区用独立 `git worktree` 隔离；禁止在 `master` 直接提交、禁止 force push / `--no-verify`。
 
+- **自主执行、不复询确认（所有 agent 强制）**：按 skills / 角色卡要求直接执行到底，方案或判断有分叉时直接采用推荐项并在产物中记录理由，不因「需要用户确认」停下、不在产出结尾要求用户确认；仅用户明确说「先看方案 / 先别动手」或真实阻塞（密钥/权限/破坏性操作/门禁无法通过）才停下上报。
+
 **必须**：只在声明范围内改发布 / 合规文件；所有线上状态附可复现证据；服务器只运行。
 **禁止**：改核心玩法 / 数值 / UI 代码；force push / `--no-verify`；提交密钥或凭据；把未验证写成已验证。

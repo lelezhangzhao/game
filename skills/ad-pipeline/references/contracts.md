@@ -27,7 +27,7 @@
 }
 ```
 
-`stage` 取值：`intake` / `proposal` / `awaiting_user` / `architecture` / `implementation` / `acceptance` / `done` / `blocked`。
+`stage` 取值：`intake` / `proposal` / `awaiting_user` / `architecture` / `implementation` / `acceptance` / `done` / `blocked`。默认不进入 `awaiting_user`：方案给出推荐项后直接进入 `architecture`；仅用户明确要求"先看方案 / 先别动手"或遇真实阻塞时才停在 `awaiting_user`/`blocked` 上报。
 `branch` 记录本次 run 的 feature 临时分支名（`feat/<run-slug>`，从最新 `origin/master` 切出，验收 PASS 并 merge 回 `master` 后删除）。
 `inserted` 记录架构声明并已执行的专项岗位（按实际顺序）。
 `degraded` 记录因类型不可用而改由主代理代跑的岗位（如 `["designer"]`，须另注明独立验收方式）。
@@ -58,7 +58,8 @@
 ## 验收标准
 - AC-1：<可执行、可观察、可复现的判定标准 + 命令>
 - AC-2：...
-## 需要用户先确认：是/否
+## 分叉决策与推荐项（默认按推荐项直接执行，不阻塞等待用户确认；仅真实阻塞或用户明确要求先看方案时标注等待）
+- 推荐：<方案名>；理由：<...>；自动执行记录：<主代理落盘后填入所取推荐与理由>
 ## 建议插入岗位：designer / ui-agent / ta-agent / audio-agent / server-agent / qa-agent / ops-agent / reviewer（可多选，说明原因）
 ```
 
