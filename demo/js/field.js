@@ -28,6 +28,9 @@ XY.Field = (function () {
     healer:.54, summoner:.54, tang:.54, wukong:.51, bajie:.57, sha:.59, scroll:.40
   };
   let ghostRpx = 0;
+  // 兵典 100 式武器图集（离屏 10×10×128，不并入主图集；wOn=false 时全路径回退旧实现）。
+  let watlas = null, wframes = null, wbase = null, wstage = null, wpool = [], wused = 0, wLeft = 0, wOn = false;
+  const WTILE = 128, WCOLS = 10, WMAX = 26;
   const touchFx = new Map();
 
   function paint() {
@@ -367,6 +370,7 @@ XY.Field = (function () {
       host.appendChild(over);
       octx=over.getContext('2d');
     }
+    paintWeapons();
     if (window.ResizeObserver) {
       observer=new ResizeObserver(()=>{ if(state) draw(state); }); observer.observe(host);
     }
@@ -376,8 +380,10 @@ XY.Field = (function () {
   function releaseGL() {
     if (stage) stage.destroy({children:true});
     if (frames) for (const f of frames.values()) f.tex?.destroy();
+    if (wframes) for (const f of wframes) if (f && f.tex) f.tex.destroy();
+    wbase?.destroy();
     base?.destroy(); renderer?.destroy(true);
-    stage=base=renderer=null;
+    stage=base=renderer=null; wbase=null; wstage=null; wframes=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
   function stop() {
     observer?.disconnect(); view?.remove(); releaseGL();
@@ -386,6 +392,7 @@ XY.Field = (function () {
     observer=host=view=atlas=ctx=state=frames=pool=targets=null;
     under=uctx=over=octx=null; mode3d=false; layer=null; lastOrder=null; lastViews=[];
     width=height=0; ghostRpx=0; touchFx.clear();
+    watlas=wframes=wbase=wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
 
   // 两条路径共用同一图集、绘制顺序和屏幕坐标。WebGL 每帧只更新池内精灵。
@@ -444,6 +451,7 @@ XY.Field = (function () {
   const RING_FSTAMP={spike:'spike',water:'water',fire:'fire',thunder:'spark',light:'falun',sand:'sandSwirl',venom:'lotus'};
   function ringLayer(s,t,W,H) {
     const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
+    if (wOn && XY.ARMORY && XY.ARMORY.pickBlades) { armoryRing(s,r,t,W,H); return; }
     const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
     const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
     blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.38+.06*Math.sin(t*2.6),t*.38,fc);
@@ -519,6 +527,219 @@ XY.Field = (function () {
     if(t0===undefined){ t0=t; touchFx.set(p.seq,t); }
     const q=(t-t0)/.32;
     if(q<1){ const sz=p.rpx*(1.2+.6*q); blit('seal',Tx,Ty,sz,sz,(1-q)*.5,t*1.6,0xffe9a0); }
+  }
+
+  // ---------- 兵典 100 式：武器图集 + 护法刀轮 + 敌方兵械环（纯表现，wOn=false 时全路径回退） ----------
+  // 武器图集：10×10×128 离屏画布（不 appendChild、不并入主图集 86 帧）；PIXI 预建 100 格 Texture 并置于 stage 最底。
+  function paintWeapons() {
+    watlas=null; wframes=null; wbase=null; wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
+    const A=(typeof XY!=='undefined' && XY && XY.ARMORY) || null;
+    if(!A || !A.items || !A.items.length || typeof A.drawWeapon!=='function') return;
+    try {
+      const cv=document.createElement('canvas');
+      cv.width=cv.height=WCOLS*WTILE;
+      const wc=cv.getContext('2d');
+      if(!wc) return;
+      const fr=[];
+      for(let i=0;i<A.items.length;i++) {
+        const it=A.items[i], idx=(it.no|0)-101;
+        if(idx<0 || idx>=WCOLS*WCOLS) continue;
+        const x=(idx%WCOLS)*WTILE, y=((idx/WCOLS)|0)*WTILE;
+        fr[idx]={x,y};
+        wc.save();
+        wc.beginPath(); wc.rect(x+1,y+1,WTILE-2,WTILE-2); wc.clip();
+        wc.translate(x+WTILE/2,y+WTILE/2); wc.scale(1.28,1.28);
+        wc.lineCap=wc.lineJoin='round';
+        A.drawWeapon(wc,it,0,0,100,0);
+        wc.restore();
+      }
+      watlas=cv; wframes=fr;
+      const P=window.PIXI;
+      if(renderer && P && P.BaseTexture && P.Texture && P.Rectangle && P.Container) {
+        let wb=null;
+        try {
+          wb=new P.BaseTexture(cv,{mipmap:P.MIPMAP_MODES.OFF});
+          const ws=new P.Container();
+          for(let i=0;i<fr.length;i++) if(fr[i]) fr[i].tex=new P.Texture(wb,new P.Rectangle(fr[i].x,fr[i].y,WTILE,WTILE));
+          wb.update();
+          stage.addChildAt(ws,0);
+          wbase=wb; wstage=ws;
+        } catch (_) { try{ wb && wb.destroy(); }catch(__){} wbase=null; wstage=null; }
+      }
+      wOn=!!(watlas && (!renderer || (wbase && wstage)));
+    } catch (_) {
+      watlas=null; wframes=null; wbase=null; wstage=null; wpool=[]; wused=0; wLeft=0; wOn=false;
+    }
+  }
+
+  // 与 blit 同构的武器发射：no=101..200；w/h 为 128 格整格尺寸；light∈[0,1] 自叠加白闪；wLeft 硬上限同帧次数。
+  function blitW(no,x,y,w,h=w,alpha=1,angle=0,light=0) {
+    if(!wOn || wLeft<=0 || !(alpha>0) || !(w>0) || !(h>0)) return false;
+    const f=wframes && wframes[no-101];
+    if(!f) return false;
+    wLeft--;
+    if(renderer) {
+      if(!f.tex) return true;
+      let sp=wpool[wused];
+      if(!sp) {
+        sp=new window.PIXI.Sprite(f.tex); sp.anchor.set(.5); wstage.addChild(sp); wpool.push(sp);
+      }
+      wused++; sp.visible=true; sp.texture=f.tex; sp.position.set(x,y);
+      sp.scale.set(w/WTILE,h/WTILE); sp.alpha=alpha; sp.rotation=angle;
+      sp.tint=light>0 ? 0xfff2d6 : 0xffffff;
+      return true;
+    }
+    const g=mode3d && layer==='under' ? uctx : ctx;
+    if(!g || !watlas) return false;
+    g.save(); g.translate(x,y); g.rotate(angle); g.scale(w/WTILE,h/WTILE); g.globalAlpha=alpha;
+    g.drawImage(watlas,f.x,f.y,WTILE,WTILE,-WTILE/2,-WTILE/2,WTILE,WTILE);
+    if(light>0) {
+      g.globalCompositeOperation='lighter'; g.globalAlpha=alpha*Math.min(1,light);
+      g.drawImage(watlas,f.x,f.y,WTILE,WTILE,-WTILE/2,-WTILE/2,WTILE,WTILE);
+      g.globalCompositeOperation='source-over';
+    }
+    g.restore();
+    return true;
+  }
+
+  // 当前主角等级：优先 XY.State.expInfo()，其次 s.expBase，默认 1，夹在 [1,120]。
+  function curLevel(s) {
+    let v=null;
+    try {
+      if(typeof XY!=='undefined' && XY && XY.State && typeof XY.State.expInfo==='function') {
+        const e=XY.State.expInfo();
+        if(e && typeof e.level==='number') v=e.level;
+      }
+    } catch (_) {}
+    if(v==null && s && s.expBase && typeof s.expBase.level==='number') v=s.expBase.level;
+    v=Math.floor(Number(v)||1);
+    if(!(v>=1)) v=1;
+    return v>120 ? 120 : v;
+  }
+
+  // 我方护法刀轮：等级→刀数/刀池、form 覆盖/圈心/亮闪、twin 双持、ghost 旧影刀、guard/edges 挂件。
+  function armoryRing(s,r,t,W,H) {
+    const A=XY.ARMORY;
+    const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
+    const plan=A.pickBlades(curLevel(s),s);
+    const N=Math.max(1,plan.count|0);
+    const form=plan.form, fc=RING_FCOLOR[form]||0xffd27a;
+    blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.22+.04*Math.sin(t*2.6),t*.38,0xffe2a0);
+    blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.10,-t*.22,fc);
+    // 扩圈内影 / 缩圈拖影：缓动半径，dg>1 时 ≤2 枚旧影刀（qa 计数前预热 ~45 帧消除）。
+    ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
+    const dg=Math.abs(ghostRpx-Rpx);
+    const tileW=Math.max(4,A.LEN[N]*Rpx/A.TIP_K);
+    const rc=Rpx-tileW*.47;
+    const tk=(XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5, ph=s.t%tk, q=ph<.22?1-ph/.22:0;
+    if(dg>1) {
+      const gR=Math.max(2,ghostRpx-tileW*.47), ga=Math.min(.18,dg*.007);
+      const ng=Math.min(2,plan.blades.length);
+      for(let i=0;i<ng;i++) {
+        const th=t*TAU/2+i*TAU/N;
+        blitW(plan.blades[i],cx+Math.cos(th)*gR,cy+Math.sin(th)*gR,tileW,tileW,ga,th,0);
+      }
+      blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
+    }
+    for(let i=0;i<N;i++) {
+      const no=plan.blades[i%plan.blades.length];
+      if(!no) break;
+      const th=t*TAU/2+i*TAU/N;
+      const px=cx+Math.cos(th)*rc, py=cy+Math.sin(th)*rc;
+      const tw=tileW*(1+.10*q);
+      blitW(no,px,py,tw,tw,1,th,q*.85);
+      const it=A.byNo[no];
+      if(it && it.twin) {
+        const th2=th-.16;
+        blitW(no,cx+Math.cos(th2)*rc,cy+Math.sin(th2)*rc,tileW*.88,tileW*.88,.92,th2+Math.PI,0);
+      }
+    }
+    if(plan.center) blitW(plan.center,cx,cy,Rpx*.52,Rpx*.52,1,t*TAU/4,0);
+    if(form==='light') blit('falun',cx,cy,Rpx*1.18,Rpx*.42,.42+.10*Math.sin(t*3),-t*1.4,RING_FCOLOR.light);
+    if(form && RING_FSTAMP[form]) {
+      for(let i=0;i<12;i++) {
+        const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        const sz=form==='spike'?Rpx*.34:Rpx*.3;
+        blit(RING_FSTAMP[form],px,py,sz,sz,.82,a+Math.PI/2,fc);
+      }
+    }
+    if(r.guard && r.guardUntil>t) {
+      const fade=Math.min(1,(r.guardUntil-t)*2);
+      for(let i=0;i<8;i++) {
+        const a=i*TAU/8-t*.6, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        if(r.guard==='bell') blit('bell',px,py,Rpx*.5,Rpx*.5,.8*fade,a+Math.PI/2,0xffd166);
+        else blit('sandSwirl',px,py,Rpx*.52,Rpx*.3,.8*fade,a+Math.PI/2,0xe8b45a);
+      }
+      if(plan.guard) blitW(plan.guard,cx,cy+Rpx,Rpx*.34,Rpx*.34,.85,Math.PI/2,0);
+    }
+    const ed=r.edges||{}, slow=ed.slow&&ed.slow.until>t, bleed=ed.bleed&&ed.bleed.until>t, root=ed.root&&ed.root.until>t;
+    if(slow||bleed) {
+      const col=slow?0x9beaff:0xff6b6b;
+      for(let i=0;i<16;i++) {
+        const a=i*TAU/16-t*(slow?1.1:.7), px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        blit('spark',px,py,Rpx*.16,Rpx*.2,.55,a,i%2?0xffffff:col);
+      }
+    }
+    if(root) {
+      for(let i=0;i<4;i++) {
+        const a=i*TAU/4+t*.15, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        blit('glyphDing',px,py,Rpx*.42,Rpx*.42,.8,0,0xffe9a0);
+      }
+    }
+    if(plan.edges.slow) blitW(116,cx+Rpx,cy,Rpx*.26,Rpx*.26,.8,Math.PI/2,0);
+    if(plan.edges.root) blitW(135,cx,cy+Rpx,Rpx*.30,Rpx*.30,.85,0,0);
+    if(plan.edges.bleed) blitW(140,cx-Rpx,cy,Rpx*.26,Rpx*.26,.8,-Math.PI/2,0);
+  }
+
+  // 敌方兵械环：elite/boss 无条件入选，常规 kind 需贴圈；elite+boss 在前、常规在后，各按 seq 升序，总数 ≤10。
+  function foeBladePlan(s,units,t) {
+    if(!wOn || !s || !s.ringC || s.ringR==null) return null;
+    const A=(typeof XY!=='undefined' && XY && XY.ARMORY) || null;
+    if(!A || typeof A.pickFoe!=='function') return null;
+    const C=s.ringC, R=s.ringR;
+    const asp=s.aspect || ((height&&width)?height/width:1) || 1;
+    const stage=s.stage || { id:s.id };
+    const big=[], reg=[];
+    for(const p of units) {
+      const u=p.u;
+      if(p.ally || u.fake || u.kind==='scroll' || u.kind==='bone' || p.rawKind==='bone' || !(u.hp>0)) continue;
+      if(u.kind==='elite' || u.kind==='boss') { big.push(p); continue; }
+      const d=Math.hypot(u.x-C.x,(u.y-C.y)*asp);
+      if(d<=R+foeR(u.kind)+1e-6) reg.push(p);
+    }
+    big.sort((a,b)=>a.seq-b.seq);
+    reg.sort((a,b)=>a.seq-b.seq);
+    const list=big.concat(reg).slice(0,10);
+    const out=new Map();
+    for(const p of list) {
+      const pl=A.pickFoe(p.u.kind,stage,p.seq);
+      if(pl && pl.no) out.set(p.seq,pl);
+    }
+    return out;
+  }
+
+  // 敌方兵械环绘制（over 层 2D）：逆时针 2.6s/圈，轨道 R=rpx（elite/boss 1.2×），切线朝向；count=2 时第二件。
+  function drawFoeBlade(c,p,u,t,plan) {
+    if(!c || !plan) return;
+    const pl=plan.get(p.seq);
+    if(!pl) return;
+    const A=XY.ARMORY;
+    const eb=u.kind==='elite' || u.kind==='boss';
+    const a=-t*TAU/2.6+(p.seq%7)*(TAU/7);
+    const R=eb?p.rpx*1.2:p.rpx;
+    const tw=p.rpx*(eb?1.05:.95);
+    const light=u.hitUntil>t ? 1 : 0;
+    blitW(pl.no,p.gx+Math.cos(a)*R,p.gy+Math.sin(a)*R,tw,tw,.96,a+Math.PI/2,light);
+    if(pl.count===2) {
+      const it=A && A.byNo && A.byNo[pl.no];
+      if(it && it.twin) {
+        const a2=a-.18;
+        blitW(pl.no,p.gx+Math.cos(a2)*R,p.gy+Math.sin(a2)*R,tw*.92,tw*.92,.92,a2+Math.PI/2,light);
+      } else {
+        const a2=a+Math.PI;
+        blitW(pl.no,p.gx+Math.cos(a2)*R,p.gy+Math.sin(a2)*R,tw*.82,tw*.82,.9,a2+Math.PI/2,light);
+      }
+    }
   }
 
   const colors={
@@ -835,7 +1056,7 @@ XY.Field = (function () {
 
   function draw(s) {
     if (!host || !s) return;
-    state=s; targets.length=0; used=0; lastViews=[];
+    state=s; targets.length=0; used=0; lastViews=[]; wused=0; wLeft=WMAX;
     if (width!==host.clientWidth || height!==host.clientHeight) {
       width=host.clientWidth; height=host.clientHeight;
       if (renderer) {
@@ -892,6 +1113,7 @@ XY.Field = (function () {
     }
     formation(units.filter(p=>p.ally),s,size,flash);
     ringLayer(s,t,width,height);
+    const foeBlades=(wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
     units.sort((a,b)=>{
       const fa=Math.round(a.foot*100), fb=Math.round(b.foot*100);
       return fa-fb || a.seq-b.seq;
@@ -986,6 +1208,7 @@ XY.Field = (function () {
       } else if (!u.fake) {
         drawFoeArc(actx,u,p,t);
         if(actx&&ringOn) contactFx(actx,p,u,s,t);
+        if(actx&&ringOn&&wOn) drawFoeBlade(actx,p,u,t,foeBlades);
       }
       if (s.focus===u) {
         const b=d*(1.32+.05*Math.sin(t*8)); blit('focus',cx,cy,b,b);
@@ -993,6 +1216,7 @@ XY.Field = (function () {
     }
     if(renderer) {
       for(let i=used;i<pool.length;i++) pool[i].visible=false;
+      for(let i=wused;i<wpool.length;i++) wpool[i].visible=false;
       renderer.render(stage);
     }
     if(mode3d && window.XY && XY.Field3D) XY.Field3D.draw(s,units,size);
