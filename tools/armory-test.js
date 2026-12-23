@@ -5,7 +5,7 @@
  * T4 form/guard/edges 全表（spike 金池、water/thunder/light/fire/sand/venom、guard、edges）
  * T5 敌方映射（10 kind→141..150 与 +10 三触发、scroll/bone→null、elite 161..164、boss 六分支、twin 件数）
  * T6 旧基线不破（双沙盒 A 含 armory / B 不含：info() 90 帧与 order/foeRings/foeViews/blades 全等；A 100 式重放）
- * T7 上限/懒图集/热路径（满编 blitW 恰 20（我方刀轮已移出武器图集）；任意帧 ≤20；1280×1280 仅 1 块；draw 期 createElement 增量 0；shadowBlur 0；圈沿刀轮三层结构刀心严格=Rpx；over-budget blitB 恰截 58；PERF_CEIL=135）
+ * T7 上限/懒图集/热路径（满编 blitW 恰 20（我方刀轮已移出武器图集）；任意帧 ≤20；1280×1280 仅 1 块；**A9 硬验收：mount 之后 draw 期 createElement 增量严格 0（无 warmNew 例外，依赖 field.js BLADE_TINTS+BLADE_WARM_OLD 闭合枚举）**；shadowBlur 0；圈沿刀轮三层结构刀心严格=Rpx；over-budget blitB 恰截 58；PERF_CEIL=135 保持不变（基线 77+预算 58；实测峰值 134，新增特效须自行抵消））
  * T8 纯表现红线（无 git 依赖静态断言：逻辑模块 battle/data/state/field3d 零 ARMORY 引用；armory.js 纯表现禁令全 0；field.js new Path2D=2 且不赋值 XY.VERSION；data.js XY.VERSION 合法且为唯一赋值点）
  * T9 index 通道（js/armory.js 恰 1 次且在 field3d/field 之前）
  * 桩：vm.createContext 双沙盒（A=glyphs→armory→field3d→field；B=glyphs→field3d→field，不含 armory）。
@@ -813,10 +813,15 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
   // 怪数保持 c13f5d5 基线 fullScene 口径（10 只全贴圈），其中 2 只改为 boss 以覆盖 boss 扩散环分支。
   over.foes.forEach((f, i) => { if (i >= 8) { f.kind = 'boss'; f.hp = f.max = 900; f.hitUntil = 0; } });
   F3.mount(HOST(), over);                     // 首帧 t=0：10 只贴圈怪同帧进入，a0=0
+  // A9（评审 M1 收口，去掉 warmNew 例外）：warmBladeTints() 在 mount 内执行（field.js:431），
+  // mount 返回时 (帧,tint) 缓存必须已闭合 ⇒ mount 之后**任何一帧** draw 期 document.createElement 增量严格 0。
+  const canvMount = S3.canvases.length;
+  assert.ok(canvMount > 0, 'mount 应已建出图集/tint 缓存画布（实测 ' + canvMount + ' 块）');
   // 取 t=0.05 作为 over-budget 帧：进入上升沿 BLADE.enter=.15 未走完 → 每只贴圈怪 impactQ=1-0.05/0.15≈0.667>0
   // → 候选 = 10 刃光 + 3 槽 spark（maxSpikes=3）+ 1 boss seal + 8 拖尾 + 4 附魔 + 18 刀轮 + 24 本命 = 68 > BLADE.maxBlits=58。
   over.t = 0.05;
-  S3.R.drawImg.length = 0; F3.draw(over);      // 预热帧（首次使用到的 (帧,tint) 在本帧懒建画布）
+  S3.R.drawImg.length = 0; F3.draw(over);      // 首帧（历史上此处懒建 tint 画布 = DEF-A 污染源；闭合表后应 0 块）
+  assert.equal(S3.canvases.length - canvMount, 0, 'A9：mount 之后首帧 draw 期 createElement 增量必须严格 0（实测 ' + (S3.canvases.length - canvMount) + ' 块 ⇒ BLADE_WARM_OLD/BLADE_TINTS 闭合表漏项）');
   const warmCanvases = S3.canvases.length;
   S3.R.drawImg.length = 0; F3.draw(over);
   const ob = F3.info().blades;
@@ -826,10 +831,12 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
   S3.R.drawImg.length = 0; F3.draw(over);
   assert.equal(F3.info().blades.blits, 58, '同帧重画 blits 仍应 58');
   assert.equal(S3.canvases.length, warmCanvases, '预热后同帧重画不应再新建画布');
-  // PERF_CEIL = 135：c13f5d5 基线 fullScene 单帧 drawImage 77 + BLADE.maxBlits 58（架构 C1 收敛口径）。
+  assert.equal(S3.canvases.length - canvMount, 0, 'A9：预热帧 + 同帧重画后 createElement 增量仍应严格 0（实测 ' + (S3.canvases.length - canvMount) + '）');
+  // PERF_CEIL = 135：**保持 135 不改**（架构 C1 收敛口径 = c13f5d5 基线 fullScene 单帧 drawImage 实测 77 + BLADE.maxBlits 58 = 135）。
+  // 本套实测峰值 134（余量 1）。后续任何新增特效必须自行抵消（在下限内自削），否则应回架构改预算/抬基线口径，而不是抬本阈值。
   // 口径：只计“绘制”的 drawImage。本沙盒所有画布（图集/武器图集/tint 缓存）共用一个 recorder，
-  // 首次懒建 tint 缓存画布时其内部 drawImage 也会计入（+2/画布，属记录器假象非真实热路开销，见 DEF-A），
-  // 故先跑一遍预热扫描使 (帧,tint) 集合闭合，再对第 2 遍（零新建画布、与真实发版稳态等价）施加硬上限。
+  // 首次懒建 tint 缓存画布时其内部 drawImage 也会计入（+2/画布，属记录器假象非真实热路开销，见 DEF-A）；
+  // A9 已把「draw 期懒建」收紧为严格 0（field.js 的 BLADE_TINTS + BLADE_WARM_OLD 闭合枚举），故两遍扫描与真实发版稳态等价。
   const PERF_CEIL = 135;
   let maxB = 0, maxTotal = 0, maxSpk = 0, maxEx = 0;
   const canvPass1 = S3.canvases.length;
@@ -839,24 +846,28 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
     assert.ok(i2.blades.blits <= 58, '预热第 ' + k + ' 帧 blits 应 ≤58（实测 ' + i2.blades.blits + '）');
     assert.ok(i2.blades.spikes <= 3 && i2.blades.exits <= 2, '预热第 ' + k + ' 帧 spikes/exits 应 ≤3/≤2');
   }
-  const warmNew = S3.canvases.length - canvPass1;
+  // A9 硬验收（评审 M1 闭环，**不再从等式里减掉首遍懒建数 warmNew**）：两遍扫描各自增量严格 0。
+  const warmNewPass1 = S3.canvases.length - canvPass1;
+  assert.equal(warmNewPass1, 0, 'A9：预热扫描 120 帧 draw 期不得懒建 tint 画布（实测 ' + warmNewPass1 + ' 块 ⇒ 该 (帧,tint) 未列入 field.js 的 BLADE_TINTS/BLADE_WARM_OLD 闭合表，请补齐预热表而非放宽本断言）');
   for (let k = 0; k < 120; k++) {                 // 稳态扫描：PERF_CEIL 硬上限
     over.t = 0.05 + k / 60; S3.R.drawImg.length = 0; F3.draw(over);
     const i2 = F3.info();
     assert.ok(i2.blades.blits <= 58, '第 ' + k + ' 帧 blits 应 ≤58（实测 ' + i2.blades.blits + '）');
     assert.ok(S3.R.drawImg.length <= PERF_CEIL, '第 ' + k + ' 帧 drawImage 总数应 ≤' + PERF_CEIL + '（实测 ' + S3.R.drawImg.length + '）');
+    assert.equal(S3.canvases.length - canvPass1, 0, '第 ' + k + ' 帧 draw 期 createElement 增量应恒严格 0（实测 ' + (S3.canvases.length - canvPass1) + '）');
     maxB = Math.max(maxB, i2.blades.blits);
     maxSpk = Math.max(maxSpk, i2.blades.spikes);
     maxEx = Math.max(maxEx, i2.blades.exits);
     maxTotal = Math.max(maxTotal, S3.R.drawImg.length);
   }
-  assert.equal(S3.canvases.length - canvPass1 - warmNew, 0, '第 2 遍扫描不应再新建画布（tint 缓存已闭合）');
+  const warmNewPass2 = S3.canvases.length - canvPass1;
+  assert.equal(warmNewPass2, 0, 'A9：稳态扫描 draw 期 createElement 增量应严格 0（实测 ' + warmNewPass2 + ' 块）');
   assert.equal(maxB, 58, 'over-budget 扫描峰值 blits 应恰 58（实测 ' + maxB + '）');
   assert.ok(maxSpk <= 3, '峰值同帧交击火花应 ≤3（实测 ' + maxSpk + '）');
   assert.ok(maxEx <= 2, '峰值同帧退出残光应 ≤2（实测 ' + maxEx + '）');
   F3.stop();
   assert.equal(F3.info(), null, 'over-budget 沙盒 stop 后 info 应为 null');
-  return '满编 blitW 稳定 20（≤20，WMAX=26 仍为硬上限）；预热 ' + pre.length + ' 帧全部 ≤20；1280×1280 画布仅 1 块且 draw 期 createElement 增量 0；shadowBlur 0；T7-a 10 组 elite 两件关于怪心对称且距离=p.rpx×1.2；T7-b 刀轮 ' + wm.length + ' 次/' + winfo.n + ' 把三层同点（α .35/1/' + expGloss.toFixed(6) + '）且刀心半径严格 =Rpx=' + Rpx + '；over-budget blits 峰值 ' + maxB + '（恰截 58，候选 68）、绘制侧 drawImage 峰值 ' + maxTotal + ' ≤PERF_CEIL=' + PERF_CEIL + '、spikes ' + maxSpk + '≤3、exits ' + maxEx + '≤2；预热扫描懒建 tint 画布 ' + warmNew + ' 块（第 2 遍 0 块）';
+  return '满编 blitW 稳定 20（≤20，WMAX=26 仍为硬上限）；预热 ' + pre.length + ' 帧全部 ≤20；1280×1280 画布仅 1 块且 draw 期 createElement 增量 0；shadowBlur 0；T7-a 10 组 elite 两件关于怪心对称且距离=p.rpx×1.2；T7-b 刀轮 ' + wm.length + ' 次/' + winfo.n + ' 把三层同点（α .35/1/' + expGloss.toFixed(6) + '）且刀心半径严格 =Rpx=' + Rpx + '；over-budget blits 峰值 ' + maxB + '（恰截 58，候选 68）、绘制侧 drawImage 峰值 ' + maxTotal + ' ≤PERF_CEIL=' + PERF_CEIL + '、spikes ' + maxSpk + '≤3、exits ' + maxEx + '≤2；mount 之后两遍各 120 帧 draw 期 createElement 增量严格 0（第 1 遍 ' + warmNewPass1 + ' 块 / 第 2 遍 ' + warmNewPass2 + ' 块，余量 ' + (PERF_CEIL - maxTotal) + '）';
 });
 
 /* ── T8 纯表现红线（无 git 依赖静态断言） ── */

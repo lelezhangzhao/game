@@ -120,6 +120,8 @@ def _blades_wait_js(snap_key):
         "     && num(f.impactQ) && num(f.preQ) && num(f.hitAlive) && num(f.whiteA)"
         "     && typeof f.spark === 'boolean' && num(f.exitFade) && num(f.x) && num(f.y) && num(f.r))).length,"
         "   frContact: i.foeRings.filter(f => f.contact).length, frFake: i.foeRings.filter(f => f.fake !== false).length,"
+        "   frSpark: i.foeRings.filter(f => f.spark).length,"
+        "   frPreQMax: i.foeRings.reduce((m, f) => Math.max(m, f.preQ), 0),"
         "   frBadRange: i.foeRings.filter(f => !(f.impactQ >= 0 && f.impactQ <= 1 && f.preQ >= 0 && f.preQ <= 1"
         "     && f.hitAlive >= 0 && f.hitAlive <= 1 && f.whiteA >= 0 && f.whiteA <= 1 && f.exitFade >= 0 && f.exitFade <= 1)).length,"
         "   fvN: i.foeViews.length,"
@@ -151,9 +153,21 @@ def _wait_blades(h, snap_key, tag, timeout=10000):
     # harness 全局 reduced_motion="reduce"（harness.py:277）→ 本用例真实验证的是降级链路
     if s["reduced"]:
         h.expect_eq(s["wtrail"], 0, "%sreduced 环境下 wheel.trail 应为 0（架构稳定值矩阵 reduced 行）" % tag)
-        if s["spikes"] > 0 or s["exits"] > 0:
-            print("    [blades][DEF-B] reduced=True 但 spikes=%r / exits=%r（架构 02-architecture.md:295 要求均为 0）"
-                  " —— 真实浏览器重现，红牌由 node ring-test §19 统一拦截" % (s["spikes"], s["exits"]))
+        # DEF-B 已由生产 8227b43 修复、M2 三处漏门由 29fca39 修复 → 由「打印重现证据」升级为硬断言（不弱化）
+        h.expect_eq(s["spikes"], 0, "%sreduced 环境交击获槽 spikes 应归零（架构 line 295 reduced 行）实际 %r" % (tag, s["spikes"]))
+        h.expect_eq(s["exits"], 0, "%sreduced 环境 D 段残光获槽 exits 应归零（架构 line 295 reduced 行）实际 %r" % (tag, s["exits"]))
+        h.expect_eq(s["frPreQMax"], 0, "%sreduced 环境 foeRings[].preQ 应恒 0（M2：接触弧退回 .55+.25·sin(t·9.4)）实际 %r" % (tag, s["frPreQMax"]))
+    print("    [blades] %sreduced 取证: reduced=%r spikes=%r exits=%r trail=%r preQMax=%r\n"
+          "    [blades] %sB1 口径取证: blits=%r spikes(获槽)=%r foeRings[].spark 实数=%r\n"
+          "      ⇒ spikes/exits = 本帧获槽数，实发还受 blits≤58 截断；非饱和帧（blits<58）二者相等"
+          % (tag, s["reduced"], s["spikes"], s["exits"], s["wtrail"], s["frPreQMax"],
+             tag, s["blits"], s["spikes"], s["frSpark"]))
+    # B1（架构 line 281–282 已改「获槽数」口径）浏览器侧守卫：获槽数 ≥ 环上 spark 标记数，非饱和帧必相等
+    h.expect(s["frSpark"] <= s["spikes"],
+        "%sfoeRings[].spark 枚数 %r 应≤ spikes 获槽数 %r（B1 口径：实发受 blits≤58 截断）" % (tag, s["frSpark"], s["spikes"]))
+    if s["blits"] < 58:
+        h.expect_eq(s["frSpark"], s["spikes"],
+            "%s非饱和帧（blits=%r<58）实发火花枚数应等于 spikes 获槽数 %r（实际 %r）" % (tag, s["blits"], s["spikes"], s["frSpark"]))
     h.expect_eq(s["heroN"], 4, "%sheroes 应恰 4 位护法（实际 %r）" % (tag, s["heroN"]))
     h.expect(s["heroSum"] <= 8, "%s四人本命飞刀总数 %r 应≤8" % (tag, s["heroSum"]))
     h.expect_eq(s["heroBadN"], 0, "%s每位护法的 n 应为整数且∈[0,3]（越界 %d 项）" % (tag, s["heroBadN"]))
