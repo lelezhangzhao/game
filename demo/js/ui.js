@@ -7,6 +7,7 @@ XY.UI = (() => {
   const SITE_URL = 'https://makefuturable.xyz/xiyou-dl/';
   const PRIVACY_URL = 'https://makefuturable.xyz/xiyou/privacy.html';
   const BRAND_LOG = [
+    { v: '0.4.34', log: '护法刀轮' },
     { v: '0.4.33', log: '护法百式' },
     { v: '0.4.32', log: '界面排版修复' },
     { v: '0.4.31', log: '自动续关与选关重玩' },
