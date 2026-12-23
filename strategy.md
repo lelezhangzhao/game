@@ -103,6 +103,7 @@
 - 技能：三槽（本命 / 战技 / 绝技）AI 全自动，异宝仅属性；12 个在用技能映射为圈形态（尖刺 spike / 水 water / 雷 thunder / 佛光 light，形态 prio 高覆盖低、同优先取最大倍率与到期）、扩圈（甘露 +30% 6s、普度 +20% 4s）、装置（护身/普度 bell 4s、流沙壁垒 sand 4s）、圈边减速、破盾、格挡、分摊反伤、4 连爆（`burst=3`）等；28 个休眠 kind 原样保留。
 - 走位：怪围圈逼近（非触圈才移动）、触圈非 boss/scroll 每 2.0s 隔圈攻（`hurt(unit, s.damage×cfg.atk×.06)`）；目标评分带 `+3` 滞回；记录 `wasTouch` 后 2 轮成对对称分离（环度量圆碰圈 `lim=foeR(p)+foeR(q)`、`k=(lim-d)×.5/d`，flying/scroll 豁免，重合按 `seq` 取角度最小步）；`settle()` 统一 clamp 候选 → 径向贴回 `lim=R+foeR(kind)` → 边界折回（墙优先、不二次 clamp）；scroll 跳过走位/分离/墙但仍吃圈伤（×0.8）；boss 也走 approach；原 #16/#20 的单体/群攻分工并入护法圈统一结算；血圈=碰撞圆（`drawFoeArc` 圆心 `gx/gy`、外沿 `rpx`），`Field.info()` 增 `view/foeRings/foeViews`。
 - 视觉与音效（v0.4.31）：怪物视觉中心严格居中于自身碰撞圆（无径向外推），身高 `d=min(size*factor, FOE_D_K*rpx)`（`FOE_D_K=1.8`，随碰撞圆缩小，scroll/友军豁免）；触圈上升沿播放程序化「叮噹」声（`ringDing`、单怪 0.4s 冷却、同帧仅最高优先一只、throttle 80ms）；四阵坐标内收（雁行翼位 `(46,34)/(46,68)`），影袭绕后采用一次性 `flankDone` 锁存避免缩圈后侧袭活锁。
+- 兵典 100 式视觉（纯表现，不改机制/数值/存档/难度）：护法刀轮按等级/阶位从兵典 100 式（101–200，K–N 我方 / O–Q 敌方 / R 妖王专属 / S–T 仅数据与图鉴展示）确定性取刀（零随机、`form/guard/edges` 换刀形、`light` 刀数 +1 封顶 6），敌方按 kind 挂兵械环（elite/boss 必挂、常规贴圈，至多 10 只）；实现 `demo/js/armory.js` + `field.js` `armoryRing`/`foeBladePlan`/`drawFoeBlade`，同帧武器绘制上限 26，回退路径不破旧护法圈。
 
 ---
 
