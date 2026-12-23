@@ -212,4 +212,32 @@ for (const token of ['.sk-book{', '.sk-fix{', '.sk-cell{']) {
   assert.ok(!styleCss.includes(token), 'style.css 不应再有十式页样式 ' + token);
 }
 assert.ok(!fs.existsSync(path.join(ROOT, 'demo/js/skills.js')), 'demo/js/skills.js 应已删除');
-console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性');
+
+// S8 静态契约 1：battle.css 必须自带技能栏四态类名、conic 冷却遮罩与 --skfill 令牌
+//（e2e 的四态指纹断言直接建立在这些选择器与函数名之上）。
+for (const token of ['.bt-sk-ready{', '.bt-sk-cool{', '.bt-sk-used{', '.bt-sk-locked{', 'conic-gradient(', '--skfill', '@property --skfill{']) {
+  assert.ok(battleCss.includes(token), 'battle.css 缺少技能栏四态契约令牌 ' + token);
+}
+assert.ok(battleCss.includes('.bt-skills button{height:clamp(56px,8.4vh,64px)'), 'battle.css 技能槽高度应为 clamp(56px,8.4vh,64px)');
+assert.ok(/\.bt-skills\{[^}]*--sk-tile:clamp\(30px,5\.4vh,42px\)/.test(battleCss), 'battle.css 令牌 --sk-tile 应由 vh 驱动');
+
+// S8 静态契约 2：battle.js 必须保留 dataset 三键守卫与施放脉冲类名（DOM churn 与四态互斥的前提）。
+// 类名口径：脉冲类为 bt-atk-pulse（h.attackUntil 驱动、挂在 .bt-party button），
+// 刻意不复用并行特性的 bt-casting（h.castUntil 驱动、作用于 img 的 filter/outline），同名会互相覆盖。
+for (const token of ['b.dataset.sk', 'b.dataset.st', 'b.dataset.f', "classList.toggle('bt-atk-pulse'", "ico.innerHTML"]) {
+  assert.ok(battleSrc.includes(token), 'battle.js 缺少 ' + token);
+}
+assert.ok(/if \(b\.dataset\.sk !== sk\)[\s\S]{0,200}ico\.innerHTML/.test(battleSrc), 'battle.js 图标注入应受 dataset.sk 守卫（防每帧重写）');
+assert.ok(/const st = !skill \? '' : used \? 'used' : h\.lock>0 \? 'locked' : cdLeft>0 \? 'cool' : ready \? 'ready' : ''/.test(battleSrc), 'battle.js 四态优先级应为 未得>用尽>受制>冷却>就绪');
+
+// S8 静态契约 3：减弱动效覆写必须是文件末尾的独立 @media 块（不并入既有块），且覆盖新增动画。
+const rmBlocks = [];
+for (let i = battleCss.indexOf('@media(prefers-reduced-motion:reduce){'); i >= 0; i = battleCss.indexOf('@media(prefers-reduced-motion:reduce){', i + 1)) rmBlocks.push(i);
+assert.ok(rmBlocks.length >= 3, 'battle.css 应存在多个独立减弱动效块（实测 ' + rmBlocks.length + '）');
+const rmTail = rmBlocks[rmBlocks.length - 1];
+assert.ok(rmTail > battleCss.indexOf('@keyframes skCastPop'), '减弱动效块应置于技能栏动画定义之后（末尾独立块）');
+const rmTailCss = battleCss.slice(rmTail);
+assert.ok(rmTailCss.includes('.bt-sk-ico{animation:none}'), '末尾减弱动效块应关闭 .bt-sk-ico 动画');
+assert.ok(rmTailCss.includes('button.bt-atk-pulse{animation:none}'), '末尾减弱动效块应关闭 bt-atk-pulse 脉冲');
+assert.ok(rmTailCss.includes('button.bt-sk-ready{animation:none}'), '末尾减弱动效块应关闭 ready 呼吸辉光');
+console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约');

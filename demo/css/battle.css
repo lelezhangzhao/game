@@ -49,7 +49,7 @@
 .battle .bt-skills button.has-ico{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 1px;font-size:clamp(9px,2.5vw,11px);line-height:1;letter-spacing:0}
 .battle .bt-skills .btn-ico{width:clamp(17px,2.5vh,22px);height:clamp(17px,2.5vh,22px);background:none;border:0;box-shadow:none}
 .battle .bt-skills .btn-ico img{left:-8%;top:-8%;width:116%;height:116%;filter:drop-shadow(0 1px 1px #2f1c0d55)}
-.battle .bt-skills .btn-tx{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.battle .bt-skills .btn-tx{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto;line-height:1.35}
 .bt-controls button,.bt-skills button,.bt-pause button{height:clamp(36px,5.5vh,50px)}
 .battle .bt-controls button:last-child,.battle .bt-pause button:last-child{background:var(--dark);color:#fff9ea}
 .battle .bt-skills button:enabled{background:var(--mint);color:#fff9ea}
@@ -79,3 +79,39 @@
 .bt-notice.bt-warn::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#fff4dc,#ffd27a);transform-origin:left;animation:warnDrain 6s linear forwards;pointer-events:none}
 @keyframes warnDrain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){.bt-notice.bt-warn::after{animation:none;transform:scaleX(.35)}}
+
+/* ====== S2/S3 水墨令符技能栏：槽位版式 + 四态视觉指纹 ====== */
+/* --skfill 必须 inherits:true：冷却遮罩落在 .bt-sk-ico::after（前景层，压住不透明白底图），
+   注册属性 inherits:false 时伪元素只能拿到 initial-value（实测 0deg），遮罩会失效。 */
+@property --skfill{syntax:"<angle>";inherits:true;initial-value:0deg}
+.battle .bt-skills{--sk-paper:#f4ecd9;--sk-ink:#2b1d16;--sk-seal:#b23a2a;--sk-gold:#b98a3c;--sk-cyan:#4c6b66;--sk-ochre:#8a5a33;--sk-tile:clamp(30px,5.4vh,42px)}
+/* 槽位高度 = 令牌 + 2px 间距 + 槽位名（line-height 1.35 ≈ 13.2px）+ 4px 内边距 + 4px 描边 */
+.battle .bt-skills button{height:clamp(56px,8.4vh,64px);border-radius:10px;border:2px solid transparent;overflow:visible;position:relative}
+/* --sk 用 min(…,100%) 兜底并高度驱动宽高比：令牌永远不超出 .bt-sk-ico 实际高度，杜绝与槽位名重叠 */
+.battle .bt-skills .sk3d{--sk:var(--sk-tile);width:auto;height:min(var(--sk),100%);aspect-ratio:1;border-radius:22%}
+.battle .bt-skills button.bt-sk-locked .sk3d{--sk:calc(var(--sk-tile) - 4px)}
+.battle .bt-skills button.bt-sk-used .sk3d{--sk:calc(var(--sk-tile) - 8px)}
+.bt-sk-ico{display:flex;align-items:center;justify-content:center;width:100%;flex:1;min-height:0;overflow:visible;border-radius:10px;pointer-events:none;position:relative}
+/* 令符质感：深色底托绲边（.sk3d::before，绘制在令牌之下只露边缘）+ 牌面朱金内描边 */
+.battle .bt-skills .sk3d::before{content:'';position:absolute;inset:-4.5%;border-radius:26%;background:linear-gradient(150deg,#8a5a33,#2b1d16);box-shadow:0 1px 2px #0d1f1a66;pointer-events:none}
+.battle .bt-skills .sk3d-face,.battle .bt-skills .sk3d-wall,.battle .bt-skills .sk3d-gloss,.battle .bt-skills .sk3d-fb{border-radius:22%}
+.battle .bt-skills .sk3d-gloss{box-shadow:inset 0 0 0 1px #b98a3c7a,inset 0 1px 0 #fff7,inset 0 -2px 3px #2f1c0d59}
+/* 四态：就绪 */
+.battle .bt-skills button.bt-sk-ready{box-shadow:0 0 6px 1px #b98a3c,0 0 0 2px #b98a3c;animation:skReadyRing 2.4s ease-in-out infinite}
+/* 四态：冷却（--skfill 由 JS 设置剩余遮罩角）
+   button 上的 conic background-image 是 e2e 指纹，必须保留；但它在不透明图标之下，
+   故同一遮罩再落一份到前景层；并覆写 style.css 的 button:disabled{opacity:.53} 与浅米底。 */
+.battle .bt-skills button.bt-sk-cool{opacity:1;background-color:#1b3d35;color:#ffdfa8;background-image:conic-gradient(#2b1d16d9 var(--skfill),transparent 0)}
+.battle .bt-skills button.bt-sk-cool .bt-sk-ico::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:auto;height:min(var(--sk-tile),100%);aspect-ratio:1;border-radius:22%;background:conic-gradient(#2b1d16d9 var(--skfill),#2b1d1600 0);pointer-events:none}
+/* 四态：用尽 */
+.battle .bt-skills button.bt-sk-used{filter:grayscale(1);opacity:.55}
+/* 四态：受制 */
+.battle .bt-skills button.bt-sk-locked{border-color:#b23a2a;border-style:solid}
+/* 施放脉冲：由 h.attackUntil 驱动，作用于 .bt-party button 的 skCastPop 缩放脉冲。
+   类名刻意与并行特性的 bt-casting 区分（后者由 h.castUntil 驱动、作用于 img 的 filter/outline 金光），
+   同名会被后写者覆盖、脉冲时机与视觉归属随机漂移，且 Git 文本合并不报冲突。 */
+.battle .bt-party button.bt-atk-pulse{animation:skCastPop .28s ease-out 1}
+@keyframes skReadyRing{0%,100%{box-shadow:0 0 4px 0 #b98a3c,0 0 0 2px #b98a3c}50%{box-shadow:0 0 10px 3px #b98a3c,0 0 0 2px #b98a3c}}
+@keyframes skCastPop{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
+/* 减弱动效覆写（独立 @media 块，不并入 L76 原有块） */
+@media(prefers-reduced-motion:reduce){.battle .bt-skills button.bt-sk-ready{animation:none}.battle .bt-party button.bt-atk-pulse{animation:none}.bt-sk-ico{animation:none}}

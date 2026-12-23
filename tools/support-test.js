@@ -6,8 +6,11 @@ const vm = require('node:vm');
 // 固定帧时钟，避免真实 performance.now() 的大数值浮点误差导致步长抖动。
 global.performance = { now: () => 0 };
 let frame, click, battle, checkpoint;
-const node = {children:[],style:{setProperty(){}},classList:{toggle(){}},querySelector:()=>node,querySelectorAll:()=>Array(3).fill(node)};
-const mkSkillBtn = () => { const tx = {textContent:''}; return {disabled:false,querySelector:sel=>sel==='.btn-tx'?tx:null,getAttribute:()=>null,setAttribute(){}}; };
+// DOM 桩只承载 battle.js render 的读写面（不记录状态、不参与断言），避免生产代码新增 DOM 操作时抛 TypeError。
+const mkClassList = () => ({toggle(){},add(){},remove(){},contains:()=>false});
+const node = {children:[],dataset:{},style:{setProperty(){}},classList:mkClassList(),querySelector:()=>node,querySelectorAll:()=>Array(3).fill(node)};
+// 技能按钮桩：disabled 与 .btn-tx/aria-label 为既有面；dataset(sk/st/f)、classList.toggle(name,force)、style.setProperty、.bt-sk-ico 为水墨技能栏 S6 新增面。
+const mkSkillBtn = () => { const tx = {textContent:''}, ico = {innerHTML:'',textContent:''}; return {disabled:false,dataset:{},style:{setProperty(){}},classList:mkClassList(),querySelector:sel=>sel==='.btn-tx'?tx:(sel==='.bt-sk-ico'?ico:null),getAttribute:()=>null,setAttribute(){}}; };
 const skillsNode = {children:Array(3).fill(null).map(mkSkillBtn)};
 const root = {classList:{add(){}},
   querySelector: sel => sel === '.bt-skills' ? skillsNode : node,
@@ -22,6 +25,9 @@ for (const file of ['data','state','glyphs','battle','portraits']) {
   const name = path.join(__dirname, '../demo/js', file+'.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), {filename:name});
 }
+// 本测试刻意不加载 skill-icons.js（下方断言走 portraits 的 SVG 回退），但 render 仍会取 XY.SkillIcon；
+// html 返回空串使 battle.js 的 icon() 继续走原回退分支，既有断言语义零变更。
+XY.SkillIcon = XY.SkillIcon || { iconId: skill => (skill && skill.id) || '', html: () => '' };
 XY.Storage = {read:()=>null,write:()=>true};
 XY.Field = {mount(){},draw:s=>{battle=s;},stop(){},pick:()=>battle.foes.find(e=>!e.fake)};
 XY.UI = {

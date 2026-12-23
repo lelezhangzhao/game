@@ -58,6 +58,561 @@ def _endless_wave(h):
     h.js("() => { const es = XY.BALANCE.enemyScale; es.hp = 60; es.atk = 0; XY.battleCounts = () => [4, 4, 4]; }")
 
 
+# ── S8 技能栏水墨令符断言（四态指纹 / 图标枚举 / DOM churn 守门）─────────────────
+# 12 枚水墨令符按「角色 × 槽位（本命/战技/绝技）」固定归类（02-architecture §2.2）。
+SKILL_BAR_ICONS = {
+    "tang": ("ganlu", "hushen", "pudu"),
+    "wukong": ("jindou", "chongxiao", "dasheng"),
+    "bajie": ("tianpeng", "xingyu", "jiuchi"),
+    "sha": ("liusha", "hengsao", "juanlian"),
+}
+# 槽位名口径（battle.js:1064 的 label 分支）：无态窗口里槽位名必须是技能名，而不是读秒或「未得」。
+SKILL_BAR_NAMES = {
+    "tang": ("甘露", "护身", "普度"),
+    "wukong": ("筋斗云", "冲霄", "分身连击"),
+    "bajie": ("天河水阵", "畜生道雷罚", "天蓬轰击"),
+    "sha": ("流沙壁垒", "卷帘横扫", "不动明王"),
+}
+SLOT_TITLES = ("本命", "战技", "绝技")
+# M-2 口径：battle.js:974 notice() 首分支 `s.delay ? (wave===3?'功成':'整装出发')` —— 这两条文案是
+# s.delay（波次间隙 / 战场无敌，battle.js:791 每波必现 1.6s）在 DOM 上的唯一同帧可观测面。
+DELAY_NOTICES = ("整装出发", "功成")
+SKILL_STATE_CLASSES = ("ready", "cool", "used", "locked")
+# 槽位高度契约 clamp(56px,8.4vh,64px)：390×844 命中上限 64，390×640 命中下限 56。
+SKILL_BAR_HEIGHT = {844: 64.0, 640: 56.0}
+# 架构 §6.B-7 原写「.bt-dots .sk3d computed width == 15px」，实测该宽度由视口 clamp 驱动
+# （390×844 → 15.64px、390×640 → 12.03px，属既有 .bt-dots 尺寸行为，非 S2 引入），
+# 精确等值会写死成红断言 → QA 侧改为带容差的小尺寸守门带：只要没被 --sk-tile 连带放大即通过。
+DOTS_TILE_RANGE = (11.0, 17.0)
+
+# 单次同步求值：四态类名、dataset 三键、computed style 指纹、图标与兜底状态一次取回，
+# 避免多次 evaluate 之间 rAF 推进导致「读到的是两个帧的状态」。
+# M-2：同时取回同帧战场上下文（.bt-notice 文案 / XY.Field.info().foeRings 数量 / 栏可见性），
+# 因为 battle.js 在 notice()（L1002）与技能槽三键（L1031-1064）在同一次 render() 里顺序写入，
+# JS 单线程 ⇒ 一次同步求值读到的状态串与 delay 信号必定同帧，不需依赖采样时机猜「无态」成因。
+_SKILL_ROWS_JS = r"""() => {
+  const noticeEl = document.querySelector('.bt-notice');
+  const barEl = document.querySelector('.bt-skills');
+  const titleEl = document.querySelector('.bt-title');
+  const info = XY.Field.info();
+  const ctx = {
+    nt: noticeEl ? (noticeEl.textContent || '').trim() : '',
+    foes: info && info.foeRings ? info.foeRings.length : 0,
+    bh: barEl ? !!barEl.hidden : true,
+    ttl: titleEl ? (titleEl.textContent || '').trim() : '',
+  };
+  return Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
+  const cs = getComputedStyle(b);
+  const ico = b.querySelector('.bt-sk-ico');
+  const after = ico ? getComputedStyle(ico, '::after') : null;
+  const tx = b.querySelector('.btn-tx');
+  const face = b.querySelector('.sk3d-face');
+  return {
+    id: b.dataset.id, cls: b.className,
+    hits: ['ready', 'cool', 'used', 'locked'].filter(k => b.classList.contains('bt-sk-' + k)),
+    sk: b.getAttribute('data-sk'), st: b.getAttribute('data-st'), f: b.getAttribute('data-f'),
+    hasSt: b.hasAttribute('data-st'),
+    disabled: b.disabled, aria: b.getAttribute('aria-label'),
+    nt: ctx.nt, foes: ctx.foes, bh: ctx.bh, ttl: ctx.ttl,
+    gold: cs.boxShadow.indexOf('rgb(185, 138, 60)') >= 0, filter: cs.filter,
+    bg: cs.backgroundImage, conic: cs.backgroundImage.indexOf('conic-gradient(') === 0,
+    seal: cs.borderTopColor === 'rgb(178, 58, 42)', gray: cs.filter.indexOf('grayscale') >= 0,
+    skfill: parseFloat(cs.getPropertyValue('--skfill')) || 0,
+    fill: cs.getPropertyValue('--fill'),
+    afterSkfill: after ? (parseFloat(after.getPropertyValue('--skfill')) || 0) : null,
+    afterConic: after ? after.backgroundImage.indexOf('conic-gradient(') === 0 : null,
+    src: face ? face.getAttribute('src') : null,
+    faceOk: !!face && face.complete && face.naturalWidth > 0,
+    fbOn: !!b.querySelector('.sk3d-fb-on'),
+    fbGx: b.querySelectorAll('.sk3d-fb .gx').length,
+    tx: tx ? tx.textContent : '',
+  };
+  });
+}"""
+
+# 四态样式契约法（架构 §6.B-4）：打类名读 computed style，用完立刻复原。
+# used / locked（以及 battle_full 存档里不可达的 !skill「未得」分支）不受战斗时序摆布，
+# 又能证明四套指纹两两互异。「无态基线」必须显式剥掉 bt-sk-* 再取快照 ——
+# 直接拿当前 className 当基线会把真态（例如 cool 的 conic）误算成基线特征。
+_STATE_CONTRACT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
+  const keep = b.className;
+  const snap = () => { const c = getComputedStyle(b);
+    return { sh: c.boxShadow, fi: c.filter, bi: c.backgroundImage, bc: c.borderTopColor, bgc: c.backgroundColor,
+      key: [c.boxShadow, c.filter, c.backgroundImage, c.borderTopColor, c.backgroundColor].join('|') }; };
+  const live = snap();
+  const out = { id: b.dataset.id, st: b.getAttribute('data-st'), live: live };
+  b.className = 'bt-skill has-ico';
+  out.none = snap();
+  for (const k of ['ready', 'cool', 'used', 'locked']) {
+    b.className = 'bt-skill has-ico bt-sk-' + k;
+    out[k] = snap();
+  }
+  b.className = keep;
+  out.restored = snap().key === live.key && b.className === keep;
+  out.distinct = new Set([out.ready.key, out.cool.key, out.used.key, out.locked.key]).size;
+  out.noneNe = ['ready', 'cool', 'used', 'locked'].filter(k => out[k].key !== out.none.key).length;
+  return out;
+})"""
+
+# 冷却推进采样（≥8 次）：--skfill 为「剩余遮罩角」，随冷却推进应非递增。
+_SKFILL_SEQ_JS = r"""async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const b = document.querySelector('.bt-skills [data-id="0"]');
+  const rows = [];
+  for (let k = 0; k < 9; k++) {
+    const cs = getComputedStyle(b);
+    const after = getComputedStyle(b.querySelector('.bt-sk-ico'), '::after');
+    rows.push({ f: parseFloat(cs.getPropertyValue('--skfill')), dsf: b.getAttribute('data-f'), st: b.getAttribute('data-st'),
+      after: parseFloat(after.getPropertyValue('--skfill')),
+      conic: cs.backgroundImage.indexOf('conic-gradient(') === 0,
+      afterConic: after.backgroundImage.indexOf('conic-gradient(') === 0,
+      tx: b.querySelector('.btn-tx').textContent });
+    await wait(120);
+  }
+  return rows;
+}"""
+
+# DOM churn 观察器：只统计生产渲染路径会写的键；harness 每步 stamp 的 data-e2e、
+# 以及技能栏整体显隐的 hidden 单列（不属于「重绘」），不污染 churn 结论。
+_CHURN_JS = r"""(mode) => {
+  if (mode === 'on') {
+    const root = document.querySelector('.bt-skills');
+    if (!root) return false;
+    const WATCH = ['data-sk', 'data-st', 'data-f', 'class', 'style'];
+    const rec = { childList: 0, icoWrites: 0, chars: 0, attrs: {}, other: {}, hidden: 0, txWrites: 0 };
+    const obs = new MutationObserver(list => {
+      for (const m of list) {
+        if (m.type === 'childList') {
+          rec.childList += m.addedNodes.length + m.removedNodes.length;
+          const cls = m.target && m.target.classList;
+          if (cls && cls.contains('bt-sk-ico') && (m.addedNodes.length || m.removedNodes.length)) rec.icoWrites++;
+          if (cls && cls.contains('btn-tx')) rec.txWrites++;
+        } else if (m.type === 'attributes') {
+          const n = m.attributeName;
+          if (n === 'hidden') rec.hidden++;
+          else if (WATCH.indexOf(n) >= 0) rec.attrs[n] = (rec.attrs[n] || 0) + 1;
+          else rec.other[n] = (rec.other[n] || 0) + 1;
+        } else rec.chars++;
+      }
+    });
+    obs.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
+    window.__xyQaChurn = { obs: obs, rec: rec };
+    return true;
+  }
+  const c = window.__xyQaChurn;
+  if (!c) return null;
+  c.obs.takeRecords();
+  c.obs.disconnect();
+  window.__xyQaChurn = null;
+  return c.rec;
+}"""
+
+# 施放脉冲采样：只问「出现过」与「归过零」，不锁时长（attackUntil 会被下一次 strike() 续期）。
+# 类名为 bt-atk-pulse（h.attackUntil 驱、挂在 .bt-party button），不是并行特性的 bt-casting（h.castUntil 驱、作用于 img）。
+_CASTING_PULSE_JS = r"""async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const rows = [];
+  for (let k = 0; k < 40; k++) {
+    rows.push(document.querySelectorAll('.bt-party button.bt-atk-pulse').length);
+    await wait(50);
+  }
+  return { peak: Math.max.apply(null, rows), zero: Math.min.apply(null, rows), frames: rows.length, rows: rows };
+}"""
+
+# ×3 速下 skCastPop 的 attackUntil 窗口只有 ~90ms 真实时间，事后再读 DOM 会漏采；
+# 故施放前挂 class 观察器（状态翻转时必发回调）+ rAF 兜底采样，事后断言「出现过且被摘除」。
+_CAST_PULSE_ON_JS = r"""() => {
+  const party = document.querySelector('.bt-party');
+  if (!party) return false;
+  const rec = { on: 0, off: 0, peak: 0, last: 0, prev: 0, ticks: 0 };
+  const cnt = () => document.querySelectorAll('.bt-party button.bt-atk-pulse').length;
+  const tick = () => { const n = cnt(); rec.ticks++; if (n > rec.prev) rec.on++; if (n === 0 && rec.prev > 0) rec.off++;
+    if (n > rec.peak) rec.peak = n; rec.last = n; rec.prev = n; };
+  const obs = new MutationObserver(tick);
+  obs.observe(party, { attributes: true, attributeFilter: ['class'], subtree: true });
+  let stop = false;
+  const loop = () => { if (stop) return; tick(); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  window.__xyQaCast = { rec: rec, stop() { stop = true; obs.disconnect(); tick(); return rec; } };
+  return true;
+}"""
+
+_CAST_PULSE_OFF_JS = r"""() => { const c = window.__xyQaCast; if (!c) return null; window.__xyQaCast = null; return c.stop(); }"""
+
+# ── M-2 无态窗口取证（波次间隙 / 战场无敌）─────────────────────────────────────
+# 成因：battle.js:1031 的 ready 条件含 `s.foes.length && !s.delay`，而 L1048 的 st 三元链在
+# `skill && !used && lock<=0 && cdLeft<=0` 但战场不可打时得到 `''` → 三槽同时「无 bt-sk-* + disabled」，
+# 与架构 §2.4「未得 = 无状态类」同形。合法的无态成因共三类：
+#   (a) 未得 `!skill` → battle.js:1064 槽位名写「未得」；
+#   (b) 波次间隙 `s.delay`（battle.js:791 每段必现 1.6 游戏秒；L974 notice() 首分支写「整装出发/功成」）；
+#   (c) 刷怪间隙 `s.foes.length===0 && s.spawned<s.count`（battle.js:787 早退，此时既无 delay 也无目标）。
+# s.delay 不在 XY.Battle 暴露面上（battle.js:1114 只有 start/pause/stop/hint/counts/isBattling），
+# 同帧可观测面只有：
+#   ① .bt-notice 文案 ∈ DELAY_NOTICES（battle.js:974 notice() 首分支，直接由 s.delay 得出）
+#   ② XY.Field.info().foeRings.length === 0（field.js:1056 draw() 每帧重建 targets，L1244 由
+#      targets 产出 foeRings；s.foes 为空 ⇒ foeRings 为空，故 foeRings>0 是「场上确有可打目标」的充分证据）
+# 取窗口靠可控构造而非碰运气：进战前把第 1 段削成「4 只 1 血」（hp=0.001 + counts=[4,1,1]），
+# battle.js:791 的 s.delay=1.6 必出现；页内后台轮询（10ms）在 delay 帧同帧抓三槽快照并立刻
+# XY.Battle.pause() 停帧（battle.js:802 frame() 首行 return → render 全冻结），使 1.6 秒瞬态
+# 变成可反复求值、可承载真实点击的确定样本。
+# 轮询器自跑（不 await）⇒ 取样时刻不受 Python↔浏览器往返耗时摆布；抓到 delay 帧时若三槽还没被
+# 生产路径渲染过（本用例此刻尚无英雄被选中），按本套件既有手法（见 _pick_visual_center）在页内
+# 派发一次真实 MouseEvent click 选中唐僧，再同帧重取 —— 选中只影响 render() 是否写槽位，不伪造状态。
+# 局限：窗口真实长度 = 1.6/倍速 游戏秒，故本块固定在 ×1 速、尚未施法的时刻运行；
+#       foeRings 只统计 gx!=null 的目标，故只用于「有目标」的正向证明，不反过来推断「无目标」。
+_DELAY_SEED_JS = r"""() => {
+  const es = XY.BALANCE.enemyScale;
+  es.hp = 0.001;                        // makeFoe 的 Math.max(1,…) 保证 1 血（不会出现 0 血除零）
+  XY.battleCounts = () => [4, 1, 1];    // 第 1 段 4 只 1 血 → 打完即 battle.js:791 置 s.delay；第 2 段起交回 4 只厚血
+  return { hp: es.hp, atk: es.atk, counts: XY.battleCounts(null, 4) };
+}"""
+
+_DELAY_RESTORE_JS = r"""() => {
+  const es = XY.BALANCE.enemyScale;
+  es.hp = 60;                           // 交回 _endless_wave 语义：后续段落仍不会在测试中途清段
+  XY.battleCounts = () => [4, 4, 4];
+  return { hp: es.hp, counts: XY.battleCounts(null, 4) };
+}"""
+
+# 同帧读取器：一次同步求值里同时取回 notice 文案 / foeRings 数量 / 栏可见性 / 三槽
+# （类名、data-st、disabled、槽位名、data-f、--skfill），行字段口径与 _SKILL_ROWS_JS 中
+# _assert_skill_mutex 实际消费的键保持一致，避免「无态分支」与「常规分支」两套判据漂移。
+# JS 单线程 ⇒ 同一份样本内部自洽：状态串与 delay 信号必然同帧，不需要靠采样时机猜成因。
+_DELAY_FRAME_JS = r"""() => {
+  window.__xyQaFrame = () => {
+    const n = document.querySelector('.bt-notice');
+    const t = document.querySelector('.bt-title');
+    const bar = document.querySelector('.bt-skills');
+    const info = XY.Field.info();
+    const nt = n ? (n.textContent || '').trim() : '';
+    const warn = n ? n.classList.contains('bt-warn') : false;
+    const foes = info && info.foeRings ? info.foeRings.length : 0;
+    const bh = bar ? !!bar.hidden : true;
+    const ttl = t ? (t.textContent || '').trim() : '';
+    // 与 battle.js:974 一一对应（DELAY_NOTICES 的页内镜像）：s.delay 期间 notice 只会是这两条。
+    const delayish = nt === '整装出发' || nt === '功成';
+    const rows = Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
+      const cs = getComputedStyle(b);
+      const tx = b.querySelector('.btn-tx');
+      return {
+        id: b.dataset.id, cls: b.className,
+        hits: ['ready', 'cool', 'used', 'locked'].filter(k => b.classList.contains('bt-sk-' + k)),
+        hasSt: b.hasAttribute('data-st'), st: b.getAttribute('data-st'),
+        f: b.getAttribute('data-f'), skfill: parseFloat(cs.getPropertyValue('--skfill')) || 0,
+        disabled: b.disabled, aria: b.getAttribute('aria-label'),
+        tx: tx ? tx.textContent : '',
+        nt: nt, foes: foes, bh: bh, ttl: ttl,
+      };
+    });
+    return { nt: nt, ttl: ttl, warn: warn, foes: foes, bh: bh, delayish: delayish, rows: rows };
+  };
+  return true;
+}"""
+
+# 后台轮询器：每 10ms 同帧取样，全程累计「渲染帧 / 有态帧 / 无态帧 / 漏洞帧」，
+# 抓到第一个 delay 帧就把三槽渲染出来（必要时页内点一次唐僧卡）并停帧冻结。
+# bad（必须为 0）= 空 data-st 但同帧 foeRings>0、notice 不在 DELAY_NOTICES、槽位名又不是「未得」
+#   —— 即「无态既非 delay/无敌也非未得」的真漏洞。
+# renderedFrames / readyFrames / statelessFrames 用来证明上面这条判据不是空跑（分支不可恒真）。
+_DELAY_POLL_JS = r"""() => {
+  const R = window.__xyQaResult = {
+    caught: false, done: false, polled: 0, delayFrames: 0, statelessFrames: 0,
+    renderedFrames: 0, readyFrames: 0, bad: 0, badSample: null, healed: false,
+    notices: [], frozen: null, again: null, pausePanel: false, battling: false,
+  };
+  const rendered = (f) => f.rows.length === 3 && f.rows.every(r => r.hasSt);
+  const tally = (f) => {
+    R.polled++;
+    if (R.notices.indexOf(f.nt) < 0) R.notices.push(f.nt);
+    if (f.delayish) R.delayFrames++;
+    if (!rendered(f)) return false;
+    R.renderedFrames++;
+    const zero = f.rows.filter(r => !r.hits.length);
+    if (zero.length) R.statelessFrames++;
+    if (!zero.length) R.readyFrames++;
+    const bad = (!f.delayish && f.foes > 0) ? zero.filter(r => r.tx !== '未得') : [];
+    if (bad.length) { R.bad++; if (!R.badSample) R.badSample = { nt: f.nt, foes: f.foes, polled: R.polled, rows: bad }; }
+    return true;
+  };
+  (async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    for (let k = 0; k < 1500; k++) {
+      const f = window.__xyQaFrame();
+      tally(f);
+      if (f.delayish && !R.caught) {
+        if (!rendered(f)) {
+          const card = document.querySelector('.bt-party [data-do="select"][data-id="tang"]');
+          if (card && !card.disabled) {
+            card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            R.healed = true;
+          }
+        }
+        const g = window.__xyQaFrame();
+        tally(g);
+        if (rendered(g) && g.rows.every(r => r.disabled) && g.foes === 0) {
+          XY.Battle.pause();               // battle.js:106 → 停 rAF，render 冻结（无 resume 出口，只能真实点「继续西行」）
+          R.caught = true;
+          R.frozen = g;
+          R.again = window.__xyQaFrame();
+          const p = document.querySelector('.bt-pause');
+          R.pausePanel = !!p && p.hidden === false;
+          R.battling = XY.Battle.isBattling();
+          break;
+        }
+      }
+      await wait(10);
+    }
+    R.done = true;
+  })();
+  return true;
+}"""
+
+# 停帧后独立往返重读（与 R.frozen / R.again 逐字段比对，证明样本已被测试固定住）。
+_DELAY_READ_JS = r"""() => (window.__xyQaFrame ? window.__xyQaFrame() : null)"""
+
+# 无态槽真实点击前后的动态面（交给 harness.click_disabled 的 dynamic 前后比对）。
+_DELAY_SLOTS_JS = r"""() => window.__xyQaFrame().rows.map(r => [r.id, r.cls, r.st, r.f, String(r.disabled), r.tx, r.aria, r.nt, r.foes])"""
+
+# 现场（未停帧）无态窗口判据：notice ∈ DELAY_NOTICES 且三槽已被生产路径渲染、全部零命中且 disabled、
+# foeRings 归零、技能栏可见。只消费同帧可观测面，不读 s.delay（不在 XY.Battle 暴露面上）。
+_DELAY_LIVE_WAIT_JS = r"""() => {
+  const f = window.__xyQaFrame ? window.__xyQaFrame() : null;
+  if (!f || !f.delayish || f.rows.length !== 3) return false;
+  return f.rows.every(r => r.hasSt && !r.hits.length && r.disabled) && f.foes === 0 && !f.bh;
+}"""
+
+# 离开无态窗口：不再 delay、场上确有目标、三槽重新各自拿到 1 个四态类。
+_DELAY_OVER_WAIT_JS = r"""() => {
+  const f = window.__xyQaFrame ? window.__xyQaFrame() : null;
+  return !!f && !f.delayish && f.foes > 0 && f.rows.length === 3
+    && f.rows.every(r => r.hits.length === 1 && r.hasSt && r.st === r.hits[0]);
+}"""
+
+_DELAY_SUMMARY_KEYS = (
+    "caught", "done", "polled", "delayFrames", "statelessFrames", "renderedFrames",
+    "readyFrames", "bad", "healed", "notices", "pausePanel", "battling",
+)
+
+_FIT_JS = r"""() => { const de = document.documentElement;
+  return { sw: de.scrollWidth, cw: de.clientWidth, rows: Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
+    const cs = getComputedStyle(b), r = b.getBoundingClientRect();
+    const tx = b.querySelector('.btn-tx'), face = b.querySelector('.sk3d-face');
+    const tr = tx ? tx.getBoundingClientRect() : null, fr = face ? face.getBoundingClientRect() : null;
+    return { id: b.dataset.id, h: +r.height.toFixed(2),
+      slack: tr ? +(r.bottom - parseFloat(cs.borderTopWidth) - tr.bottom).toFixed(2) : null,
+      gap: (tr && fr) ? +(tr.top - fr.bottom).toFixed(2) : null,
+      txH: tr ? +tr.height.toFixed(2) : null }; }) }; }"""
+
+_DOTS_JS = r"""() => { const els = Array.from(document.querySelectorAll('.bt-party .bt-dots .sk3d'));
+  return { n: els.length,
+    w: els.map(e => +e.getBoundingClientRect().width.toFixed(2)),
+    sk: Array.from(new Set(els.map(e => getComputedStyle(e).getPropertyValue('--sk')))),
+    srcs: els.map(e => { const f = e.querySelector('.sk3d-face'); return f ? f.getAttribute('src') : ''; }),
+    ok: els.every(e => { const f = e.querySelector('.sk3d-face'); return !!f && f.complete && f.naturalWidth > 0; }) }; }"""
+
+# 12 枚母版全部可加载：图片失败时 .sk3d-fb 兜底汉字会进入「必须显示 Ns 读秒」的位置，
+# 会同时打破读秒正则与可见 CJK 门禁 → 先把它拦在前面（技能栏是首个踩到该风险的位置）。
+_ICONS_UNLOADED_JS = r"""async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const rows = XY.SkillIcon.IDS.map(id => { const i = new Image(); i.src = XY.SkillIcon.BASE + id + '.webp'; return { id: id, el: i }; });
+  for (let k = 0; k < 60 && !rows.every(o => o.el.complete); k++) await wait(50);
+  return rows.filter(o => !(o.el.complete && o.el.naturalWidth > 0)).map(o => o.id);
+}"""
+
+
+def _skill_rows(h):
+    """技能栏三槽的四态类名 / dataset 三键 / computed style 指纹快照。"""
+    return h.js(_SKILL_ROWS_JS)
+
+
+def _churn_on(h):
+    h.js(_CHURN_JS, "on")
+
+
+def _churn_off(h):
+    return h.js(_CHURN_JS, "off")
+
+
+def _cast_pulse_on(h):
+    h.js(_CAST_PULSE_ON_JS)
+
+
+def _cast_pulse_off(h):
+    return h.js(_CAST_PULSE_OFF_JS)
+
+
+def _assert_skill_icons(h, hero, ids, rows):
+    """§6.B-1/2：三槽 src 枚举 + dataset.sk 一致 + 技能栏不再输出通用 .btn-ico。"""
+    want = SKILL_BAR_ICONS[hero]
+    h.expect_eq([r["src"] for r in rows], ["assets/skills/%s.webp" % i for i in want], "%s 三槽 .sk3d-face src 枚举" % hero)
+    h.expect_eq([r["sk"] for r in rows], list(want), "%s dataset.sk 与图标 id 一致" % hero)
+    h.expect(all(i in ids for i in want), "%s 三枚图标 id 均在 XY.SkillIcon.IDS 全集内" % hero)
+    h.expect_eq(h.js("() => document.querySelectorAll('.bt-skills .btn-ico').length"), 0, "%s 技能栏不再输出通用 .btn-ico" % hero)
+    h.expect(all(r["faceOk"] for r in rows), "%s 三枚技能 webp 均已加载（complete && naturalWidth>0）" % hero)
+    h.expect_eq(sum(1 for r in rows if r["fbOn"]), 0, "%s 无槽位落到 .sk3d-fb-on 图片兜底" % hero)
+    h.expect_eq(sum(r["fbGx"] for r in rows), 3, "%s 兜底字符本身已图字化（.sk3d-fb .gx，不产生裸 CJK）" % hero)
+
+
+def _assert_skill_mutex(h, rows, tag, names=None):
+    """§6.B-3/4 四态类与 dataset/disabled/aria 咬合 + M-2 无态语义（按同帧战场上下文分支）。
+
+    M-2 口径（不再是「无条件恰好 1 个」的隐式采样假设）：
+      · 非无态窗口（同帧 foeRings>0 且 notice 不在 DELAY_NOTICES）：每槽命中数恰好 1，且 data-st 与类名一致；
+      · 无态窗口（delay / 场上无可打目标）：零命中槽必须 data-st==='' 且 disabled===true，
+        槽位名仍是技能名（不是读秒、不是「未得」）；带 cd/uses/lock 的槽保留 cool/used/locked 属预期；
+      · 两分支共用：任一槽最多 1 个四态类；data-st 空串 ⟺ 零命中；零命中只能来自 delay/无敌 或 「未得」。
+    names 传入该角色三槽技能名时，额外把无态槽位名钉到技能名集合（而不只是「非读秒 / 非未得」）。
+    """
+    h.expect(bool(rows), "%s 同帧快照取到技能槽（M-2 分支前提）" % tag)
+    if not rows:
+        return
+    nt = rows[0]["nt"]
+    foes = rows[0]["foes"]
+    delayish = nt in DELAY_NOTICES
+    window = delayish or foes == 0
+    hits = [len(r["hits"]) for r in rows]
+    h.expect_eq([bool(r["hasSt"]) for r in rows], [True] * len(rows), "%s 三槽均已写入 data-st（栏已由生产路径渲染过，快照 %r）" % (tag, [r["cls"] for r in rows]))
+    h.expect(all(n <= 1 for n in hits), "%s 四态类互斥：任一槽最多 1 个 bt-sk-*（快照 %r）" % (tag, [r["cls"] for r in rows]))
+    zero = [r for r in rows if not r["hits"]]
+    one = [r for r in rows if r["hits"]]
+    if window:
+        for r in zero:
+            h.expect_eq(r["st"], "", "%s 无态窗口槽%s data-st 为空串（notice=%r foeRings=%r）" % (tag, r["id"], nt, foes))
+            h.expect(r["disabled"], "%s 无态窗口槽%s 必须 disabled（战场不可施法，notice=%r）" % (tag, r["id"], nt))
+            h.expect(not re.match(r"^\d+s$", r["tx"]), "%s 无态窗口槽%s 槽位名不是读秒（%r）" % (tag, r["id"], r["tx"]))
+            h.expect(r["tx"] != "未得", "%s 无态窗口槽%s 槽位名不是「未得」（那是 !skill 的另一成因，需与 delay/无敌区分）" % (tag, r["id"]))
+            if names is not None:
+                h.expect(r["tx"] in list(names), "%s 无态窗口槽%s 槽位名仍为技能名 %r（候选 %r）" % (tag, r["id"], r["tx"], list(names)))
+    else:
+        h.expect_eq(hits, [1] * len(rows), "%s 非无态窗口：每槽恰好 1 个 bt-sk-*（快照 %r，notice=%r foeRings=%r）" % (tag, [r["cls"] for r in rows], nt, foes))
+        h.expect_eq([r["st"] for r in rows], [r["hits"][0] for r in rows], "%s data-st 与四态类名一致" % tag)
+    # 两分支共用的咬合契约（把「无态只与 delay/无敌同时出现」锁成契约）
+    h.expect_eq([r["st"] == "" for r in rows], [len(r["hits"]) == 0 for r in rows], "%s data-st 空串 ⟺ bt-sk-* 零命中（快照 %r）" % (tag, [(r["st"], r["hits"]) for r in rows]))
+    for r in one:
+        h.expect_eq(r["st"], r["hits"][0], "%s 槽%s data-st=%r 与唯一类名 bt-sk-%s 一致" % (tag, r["id"], r["st"], r["hits"][0]))
+    for r in zero:
+        h.expect(
+            window or r["tx"] == "未得",
+            "%s 槽%s 出现无态但同帧既非 delay/无敌也非「未得」（notice=%r foeRings=%r tx=%r cls=%r）" % (tag, r["id"], nt, foes, r["tx"], r["cls"]),
+        )
+    h.expect_eq([r["disabled"] for r in rows], [r["st"] != "ready" for r in rows], "%s 仅 ready 槽可点，其余一律 disabled" % tag)
+    for r in rows:
+        h.expect_eq(r["f"], str(round(r["skfill"])), "%s 槽%s dataset.f == Math.round(--skfill)（实测 %r/%r）" % (tag, r["id"], r["f"], r["skfill"]))
+        h.expect((r["aria"] or "").endswith(r["tx"]), "%s 槽%s aria-label 尾段与槽位名同步（%r/%r）" % (tag, r["id"], r["aria"], r["tx"]))
+
+
+def _assert_ready_fingerprint(h, rows, tag):
+    """§6.B-3 真态 ready：绲金外发光、无 conic 遮罩、无灰度、无朱印、--skfill 归零。"""
+    h.expect_eq([r["st"] for r in rows], ["ready"] * 3, "%s 三槽真态 ready" % tag)
+    h.expect(all(r["gold"] for r in rows), "%s ready 指纹：boxShadow 含 rgb(185, 138, 60)" % tag)
+    h.expect(all(not r["conic"] and r["filter"] == "none" for r in rows), "%s ready 无冷却遮罩、无灰度" % tag)
+    h.expect(all(not r["seal"] for r in rows), "%s ready 描边非朱印" % tag)
+    h.expect(all(r["skfill"] == 0 and r["afterSkfill"] == 0 for r in rows), "%s ready --skfill=0deg 且前景层同值" % tag)
+    h.expect(all(r["afterConic"] is False for r in rows), "%s ready 前景遮罩层无 conic 残留" % tag)
+    h.expect(all(not re.match(r"^\d+s$", r["tx"]) for r in rows), "%s ready 槽位名为技能名而非读秒" % tag)
+
+
+def _assert_cool_fingerprint(h, rows, tag):
+    """§6.B-3 真态 cool：conic 遮罩 + --skfill>0deg + 读秒 + disabled；未施放槽不受牵连。"""
+    cool = rows[0]
+    h.expect_eq(cool["hits"], ["cool"], "%s 施放后本命槽唯一命中 cool（快照 %r）" % (tag, cool["cls"]))
+    h.expect(cool["conic"], "%s cool 指纹：background-image 以 conic-gradient( 开头（%r）" % (tag, cool["bg"][:52]))
+    h.expect(cool["skfill"] > 0, "%s cool 的 --skfill > 0deg（实测 %r）" % (tag, cool["skfill"]))
+    h.expect(bool(re.match(r"^\d+s$", cool["tx"])), "%s cool 槽位名为读秒（%r）" % (tag, cool["tx"]))
+    h.expect(cool["disabled"], "%s cool 槽 disabled" % tag)
+    h.expect(not cool["gold"] and not cool["gray"] and not cool["seal"], "%s cool 不带金边/灰度/朱印" % tag)
+    h.expect(
+        cool["afterConic"] is True and abs(cool["afterSkfill"] - cool["skfill"]) < 0.05,
+        "%s 前景遮罩层 .bt-sk-ico::after 与槽同角度（@property inherits:true，实测 %r/%r）" % (tag, cool["afterSkfill"], cool["skfill"]),
+    )
+    for r in rows[1:]:
+        h.expect_eq(r["hits"], ["ready"], "%s 未施放槽仍为 ready（槽间互不污染，%s）" % (tag, r["id"]))
+
+
+def _assert_state_contract(h, tag):
+    """§6.B-4：used / locked（及 battle_full 不可达的「未得」）用契约法校验，用完复原。"""
+    got = h.js(_STATE_CONTRACT_JS)
+    h.expect_eq(len(got), 3, "%s 三槽均可做四态契约校验" % tag)
+    h.expect_eq([g["restored"] for g in got], [True] * 3, "%s 契约校验后 className 与样式完全复原" % tag)
+    h.expect_eq([g["distinct"] for g in got], [4] * 3, "%s ready/cool/used/locked 四套指纹两两互异" % tag)
+    for g in got:
+        h.expect("rgb(185, 138, 60)" in g["ready"]["sh"], "%s 槽%s ready 契约=绲金外发光" % (tag, g["id"]))
+        h.expect(g["cool"]["bi"].startswith("conic-gradient("), "%s 槽%s cool 契约=conic 遮罩（%r）" % (tag, g["id"], g["cool"]["bi"][:44]))
+        h.expect("grayscale" in g["used"]["fi"], "%s 槽%s used 契约=灰度令符（%r）" % (tag, g["id"], g["used"]["fi"]))
+        h.expect_eq(g["locked"]["bc"], "rgb(178, 58, 42)", "%s 槽%s locked 契约=朱印描边" % (tag, g["id"]))
+        h.expect(
+            g["none"]["fi"] == "none" and g["none"]["bi"] == "none"
+            and "rgb(185, 138, 60)" not in g["none"]["sh"] and g["none"]["bc"] != "rgb(178, 58, 42)",
+            "%s 槽%s 无态基线（未得/未选中）不带任何四态指纹（快照 %r）" % (tag, g["id"], g["none"]),
+        )
+        h.expect(g["noneNe"] >= 3, "%s 槽%s 无态与四态至少 3 项互异（实测 %r）" % (tag, g["id"], g["noneNe"]))
+
+
+def _assert_cool_progress(h, seq):
+    """§6.B-5：冷却推进中 --skfill 非递增，且前景层同值、dataset.f 同步、槽位名恒为读秒。"""
+    h.expect(len(seq) >= 8, "--skfill 采样次数 ≥ 8（实际 %d）" % len(seq))
+    h.expect_eq([r["st"] for r in seq], ["cool"] * len(seq), "采样期间本命槽始终处于 cool")
+    vals = [r["f"] for r in seq]
+    h.expect(all(vals[i] >= vals[i + 1] for i in range(len(vals) - 1)), "--skfill 剩余遮罩角随冷却推进非递增: %r" % (vals,))
+    h.expect(vals[0] - vals[-1] >= 20, "采样窗口内遮罩角确有推进（否则等于没测）: %r" % (vals,))
+    h.expect(all(r["dsf"] == str(round(r["f"])) for r in seq), "采样期间 dataset.f 始终等于 round(--skfill): %r" % ([(r["dsf"], r["f"]) for r in seq],))
+    h.expect(all(abs((r["after"] or 0) - r["f"]) < 0.05 for r in seq), "前景遮罩层与槽读到同一个 --skfill: %r" % ([(r["after"], r["f"]) for r in seq],))
+    h.expect(all(r["conic"] and r["afterConic"] for r in seq), "遮罩同时落在 button 背景层与 .bt-sk-ico::after 前景层")
+    h.expect(all(re.match(r"^\d+s$", r["tx"]) for r in seq), "采样期间槽位名恒为读秒（不被兜底汉字打断）: %r" % ([r["tx"] for r in seq],))
+
+
+def _assert_skfill_registered(h):
+    """--skfill 必须由 @property 注册（<angle> + inherits:true + initial-value:0deg），
+    且与 .bt-dots 的 --fill（已恢复比例）分属不同元素/不同方向 —— 禁止同值断言。"""
+    fact = h.js(
+        "() => { const i = document.querySelector('.bt-dots i'); const b = document.querySelector('.bt-skills button');"
+        " return { root: getComputedStyle(document.documentElement).getPropertyValue('--skfill'),"
+        "   skillFill: b ? getComputedStyle(b).getPropertyValue('--fill') : null,"
+        "   skillSkfill: b ? getComputedStyle(b).getPropertyValue('--skfill') : null,"
+        "   dotFill: i ? getComputedStyle(i).getPropertyValue('--fill') : null }; }"
+    )
+    h.expect_eq(fact["root"], "0deg", "--skfill 已由 @property 注册（未注册时根节点读到空串）")
+    h.expect_eq(fact["skillSkfill"], "0deg", "ready 槽 --skfill 归零")
+    h.expect(fact["skillFill"] in ("", None), "--fill 不写在技能槽上（它属于 .bt-dots 恢复环）: %r" % (fact,))
+    h.expect(fact["dotFill"] not in ("", None), ".bt-dots i 仍持有自身 --fill: %r" % (fact,))
+
+
+def _assert_bar_fit(h, tag, want_h):
+    """§6.B-6 + 版式契约：无横向溢出、槽位高度落 clamp 契约值、槽位名不被裁切、图标不压字。"""
+    lay = h.js(_FIT_JS)
+    h.expect(lay["sw"] <= lay["cw"], "%s 技能栏不产生横向溢出（scroll %r ≤ client %r）" % (tag, lay["sw"], lay["cw"]))
+    h.expect_eq(len(lay["rows"]), 3, "%s 技能栏恒三槽" % tag)
+    h.expect(all(abs(r["h"] - want_h) <= 0.5 for r in lay["rows"]), "%s 槽位高度 == %s（clamp(56px,8.4vh,64px)，实测 %r）" % (tag, want_h, [r["h"] for r in lay["rows"]]))
+    h.expect(all(r["slack"] >= 0 for r in lay["rows"]), "%s .btn-tx 未被裁切（tx.bottom ≤ 内容盒底，实测 %r）" % (tag, [r["slack"] for r in lay["rows"]]))
+    h.expect(all(r["gap"] >= 0 for r in lay["rows"]), "%s 图标不压槽位名（tx.top ≥ face.bottom，实测 %r）" % (tag, [r["gap"] for r in lay["rows"]]))
+    h.expect(all(r["txH"] >= 11 for r in lay["rows"]), "%s 槽位名行高可读（line-height:1.35，实测 %r）" % (tag, [r["txH"] for r in lay["rows"]]))
+
+
+def _assert_dots_tile(h, ids, tag):
+    """§6.B-7（QA 口径修正）：12 枚槽位点仍是水墨令符、令牌 --sk:15px，
+    渲染宽度只要求落在容差带内（视口 clamp 决定，不被 --sk-tile 连带放大）。"""
+    dots = h.js(_DOTS_JS)
+    h.expect_eq(dots["n"], 12, "%s 护法圈三槽点位共 12 枚令符图标" % tag)
+    h.expect_eq(sorted(dots["srcs"]), sorted("assets/skills/%s.webp" % i for i in ids), "%s 12 枚槽位点图标 == XY.SkillIcon.IDS 全集" % tag)
+    h.expect_eq(dots["ok"], True, "%s 槽位点 webp 均已加载" % tag)
+    h.expect_eq(dots["sk"], ["15px"], "%s .bt-dots .sk3d 令牌仍为 --sk:15px" % tag)
+    lo, hi = DOTS_TILE_RANGE
+    h.expect(all(lo <= w <= hi for w in dots["w"]), "%s .bt-dots .sk3d 宽度在 %s~%s 容差带内（实测 %r）" % (tag, lo, hi, dots["w"]))
+
+
+def _assert_static_skills(h, rec, ms, tag):
+    """§6.B 无 DOM churn：静止 ≥ms 内技能栏子树零增删、三键零变更、图标零重写。"""
+    h.expect(rec is not None, "%s ≥%dms 静止观察器已回收" % (tag, ms))
+    if rec is None:
+        return
+    h.expect_eq(rec["attrs"], {}, "%s 静止期 data-sk/data-st/data-f/class/style 零变更（快照 %r）" % (tag, rec))
+    h.expect_eq(rec["childList"], 0, "%s 静止期 .bt-skills 子树无节点增删" % tag)
+    h.expect_eq(rec["icoWrites"], 0, "%s 静止期 .bt-sk-ico innerHTML 零写入" % tag)
+    h.expect_eq(rec["txWrites"], 0, "%s 静止期 .btn-tx 零重写（读秒不跳帧抖动）" % tag)
+    h.expect_eq(rec["chars"], 0, "%s 静止期无文本节点改动" % tag)
+    h.expect_eq(rec["hidden"], 0, "%s 静止期技能栏不反复显隐" % tag)
+
+
 def _ring_tangent_js(snap_key):
     """血圈=碰撞圆外切（AC-1）：全部 dPx ≥ Rpx+f.r−0.5 且 ≥1 只贴圈 |dPx−(Rpx+f.r)|≤2.5。
     foeRings 已是屏幕 px（gx=x*W/100、gy=y*H/100、rpx=foeR*W/100），
@@ -425,6 +980,12 @@ def battle_controls(h):
     h.wait_title("西梁女国 · 战前")
     h.expect_eq(h.attr('[data-do="form:锋矢"]', "aria-pressed"), "true", "战前默认阵形")
     _endless_wave(h)
+    # M-2：进战前把第 1 段削成「4 只 1 血」（必然打出 battle.js:791 的 s.delay），并先启好页内
+    # 后台轮询器（10ms 一帧，同帧取样）——如等到 Python 侧再去抓 1.6 游戏秒的瞬态，就会被
+    # CDP 往返耗时与战斗推进拉成概率性测不到。轮询器只在页内做只读求值 + pause，不改生产状态。
+    h.js(_DELAY_SEED_JS)
+    h.js(_DELAY_FRAME_JS)
+    h.js(_DELAY_POLL_JS)
     h.click("do:enter", settle=0.1)
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "主线战斗已开始")
@@ -452,6 +1013,70 @@ def battle_controls(h):
     ]:
         h.expect_eq(label_of(h, key), text, key + " 文案")
         h.expect_eq(btn_disabled(h, key), False, key + " 可点")
+
+    # ── M-2（评审收紧项）波次间隙无态窗口取证 ──────────────────────────────
+    # 把「技能栏无态 = 未得 ∪ 战场无敌/整装」从「靠采样时机的隐式假设」变成被测试锁定的契约：
+    # ① 冻结样本：页内轮询在 s.delay 首帧同帧取回 notice/foeRings/三槽，并立即 pause 停帧，
+    #    证明该样本可被多次独立往返重读且逐字段一致（排除「读到两帧拼接」的可能）。
+    # ② 现场样本：真实点击「继续西行」后在无遮罩的 delay 尾巴里对无态禁用槽做 click_disabled，
+    #    证明槽位真的可达且点击不产生副作用（pause 面板是 inset:0 全覆盖层，不能拿它做真实点击现场）。
+    h.wait_js("() => !!(window.__xyQaResult && window.__xyQaResult.caught)", timeout=15000,
+              label="页内轮询已在波次间隙同帧抓到无态样本并停帧")
+    win = h.js("() => window.__xyQaResult")
+    brief = {k: win[k] for k in _DELAY_SUMMARY_KEYS}
+    h.expect_eq(win["bad"], 0, "M-2 契约：整条采样时间线 0 个「空 data-st 却既非 delay、场上又有目标、槽位名又非未得」的帧（%r）" % (brief,))
+    h.expect(win["renderedFrames"] >= 1, "M-2 采样非空跑：至少 1 帧三槽已由生产路径渲染（%r）" % (brief,))
+    h.expect(win["statelessFrames"] >= 1, "M-2 分支必要：同一条时间线确实出现过无态帧（%r）" % (brief,))
+    h.expect_eq(win["renderedFrames"], win["statelessFrames"],
+                "冻结前所有已渲染帧都是无态帧（本块选中的英雄只在 delay 帧被渲染，readyFrames=%r）" % (win["readyFrames"],))
+    h.expect_eq(win["healed"], True, "M-2 取样时刻不受 Python 往返摆布：轮询器自己把三槽渲染出来后冻结（%r）" % (brief,))
+    h.expect_eq(win["pausePanel"], True, "M-2 停帧靠真实暂停面板生效（battle.js:106）")
+    h.expect_eq(win["battling"], True, "M-2 冻结时战斗仍在进行（未提前结算）")
+    h.expect("整装出发" in win["notices"], "M-2 同帧可观测面命中 DELAY_NOTICES（notice 序列 %r）" % (win["notices"],))
+    frozen = win["frozen"]
+    h.expect_eq(frozen["nt"], "整装出发", "第 1 段波次间隙 notice 必为「整装出发」（battle.js:974 的 wave!==3 分支）")
+    h.expect_eq(frozen["foes"], 0, "无态窗口同帧 foeRings 归零（battle.js:790 的进入条件）")
+    h.expect_eq(frozen["bh"], False, "无态样本取自已展开的技能栏（.bt-skills 未隐藏）")
+    h.expect_eq(win["again"], frozen, "停帧后同帧二次读取与冻结样本逐字段一致（render 已随 frame() 停摆）")
+    h.expect_eq(h.js(_DELAY_READ_JS), frozen, "停帧后独立往返重读仍逐字段一致（无态样本已被测试固定）")
+    _assert_skill_mutex(h, frozen["rows"], "波次间隙无态（冻结）", names=SKILL_BAR_NAMES["tang"])
+    h.expect_eq([(r["aria"] or "").split(" · ")[0] for r in frozen["rows"]], list(SLOT_TITLES),
+                "无态窗口三槽 aria 前缀仍为槽位名（本命/战技/绝技，battle.js:1067）")
+    print("    [m-2] 冻结无态样本 title=%r notice=%r foeRings=%r slots=%r summary=%r" % (
+        frozen["ttl"], frozen["nt"], frozen["foes"],
+        [(r["id"], r["cls"], r["st"], r["disabled"], r["tx"]) for r in frozen["rows"]], brief))
+
+    # 真实「继续西行」恢复 → 在无遮罩的 delay 尾巴里取现场样本并对无态槽做真实禁用点击。
+    # 此时尚未复原段厚血，所以就算尾巴赶不上，下一次波次间隙（第 2 段同样 1 血）仍会出现，wait 不会挂死。
+    h.click("do:resume", settle=0.05)
+    h.wait_js(_DELAY_LIVE_WAIT_JS, timeout=20000, label="现场无态窗口（无遮罩、三槽零命中且禁用）")
+    live = h.js(_DELAY_READ_JS)
+    _assert_skill_mutex(h, live["rows"], "波次间隙无态（现场）", names=SKILL_BAR_NAMES["tang"])
+    h.expect_eq(live["nt"], "整装出发", "现场无态窗口 notice 仍为「整装出发」（%r）" % (live["nt"],))
+    h.expect_eq(live["foes"], 0, "现场无态窗口 foeRings 仍为 0")
+    print("    [m-2] 现场无态样本 title=%r notice=%r foeRings=%r slots=%r" % (
+        live["ttl"], live["nt"], live["foes"],
+        [(r["id"], r["cls"], r["st"], r["disabled"], r["tx"]) for r in live["rows"]]))
+    h.click_disabled("do:skill@0", dynamic=_DELAY_SLOTS_JS, check_state=True)
+    h.expect_eq(
+        h.js(_DELAY_SLOTS_JS),
+        [[r["id"], r["cls"], r["st"], r["f"], "true" if r["disabled"] else "false", r["tx"], r["aria"], r["nt"], r["foes"]] for r in live["rows"]],
+        "真实点击无态禁用槽后三槽动态面逐字段不变（battle.js:1087 直接 return，cast 不会被触发）",
+    )
+
+    # 复原：第 3 段起交回 _endless_wave 语义（4 只厚血，后续不再中途清段），并确认已离开无态窗口。
+    h.js(_DELAY_RESTORE_JS)
+    h.wait_js(_DELAY_OVER_WAIT_JS, timeout=20000, label="离开无态窗口：下一段目标已登场且三槽回到有态")
+    h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "无态取证后战斗仍在进行")
+    back_rows = _skill_rows(h)
+    # 分支不恒真的正面证据：同一断言函数在「非无态窗口」上下文里走的是「恰好 1 个且 data-st==类名」强分支。
+    h.expect(all(r["foes"] > 0 and r["nt"] not in DELAY_NOTICES for r in back_rows),
+             "M-2 分支不恒真：离开窗口后的同帧上下文属于非无态窗口（%r）" % ([(r["nt"], r["foes"]) for r in back_rows],))
+    _assert_skill_mutex(h, back_rows, "无态窗口离开后", names=SKILL_BAR_NAMES["tang"])
+    # 收尾：取消轮询器选中的唐僧，回到原流程「尚未选中」基线（下方会再次真实点选展开技能栏）。
+    h.click("do:select@tang", settle=0.08)
+    _skills_hidden(h)
+    h.expect_eq(h.js("() => document.querySelectorAll('#screen .bt-picked').length"), 0, "无态取证收尾：已取消头像选中")
 
     # 倍速：×1 -> ×2 -> ×3（后续阵形冷却按 3 倍速等待）
     h.click("do:speed", settle=0.05)
@@ -486,21 +1111,74 @@ def battle_controls(h):
     for idx in (0, 1, 2):
         h.expect_eq(btn_disabled(h, "do:skill@%d" % idx), False, "唐僧技能 %d 可点" % idx)
 
+    # S8 新增（AC-1/AC-2/AC-3/AC-6）：唐僧三槽水墨令符枚举 + 真态 ready 指纹 + 版式/图标资源守门。
+    icon_ids = h.js("() => XY.SkillIcon.IDS")
+    h.expect_eq(len(icon_ids), 12, "XY.SkillIcon.IDS 为 12 枚技能图标全集（%r）" % (icon_ids,))
+    h.expect_eq(h.js(_ICONS_UNLOADED_JS), [], "12 枚技能 webp 母版全部可加载（加载失败会让 .sk3d-fb 兜底汉字进入读秒位）")
+    tang_rows = _skill_rows(h)
+    _assert_skill_icons(h, "tang", icon_ids, tang_rows)
+    _assert_skill_mutex(h, tang_rows, "唐僧 ready", names=SKILL_BAR_NAMES["tang"])
+    _assert_ready_fingerprint(h, tang_rows, "唐僧 ready")
+    _assert_skfill_registered(h)
+    _assert_bar_fit(h, "唐僧 390×844", SKILL_BAR_HEIGHT[844])
+    _assert_dots_tile(h, icon_ids, "唐僧 390×844")
+
     # 取消选中，再重新选中
+    # S8 新增（AC-2/AC-6）：同角色重选不得重绘图标（battle.js 的 dataset.sk 三键守卫，§6.B 无 DOM churn）。
+    _churn_on(h)
     h.click("do:select@tang", settle=0.08)
     _skills_hidden(h)
     h.expect_eq(h.js("() => document.querySelectorAll('#screen .bt-picked').length"), 0, "取消头像选中")
     h.click("do:select@tang", settle=0.08)
     _skills_visible(h)
+    same = _churn_off(h)
+    h.expect(same is not None, "同角色重选 churn 观察器已回收")
+    h.expect_eq(same["icoWrites"], 0, "同角色重选 0 次 .bt-sk-ico innerHTML 写入（快照 %r）" % (same,))
+    h.expect_eq(same["attrs"].get("data-sk", 0), 0, "同角色重选 data-sk 零变更（快照 %r）" % (same,))
 
     # 唐僧逐个施放三槽技能
+    # S8 新增（AC-5/AC-7）：施放应挂 bt-atk-pulse 脉冲，且脉冲会消退（不常驻）。
+    # 「会消退」的硬证明是下方 wait_js（等全部摘除，超时即失败）；观察器只负责证明「出现过」。
+    # 不写「采样末态必须为 0」：X3 速自动托管下 wait_js 归零后其他英雄会立刻再挂上脉冲（实测 last=4），末态属非确定性。
+    _cast_pulse_on(h)
     h.click("do:skill@0", settle=0.08)
     h.expect_in("甘露", inner_text(h, ".bt-legend"), "甘露施放提示")
+    h.wait_js(
+        "() => document.querySelectorAll('.bt-party button.bt-atk-pulse').length === 0",
+        timeout=6000,
+        label="bt-atk-pulse 施放脉冲会消退（不常驻）",
+    )
+    cast = _cast_pulse_off(h)
+    h.expect(cast is not None and cast["peak"] >= 1, "施放瞬间 bt-atk-pulse 至少挂在 1 张护法卡（采样 %r）" % (cast,))
+    h.expect(cast is not None and cast["off"] >= 1, "bt-atk-pulse 随后被摘除（采样 %r）" % (cast,))
+    h.expect(cast is not None and cast["ticks"] >= 5, "bt-atk-pulse 观察器实际采样帧数 ≥ 5（非空转，快照 %r）" % (cast,))
     _skills_hidden(h)
     h.click("do:select@tang", settle=0.08)
     _skills_visible(h)
     h.expect_eq(btn_disabled(h, "do:skill@0"), True, "甘露冷却禁用")
     h.expect(re.match(r"^\d+s$", inner_text(h, '.bt-skills [data-id="0"]')), "甘露冷却读秒")
+
+    # S8 新增（AC-3/AC-4/AC-5/AC-7）：真态 cool 指纹、--skfill 推进单调性、四态契约法、静止零 churn。
+    cool_rows = _skill_rows(h)
+    _assert_skill_mutex(h, cool_rows, "甘露冷却", names=SKILL_BAR_NAMES["tang"])
+    _assert_cool_fingerprint(h, cool_rows, "甘露冷却")
+    _assert_cool_progress(h, h.js(_SKFILL_SEQ_JS))
+    _assert_state_contract(h, "甘露冷却")
+    # 静止窗口必须靠真实点击「暂停」实现（battle.js 在 s.paused 时直接 return，render 全冻结），
+    # 恢复只用真实点击「继续西行」；紧随其后留一组对照，证明观察器不是空跑。
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="静止窗口前暂停面板打开")
+    _churn_on(h)
+    h.page.wait_for_timeout(1200)
+    _assert_static_skills(h, _churn_off(h), 1200, "暂停静止")
+    h.click("do:resume", settle=0.08)
+    _churn_on(h)
+    h.page.wait_for_timeout(500)
+    running = _churn_off(h)
+    h.expect(
+        running is not None and (running["attrs"].get("data-f", 0) + running["attrs"].get("style", 0)) > 0,
+        "恢复后冷却遮罩继续推进（对照组：churn 观察器确在工作，快照 %r）" % (running,),
+    )
 
     h.click("do:skill@1", settle=0.08)
     h.expect_in("护身", inner_text(h, ".bt-legend"), "护身施放提示")
@@ -511,10 +1189,21 @@ def battle_controls(h):
     h.expect_in("普度", inner_text(h, ".bt-legend"), "普度施放提示")
 
     # 孙悟空：本命、战技、绝技三槽逐一施放
+    # S8 新增（§6.B 无 DOM churn）：切角色应恰好 3 次图标注入（每槽一次）——既不漏注（0）也不逐帧重写（>3）。
+    _churn_on(h)
     h.click("do:select@wukong", settle=0.08)
     _skills_visible(h)
+    switch = _churn_off(h)
+    h.expect(switch is not None, "切角色 churn 观察器已回收")
+    h.expect_eq(switch["icoWrites"], 3, "切角色恰好 3 次 .bt-sk-ico innerHTML 写入（快照 %r）" % (switch,))
+    h.expect_eq(switch["attrs"].get("data-sk", 0), 3, "切角色恰好 3 次 data-sk 变更（快照 %r）" % (switch,))
     h.expect_eq(h.attr(".bt-party .bt-picked", "data-id"), "wukong", "孙悟空头像选中")
     h.expect_eq(_skill_texts(h), ["筋斗云", "冲霄", "分身连击"], "孙悟空技能栏文案")
+    wukong_rows = _skill_rows(h)
+    _assert_skill_icons(h, "wukong", icon_ids, wukong_rows)
+    _assert_skill_mutex(h, wukong_rows, "孙悟空 ready", names=SKILL_BAR_NAMES["wukong"])
+    _assert_ready_fingerprint(h, wukong_rows, "孙悟空 ready")
+    _assert_bar_fit(h, "孙悟空 390×844", SKILL_BAR_HEIGHT[844])
     for idx, skill_name in [(0, "筋斗云"), (1, "冲霄"), (2, "分身连击")]:
         if idx != 0:
             h.click("do:select@wukong", settle=0.08)
@@ -527,6 +1216,20 @@ def battle_controls(h):
     h.click("do:select@bajie", settle=0.08)
     _skills_visible(h)
     h.expect_eq(_skill_texts(h), ["天河水阵", "畜生道雷罚", "天蓬轰击"], "猪八戒技能栏文案")
+    bajie_rows = _skill_rows(h)
+    _assert_skill_icons(h, "bajie", icon_ids, bajie_rows)
+    _assert_skill_mutex(h, bajie_rows, "猪八戒 ready", names=SKILL_BAR_NAMES["bajie"])
+    _assert_ready_fingerprint(h, bajie_rows, "猪八戒 ready")
+    # S8 新增（AC-8 布局与可点性）：小屏 390×640 同套版式守门（用最长的槽位名“畜生道雷罚”测裁切），测完必须回 844。
+    h.page.set_viewport_size({"width": 390, "height": 640})
+    h.page.wait_for_timeout(250)
+    small_rows = _skill_rows(h)
+    _assert_skill_mutex(h, small_rows, "猪八戒 390×640", names=SKILL_BAR_NAMES["bajie"])
+    _assert_bar_fit(h, "猪八戒 390×640", SKILL_BAR_HEIGHT[640])
+    _assert_dots_tile(h, icon_ids, "猪八戒 390×640")
+    h.page.set_viewport_size({"width": 390, "height": 844})
+    h.page.wait_for_timeout(250)
+    _assert_bar_fit(h, "猪八戒 回 390×844", SKILL_BAR_HEIGHT[844])
     for idx, skill_name in [(0, "天河水阵"), (1, "畜生道雷罚"), (2, "天蓬轰击")]:
         if idx != 0:
             h.click("do:select@bajie", settle=0.08)
@@ -539,6 +1242,11 @@ def battle_controls(h):
     h.click("do:select@sha", settle=0.08)
     _skills_visible(h)
     h.expect_eq(_skill_texts(h), ["流沙壁垒", "卷帘横扫", "不动明王"], "沙悟净技能栏文案")
+    sha_rows = _skill_rows(h)
+    _assert_skill_icons(h, "sha", icon_ids, sha_rows)
+    _assert_skill_mutex(h, sha_rows, "沙悟净 ready", names=SKILL_BAR_NAMES["sha"])
+    _assert_ready_fingerprint(h, sha_rows, "沙悟净 ready")
+    _assert_state_contract(h, "沙悟净 ready")
     for idx, skill_name in [(0, "流沙壁垒"), (1, "卷帘横扫"), (2, "不动明王")]:
         if idx != 0:
             h.click("do:select@sha", settle=0.08)
@@ -710,6 +1418,22 @@ def battle_auto_form(h):
         True,
         "自动托管第一段三槽技能自动进入冷却",
     )
+    # S8 新增（AC-5/AC-7 补充）：自动托管下 attackUntil 被 strike() 不断续期，因此不锁时长，
+    # 只断言 bt-atk-pulse 脉冲「出现过」且「归过零」（不常驻、不缺位），并保留采样证据。
+    pulse = h.js(_CASTING_PULSE_JS)
+    h.expect(pulse["peak"] >= 1, "自动托管施放期出现 bt-atk-pulse 脉冲（采样 %r）" % (pulse["rows"],))
+    h.expect(pulse["zero"] == 0, "自动托管下 bt-atk-pulse 不常驻，脉冲会归零（peak=%r 采样 %r）" % (pulse["peak"], pulse["rows"]))
+    # S8 新增（AC-5 口径）：冷却中的槽位点用 .bt-dots 的 --fill（已恢复比例），
+    # 它只在 i 元素上、且不走 @property 归一化，与技能槽的 --skfill（剩余遮罩角）不得同值比较。
+    sep = h.js(
+        "() => { const i = document.querySelector('.bt-party [data-id=\"wukong\"] .bt-dots i.bt-wait');"
+        " const b = document.querySelector('.bt-skills button');"
+        " return { dotFill: i ? getComputedStyle(i).getPropertyValue('--fill') : null,"
+        "   dotSkfill: i ? getComputedStyle(i).getPropertyValue('--skfill') : null,"
+        "   skillFilled: !!i && !!b && i.style.getPropertyValue('--skfill') === '' }; }"
+    )
+    h.expect(sep["dotFill"] and sep["dotFill"].endswith("deg"), "自动托管冷却中槽位点仍由 --fill 驱环（%r）" % (sep,))
+    h.expect_eq(sep["skillFilled"], True, "--skfill 不写到 .bt-dots 元素上（与 --fill 分离）")
     h.wait_js(
         "() => { const el = document.querySelector('.bt-legend'); return !!el && el.textContent.includes('自动托管'); }",
         timeout=6000,

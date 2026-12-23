@@ -29,16 +29,38 @@ PAD = 10          # 画布四周留白（px）
 LEGACY_Q = 86
 SMALL_Q = 80
 
-# 技能十式 40 枚（每人 2 固定 + 8 装配），独立目录与独立体积预算（≤200KB）
+# 技能十式：在用 12 枚（IDS12），构建时优先取 ink/ 子目录水墨 PNG 满幅输出；
+# 休眠 28 枚精绘后可回补进 SKILL 走旧 tile 路径（见 SKILL_DORMANT），但回补不是无前提动作：
+#   1) 只回补名单而不补 ink/ 母版时，`--skills` 会向 demo/assets/skills/ 一次写 40 枚，
+#      且新 28 枚落到 SKILL_SIZE=128、旧 12 枚仍是 SKILL_INK_SIZE=192 → 混尺寸目录（12@192 + 28@128）。
+#   2) 40 枚直接打破 tools/skill-test.js 的「demo/assets/skills 恰 12 枚 .webp」与文件名集合==IDS 断言，
+#      并连带 tools/icon-test.js 的资源清单与总体积预算（<384KB）。
+#      旧 tile 路径的裁切/品质口径（128/q78/crop .84）也与水墨 192/q78/crop 1.0 不一致。
+#   3) 回补必须同一次改动内同步：28 枚 ink/ 水墨母版（保持单一尺寸）、demo/js/skill-icons.js 的 SI.IDS
+#      与绘制映射、skill-test.js 的 IDS12/枚数断言、icon-test.js 清单与体积预算、相关 wiki 台账。
 SKILL = [
-    'ganlu', 'hushen', 'jinzhong', 'jinggu', 'longma', 'yunyu', 'wufang', 'huanhun', 'yinglong', 'pudu',
-    'jindou', 'jingang', 'zijin', 'yinyang', 'chongxiao', 'fanyun', 'zhantian', 'keshui', 'huoyan', 'dasheng',
-    'tianpeng', 'renshen', 'bishui', 'bingcan', 'zhuangtian', 'bailong', 'posha', 'xingyu', 'tunxiang', 'jiuchi',
-    'liusha', 'niuzhu', 'liushax', 'heyue', 'hengsao', 'haozhu', 'jinxiu', 'changming', 'duantuo', 'juanlian'
+    'chongxiao', 'dasheng', 'ganlu', 'hengsao', 'hushen', 'jiuchi',
+    'jindou', 'juanlian', 'liusha', 'pudu', 'tianpeng', 'xingyu'
+]
+# 休眠名单（精绘后回补进 SKILL）：
+# jinzhong, jinggu, longma, yunyu, wufang, huanhun, yinglong,
+# jingang, zijin, yinyang, fanyun, zhantian, keshui, huoyan,
+# renshen, bishui, bingcan, zhuangtian, bailong, posha, tunxiang,
+# niuzhu, liushax, heyue, haozhu, jinxiu, changming, duantuo
+SKILL_DORMANT = [
+    'jinzhong', 'jinggu', 'longma', 'yunyu', 'wufang', 'huanhun', 'yinglong',
+    'jingang', 'zijin', 'yinyang', 'fanyun', 'zhantian', 'keshui', 'huoyan',
+    'renshen', 'bishui', 'bingcan', 'zhuangtian', 'bailong', 'posha', 'tunxiang',
+    'niuzhu', 'liushax', 'heyue', 'haozhu', 'jinxiu', 'changming', 'duantuo'
 ]
 SKILL_SIZE = 128
 SKILL_Q = 78
 SKILL_PAD = 6
+# 水墨令符子目录与参数
+SKILL_INK_SUBDIR = 'ink'
+SKILL_INK_SIZE = 192
+SKILL_INK_Q = 78
+SKILL_INK_CROP = 1.0
 
 
 def cutout(img, name, size=SIZE, pad=PAD, mark_x=0.82):
@@ -105,7 +127,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--src', default=str(ROOT / 'app/assets/icons-src/wood'))
     ap.add_argument('--out', default=str(ROOT / 'demo/assets/icons'))
-    ap.add_argument('--skills', action='store_true', help='构建技能十式 40 枚图标（独立目录与预算）')
+    ap.add_argument('--skills', action='store_true', help='构建技能十式 12 枚水墨图标（ink/ 优先）')
     args = ap.parse_args()
     if args.skills:
         src_default = ROOT / 'app/assets/skills-src'
@@ -118,14 +140,21 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     total = 0
     for name in names:
-        f = src / f'{name}.webp'
-        if not f.exists():
-            raise SystemExit(f'缺少源图：{f}')
-        if args.skills:
-            icon = tile(Image.open(f), SKILL_SIZE)
+        # 优先取 ink/ 子目录 PNG（水墨令符满幅），回退 src/{name}.webp（旧 tile 裁切）
+        ink_src = src / SKILL_INK_SUBDIR / f'{name}.png'
+        webp_src = src / f'{name}.webp'
+        if args.skills and ink_src.exists():
+            icon = tile(Image.open(ink_src), SKILL_INK_SIZE, crop=SKILL_INK_CROP)
+            dst = out / f'{name}.webp'
+            icon.save(dst, 'WEBP', quality=SKILL_INK_Q, method=6)
+        elif args.skills and webp_src.exists():
+            icon = tile(Image.open(webp_src), SKILL_SIZE)
             dst = out / f'{name}.webp'
             icon.save(dst, 'WEBP', quality=SKILL_Q, method=6)
         else:
+            f = webp_src if args.skills else src / f'{name}.webp'
+            if not f.exists():
+                raise SystemExit(f'缺少源图：{f}')
             if name in LEGACY:
                 size, pad, mark, q = SIZE, PAD, 0.82, LEGACY_Q
             else:
