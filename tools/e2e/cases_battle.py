@@ -92,6 +92,87 @@ def _wait_ring_tangent(h, snap_key, tag, timeout=10000):
     )
 
 
+def _blades_wait_js(snap_key):
+    """圈沿刀轮稳定帧（AC-1/AC-3/AC-5/AC-7）：同一帧内取快照，避免跳帧比较。
+    条件：轮已启用、刀数∈[4,6]、总刀数≤max、blits≤58、刀心半径与 Rpx 差≤1px、≥1 只怪 contact。
+    快照只存派生量与计数，断言在 Python 侧完成（失败时报实际值）。"""
+    return (
+        "() => { const i = XY.Field.info();"
+        " if (!i || !i.ring || !i.view || !(i.view.w > 0 && i.view.h > 0) || !Array.isArray(i.foeRings) || !Array.isArray(i.foeViews)) return false;"
+        " const b = i.blades;"
+        " if (!b || !b.enabled || !b.wheel) return false;"
+        " const w = b.wheel, Rpx = i.ring.r * i.view.w / 100;"
+        " if (!(w.n >= 4 && w.n <= 6) || !(b.count <= b.max) || !(b.blits <= 58)) return false;"
+        " if (!(Math.abs(w.rpx - Rpx) <= 1)) return false;"
+        " if (!(i.foeRings.length >= 1 && i.foeRings.some(f => f.contact))) return false;"
+        " const num = x => typeof x === 'number' && Number.isFinite(x);"
+        " const KEYS = JSON.stringify(['fake','kind','r','seq','x','y']);"
+        " window[%s] = { enabled: !!b.enabled, reduced: b.reduced, level: b.level, tier: b.tier,"
+        "   count: b.count, max: b.max, blits: b.blits, spikes: b.spikes, exits: b.exits,"
+        "   wn: w.n, wphase: w.phase, wrpx: w.rpx, wantRpx: Rpx, wtrail: w.trail, wframe: w.frame, wkr: w.r, wrev: w.rev, wdir: w.dir,"
+        "   heroN: b.heroes.length, heroSum: b.heroes.reduce((a, x) => a + x.n, 0),"
+        "   heroIds: b.heroes.map(x => x.id).join(','),"
+        "   heroBadN: b.heroes.filter(x => !(Number.isInteger(x.n) && x.n >= 0 && x.n <= 3)).length,"
+        "   heroBadOrb: b.heroes.filter(x => !num(x.orbRpx) || !num(x.orbR)).length,"
+        "   heroBadBuff: b.heroes.filter(x => !(x.buff === null || typeof x.buff === 'string')).length,"
+        "   frN: i.foeRings.length,"
+        "   frBad: i.foeRings.filter(f => !(typeof f.contact === 'boolean' && f.fake === false && num(f.touch)"
+        "     && num(f.impactQ) && num(f.preQ) && num(f.hitAlive) && num(f.whiteA)"
+        "     && typeof f.spark === 'boolean' && num(f.exitFade) && num(f.x) && num(f.y) && num(f.r))).length,"
+        "   frContact: i.foeRings.filter(f => f.contact).length, frFake: i.foeRings.filter(f => f.fake !== false).length,"
+        "   frBadRange: i.foeRings.filter(f => !(f.impactQ >= 0 && f.impactQ <= 1 && f.preQ >= 0 && f.preQ <= 1"
+        "     && f.hitAlive >= 0 && f.hitAlive <= 1 && f.whiteA >= 0 && f.whiteA <= 1 && f.exitFade >= 0 && f.exitFade <= 1)).length,"
+        "   fvN: i.foeViews.length,"
+        "   fvBadKeys: i.foeViews.filter(v => JSON.stringify(Object.keys(v).sort()) !== KEYS).length,"
+        "   ringR: i.ring.r, vw: i.view.w };"
+        " return true; }" % json.dumps(snap_key)
+    )
+
+
+def _wait_blades(h, snap_key, tag, timeout=10000):
+    """圈沿刀轮契约逐条断言（架构 §E）：等级档→刀数、相位、刀心半径=Rpx、预算、foeRings 新字段、foeViews 不变。"""
+    num01 = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
+    h.wait_js(
+        _blades_wait_js(snap_key), timeout=timeout,
+        label="%s圈沿刀轮稳定帧（n∈[4,6]、|wrpx−Rpx|≤1、blits≤58、≥1 只 contact）" % tag,
+    )
+    s = h.js("() => window[%s]" % json.dumps(snap_key))
+    print("    [blades] %s快照: %s" % (tag, json.dumps(s, ensure_ascii=False)))
+    h.expect_eq(s["enabled"], True, "%sblades.enabled 应为 true（战斗态有 ring）" % tag)
+    h.expect(s["tier"] in (1, 2, 3), "%sblades.tier∈{1,2,3}（实际 %r）" % (tag, s["tier"]))
+    h.expect_eq(s["wn"], [4, 5, 6][int(s["tier"]) - 1], "%s轮上刀数应 = [4,5,6][tier-1]（tier=%r → 实际 %r）" % (tag, s["tier"], s["wn"]))
+    h.expect(s["level"] >= 1 and s["level"] <= 120, "%sblades.level 应在 [1,120]（实际 %r）" % (tag, s["level"]))
+    h.expect(s["wphase"] > 0 and s["wphase"] <= 0.5 + 1e-9, "%swheel.phase 应∈(0, tick=0.5]（实际 %r）" % (tag, s["wphase"]))
+    h.expect(abs(s["wrpx"] - s["wantRpx"]) <= 1, "%s刀心半径与 Rpx=ring.r*view.w/100 差应≤1px（实际 %r vs %r）" % (tag, s["wrpx"], s["wantRpx"]))
+    h.expect(s["count"] <= s["max"], "%s总刀数 %r 应≤上限 %r" % (tag, s["count"], s["max"]))
+    h.expect(s["blits"] <= 58, "%s本帧刀族 drawImage 次数 %r 应≤预算 58" % (tag, s["blits"]))
+    h.expect(s["spikes"] <= 3 and s["exits"] <= 2, "%s交击槽应限流 spikes≤3、exits≤2（实际 %r/%r）" % (tag, s["spikes"], s["exits"]))
+    h.expect(isinstance(s["reduced"], bool), "%sblades.reduced 应为布尔（实际 %r）" % (tag, s["reduced"]))
+    # harness 全局 reduced_motion="reduce"（harness.py:277）→ 本用例真实验证的是降级链路
+    if s["reduced"]:
+        h.expect_eq(s["wtrail"], 0, "%sreduced 环境下 wheel.trail 应为 0（架构稳定值矩阵 reduced 行）" % tag)
+        if s["spikes"] > 0 or s["exits"] > 0:
+            print("    [blades][DEF-B] reduced=True 但 spikes=%r / exits=%r（架构 02-architecture.md:295 要求均为 0）"
+                  " —— 真实浏览器重现，红牌由 node ring-test §19 统一拦截" % (s["spikes"], s["exits"]))
+    h.expect_eq(s["heroN"], 4, "%sheroes 应恰 4 位护法（实际 %r）" % (tag, s["heroN"]))
+    h.expect(s["heroSum"] <= 8, "%s四人本命飞刀总数 %r 应≤8" % (tag, s["heroSum"]))
+    h.expect_eq(s["heroBadN"], 0, "%s每位护法的 n 应为整数且∈[0,3]（越界 %d 项）" % (tag, s["heroBadN"]))
+    h.expect_eq(s["heroBadOrb"], 0, "%s每位护法 orbRpx/orbR 应为有限值（非法 %d 项）" % (tag, s["heroBadOrb"]))
+    h.expect_eq(s["heroBadBuff"], 0, "%sheroes[].buff 应为 null 或字符串（非法 %d 项）" % (tag, s["heroBadBuff"]))
+    h.expect_eq(sorted(s["heroIds"].split(",")), sorted(["bajie", "sha", "tang", "wukong"]), "%sheroes.id 集合应为四护法" % tag)
+    h.expect_eq(s["wkr"], s["ringR"], "%swheel.r 应等于 info().ring.r（实际 %r vs %r）" % (tag, s["wkr"], s["ringR"]))
+    h.expect(num01(s["wrev"]) and num01(s["wdir"]), "%swheel.rev/dir 应为有限值（角速率契约）" % tag)
+    h.expect_eq(s["wframe"], {1: "bladeMoon", 2: "bladeFang", 3: "bladeCleaver"}[int(s["tier"])],
+        "%s轮上刀帧名应按等级档取值（tier=%r → 实际 %r）" % (tag, s["tier"], s["wframe"]))
+    h.expect(num01(s["wtrail"]), "%swheel.trail 应为有限数值（无预兆帧可为 0，实际 %r）" % (tag, s["wtrail"]))
+    h.expect_eq(s["frBad"], 0, "%sfoeRings 新字段类型应全合法（非法 %d 项）" % (tag, s["frBad"]))
+    h.expect_eq(s["frBadRange"], 0, "%sfoeRings 四态量应全∈[0,1]（越界 %d 项）" % (tag, s["frBadRange"]))
+    h.expect_eq(s["frFake"], 0, "%sfoeRings.fake 应恒 false（fake 怪不入环，违例 %d 项）" % (tag, s["frFake"]))
+    h.expect(s["frContact"] >= 1, "%s至少 1 只怪 contact（实际 %r）" % (tag, s["frContact"]))
+    h.expect_eq(s["fvBadKeys"], 0, "%sfoeViews 字段集应严格 ['fake','kind','r','seq','x','y']（越界 %d 项）" % (tag, s["fvBadKeys"]))
+    return s
+
+
 def _visual_outside_js(snap_key, mode):
     """怪物视觉居中于自身碰撞圆且随自身 rpx 缩放（AC-1/AC-2/AC-4/AC-5，替代旧 1.04*Rpx 外推口径）：
     - foeViews 每项 {seq,kind,fake,x,y,r} 字段合法（r>0）、kind 不为 scroll（scroll 不入 views）；
@@ -658,6 +739,10 @@ def battle_3d_smoke(h):
     h.expect_eq(label_of(h, "do:speed"), "× 2", "3D 下倍速按钮可用")
     # 3D 下血圈=碰撞圆外切（AC-1/AC-10）：用 XY.Field.info() 的 foeRings，条件等待至稳定贴圈帧
     _wait_ring_tangent(h, "__ringSnap3d", "3D ", timeout=12000)
+    # 圈沿刀轮在 3D 侧同样成立（同一次 info() 同帧取快照）；刀族不得新增画布
+    _wait_blades(h, "__bladesSnap3d", "3D ", timeout=12000)
+    h.expect_eq(h.js("() => document.querySelectorAll('.bt-ground canvas').length"), 3, "3D 刀族不新增画布（仍三画布叠层）")
+    _save_ground_shot(h, "ring_3d_blades.png")
     # 3D 视觉居中：同帧 Field3D.views() 与 foeViews 逐项一致、投影外接盒四至/16 角点有限；贴圈截图 + glError
     _wait_visual_outside(h, "__viewSnap3d", "3D ", "3d")
     _save_ground_shot(h, "ring_3d_tangent.png")
@@ -733,6 +818,9 @@ def battle_ring(h):
 
     # 血圈=碰撞圆外切（AC-1）：条件等待至稳定贴圈帧（全部外切 + 至少 1 只贴圈）
     _wait_ring_tangent(h, "__ringSnap", "", timeout=10000)
+    # 圈沿刀轮契约（AC-1/AC-3/AC-5/AC-7）：同帧快照逐条断言 + 刀轮帧截图留证
+    _wait_blades(h, "__bladesSnap2d", "2D ")
+    _save_ground_shot(h, "ring_2d_blades.png")
     # 视觉居中于自身碰撞圆且随 rpx 缩放（AC-1/AC-2）：贴圈帧截图留证
     _wait_visual_outside(h, "__viewSnap", "", "2d")
     _save_ground_shot(h, "ring_2d_tangent.png")
@@ -763,6 +851,20 @@ def battle_ring(h):
         timeout=4000,
         label="甘露后护法圈扩大（0.25s 坡道走满 r>=31.19，实际 31.2）且 legend 提示",
     )
+    # 甘露附魔落到唐僧本命刀（AC-3/AC-6）：buff='heal'、ring 驱动字段='rAdd'，且四人轨道半径仍为有限值
+    eng = h.js(
+        "() => { const b = XY.Field.info().blades;"
+        " const t = b.heroes.filter(x => x.id === 'tang')[0] || {};"
+        " return { buff: t.buff === undefined ? 'MISSING' : t.buff, ring: t.ring === undefined ? 'MISSING' : t.ring,"
+        "   finiteOrb: b.heroes.filter(x => Number.isFinite(x.orbRpx)).length, n: b.heroes.length,"
+        "   blits: b.blits, count: b.count, max: b.max, spikes: b.spikes }; }"
+    )
+    print("    [blades] 2D 甘露附魔快照: %s" % json.dumps(eng, ensure_ascii=False))
+    h.expect_eq(eng["buff"], "heal", "甘露 → 唐僧本命刀附魔 buff=heal（实际 %r）" % (eng["buff"],))
+    h.expect_eq(eng["ring"], "rAdd", "heal 附魔的圈侧驱动字段应为 rAdd（实际 %r）" % (eng["ring"],))
+    h.expect_eq(eng["finiteOrb"], eng["n"], "附魔后每位护法 orbRpx 均为有限值（%r/%r）" % (eng["finiteOrb"], eng["n"]))
+    h.expect(eng["blits"] <= 58 and eng["count"] <= eng["max"] and eng["spikes"] <= 3,
+        "附魔帧预算与限流仍成立 blits≤58、count≤max、spikes≤3（快照 %r）" % (eng,))
     # 视觉居中整合（AC-2）：点 foeViews 视觉中心（而非逻辑点/血圈）即可集火
     picked = _pick_visual_center(h)
     h.expect_in("集火·", picked, "2D 视觉中心点击可集火选中")
