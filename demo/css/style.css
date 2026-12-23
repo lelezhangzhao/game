@@ -84,3 +84,13 @@ h1,h2,h3,p{margin:0}h2{font-size:21px}small,.note{color:var(--muted);font-size:1
 @media(max-height:700px){.mast-brand{margin-block:-3px}.brand-hero{padding:12px}.brand-hero-img{width:132px;height:132px;border-radius:16px}}
 @media(max-width:360px){.mast-logo-img{width:36px;height:36px;border-radius:9px}.brand-hero-img{width:120px;height:120px;border-radius:14px}}
 @media(prefers-reduced-motion:reduce){.mast-logo,.mast-logo-img{transition:none}.mast-logo:active:not(:disabled) .mast-logo-img{transform:none}}
+
+/* ====== 我的页 · 技能风格三选一行（run 20261223-1925-skill-theme-assets S2） ====== */
+/* DOM（S3 implementer 产出）：row('技能风格', themeRow(prefs)) → .row > b > (button.sk-theme × 3)，无额外 wrapper */
+/* 目标：三枚等宽并排、选中态高亮、方形缩略图不变形、390×640 不撑破行高；仅用现有水墨 token（--rule/--gold/--ink），不引入新色体系 */
+.sk-theme{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:88px;min-width:0;min-height:0;padding:5px 4px;border:1px solid var(--rule);border-radius:9px;background:#f4ecd9;color:var(--ink);font-size:11.5px;line-height:1.2;font-weight:700;letter-spacing:.03em;text-align:center;vertical-align:top}
+.sk-theme+.sk-theme{margin-left:6px}
+.sk-theme-thumb{display:block;width:30px;height:30px;aspect-ratio:1;object-fit:cover;border-radius:6px;box-shadow:0 0 0 1px #00000014;background:#e9e1cd;pointer-events:none}
+.sk-theme.is-on{background:linear-gradient(115deg,#c69147,#a06b22);color:#fff6df;border-color:var(--gold);box-shadow:0 0 0 2px #c9973a55}
+.sk-theme:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media(max-width:360px){.sk-theme{width:80px;padding:4px 3px;font-size:11px;letter-spacing:.02em}.sk-theme-thumb{width:26px;height:26px}}
