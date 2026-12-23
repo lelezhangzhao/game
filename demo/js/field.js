@@ -561,11 +561,18 @@ XY.Field = (function () {
     c.restore();
   }
   // 接触反馈（over 层）：B 段呼吸弧 + A 段交击 spark/刃光 + C 段 elite×1.3/boss 扩散环 + D 段残光；判定与 contactPlan 同源，全部走 blitB 预算。
+  // 早退只由「无 bladeFx 条目」触发（DEF-C）：e.touch===false 仍可能处于 D 段，须先发残光再清 touchFx；D 段残光是 exits 计数的唯一绘制点。
   function contactFx(c,p,u,s,t) {
     const C=s.ringC, Rpx=s.ringR*width/100, Cx=C.x*width/100, Cy=C.y*height/100;
     const e=bladeFx.get(p.seq);
-    if(!e || !e.touch) { touchFx.delete(p.seq); return; }
+    if(!e) { touchFx.delete(p.seq); return; }
     const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.max(1,Math.hypot(dx,dy)), ang=Math.atan2(dy,dx);
+    const Tx=Cx+dx/dPx*Rpx, Ty=Cy+dy/dPx*Rpx;
+    if(!e.touch) {   // D 段：只发残光（不画呼吸弧、不发 spark / A 段刃光 / boss 扩散环），随后清陈旧 touchFx
+      if(e.drawExit) blitB('bladeArc',Tx,Ty,p.rpx*1.7,p.rpx*.65,.5*e.exitFade,ang,0xffe08a);
+      touchFx.delete(p.seq);
+      return;
+    }
     const span=Math.max(.12,Math.min(.42,p.rpx/Math.max(1,Rpx)*2.2));
     const col=u.kind==='boss'?'#ff4d6d':u.kind==='elite'?'#ff8a3d':'#ffd27a';
     c.save();
@@ -573,13 +580,11 @@ XY.Field = (function () {
     c.globalAlpha=Math.min(1,.55+.25*Math.sin(t*9.4)+.15*e.preQ);
     c.beginPath(); c.arc(Cx,Cy,Rpx,ang-span,ang+span); c.stroke();
     c.restore();
-    const Tx=Cx+dx/dPx*Rpx, Ty=Cy+dy/dPx*Rpx;
     if(u.kind==='scroll') { if(e.scrollSweep) blitB('bladeArc',Tx,Ty,p.rpx*1.6,p.rpx*.7,.25,ang,0xffe08a); return; }
     const scale=(1+.3*Math.max(e.impactQ,e.preQ))*(u.kind==='elite'?1.3:1);
     if(e.spark) blitB('spark',Tx,Ty,p.rpx*.9*scale,p.rpx*.9*scale,.55+.2*Math.sin(t*8.2),t*2.2,0xffe08a);
-    if(e.impactQ>0) blitB('bladeArc',Tx,Ty,p.rpx*1.9,p.rpx*.7,.25+.35*e.impactQ,ang,0xfff3c4);
+    if(!bladeReduced && e.impactQ>0) blitB('bladeArc',Tx,Ty,p.rpx*1.9,p.rpx*.7,.25+.35*e.impactQ,ang,0xfff3c4);
     if(u.kind==='boss' && e.hitQ>0 && bladeStat.bossRing<BLADE.maxBossRing && blitB('seal',Tx,Ty,p.rpx*(1+(1-e.hitQ)*2.2),p.rpx*(1+(1-e.hitQ)*2.2),.5*e.hitQ,t*1.6,0xffe9a0)) bladeStat.bossRing++;
-    if(e.drawExit) blitB('bladeArc',Tx,Ty,p.rpx*1.7,p.rpx*.65,.5*e.exitFade,ang,0xffe08a);
   }
 
   // ---------- 兵典 100 式：武器图集 + 护法刀轮 + 敌方兵械环（纯表现，wOn=false 时全路径回退） ----------
@@ -868,10 +873,14 @@ XY.Field = (function () {
       if(e.contact && (e.impactQ>0 || e.hitQ>0)) cand.push(e);
     }
     cand.sort((a,b)=> b.prio-a.prio || a.seq-b.seq);
+    // DEF-B：reduced-motion 下交击槽不分配（e.spark 保持全 false）⇒ blades.spikes=0；whiteA/contact/hitAlive 等数据仍照常计算。
     let alloc=0;
-    for(const e of cand) { if(alloc>=BLADE.maxSpikes || alloc>=BLADE.liveSparks) break; e.spark=true; alloc++; }
+    if(!bladeReduced) for(const e of cand) { if(alloc>=BLADE.maxSpikes || alloc>=BLADE.liveSparks) break; e.spark=true; alloc++; }
     bladeStat.spikes=alloc;
-    const chosen=[...bladeFx.values()].filter(e=>e.exitFade>0).sort((a,b)=>a.seq-b.seq).slice(0,BLADE.maxExit);
+    // DEF-B：reduced-motion 下残光槽同样不分配 ⇒ blades.exits=0（exitFade 数据仍计算，供 foeRings 契约）。
+    // scroll 不占 D 段槽（designer「scroll 不交击」）；只允许 live（仍出现在 foeRings 且会被 contactFx 绘制）的 seq 获槽 ⇒ exits 与实发一一对应。
+    const exiting=bladeReduced ? [] : [...bladeFx.values()].filter(e=>e.exitFade>0 && e.kind!=='scroll' && live.has(e.seq));
+    const chosen=exiting.sort((a,b)=>a.seq-b.seq).slice(0,BLADE.maxExit);
     const chosenSet=new Set(chosen.map(e=>e.seq));
     for(const e of bladeFx.values()) e.drawExit = e.exitFade>0 && chosenSet.has(e.seq);
     bladeStat.exits=chosenSet.size;
@@ -883,6 +892,7 @@ XY.Field = (function () {
     const order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes;
     return order.map(id=>{const h=BLADE.heroes[id]||{};return{id,n:0,frame:h.frame||'bladeMoon',orbR:0,orbRpx:0,rev:h.rev||0,dir:h.dir||1,color:h.c1||BLADE.defColor,buff:null,ring:null};});
   }
+  // info 契约（02-architecture.md:258-297）：blades.spikes = 本帧交击槽获配数（≤maxSpikes=3），实发受 blits(58) 预算截断，可能少于获配数（DEF-D 口径）。
   function bladeInfo(s,t) {
     const enabled=!!(s && s.ringC && s.ringR!=null);
     const lv=curLevel(s), tier=lv<=25?1:lv<=50?2:3, w=bladeWheelInfo, heros=bladeHeroInfo||idleHeroes();
