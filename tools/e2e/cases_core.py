@@ -207,6 +207,42 @@ def profile_prefs(h):
         _settings_persisted(h, field, True, key)
     h.expect(h.js("() => window.__vibrations.length") > 0, "开启振动时点击按钮应触发 navigator.vibrate")
 
+    # ── S4 三主题切换入口（AC-4 / AC-5 / AC-7 / AC-9）──────────────────────────
+    # 「我的」页技能风格行的三枚 do:theme:* 按钮：非 toggle: 前缀，切换即写
+    # settings.skillTheme + 持久化 + SkillIcon.setTheme（唯一写 body.dataset.skillTheme）。
+    h.expect_eq(h.settings()["skillTheme"], "ink", "默认 skillTheme=ink")
+    h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), "ink", "默认 SkillIcon.getTheme=ink")
+    h.expect_eq(h.js("() => document.body.dataset.skillTheme"), "ink", "默认 body.dataset.skillTheme=ink")
+    theme_keys = sorted(k for k in h.scan(strict_labels=False) if k.startswith("do:theme:"))
+    h.expect_eq(
+        theme_keys,
+        ["do:theme:dunhuang", "do:theme:glaze", "do:theme:ink"],
+        "我的页应有三枚可见主题按钮",
+    )
+    for want in ["dunhuang", "glaze", "ink"]:
+        h.click("do:theme:" + want, settle=0.06)
+        h.expect_eq(h.settings()["skillTheme"], want, want + " 写入内存设置")
+        h.expect_eq(h.stored_settings()["skillTheme"], want, want + " 持久化到 xy_settings_v1")
+        h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), want, want + " getTheme 同步")
+        h.expect_eq(h.js("() => document.body.dataset.skillTheme"), want, want + " body.dataset 同步")
+        h.expect_eq(
+            h.js("() => { const a = Array.from(document.querySelectorAll('.sk-theme.is-on')); return a.length === 1 ? a[0].dataset.do : ('count=' + a.length); }"),
+            "theme:" + want,
+            want + " 唯一 .sk-theme.is-on 命中该钮",
+        )
+        h.expect_eq(h.attr('[data-do="theme:%s"]' % want, "aria-pressed"), "true", want + " aria-pressed=true")
+        # 主题切换是独立维度：不得改变 4 个 toggle 的集合（AC-5 与主题非 toggle: 前缀）
+        after = sorted(k for k in h.scan(strict_labels=False) if k.startswith("do:toggle:"))
+        h.expect_eq(
+            after,
+            ["do:toggle:auto", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"],
+            want + " 切换后 toggle 集合仍恰为 4",
+        )
+    # setTheme 值域校验：非法值落回 ink 且仅写 body.dataset（不影响其余字段）
+    h.js("() => XY.SkillIcon.setTheme('x')")
+    h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), "ink", "非法主题值 setTheme('x') 落回 ink")
+    h.expect_eq(h.js("() => document.body.dataset.skillTheme"), "ink", "非法主题值 body.dataset 落回 ink")
+
     h.click("do:copy", settle=0.12)
     h.expect_toast("诊断信息已复制")
     h.wait_js("() => window.__clipboardText.includes('一路向西')", label="剪贴板写入")
@@ -269,6 +305,39 @@ def legacy_settings_migrate(h):
     h.expect("autoNext" not in h.settings(), "重载后设置仍无 autoNext")
     h.expect_eq(h.stored_settings()["auto"], False, "v2 手动关闭持久化保持")
     h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "v2 设置启动不再提示恢复")
+
+    # ── AC-6 旧档无 skillTheme 键的迁移幂等 ──────────────────────────────────
+    # 写入不含 skillTheme 的旧 settings JSON（v1）→ 恢复后 skillTheme=ink，
+    # 且 sound/music/vibrate/auto/formation/speed 逐字段保持不变。
+    h.js("""() => {
+      localStorage.setItem('xy_settings_v1', JSON.stringify({
+        v: 1, sound: false, music: false, vibrate: false,
+        auto: true, formation: '\u96c1\u884c', speed: 3,
+      }));
+    }""")
+    h.page.reload()
+    h.wait_title("一路向西")
+    st2 = h.settings()
+    h.expect_eq(st2["skillTheme"], "ink", "旧档无 skillTheme 键恢复为 ink")
+    h.expect_eq(st2["sound"], False, "迁移 sound 不变")
+    h.expect_eq(st2["music"], False, "迁移 music 不变")
+    h.expect_eq(st2["vibrate"], False, "迁移 vibrate 不变")
+    h.expect_eq(st2["auto"], True, "迁移 auto 不变")
+    h.expect_eq(st2["formation"], "雁行", "迁移 formation 不变")
+    h.expect_eq(st2["speed"], 3, "迁移 speed 不变")
+    h.expect_eq(h.stored_settings()["skillTheme"], "ink", "迁移后 skillTheme=ink 持久化")
+    h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), "ink", "迁移后 getTheme=ink")
+    # 设 glaze → save → reload 仍 glaze（新维度随存档往返）
+    h.click("do:tab:profile", settle=0.08)
+    h.wait_title("我的 · 行者")
+    h.click("do:theme:glaze", settle=0.06)
+    h.expect_eq(h.stored_settings()["skillTheme"], "glaze", "glaze 选择持久化")
+    h.page.reload()
+    h.wait_title("一路向西")
+    h.expect_eq(h.settings()["skillTheme"], "glaze", "reload 后仍 glaze")
+    h.expect_eq(h.stored_settings()["skillTheme"], "glaze", "reload 后 glaze 保持持久化")
+    h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), "glaze", "reload 后 getTheme=glaze")
+    h.expect_eq(h.js("() => document.body.dataset.skillTheme"), "glaze", "reload 后 body.dataset=glaze")
 
 
 @case("legacy_auto_next_ignored", "run_stage28_auto_next_off", "旧 v2 设置残留 autoNext:false 被忽略：设置不含 autoNext，第二十八难通关仍自动前往第二十九难")

@@ -66,6 +66,8 @@ SKILL_BAR_ICONS = {
     "bajie": ("tianpeng", "xingyu", "jiuchi"),
     "sha": ("liusha", "hengsao", "juanlian"),
 }
+# 三主题 e2e 硬枚举的 12 枚图标 id 全集（= SKILL_BAR_ICONS 各英雄三槽的并集，与 XY.SkillIcon.IDS 同集）。
+_SKILL_IDS12 = sorted(sum(SKILL_BAR_ICONS.values(), ()))
 # 槽位名口径（battle.js:1064 的 label 分支）：无态窗口里槽位名必须是技能名，而不是读秒或「未得」。
 SKILL_BAR_NAMES = {
     "tang": ("甘露", "护身", "普度"),
@@ -402,6 +404,33 @@ _FIT_JS = r"""() => { const de = document.documentElement;
       slack: tr ? +(r.bottom - parseFloat(cs.borderTopWidth) - tr.bottom).toFixed(2) : null,
       gap: (tr && fr) ? +(tr.top - fr.bottom).toFixed(2) : null,
       txH: tr ? +tr.height.toFixed(2) : null }; }) }; }"""
+
+# 三主题专属四态指纹（S4 新增，不改 _STATE_CONTRACT_JS / _SKILL_ROWS_JS）：
+# 在当前 body[data-skill-theme] 下，逐槽打 bt-sk-{ready,cool,used,locked} 类名、
+# 读 getComputedStyle 的原始 boxShadow / borderTopColor / backgroundImage / filter / backgroundColor，
+# 用完立即复原 className。返回每槽四态 key + distinct + restored，供主题内互异与跨主题同状态互异比对。
+_THEME_FINGERPRINT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
+  const keep = b.className;
+  const snap = () => { const c = getComputedStyle(b);
+    return { sh: c.boxShadow, bc: c.borderTopColor, bi: c.backgroundImage, fi: c.filter, bgc: c.backgroundColor,
+      key: [c.boxShadow, c.borderTopColor, c.backgroundImage, c.filter, c.backgroundColor].join('|') }; };
+  const live = snap();
+  const out = { id: b.dataset.id, theme: document.body.dataset.skillTheme };
+  for (const k of ['ready', 'cool', 'used', 'locked']) { b.className = 'bt-skill has-ico bt-sk-' + k; out[k] = snap(); }
+  b.className = keep;
+  out.restored = snap().key === live.key && b.className === keep;
+  out.distinct = new Set([out.ready.key, out.cool.key, out.used.key, out.locked.key]).size;
+  return out;
+})"""
+
+# 三主题下战斗底栏布局守门（S4 新增）：页面根无横向溢出，.bt-dots/.bt-controls/.bt-forms 均未被挤压。
+_LAYOUT_JS = r"""() => {
+  const de = document.documentElement;
+  const box = sel => { const e = document.querySelector(sel); if (!e) return null;
+    const r = e.getBoundingClientRect();
+    return { sw: e.scrollWidth, cw: e.clientWidth, w: +r.width.toFixed(2), h: +r.height.toFixed(2), kids: e.children.length }; };
+  return { sw: de.scrollWidth, cw: de.clientWidth,
+    dots: box('.bt-dots'), controls: box('.bt-controls'), forms: box('.bt-forms') }; }"""
 
 _DOTS_JS = r"""() => { const els = Array.from(document.querySelectorAll('.bt-party .bt-dots .sk3d'));
   return { n: els.length,
@@ -1490,3 +1519,87 @@ def battle_ring(h):
     # 视觉居中整合（AC-2）：点 foeViews 视觉中心（而非逻辑点/血圈）即可集火
     picked = _pick_visual_center(h)
     h.expect_in("集火·", picked, "2D 视觉中心点击可集火选中")
+
+
+@case("battle_skill_themes", "battle_full", "三主题战斗图标 src 硬枚举 / 四态指纹主题内与跨主题互异 / 静止无逐帧 churn / 390×844与390×640 底栏不被挤压", timeout=25000)
+def battle_skill_themes(h):
+    """S4：证明 XY.SkillIcon 主题维度在真实战斗中端到端生效（src 按主题目录拼接）、
+    三套主题四态 CSS 指纹各自互异且不互相污染，battle.js 本轮零改动仍无逐帧 churn，
+    且三主题在两视口下底栏布局均不被主题色/新行挤压。"""
+    theme_dir = {"ink": "assets/skills/", "dunhuang": "assets/skills-dunhuang/", "glaze": "assets/skills-glaze/"}
+    _READY = {"ink": "rgb(185, 138, 60)", "dunhuang": "rgb(201, 151, 58)", "glaze": "rgb(226, 182, 92)"}
+    _LOCKED = {"ink": "rgb(178, 58, 42)", "dunhuang": "rgb(176, 70, 47)", "glaze": "rgb(212, 85, 58)"}
+    h.wait_title("一路向西")
+    h.click("do:prepare", settle=0.1)
+    h.wait_title("西梁女国 · 战前")
+    _endless_wave(h)
+    h.click("do:enter", settle=0.1)
+    wait_text(h, ".bt-title", "西梁女国 · 第1段")
+    ids_all = h.js("() => XY.SkillIcon.IDS.slice().sort()")
+    h.expect_eq(ids_all, _SKILL_IDS12, "XY.SkillIcon.IDS 与测试硬枚举 12 枚一致")
+    fp_by_theme = {}
+    for tname in ("ink", "dunhuang", "glaze"):
+        # setTheme 值域合法→ theme/body.dataset 同步；src 需重挂载才反映新主题（dataset.sk 守卫）。
+        h.js("() => XY.SkillIcon.setTheme(%s)" % json.dumps(tname))
+        h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), tname, tname + " setTheme 后 getTheme")
+        h.expect_eq(h.js("() => document.body.dataset.skillTheme"), tname, tname + " body.dataset 同步")
+        h.js("() => XY.Battle.start(XY.STAGES[27], null, '锋矢', false)")
+        h.click("do:select@tang", settle=0.06)
+        _skills_visible(h)
+        rows = _skill_rows(h)
+        want = SKILL_BAR_ICONS["tang"]
+        h.expect_eq([r["src"] for r in rows], [theme_dir[tname] + i + ".webp" for i in want], "%s 三槽 .sk3d-face src 命中主题目录" % tname)
+        h.expect(all(r["faceOk"] for r in rows), "%s 三槽主题 webp 均已加载" % tname)
+        dots = h.js(_DOTS_JS)
+        h.expect_eq(dots["n"], 12, "%s 护法圈 12 枚 .sk3d" % tname)
+        h.expect_eq(sorted(dots["srcs"]), sorted(theme_dir[tname] + i + ".webp" for i in _SKILL_IDS12), "%s 12 枚护法圈 src 硬枚举全命中主题目录" % tname)
+        h.expect(all(str(s).startswith(theme_dir[tname]) for s in dots["srcs"]), "%s 护法圈无其它主题 src 残留" % tname)
+        # 四态指纹（新增专属 _THEME_FINGERPRINT_JS）
+        fps = h.js(_THEME_FINGERPRINT_JS)
+        h.expect_eq(len(fps), 3, "%s 三槽主题指纹可读" % tname)
+        h.expect_eq([f["theme"] for f in fps], [tname] * 3, "%s 指纹采样时 body.dataset 均为本主题" % tname)
+        h.expect_eq([f["restored"] for f in fps], [True] * 3, "%s 主题指纹读取后 className 完全复原" % tname)
+        h.expect_eq([f["distinct"] for f in fps], [4] * 3, "%s 主题内 ready/cool/used/locked 四态指纹互异" % tname)
+        h.expect(_READY[tname] in fps[0]["ready"]["sh"], "%s ready 环色 == %s（实测 %r）" % (tname, _READY[tname], fps[0]["ready"]["sh"][:64]))
+        h.expect_eq(fps[0]["locked"]["bc"], _LOCKED[tname], "%s locked 描边色 == %s（实测 %r）" % (tname, _LOCKED[tname], fps[0]["locked"]["bc"]))
+        h.expect(fps[0]["cool"]["bi"].startswith("conic-gradient("), "%s cool 仍为 conic 遮罩（%r）" % (tname, fps[0]["cool"]["bi"][:44]))
+        h.expect("grayscale" in fps[0]["used"]["fi"], "%s used 为灰度令符（%r）" % (tname, fps[0]["used"]["fi"]))
+        fp_by_theme[tname] = fps[0]
+        # 两视口布局：无横向溢出、三个底栏容器未被挤压、子项数不变
+        for vh in (844, 640):
+            h.page.set_viewport_size({"width": 390, "height": vh})
+            h.page.wait_for_timeout(120)
+            lay = h.js(_LAYOUT_JS)
+            h.expect(lay["sw"] <= lay["cw"], "%s 390×%d 页面无横向溢出（scroll %r ≤ client %r）" % (tname, vh, lay["sw"], lay["cw"]))
+            for cn, need in (("dots", None), ("controls", 3), ("forms", 4)):
+                b = lay[cn]
+                h.expect(b is not None and b["w"] > 0 and b["h"] > 0, "%s 390×%d .bt-%s 未被挤压（%r）" % (tname, vh, cn, b))
+                h.expect(b is not None and b["sw"] <= b["cw"] + 1, "%s 390×%d .bt-%s 无内部横向裁切（sw %r ≤ cw %r）" % (tname, vh, cn, b and b["sw"], b and b["cw"]))
+                if need is not None:
+                    h.expect_eq(b["kids"], need, "%s 390×%d .bt-%s 子项数不变" % (tname, vh, cn))
+        h.page.set_viewport_size({"width": 390, "height": 844})
+        h.page.wait_for_timeout(120)
+
+    # 三主题同状态互异（不污染）
+    h.expect_eq(len({fp_by_theme["ink"]["ready"]["sh"], fp_by_theme["dunhuang"]["ready"]["sh"], fp_by_theme["glaze"]["ready"]["sh"]}), 3, "三主题 ready boxShadow 互异")
+    h.expect_eq(len({fp_by_theme["ink"]["locked"]["bc"], fp_by_theme["dunhuang"]["locked"]["bc"], fp_by_theme["glaze"]["locked"]["bc"]}), 3, "三主题 locked 描边色互异")
+    h.expect_eq(len({fp_by_theme["ink"]["cool"]["bi"], fp_by_theme["dunhuang"]["cool"]["bi"], fp_by_theme["glaze"]["cool"]["bi"]}), 3, "三主题 cool conic 遮罩互异")
+
+    # churn 复测：battle.js 本轮零改动 → 静止必须无逐帧 churn。
+    # 静止靠真实点击「暂停」实现（battle.js 在 s.paused 时 cancelAnimationFrame 且 render 直接 return），
+    # 静止窗口与阳性对照均不依赖真实战斗时序，保持确定性。
+    _skills_visible(h)
+    h.click("do:pause", settle=0.08)
+    h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="churn 前暂停面板打开")
+    _churn_on(h)
+    h.page.wait_for_timeout(1200)
+    _assert_static_skills(h, _churn_off(h), 1200, "主题战斗静止")
+    # 阳性对照（确定性）：主动写一次被观察的 data-f 属性，证明观察器确实挂了且会计数（非空跑）。
+    _churn_on(h)
+    h.js("() => { const b = document.querySelector('.bt-skills button'); b.setAttribute('data-f', b.getAttribute('data-f') === '9' ? '8' : '9'); }")
+    ctl = _churn_off(h)
+    h.expect(
+        ctl is not None and ctl["attrs"].get("data-f", 0) >= 1,
+        "churn 观察器阳性对照：主动写一次 data-f 应被记录（快照 %r）" % (ctl,),
+    )
+    h.click("do:resume", settle=0.08)

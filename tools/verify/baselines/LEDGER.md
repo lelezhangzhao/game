@@ -15,3 +15,4 @@
 | 2026-12-22 | visual | 副本合并为单副本 12 档：历练页 3 段分段/12 档行/装备掉率 chip 与客栈 NPC sub 变更（run 20261222-1457-dungeon-every-10-levels） | qa-agent | 6d2514b |
 | 2026-12-22 | difficulty | 护法圈 r0 32→24/rmax 45→36/pad 8→4 缩圈 + ringRadius 不变量(far+pad 下限) + 雁行翼位内收(46,34/46,68) + 影袭绕后一次性锁存，触圈/DPS 与 minHp 预期变化 | zhaozhang | 7a5572b |
 | 2026-12-22 | visual | 修复 .gx 图字被通配 span 选择器污染：取经图已渡节点标签重叠（.pin>span 单框两行）、底部页签文字居中（.tabbar button>span）、装备页标题/返回/银两与确认条（.xy-bag ... >span）、云存档页补 mast 页眉与边距及输入框 aria-label、360 小屏装备底栏不溢出 | zhaozhang | 7a5572b |
+| 2026-12-23 | visual | 我的页新增技能风格三选一行 | zhaozhang | b13674f |

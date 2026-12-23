@@ -240,4 +240,73 @@ const rmTailCss = battleCss.slice(rmTail);
 assert.ok(rmTailCss.includes('.bt-sk-ico{animation:none}'), '末尾减弱动效块应关闭 .bt-sk-ico 动画');
 assert.ok(rmTailCss.includes('button.bt-atk-pulse{animation:none}'), '末尾减弱动效块应关闭 bt-atk-pulse 脉冲');
 assert.ok(rmTailCss.includes('button.bt-sk-ready{animation:none}'), '末尾减弱动效块应关闭 ready 呼吸辉光');
+// ── S4 追加段：三主题资产红线（A 段 L1-243 一字未动）────────────────────────
+// 断言对象：demo/assets/skills{,-dunhuang,-glaze} 各 12 枚 192×192 WEBP；
+// 单枚 >500 && <20000、每套 sum<=204800；app/assets/skills-src 顶层 .webp 仍 40。
+// 纯静态文件断言，不引入时序 / 随机 / DOM（防 flaky）。IDS12 复用 A 段 L19 定义。
+function webpDims(buf) {
+  assert.equal(buf.toString('ascii', 0, 4), 'RIFF', '非 WebP(RIFF)');
+  assert.equal(buf.toString('ascii', 8, 12), 'WEBP', '非 WEBP');
+  const fourcc = buf.toString('ascii', 12, 16);
+  if (fourcc === 'VP8X') {
+    const w = 1 + (buf[24] | (buf[25] << 8) | (buf[26] << 16));
+    const h = 1 + (buf[27] | (buf[28] << 8) | (buf[29] << 16));
+    return { w, h };
+  }
+  if (fourcc === 'VP8L') {
+    const bits = buf.readUInt32LE(21);
+    return { w: (bits & 0x3fff) + 1, h: ((bits >> 14) & 0x3fff) + 1 };
+  }
+  if (fourcc === 'VP8 ') {
+    const idx = buf.indexOf(Buffer.from([0x9d, 0x01, 0x2a]));
+    assert.ok(idx >= 0, 'VP8 关键帧起始码 0x9d 0x01 0x2a 缺失');
+    return { w: buf.readUInt16LE(idx + 3) & 0x3fff, h: buf.readUInt16LE(idx + 5) & 0x3fff };
+  }
+  throw new Error('未知 WEBP chunk FourCC: ' + fourcc);
+}
+const THEME_ASSET_DIRS = {
+  ink: path.join(ROOT, 'demo/assets/skills'),
+  dunhuang: path.join(ROOT, 'demo/assets/skills-dunhuang'),
+  glaze: path.join(ROOT, 'demo/assets/skills-glaze'),
+};
+const themeReport = {};
+for (const tname of Object.keys(THEME_ASSET_DIRS)) {
+  const tdir = THEME_ASSET_DIRS[tname];
+  const tfiles = fs.readdirSync(tdir).filter(f => f.endsWith('.webp')).sort();
+  assert.equal(tfiles.length, 12, tname + ' 目录应恰 12 枚 .webp，实际 ' + tfiles.length);
+  assert.deepEqual(tfiles.map(f => f.replace(/\.webp$/, '')), IDS12.slice().sort(),
+    tname + ' 资产文件名集合应等于 IDS12');
+  let tsum = 0, tmax = 0;
+  for (const id of IDS12) {
+    const f = path.join(tdir, id + '.webp');
+    assert.ok(fs.existsSync(f), tname + ' 缺少 ' + id + '.webp');
+    const buf = fs.readFileSync(f);
+    assert.equal(buf.toString('ascii', 0, 4), 'RIFF', tname + '/' + id + ' 非 WebP(RIFF)');
+    assert.equal(buf.toString('ascii', 8, 12), 'WEBP', tname + '/' + id + ' 非 WEBP');
+    const dim = webpDims(buf);
+    assert.equal(dim.w, 192, tname + '/' + id + ' 宽应为 192，实际 ' + dim.w);
+    assert.equal(dim.h, 192, tname + '/' + id + ' 高应为 192，实际 ' + dim.h);
+    assert.ok(buf.length > 500 && buf.length < 20000,
+      tname + '/' + id + ' 体积应在 (500,20000)，实际 ' + buf.length);
+    tsum += buf.length;
+    if (buf.length > tmax) tmax = buf.length;
+  }
+  assert.ok(tsum <= 204800, tname + ' 12 枚 sum 应 ≤ 204800，实际 ' + tsum);
+  themeReport[tname] = { sum: tsum, max: tmax };
+  console.log('[skill-theme] ' + tname + ' assets: 12 icons, sum=' + tsum + ' B (<= 204800), max=' + tmax + ' B (< 20000)');
+}
+// 母版目录顶层仍恰 40 枚 .webp（B/C 母版只入 {ink,dunhuang,glaze}/ 子目录，不进顶层）
+const srcTopWebp = fs.readdirSync(path.join(ROOT, 'app/assets/skills-src')).filter(f => f.endsWith('.webp'));
+assert.equal(srcTopWebp.length, 40, 'app/assets/skills-src 顶层 .webp 仍应 40，实际 ' + srcTopWebp.length);
+for (const sub of ['dunhuang', 'glaze']) {
+  const pngs = fs.readdirSync(path.join(ROOT, 'app/assets/skills-src', sub)).filter(f => f.endsWith('.png'));
+  assert.equal(pngs.length, 12, 'app/assets/skills-src/' + sub + ' 应 12 枚 PNG 母版');
+  assert.deepEqual(pngs.map(f => f.replace(/\.png$/, '')).sort(), IDS12.slice().sort(),
+    'app/assets/skills-src/' + sub + ' 母版文件名集合应等于 IDS12');
+}
+console.log('[skill-theme] 三主题实测 sum/max: ink ' + themeReport.ink.sum + '/' + themeReport.ink.max +
+  ' · dunhuang ' + themeReport.dunhuang.sum + '/' + themeReport.dunhuang.max +
+  ' · glaze ' + themeReport.glaze.sum + '/' + themeReport.glaze.max +
+  ' · skills-src 顶层 webp=' + srcTopWebp.length);
 console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约');
+
