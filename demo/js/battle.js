@@ -1015,7 +1015,7 @@ XY.Battle = (function () {
     s.team.forEach(h => {
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
       h.card.classList.toggle('bt-picked',h === selected);
-      h.card.classList.toggle('bt-casting', !!h.attackUntil && h.attackUntil > s.t);
+      h.card.classList.toggle('bt-atk-pulse', !!h.attackUntil && h.attackUntil > s.t);
       h.card.disabled = !alive(h);
       h.hpBar.style.width = rate(h)*100+'%';
       if (h.expBar) h.expBar.style.width = expPct+'%';
