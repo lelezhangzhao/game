@@ -308,5 +308,52 @@ console.log('[skill-theme] 三主题实测 sum/max: ink ' + themeReport.ink.sum 
   ' · dunhuang ' + themeReport.dunhuang.sum + '/' + themeReport.dunhuang.max +
   ' · glaze ' + themeReport.glaze.sum + '/' + themeReport.glaze.max +
   ' · skills-src 顶层 webp=' + srcTopWebp.length);
+
+// ── R3 收口段（run 20261223-1925-skill-theme-assets 评审 Minor-2）─────────────
+// 本轮 5e1547c 把 reduce 覆写从「末尾 3 块」扩到「末尾恰 4 块」，并让 B/C 的 ready 态
+// 走新增 @keyframes skReadyRingTheme。A 段 L236 的 `rmBlocks.length >= 3` 与 L242 的
+// includes('button.bt-sk-ready{animation:none}') 子串断言，在新结构下既分不清「常规块」
+// 与「主题级块」，也对「偷偷加块 / 漏块」同时失明（DEF-2 的成因正是这个口子）。
+// 本段只**追加**断言：A 段（含 L236 的 >=3、L242 的子串）逐字未动，收紧口径由 R3-1 承担。
+// 变异测试自证：删掉尾部第 4 个 reduce 块 → R3-1 红；把常规区 animation-name 改回
+// animation:none → R3-2 红；两者还原后复绿（证据见 results/…/03-qa-notes.md 的 R3 分节）。
+
+// R3-1 减弱动效块数量精确等值：末尾恰有 4 个独立块（原 3 + 主题化尾块），多一块少一块都红。
+assert.equal(rmBlocks.length, 4,
+  'battle.css 独立减弱动效块应恰为 4 个（实测 ' + rmBlocks.length + ' 个）');
+
+// R3-2 主题级 ready 常规规则必须是「真脉冲」，不得退化为 animation:none。
+// 锚定在「最后一个 reduce 块之前」的常规区，避免被尾块里的主题级 animation:none 顶替通过。
+const r3PreTail = battleCss.slice(0, rmTail);
+assert.ok(r3PreTail.indexOf('@keyframes skReadyRingTheme{') >= 0,
+  'battle.css 应在末尾 reduce 块之前定义 @keyframes skReadyRingTheme');
+assert.ok(/@keyframes skReadyRingTheme\{[\s\S]*?var\(--sk-gold\)/.test(r3PreTail),
+  'skReadyRingTheme 关键帧应用 var(--sk-gold) 驱动环色（随主题令牌，不硬编码色值）');
+for (const r3Theme of ['dunhuang', 'glaze']) {
+  const r3Re = new RegExp('body\\[data-skill-theme="' + r3Theme +
+    '"\\] \\.battle \\.bt-skills button\\.bt-sk-ready\\{([^}]*)\\}');
+  const r3M = r3PreTail.match(r3Re);
+  assert.ok(r3M,
+    'battle.css 常规区缺少 ' + r3Theme + ' 主题 ready 规则（body[data-skill-theme] 选择器）');
+  assert.ok(r3M[1].includes('animation-name:skReadyRingTheme'),
+    r3Theme + ' 主题 ready 规则应含 animation-name:skReadyRingTheme，实测 ' + r3M[1]);
+  assert.ok(!/animation\s*:\s*none/.test(r3M[1]),
+    r3Theme + ' 主题 ready 常规规则不得写 animation:none（DEF-2 退化），实测 ' + r3M[1]);
+  assert.ok(r3M[1].includes('box-shadow:'),
+    r3Theme + ' 主题 ready 规则应保留静态 box-shadow 主题环色（reduce 期/非动画期指纹依赖），实测 ' + r3M[1]);
+}
+
+// R3-3 尾部 reduce 块结构契约：常规（非 body 前缀）ready 关闭项用边界锚定与主题级块区分，
+// 两条主题级 animation:none 各自独立存在——把 A 段 L242 的软子串口径在本段变硬。
+assert.ok(/[{}]\.battle \.bt-skills button\.bt-sk-ready\{animation:none\}/.test(rmTailCss),
+  '末尾 reduce 块应含常规（非 body 前缀）.battle .bt-skills button.bt-sk-ready{animation:none}');
+for (const r3Theme of ['dunhuang', 'glaze']) {
+  assert.ok(rmTailCss.includes('body[data-skill-theme="' + r3Theme +
+      '"] .battle .bt-skills button.bt-sk-ready{animation:none}'),
+    '末尾 reduce 块应关闭 ' + r3Theme + ' 主题 ready 呼吸脉冲（减弱动效不回吃）');
+}
+console.log('[skill-r3] reduce 块=' + rmBlocks.length +
+  ' · skReadyRingTheme 常规区命中且两主题 animation:none 覆写齐备');
+
 console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约');
 
