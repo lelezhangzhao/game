@@ -39,6 +39,7 @@ XY.Battle = (function () {
   // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
   const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const skillSlotNames = ['本命', '战技', '绝技'];
+  // 历史通用图标名，仅供 icon-test 契约与休眠技回退，不再由 mount 输出（技能栏改用 12 枚水墨令符 XY.SkillIcon）。
   const SKILL_ICO = ['fate', 'fight', 'ult'];
   const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${gxFb(glyph || '')}</b></i>`;
   function copyStats(saved) {
@@ -952,7 +953,7 @@ XY.Battle = (function () {
           <div class="bt-dots">${slots}</div></button>`;
         }).join('')}</div>
         <div class="bt-legend" data-gx-keep>点头像施法</div>
-        <div class="bt-skills" hidden>${skillSlotNames.map((slot,i) => `<button class="bt-skill has-ico" data-do="skill" data-id="${i}" aria-label="${slot}">${uiIco(SKILL_ICO[i])}<span class="btn-tx"></span></button>`).join('')}</div>
+        <div class="bt-skills" hidden>${skillSlotNames.map((slot,i) => `<button class="bt-skill has-ico" data-do="skill" data-id="${i}" aria-label="${slot}"><span class="bt-sk-ico" aria-hidden="true"></span><span class="btn-tx"></span></button>`).join('')}</div>
         <div class="bt-controls"><button class="has-ico" data-do="pause">${uiIco('pause','停')}<span class="btn-tx">${XY.Glyph.render('暂停')}</span></button><button class="has-ico" data-do="speed">${uiIco('speed','速')}<span class="btn-tx">${XY.Glyph.render('× ' + s.speed)}</span></button><button class="has-ico" data-do="mode">${uiIco('auto','控')}<span class="btn-tx"></span></button></div>
       </div>
       <div class="bt-pause" hidden><div><strong>${XY.Glyph.render('暂歇片刻')}</strong><p>${XY.Glyph.render('撤退将按失败结算')}</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">${XY.Glyph.render('撤退')}</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">${XY.Glyph.render('继续西行')}</span></button></div></div>`;
@@ -1014,6 +1015,7 @@ XY.Battle = (function () {
     s.team.forEach(h => {
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
       h.card.classList.toggle('bt-picked',h === selected);
+      h.card.classList.toggle('bt-casting', !!h.attackUntil && h.attackUntil > s.t);
       h.card.disabled = !alive(h);
       h.hpBar.style.width = rate(h)*100+'%';
       if (h.expBar) h.expBar.style.width = expPct+'%';
@@ -1035,6 +1037,29 @@ XY.Battle = (function () {
         if (h === selected) {
           const b = $('.bt-skills').children[i];
           if (!b) return;
+          // 水墨令符图标：仅当本命/战技/绝技对应的图标 id 变化时重写 innerHTML（rAF 每帧 render，dataset.sk 守卫防 DOM churn）。
+          const sk = (XY.SkillIcon && XY.SkillIcon.iconId) ? (XY.SkillIcon.iconId(skill) || '-') : '-';
+          if (b.dataset.sk !== sk) {
+            b.dataset.sk = sk;
+            const ico = b.querySelector('.bt-sk-ico');
+            if (ico) ico.innerHTML = (XY.SkillIcon && XY.SkillIcon.html) ? XY.SkillIcon.html(skill) : '';
+          }
+          // 四态互斥（优先级写死）：未得 > 用尽 > 受制 > 冷却 > 就绪；类名只挂 button 自身。
+          const st = !skill ? '' : used ? 'used' : h.lock>0 ? 'locked' : cdLeft>0 ? 'cool' : ready ? 'ready' : '';
+          if (b.dataset.st !== st) {
+            b.dataset.st = st;
+            b.classList.toggle('bt-sk-ready',st === 'ready');
+            b.classList.toggle('bt-sk-cool',st === 'cool');
+            b.classList.toggle('bt-sk-used',st === 'used');
+            b.classList.toggle('bt-sk-locked',st === 'locked');
+          }
+          // 冷却遮罩：--skfill 为「剩余」角（与 .bt-dots 的 --fill「已恢复」角方向相反，不得共用），仅 cooling 态有意义。
+          const deg = st === 'cool' ? 360 * Math.min(1,Math.max(0,cdLeft / (Number(skill && skill.cd) || 1))) : 0;
+          const f = String(Math.round(deg));
+          if (b.dataset.f !== f) {
+            b.dataset.f = f;
+            b.style.setProperty('--skfill',deg.toFixed(1)+'deg');
+          }
           b.disabled = !ready;
           const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : skill.name;
           const tx = b.querySelector('.btn-tx');
