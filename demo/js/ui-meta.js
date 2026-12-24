@@ -17,6 +17,8 @@ XY.MetaUI = (function () {
   };
   let eq3dLive = false;
   const eqOrbit = { yaw: 0, pitch: 0, zoom: 1 };
+  // M8：3D 活态低频探测句柄（≤1Hz，离屏/卸载/降级即 clear）；避免每帧轮询
+  let eq3dWatch = 0;
 
   function icoTag(icon, glyph, cls) {
     return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, cls) : `<i class="ico3d${cls ? ' ' + cls : ''} ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
@@ -46,6 +48,8 @@ XY.MetaUI = (function () {
   }
   function metaPage(title, body, actions, opts) {
     opts = opts || {};
+    // m6：任何分段/页切换都会重建 #screen；离开前释放已挂载的 3D 台（仅当存在，不动其它段语义）
+    eqStageTeardown();
     // 记录重建前状态（必须用 document.getElementById('screen')；浏览器全局 screen 是 window.screen）
     const root = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
       ? document.getElementById('screen') : null;
@@ -796,12 +800,48 @@ XY.MetaUI = (function () {
       if (liveWrap && liveWrap.removeAttribute) liveWrap.removeAttribute('hidden');
       eqOrbitReset();
       eqOrbitBind(host);
+      eqWatchStart();
     } else {
       if (liveWrap && liveWrap.setAttribute) liveWrap.setAttribute('hidden', '');
       eqPatchFallback();
     }
     eqSyncChips();
     eqPatchStats();
+  }
+  // M8：引擎因 webglcontextlost / 连续 render 失败自降级（ready()===false）时，UI 侧回退六宫格
+  function eqWatchStop() {
+    if (eq3dWatch && typeof clearInterval === 'function') clearInterval(eq3dWatch);
+    eq3dWatch = 0;
+  }
+  function eqDegrade() {
+    // 停在降级态：释渲染循环/摘 canvas → 切 fallbackHTML → 隐 live 行 → 后续 chip 走 fallback（不重挂）
+    eq3dLive = false;
+    eqWatchStop();
+    try { if (eqHasEngine() && XY.Equip3D.unmount) XY.Equip3D.unmount(); } catch (e) {}
+    const liveWrap = eqFind('[data-eq3d-live]');
+    if (liveWrap && liveWrap.setAttribute) liveWrap.setAttribute('hidden', '');
+    eqPatchFallback();
+    eqSyncChips();
+  }
+  function eqWatchStart() {
+    eqWatchStop();
+    if (typeof setInterval !== 'function') return;
+    eq3dWatch = setInterval(function () {
+      if (!eq3dLive) { eqWatchStop(); return; }
+      // 离屏不探（引擎自身会 stopLoop，可见后下轮再捕 ready）
+      if (typeof document !== 'undefined' && document.hidden) return;
+      let degraded = false;
+      try { degraded = !!(eqHasEngine() && XY.Equip3D.ready && XY.Equip3D.ready() === false); } catch (e) { degraded = false; }
+      if (degraded) eqDegrade();
+    }, 1000);
+  }
+  // m6：离开 equipCodex 分段时释放当前视图（停 rAF / 摘 canvas / 停轮询）；幂等，未挂载时空转
+  function eqStageTeardown() {
+    eqWatchStop();
+    if (eq3dLive) {
+      try { if (eqHasEngine() && XY.Equip3D.unmount) XY.Equip3D.unmount(); } catch (e) {}
+    }
+    eq3dLive = false;
   }
 
   function equipCodex() {
