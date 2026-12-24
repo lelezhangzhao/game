@@ -393,10 +393,10 @@ test(13, 'index 顺序', () => {
   const srcs = [...indexSrc.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const jsScripts = (indexSrc.match(/<script\s+src="js\//g) || []).length;
   const totalScripts = (indexSrc.match(/<script\b/g) || []).length;
-  // 口径：基线 22 + glyphs + armory（兵典 100 式）= 24 js（总 26 = 24 js + pixi + three）；
+  // 口径：基线 22 + glyphs + armory（兵典 100 式）+ equip3d（万象套装图鉴 3D 引擎）= 25 js（总 27 = 25 js + pixi + three）；
   // 并行音乐提交 16a4068 的 music-manifest.js 已计入基线 22，不是本单新增。
-  assert.equal(jsScripts, 24, 'index.html <script src="js/ 应为 24（基线 22 + glyphs + armory），实测 ' + jsScripts);
-  assert.equal(totalScripts, 26, 'index.html 总 <script> 应为 26（24 js + pixi + three），实测 ' + totalScripts);
+  assert.equal(jsScripts, 25, 'index.html <script src="js/ 应为 25（基线 22 + glyphs + armory + equip3d），实测 ' + jsScripts);
+  assert.equal(totalScripts, 27, 'index.html 总 <script> 应为 27（25 js + pixi + three），实测 ' + totalScripts);
   const at = f => indexSrc.indexOf('js/' + f + '"');
   assert.ok(at('icons.js') > -1 && at('glyphs.js') > -1 && at('field.js') > -1, '缺 icons/glyphs/field 脚本');
   assert.ok(at('icons.js') < at('glyphs.js'), 'icons.js 应在 glyphs.js 之前（' + at('icons.js') + ' < ' + at('glyphs.js') + '）');

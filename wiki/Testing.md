@@ -3,7 +3,7 @@
 ## CI 门禁（统一验证入口）
 
 统一入口：`bash tools/verify.sh`（= `python3 tools/verify.py`），单一事实源 `tools/verify/matrix.json`：
-**26 项** = `syntax` + **22 套 node** + `pytest` + `smoke` + `browser:buttons`。每次修改后都跑这一套验证；
+**28 项** = `syntax` + **24 套 node** + `pytest` + `smoke` + `browser:buttons`。每次修改后都跑这一套验证；
 CLI 契约、影响面选择、基线治理与排错见 `docs/verification.md`，按钮 e2e 口径见 `docs/button-e2e.md`。
 
 **模式与 profile**
@@ -39,13 +39,13 @@ check-js / node / pytest / smoke / button-e2e 步骤）；artifact 上传 `.arti
 | 领域 | 主要载体 |
 |---|---|
 | difficulty（难度） | `node:difficulty`（fast）+ `node:battle` / `level` / `dungeon` / `skill` + 战斗浏览器用例 |
-| playability（可玩性） | `node:playability`（fast）+ `node:time` / `meta` / `gacha` / `fashion` / `meta-ui` / `bag-ui` / `support` / `auto-chain` + `verify_play_core_loop` / `verify_play_corrupt_save` + 按钮覆盖门禁 |
+| playability（可玩性） | `node:playability`（fast）+ `node:time` / `meta` / `gacha` / `fashion` / `meta-ui` / `bag-ui` / `support` / `auto-chain` / `nav`（页面层级静态门禁）+ `node:equip3d` + `verify_play_core_loop` / `verify_play_corrupt_save` / `equip_codex_nav` / `equip_codex_rich` / `equip_codex_fallback` + 按钮覆盖门禁 |
 | time（时间） | `node:time`（fast）+ `node:meta` / `battle` + 时间相关浏览器用例 |
-| 3d（3D 效果） | `node:field3d`（fast）+ `node:effect` + `verify_3d_quality` / `battle_3d_smoke` |
+| 3d（3D 效果） | `node:field3d`（fast）+ `node:effect` + `node:equip3d` + `verify_3d_quality` / `battle_3d_smoke` / `equip3d_gallery` |
 | display（逐元素显示） | `node:icon` / `meta-ui` / `fashion` / `ring` / `bag-ui` / `glyph` / `brand` / `armory` + `smoke` + `verify_visual_elements`（逐元素审计 + 视觉基线）+ 全按钮 e2e 每步可见 CJK 扫描 |
-| foundation（基础门禁） | `syntax` + 22 套 node + `pytest` + `smoke` |
+| foundation（基础门禁） | `syntax` + 24 套 node + `pytest` + `smoke` |
 
-## 26 项矩阵（`tools/verify/matrix.json`）
+## 28 项矩阵（`tools/verify/matrix.json`）
 
 > 2026-12-22 实跑 `bash tools/verify.sh --full --profile ci`（run `20261222-132533-2322066`）：**25/25 PASS、总耗时 219.85s、退出码 0**（其中 `node:brand` 0.25s、`browser:buttons` 201.89s；`syntax` + 21 套 node + `pytest` + `smoke` 全绿，23 条非阻断 warning = playability 12 条已知 GAP + 视觉对比度 11 条）。
 > 2026-12-22 v0.4.31 发布（run 20261222-1448-auto-stage-chain）：clean worktree `verify --full --profile ci` run `20261222-164202-2988248`（`9cfab99`）与 merge 后 run `20261222-164650-3026551`（`ba04cb4`）均 **25/25 PASS**（254.33s / 226.95s，`dirty=false`，warnings 23）；APK 构建内嵌 `verify:apk` run `20261222-163738-2949954` 1/1 PASS（231.00s，`git_head=9cfab99`，e2e 67 用例 / 268 按钮 / 790 步 / 2702 断言）；CI `ci-cd` run #99（id 51015078516）test/publish 全绿，Release `deploy-99-1-ba04cb4`；真机 Redmi 9435294a versionCode=43 / versionName=0.4.31。该轮 C3 文档回填（`edee7c4`，原分支 `docs/v0.4.31-release`）未入 master，由 run `20261222-1835-auto-chain-verify`（ops-agent S3）手工并入。

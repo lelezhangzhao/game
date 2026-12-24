@@ -61,7 +61,7 @@ const cloud = fs.readFileSync(path.join(ROOT, 'demo/js/cloud.js'), 'utf8');
 const tabIcons = [...ui.matchAll(/\['(?:home|inn|dungeon|world|profile)','[^']+','[^']+','([a-z]+)'\]/g)].map(m => m[1]);
 assert.deepEqual(tabIcons, ['west', 'inn', 'trial', 'world', 'profile']);
 const refIcons = [...uiMeta.matchAll(/icon: '([a-z]+)'/g)].map(m => m[1]);
-assert.deepEqual(refIcons, ['sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'gacha', 'wardrobe', 'codex']);
+assert.deepEqual(refIcons, ['sign', 'offline', 'dungeon', 'gacha', 'wardrobe', 'codex', 'gacha', 'wardrobe', 'codex', 'equip']);
 const hubItems = [...ui.matchAll(/\['(?:map|bag|team)','([^']+)','([^']+)','([a-z]+)'\]/g)].map(m => ({ text: m[1], glyph: m[2], icon: m[3] }));
 assert.deepEqual(hubItems.map(x => x.icon), ['map', 'bag', 'team'], '营地三牌匾应使用 3D 图标 map/bag/team');
 assert.deepEqual(hubItems.map(x => x.text), ['取经图', '装备', '队伍']);

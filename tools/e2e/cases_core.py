@@ -102,9 +102,9 @@ def fresh_nav(h):
     cards = h.js(
         "() => Array.from(document.querySelectorAll('.world-card')).map(b => ({dis:!!b.disabled, txt:(b.innerText||'').replace(/\\s+/g,' ')}))"
     )
-    h.expect_eq(len(cards), 3, "万象卡片数")
+    h.expect_eq(len(cards), 4, "万象卡片数")
     h.expect(all(c["dis"] for c in cards), "新号万象卡片应全部锁定")
-    for i in range(3):
+    for i in range(4):
         h.click_disabled("raw:world#%d" % i, check_state=True)
 
     h.click("do:tab:dungeon", settle=0.08)

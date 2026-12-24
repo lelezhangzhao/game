@@ -360,8 +360,8 @@ assert.equal(screen.className, 'camp');
 click('tab:world');
 assert.match(screen.innerHTML, /货郎/);
 assert.match(screen.innerHTML, /<div class="world-grid">/);
-assert.equal((screen.innerHTML.match(/class="world-card/g) || []).length, 3, '万象应有 3 张卡片');
-for (const ic of ['gacha', 'wardrobe', 'codex']) {
+assert.equal((screen.innerHTML.match(/class="world-card/g) || []).length, 4, '万象应有 4 张卡片（寻宝/时装/图鉴/套装图鉴）');
+for (const ic of ['gacha', 'wardrobe', 'codex', 'equip']) {
   assert.match(screen.innerHTML, new RegExp('assets/icons/' + ic + '\\.webp'), '万象卡片应用 3D 图标 ' + ic);
 }
 const keepCleared = s.cleared;

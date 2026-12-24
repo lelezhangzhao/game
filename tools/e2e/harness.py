@@ -560,6 +560,11 @@ class Harness:
             return self.js("() => XY.Gacha.setRng(Math.random)")
         return self.js("(v) => XY.Gacha.setRng(window.__constRandom(v))", value)
 
+    def set_equip3d(self, value):
+        # 注入套装图鉴 3D 开关（equip3d.enabled(): true→探 WebGL2 走实时渲染，false→强制降级六宫格）。
+        # 同页分段（world→equipCodex 不触发导航），故在点击 goEquip 前设置即可对本段生效。
+        return self.js("(v) => { window.__xyEquip3d = v; }", bool(value))
+
     # ---------- 页面等待与表单 ----------
     def wait_title(self, text, timeout=None):
         needle = json.dumps(text, ensure_ascii=False)

@@ -164,3 +164,42 @@ def verify_3d_quality(h):
         False,
         "关闭 __xyForce3d 后回退 2D",
     )
+
+
+@case(
+    "equip3d_gallery",
+    "rich",
+    "套装图鉴 3D 画廊：__xyEquip3d=true 入段后 9 套逐一 render 截图非白屏 + stats().tris≤30000（WebGL2 不可用则如实标未验证）",
+    timeout=60000,
+)
+def equip3d_gallery(h):
+    h.wait_title("一路向西")
+    h.set_equip3d(True)
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goEquip", settle=0.15)
+    h.wait_title("套装图鉴")
+    ok = h.js("() => { try { return !!XY.Equip3D.enabled(); } catch(e){ return false; } }")
+    if not ok:
+        print("[visual] equip3d_gallery: 当前 headless 环境 WebGL2 不可用（enabled()=false），3D 截图未验证")
+        return
+    h.wait_js("() => { try { return !!XY.Equip3D.ready(); } catch(e){ return false; } }", timeout=10000, label="Equip3D.ready()")
+    ids = h.js("() => ((window.XY && XY.SETS) || []).map(s => s.id)")
+    h.expect_eq(len(ids), 9, "图鉴画廊覆盖 9 套")
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    stage = h.page.locator("#screen .eq3d-stage")
+    for sid in ids:
+        h.js("(id) => { XY.Equip3D.setSet(id); XY.Equip3D.render(2.4); }", sid)
+        h.page.wait_for_timeout(140)
+        shot = ARTIFACT_DIR / ("equip3d_%s.png" % sid)
+        stage.screenshot(path=str(shot))
+        ps = visual.pixel_stats(shot)
+        h.expect(ps["width"] > 0 and ps["height"] > 0, "%s 截图尺寸>0（%rx%r）" % (sid, ps["width"], ps["height"]))
+        h.expect(ps["colors"] >= 8, "%s 3D 帧颜色数>=8（实际 %d）" % (sid, ps["colors"]))
+        h.expect(
+            0.005 <= ps["non_bg_ratio"] <= 0.995,
+            "%s 3D 帧非白屏覆盖率合理（实际 %.2f%%）" % (sid, ps["non_bg_ratio"] * 100.0),
+        )
+        st = h.js("() => XY.Equip3D.stats()")
+        h.expect(0 < st["tris"] <= 30000, "%s stats().tris<=30000（实际 %r）" % (sid, st["tris"]))
+    print("[visual] equip3d_gallery: %d 套 3D 截图 + 三角面预算校验通过" % len(ids))

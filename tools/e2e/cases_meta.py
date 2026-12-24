@@ -535,7 +535,7 @@ def world_rich(h):
     h.wait_title("万象")
     h.expect_eq(
         _texts(h, ".world-card small"),
-        ["寻宝令 15 · 保底 60 抽", "已藏 4 套 · 风华 170", "已入册 27/81"],
+        ["寻宝令 15 · 保底 60 抽", "已藏 4 套 · 风华 170", "已入册 27/81", "主题套 9 卷"],
         "万象卡片状态",
     )
     h.click("do:goGacha", settle=0.1)
@@ -689,7 +689,7 @@ def gacha_rich(h):
     h.wait_title("万象")
     h.expect_eq(
         _texts(h, ".world-card small"),
-        ["寻宝令 6 · 保底 38 抽", "已藏 5 套 · 风华 200", "已入册 27/81"],
+        ["寻宝令 6 · 保底 38 抽", "已藏 5 套 · 风华 200", "已入册 27/81", "主题套 9 卷"],
         "兑换后万象状态",
     )
     h.click("do:tab:home", settle=0.1)
@@ -796,7 +796,7 @@ def wardrobe_rich(h):
     h.wait_title("万象")
     h.expect_eq(
         _texts(h, ".world-card small"),
-        ["寻宝令 15 · 保底 60 抽", "已藏 4 套 · 风华 170", "已入册 27/81"],
+        ["寻宝令 15 · 保底 60 抽", "已藏 4 套 · 风华 170", "已入册 27/81", "主题套 9 卷"],
         "万象时装状态",
     )
     h.click("do:tab:home", settle=0.1)
@@ -1626,5 +1626,125 @@ def dungeon_high_segments(h):
     h.expect_eq(_active_seg(h), {"key": "do:tier-seg-2", "pressed": "true"}, "切页签回保留第 3 段")
     _expect_result_strip(h, strip, 8, "切页签回结果条保留")
     h.expect_eq(_texts(h, ".dw-card .badge"), ["今日剩余 1 次"], "切页签回次数徽章")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+# ---------- 万象 · 套装图鉴 3D 分段（equipCodex） ----------
+def _eq_keys(h, row):
+    # 列出当前渲染出的某一 chip 行的全部按钮 key（do:equip-<row>-<val>）。
+    return h.js(
+        """(r) => Array.from(document.querySelectorAll('#screen button[data-eq3d-row="' + r + '"]')).map(b => 'do:' + b.getAttribute('data-do'))""",
+        row,
+    )
+
+
+def _eq_active(h):
+    # 读取 set/view/tier/focus 四行当前高亮（.seg.on）的 data-eq3d-val。
+    return h.js(
+        """() => { const o = {}; ['set','view','tier','focus'].forEach(r => {
+          const b = document.querySelector('#screen .seg.on[data-eq3d-row="' + r + '"]');
+          o[r] = b ? b.getAttribute('data-eq3d-val') : null;
+        }); return o; }"""
+    )
+
+
+def _set_name(h, sid):
+    return h.js("(id) => { const s = ((window.XY && XY.SETS) || []).find(x => x.id === id); return s ? s.name : ''; }", sid)
+
+
+@case("equip_codex_rich", "rich", "万象套装图鉴实时段：goEquip→逐一点击全部渲染按钮（9 套/视图/件数/特写），标题保持、选中态与当前套名同步、三角面预算、无页面异常")
+def equip_codex_rich(h):
+    h.wait_title("一路向西")
+    h.set_equip3d(True)
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goEquip", settle=0.15)
+    h.wait_title("套装图鉴")
+    h.expect_eq(h.js("() => { const p=document.querySelector('#screen .panel'); return p?p.dataset.view:null; }"), "套装", "分段壳 data-view=套装")
+    h.expect_eq(h.js("() => !!document.querySelector('#screen .eq3d-stage')"), True, "3D 舞台容器存在")
+    strip = h.text(".meta-strip")
+    h.expect_in("主题套", strip, "主题套计数条")
+    h.expect_in("六件", strip, "六件套数条")
+    live = h.js("() => { try { return !!(window.XY && XY.Equip3D && XY.Equip3D.enabled()); } catch(e){ return false; } }")
+    h.wait_js("""() => document.querySelectorAll('#screen button[data-eq3d-row="set"]').length >= 9""", label="9 套装切换按钮渲染")
+    # set 行（9）：无论实时/降级都存在，逐一点击
+    stats_seen = set()
+    for key in _eq_keys(h, "set"):
+        h.click(key, settle=0.08)
+        h.wait_title("套装图鉴")
+        sid = key.split("equip-set-")[1]
+        h.expect_eq(_eq_active(h)["set"], sid, key + " 切套选中态同步")
+        stxt = h.js("() => { const b=document.querySelector('#screen [data-eq3d-stats]'); return b?(b.textContent||'').trim():''; }")
+        h.expect(len(stxt) > 0, key + " 数值卡非空")
+        stats_seen.add(stxt)
+    h.expect(len(stats_seen) >= 2, "不同套装数值卡存在差异（观察到 %d 种）" % len(stats_seen))
+    # live 行（view/tier/focus）仅引擎实时时渲染，需在此用例内全部点击以保覆盖
+    if live:
+        h.wait_js("""() => document.querySelectorAll('#screen button[data-eq3d-row="view"]').length >= 2""", label="视图切换按钮渲染")
+        for key in _eq_keys(h, "view"):
+            h.click(key, settle=0.06)
+            h.expect_eq(_eq_active(h)["view"], key.split("equip-view-")[1], key + " 视图选中态")
+        for key in _eq_keys(h, "tier"):
+            h.click(key, settle=0.06)
+            h.expect_eq(_eq_active(h)["tier"], key.split("equip-tier-")[1], key + " 件数选中态")
+            h.expect_eq(h.js("() => { try { return XY.Equip3D.info().tier; } catch(e){ return null; } }"), int(key.split("equip-tier-")[1]), key + " 引擎 tier 同步")
+        for key in _eq_keys(h, "focus"):
+            h.click(key, settle=0.06)
+            h.expect_eq(_eq_active(h)["focus"], key.split("equip-focus-")[1], key + " 特写选中态")
+        tris = h.js("() => { try { return XY.Equip3D.stats().tris; } catch(e){ return 0; } }")
+        h.expect(0 < tris <= 30000, "实时段三角面预算 stats().tris<=30000（实际 %r）" % tris)
+    h.expect_eq(len(h.page_errors), 0, "无页面异常")
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:tab:home", settle=0.1)
+    h.wait_title("一路向西")
+
+
+@case("equip_codex_nav", "rich", "万象套装图鉴导航层级（最多跳一次）：home→world→equipCodex，分段壳+底栏常驻+XY.Native.onBack×2 逐级回 home")
+def equip_codex_nav(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goEquip", settle=0.12)
+    h.wait_title("套装图鉴")
+    # 条件 1 分段壳：同页分段面板（未新开二级子页面）
+    h.expect_eq(h.js("() => { const p=document.querySelector('#screen .panel'); return p?p.dataset.view:null; }"), "套装", "分段壳 data-view=套装")
+    # 条件 2 底栏常驻：tabbar 存在且万象高亮
+    h.expect_eq(h.js("() => !!document.querySelector('#screen nav.tabbar')"), True, "套装图鉴页底栏常驻")
+    h.expect_eq(h.js("() => { const b=document.querySelector('#screen nav.tabbar button.on'); return b?b.getAttribute('data-do'):null; }"), "tab:world", "底栏高亮万象")
+    # 条件 3 返回链：XY.Native.onBack 逐级 sub→world→home
+    h.expect_eq(h.js("() => XY.Native.onBack()"), "handled", "第一次返回被处理")
+    h.wait_title("万象")
+    h.expect_eq(h.js("() => !!document.querySelector('#screen nav.tabbar')"), True, "返回万象底栏仍常驻")
+    h.expect_eq(h.js("() => XY.Native.onBack()"), "handled", "第二次返回被处理")
+    h.wait_title("一路向西")
+    h.expect_eq(h.js("() => !!document.querySelector('#screen nav.tabbar')"), True, "回到山门底栏常驻")
+
+
+@case("equip_codex_fallback", "rich", "万象套装图鉴降级：__xyEquip3d=false 时隐藏 live 行、分段六宫格非空（含 svg 无 canvas）、9 套切换、无页面异常")
+def equip_codex_fallback(h):
+    h.wait_title("一路向西")
+    h.set_equip3d(False)
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
+    h.click("do:goEquip", settle=0.15)
+    h.wait_title("套装图鉴")
+    h.expect_eq(h.js("() => { try { return XY.Equip3D.enabled(); } catch(e){ return true; } }"), False, "禁用开关后 enabled()=false")
+    h.expect_eq(h.js("""() => !!document.querySelector('#screen .seg.on[data-eq3d-row="view"]')"""), False, "降级态隐藏视图 live 行")
+    h.expect_eq(h.js("""() => !!document.querySelector('#screen button[data-eq3d-row="focus"]')"""), False, "降级态隐藏特写 live 行")
+    for key in _eq_keys(h, "set"):
+        h.click(key, settle=0.06)
+        h.wait_title("套装图鉴")
+        fb = h.js(
+            """() => { const s=document.querySelector('#screen .eq3d-stage');
+              return { n:(s?s.textContent:'').trim().length, svg: !!(s&&s.querySelector('svg')), canvas: !!(s&&s.querySelector('canvas')) }; }"""
+        )
+        h.expect(fb["n"] > 0, key + " 降级分段文本非空")
+        h.expect_eq(fb["svg"], True, key + " 降级含 svg 图标")
+        h.expect_eq(fb["canvas"], False, key + " 降级无 canvas")
+    h.expect_eq(len(h.page_errors), 0, "无页面异常")
+    h.click("do:tab:world", settle=0.1)
+    h.wait_title("万象")
     h.click("do:tab:home", settle=0.1)
     h.wait_title("一路向西")

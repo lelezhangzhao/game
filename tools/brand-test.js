@@ -125,11 +125,11 @@ test('A4', 'demo/assets/icons 无 brand/logo 命名条目', () => {
   return dir.length + ' 个图标无命中';
 });
 
-test('A5', 'index.html script 计数 26 且无 brand.js', () => {
+test('A5', 'index.html script 计数 27 且无 brand.js', () => {
   const src = read('demo/index.html');
-  eq((src.match(/<script/g) || []).length, 26, 'index.html <script 计数');
+  eq((src.match(/<script/g) || []).length, 27, 'index.html <script 计数');
   notIncludes(src, 'brand.js', 'index.html');
-  return '26 个 <script>，无 brand.js';
+  return '27 个 <script>，无 brand.js';
 });
 
 test('A6', 'demo/js/brand.js 不存在', () => {
