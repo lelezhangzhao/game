@@ -23,6 +23,27 @@ XY.Equip3D = (function () {
   };
   var PIECE_KEYS = ['crown', 'armor', 'boots', 'blade', 'necklace', 'ring'];
 
+  // ---------- 段数常量表（03 §五 · §5.4；旋转/环体段数集中，调用点一律引用 SEG.<key>，禁裸字面量） ----------
+  // kind: piece=角色/穿戴件体（受 §5.1 剪影判据，闭区间 [5,8]）；bg=背景/贴地装饰面片；fx=特效细环；path=沿路径细分轴。
+  // 收段（#1~#8）：crownBand/crownRimUp/crownRimDn/armorCollar/armorBelt/armorMirror/pendantDisc/ringBandTube/ringBand。
+  // 豁免（#9~#17，§5.2 三条硬前置）：bgGround/bgSun/bgMtn/cordPath/fxRing2a/fxRing2b/fxHaloTube/fxHalo/fxHaloInner/groundRing。
+  // 注：groundRing(RingGeometry 32) 归 bg —— §5.2 其上限 32 与 SEG_CAP.bg 对齐（fx 上限 28 会误判超限）。
+  var SEG = {
+    crownBand: 8, crownRimUp: 8, crownRimDn: 8, armorCollar: 8, armorBelt: 8, armorMirror: 8,
+    pendantDisc: 8, ringBandTube: 5, ringBand: 8,
+    bgGround: 24, bgSun: 16, bgMtn: 12, groundRing: 32,
+    cordPath: 20,
+    fxRing2a: 24, fxRing2b: 24, fxHaloTube: 6, fxHalo: 28, fxHaloInner: 24
+  };
+  var SEG_KIND = {
+    crownBand: 'piece', crownRimUp: 'piece', crownRimDn: 'piece', armorCollar: 'piece', armorBelt: 'piece', armorMirror: 'piece',
+    pendantDisc: 'piece', ringBandTube: 'piece', ringBand: 'piece',
+    bgGround: 'bg', bgSun: 'bg', bgMtn: 'bg', groundRing: 'bg',
+    cordPath: 'path',
+    fxRing2a: 'fx', fxRing2b: 'fx', fxHaloTube: 'fx', fxHalo: 'fx', fxHaloInner: 'fx'
+  };
+  var SEG_CAP = { piece: 8, bg: 32, fx: 28, path: 24 };
+
   // 九卷色板（7 键 / 套）、母题、六件名、三层特效文案 —— 全部为将被 UI 渲染的串，禁改动。
   var SET_ART = {
     qujing: {
@@ -172,7 +193,7 @@ XY.Equip3D = (function () {
   var FX_FALLBACK = {
     t2: '脚下光环：细线回旋一周，六点绕环轻转。',
     t4: '甲上灵光：甲上纹理明灭，背后两片半环展开。',
-    t6: '背后华轮：背光轮旋转，足下八瓣阵纹展开，二十四点光点绕身飞旋。'
+    t6: '背后华轮：背光轮旋转，足下八瓣阵纹展开，二十四枚光点绕身飞旋。'
   };
 
   // ---------- buildSet：纯数据 def→结构体（不触 GL，node 侧可用） ----------
@@ -276,10 +297,10 @@ XY.Equip3D = (function () {
       unmount: _noop, stop: _noop, resize: _noop,
       setSet: function () { return false; }, setView: _noop, setTier: _noop, setFocus: _noop, setOrbit: _noop,
       render: _noop,
-      info: function () { return { setId: null, name: '', view: 'gear', tier: 6, focus: 'all', enabled: false, ready: false, tris: 0, meshes: 0, downgraded: false }; },
+      info: function () { return { setId: null, name: '', view: 'gear', tier: 6, focus: 'all', enabled: false, ready: false, tris: 0, meshes: 0, downgraded: false, gearTris: 0, gearOver: false }; },
       stats: function () { return { tris: 0, meshes: 0, calls: 0 }; },
       buildSet: buildSet, sets: sets, setInfo: setInfo, fallbackHTML: fallbackHTML, PIECE_SLOTS: PIECE_SLOTS,
-      BASE: BASE, SET_ART: SET_ART, PIECE_KEYS: PIECE_KEYS
+      BASE: BASE, SET_ART: SET_ART, PIECE_KEYS: PIECE_KEYS, SEG: SEG, SEG_KIND: SEG_KIND, SEG_CAP: SEG_CAP
     };
   }
 
@@ -290,7 +311,7 @@ XY.Equip3D = (function () {
   // ---------- 模块级常驻（renderer/scene 单次创建，绝不每次 mount 新建） ----------
   var _renderer = null, _scene = null, _camera = null, _canvas = null, _host = null;
   var _ready = false, _mounted = false, _active = false, _raf = 0;
-  var _outlineMat = null, _fxOutMat = null;
+  var _outlineMat = null;
   var _mat = new Map(), _geo = new Map(), _tex = new Map();
   var _backdrop = null, _hero = null, _lightsReady = false;
   var _curSetId = null, _view = 'gear', _tier = 6, _focus = 'all';
@@ -298,6 +319,8 @@ XY.Equip3D = (function () {
   var _camState = { yaw: 0, pitch: 0.1, dist: 10, target: null };
   var _gearGroup = null, _wearGroup = null;
   var _downgraded = false, _level = 0, _tris = 0, _meshes = 0, _calls = 0;
+  var _gearTris = 0, _gearOver = false;
+  var _ctxLost = false, _renderFails = 0, _ctxLostWarned = false, _onCtxLost = null, _onCtxRestored = null;
   var _fxParts = null, _enableOverride = null;
 
   // tris 预算常量（03 §四.4；hero + 6×件 + fx + sparks + 背景 ≤ 30000）
@@ -442,7 +465,6 @@ XY.Equip3D = (function () {
     _camera = new T.PerspectiveCamera(34, 1, 0.1, 120);
     _camState.target = new T.Vector3(0, 1.2, 0);
     _outlineMat = new T.MeshBasicMaterial({ color: BASE.outline, side: T.BackSide });
-    _fxOutMat = new T.MeshBasicMaterial({ color: '#557f7d', side: T.BackSide });
     var hemi = new T.HemisphereLight(0xfff8e8, 0xfbeedd, 1.6); _scene.add(hemi);
     var key = new T.DirectionalLight(0xfff2d8, 1.9); key.position.set(-3.2, 6.5, 5.2); _scene.add(key);
     var fill = new T.DirectionalLight(0xcfe8ff, 0.8); fill.position.set(4.5, 2.2, 3.6); _scene.add(fill);
@@ -472,10 +494,10 @@ XY.Equip3D = (function () {
     rg.addColorStop(0, 'rgba(255,249,235,0.95)'); rg.addColorStop(0.6, 'rgba(246,236,213,0.5)'); rg.addColorStop(1, 'rgba(226,209,178,0.5)');
     gx.fillStyle = rg; gx.beginPath(); gx.arc(128, 128, 128, 0, TAU); gx.fill();
     var gTex = new T.CanvasTexture(gc); gTex.colorSpace = T.SRGBColorSpace; _tex.set('ground', gTex);
-    var ground = new T.Mesh(G('groundPlane', function () { return new T.CircleGeometry(17, 24); }), bas('#ffffff', { map: gTex }));
+    var ground = new T.Mesh(G('groundPlane', function () { return new T.CircleGeometry(17, SEG.bgGround); }), bas('#ffffff', { map: gTex }));
     ground.rotation.x = -Math.PI / 2; g.add(ground);
     function range(width, height, seed, col, z, yb) {
-      var sh = new T.Shape(), N = 12; sh.moveTo(-width / 2, 0);
+      var sh = new T.Shape(), N = SEG.bgMtn; sh.moveTo(-width / 2, 0);
       for (var i = 0; i <= N; i++) { var px = -width / 2 + (i / N) * width; var peak = (i % 2 === 0) ? height * (0.45 + 0.55 * hash(seed + i * 1.7)) : height * (0.1 + 0.16 * hash(seed + i * 2.3)); sh.lineTo(px, peak); }
       sh.lineTo(width / 2, 0); sh.closePath();
       var geo = G('mtn:' + width + ':' + seed, function () { return new T.ShapeGeometry(sh); });
@@ -495,7 +517,7 @@ XY.Equip3D = (function () {
       cg.userData = { baseX: d[0], sp: 0.1 + (i % 3) * 0.04, ph: i * 1.9, baseY: d[1] };
       g.add(cg); clouds.push(cg);
     });
-    var sun = new T.Mesh(G('sunDisc', function () { return new T.CircleGeometry(1.35, 16); }), bas('#fde9ba', { trans: true, op: 0.6 }));
+    var sun = new T.Mesh(G('sunDisc', function () { return new T.CircleGeometry(1.35, SEG.bgSun); }), bas('#fde9ba', { trans: true, op: 0.6 }));
     sun.position.set(5.6, 7.1, -18); g.add(sun);
     _scene.add(g);
     _backdrop = { group: g, clouds: clouds };
@@ -541,9 +563,9 @@ XY.Equip3D = (function () {
   function buildCrown(pal, ol) {
     var g = new T.Group();
     var metal = lam(pal.metal), bright = lam(pal.bright), gem = lam(pal.gem, { em: pal.gem, ei: 0.5 }), deep = lam(pal.deep);
-    g.add(mk(gLathe(0.455, 0.505, 0.125, 10, 0.09, 3), metal, { o: ol ? 1.05 : 0 }));
-    g.add(mk(gLathe(0.462, 0.515, 0.035, 10, 0.07, 7), bright, { pos: [0, 0.072, 0] }));
-    g.add(mk(gLathe(0.45, 0.495, 0.038, 10, 0.08, 5), deep, { pos: [0, -0.08, 0] }));
+    g.add(mk(gLathe(0.455, 0.505, 0.125, SEG.crownBand, 0.09, 3), metal, { o: ol ? 1.05 : 0 }));
+    g.add(mk(gLathe(0.462, 0.515, 0.035, SEG.crownRimUp, 0.07, 7), bright, { pos: [0, 0.072, 0] }));
+    g.add(mk(gLathe(0.45, 0.495, 0.038, SEG.crownRimDn, 0.08, 5), deep, { pos: [0, -0.08, 0] }));
     g.add(mk(gExtrude('cl0.33x0.27', cloudShape(0.33, 0.27), 0.075, 0.016, 3), metal, { pos: [0, 0.105, 0.455], rot: [-0.05, 0, 0], o: ol ? 1.05 : 0 }));
     g.add(mk(gOcta(0.062, 0.08, 13), gem, { pos: [0, 0.135, 0.54], scale: [0.92, 1.05, 0.62] }));
     g.add(mk(gExtrude('fl0.2x0.4', flameShape(0.2, 0.4), 0.055, 0.012, 3), bright, { pos: [0, 0.31, 0.2], rot: [-0.08, 0, 0], o: ol ? 1.05 : 0 }));
@@ -560,10 +582,10 @@ XY.Equip3D = (function () {
     var primary = lam(pal.primary), metal = lam(pal.metal), bright = lam(pal.bright), deep = lam(pal.deep), gem = lam(pal.gem, { em: pal.gem, ei: 0.5 });
     g.add(mk(gCyl(0.37, 0.34, 0.74, 8, 0.08, 41), deep, { pos: [0, 0.04, 0], scale: [1, 1, 0.74] }));
     g.add(mk(gCyl(0.43, 0.385, 0.66, 8, 0.11, 42), primary, { pos: [0, 0.11, 0], scale: [1.06, 1, 0.8], o: ol ? 1.045 : 0 }));
-    g.add(mk(gLathe(0.205, 0.3, 0.075, 10, 0.08, 43), metal, { pos: [0, 0.45, 0], scale: [1.12, 1, 0.84] }));
-    g.add(mk(gLathe(0.37, 0.425, 0.07, 10, 0.08, 44), metal, { pos: [0, -0.205, 0], scale: [1.07, 1, 0.81] }));
+    g.add(mk(gLathe(0.205, 0.3, 0.075, SEG.armorCollar, 0.08, 43), metal, { pos: [0, 0.45, 0], scale: [1.12, 1, 0.84] }));
+    g.add(mk(gLathe(0.37, 0.425, 0.07, SEG.armorBelt, 0.08, 44), metal, { pos: [0, -0.205, 0], scale: [1.07, 1, 0.81] }));
     var mirror = new T.Group(); mirror.position.set(0, 0.02, 0.34);
-    mirror.add(mk(gCyl(0.165, 0.185, 0.06, 10, 0.08, 51), metal, { rot: [Math.PI / 2, 0, 0], o: ol ? 1.05 : 0 }));
+    mirror.add(mk(gCyl(0.165, 0.185, 0.06, SEG.armorMirror, 0.08, 51), metal, { rot: [Math.PI / 2, 0, 0], o: ol ? 1.05 : 0 }));
     mirror.add(mk(gOcta(0.082, 0.1, 53), gem, { pos: [0, 0, 0.068], scale: [0.9, 1.05, 0.62] }));
     g.add(mirror);
     for (var s = -1; s <= 1; s += 2) {
@@ -615,7 +637,7 @@ XY.Equip3D = (function () {
     var metal = lam(pal.metal), bright = lam(pal.bright), gem = lam(pal.gem, { em: pal.gem, ei: 0.5 }), cord = lam(pal.deep);
     var tube = G('nk:tube', function () {
       var pts = []; for (var i = 0; i <= 12; i++) { var x = -0.29 + 0.58 * (i / 12); var dip = Math.pow(Math.sin(Math.PI * i / 12), 0.85); pts.push(new T.Vector3(x, -0.05 - 0.33 * dip, 0.26 * dip)); }
-      return new T.TubeGeometry(new T.CatmullRomCurve3(pts), 20, 0.012, 4, false);
+      return new T.TubeGeometry(new T.CatmullRomCurve3(pts), SEG.cordPath, 0.012, 4, false);
     });
     g.add(new T.Mesh(tube, cord));
     var N = 11;
@@ -626,7 +648,7 @@ XY.Equip3D = (function () {
     }
     var pend = new T.Group(); pend.position.set(0, -0.4, 0.3);
     pend.add(mk(gExtrude('cl0.21x0.16', cloudShape(0.21, 0.16), 0.06, 0.013, 3), metal, { pos: [0, 0.055, 0], o: ol ? 1.05 : 0 }));
-    pend.add(mk(gCyl(0.108, 0.108, 0.055, 10, 0.09, 161), bright, { rot: [Math.PI / 2, 0, 0], pos: [0, -0.085, 0] }));
+    pend.add(mk(gCyl(0.108, 0.108, 0.055, SEG.pendantDisc, 0.09, 161), bright, { rot: [Math.PI / 2, 0, 0], pos: [0, -0.085, 0] }));
     pend.add(mk(gOcta(0.058, 0.08, 163), gem, { pos: [0, -0.085, 0.062], scale: [0.9, 1.05, 0.6] }));
     g.add(pend);
     return g;
@@ -634,7 +656,7 @@ XY.Equip3D = (function () {
   function buildRing(pal, ol) {
     var g = new T.Group();
     var metal = lam(pal.metal), bright = lam(pal.bright), gem = lam(pal.gem, { em: pal.gem, ei: 0.5 });
-    g.add(mk(gTorus(0.115, 0.038, 6, 12, 0.11, 170), metal, { o: ol ? 1.06 : 0 }));
+    g.add(mk(gTorus(0.115, 0.038, SEG.ringBandTube, SEG.ringBand, 0.11, 170), metal, { o: ol ? 1.06 : 0 }));
     g.add(mk(gCyl(0.078, 0.102, 0.055, 8, 0.09, 172), bright, { pos: [0, 0.128, 0] }));
     for (var k = 0; k < 4; k++) { var a = k / 4 * TAU + Math.PI / 4; g.add(mk(gCone(0.02, 0.062, 4, 0.07, 173 + k), bright, { pos: [Math.cos(a) * 0.075, 0.142, Math.sin(a) * 0.06], rot: [-Math.sin(a), 0, Math.cos(a)] })); }
     g.add(mk(gOcta(0.072, 0.12, 173), gem, { pos: [0, 0.176, 0], scale: [1, 1.02, 0.92] }));
@@ -674,8 +696,8 @@ XY.Equip3D = (function () {
     var t2 = new T.Group(); var cloudRing = new T.Group();
     for (var i = 0; i < 6; i++) { var a = i / 6 * TAU + 0.26; var cl = cloudCluster(1.1 + (i % 2) * 0.12, 300 + i * 7, merged); cl.position.set(Math.cos(a) * 0.98, 0.14, Math.sin(a) * 0.98); cl.rotation.y = -a + Math.PI / 2; cl.userData.ang = a; cloudRing.add(cl); }
     t2.add(cloudRing);
-    var ring2a = new T.Mesh(G('tor:0.74:0.02:4:24', function () { return new T.TorusGeometry(0.74, 0.02, 4, 24); }), bas(glowA, { trans: true, op: 0.7, dw: false })); ring2a.rotation.x = Math.PI / 2; ring2a.position.y = 0.022; t2.add(ring2a);
-    var ring2b = new T.Mesh(G('tor:1.16:0.016:4:24', function () { return new T.TorusGeometry(1.16, 0.016, 4, 24); }), bas(pal.metal, { trans: true, op: 0.78, dw: false })); ring2b.rotation.x = Math.PI / 2; ring2b.position.y = 0.018; t2.add(ring2b);
+    var ring2a = new T.Mesh(G('tor:0.74:0.02:4:' + SEG.fxRing2a, function () { return new T.TorusGeometry(0.74, 0.02, 4, SEG.fxRing2a); }), bas(glowA, { trans: true, op: 0.7, dw: false })); ring2a.rotation.x = Math.PI / 2; ring2a.position.y = 0.022; t2.add(ring2a);
+    var ring2b = new T.Mesh(G('tor:1.16:0.016:4:' + SEG.fxRing2b, function () { return new T.TorusGeometry(1.16, 0.016, 4, SEG.fxRing2b); }), bas(pal.metal, { trans: true, op: 0.78, dw: false })); ring2b.rotation.x = Math.PI / 2; ring2b.position.y = 0.018; t2.add(ring2b);
     var flameGroup = new T.Group(); var fhs = [0.4, 0.3, 0.44, 0.32, 0.4, 0.3];
     for (var j = 0; j < 6; j++) { var fa = j / 6 * TAU + 0.26 + TAU / 12; var fg = new T.Group(); fg.add(flameOne(0.16, fhs[j], glowE, 320 + j * 4)); fg.position.set(Math.cos(fa) * 1.3, 0.1, Math.sin(fa) * 1.3); fg.userData = { ph: j * 1.37, baseRot: Math.PI / 2 - fa, by: 0.1 }; flameGroup.add(fg); }
     t2.add(flameGroup); fx.add(t2); parts.t2 = { group: t2, cloudRing: cloudRing, flameGroup: flameGroup, ring2a: ring2a, ring2b: ring2b };
@@ -688,8 +710,8 @@ XY.Equip3D = (function () {
     fx.add(t4); parts.t4 = { group: t4, sflames: sflames, wingGroups: wingGroups };
     // t6
     var t6 = new T.Group(); var halo = new T.Group(); halo.position.set(0, 2.42, -0.78);
-    var h1 = new T.Mesh(G('tor:0.98:0.062:6:28', function () { return new T.TorusGeometry(0.98, 0.062, 6, 28); }), bas(pal.metal)); h1.rotation.x = 0; halo.add(h1);
-    var h2 = new T.Mesh(G('tor:0.82:0.026:4:24', function () { return new T.TorusGeometry(0.82, 0.026, 4, 24); }), bas(glowE, { trans: true, op: 0.9 })); halo.add(h2);
+    var h1 = new T.Mesh(G('tor:0.98:0.062:' + SEG.fxHaloTube + ':' + SEG.fxHalo, function () { return new T.TorusGeometry(0.98, 0.062, SEG.fxHaloTube, SEG.fxHalo); }), bas(pal.metal)); h1.rotation.x = 0; halo.add(h1);
+    var h2 = new T.Mesh(G('tor:0.82:0.026:4:' + SEG.fxHaloInner, function () { return new T.TorusGeometry(0.82, 0.026, 4, SEG.fxHaloInner); }), bas(glowE, { trans: true, op: 0.9 })); halo.add(h2);
     var haloPuffs = [];
     for (var p = 0; p < 12; p++) { var pa = p / 12 * TAU; var pm; if (p % 2 === 0) { pm = new T.Group(); pm.add(flameOne(0.18, 0.4, glowE, 360 + p * 3)); } else { pm = mk(gExtrude('cl0.3x0.22', cloudShape(0.3, 0.22), 0.05, 0.012, 2), lam('#fff6e2', { em: 0x8a7a50, ei: 0.3 }), { o: 0 }); } pm.position.set(Math.cos(pa) * 1.0, Math.sin(pa) * 1.0, 0); pm.rotation.z = pa - Math.PI / 2; pm.userData.bs = 1; halo.add(pm); haloPuffs.push(pm); }
     t6.add(halo);
@@ -754,7 +776,7 @@ XY.Equip3D = (function () {
       var key = set.pieces[i].key, pal = set.palette;
       var slot = gearPlinth(pal.gem); slot.position.set(xs[i], 0, zs[i]); slot.rotation.y = yaws[i]; root.add(slot);
       var mount = new T.Group(); var d = defs[i]; mount.scale.setScalar(d.scale * (key === set.primary ? 1.15 : 1)); mount.position.set(0, 0.225 + d.lift + (key === set.primary ? 0.06 : 0), 0); slot.add(mount);
-      var item = PIECE_BUILD[key](pal, _level < 3 || key === set.primary); if (d.rot) item.rotation.set(d.rot[0], d.rot[1], d.rot[2]); mount.add(item);
+      var item = PIECE_BUILD[key](pal, _level < 2 || key === set.primary); if (d.rot) item.rotation.set(d.rot[0], d.rot[1], d.rot[2]); mount.add(item);
       items.push({ key: key, slot: slot, item: item, x: xs[i], z: zs[i] });
     }
     root.userData.items = items;
@@ -763,9 +785,9 @@ XY.Equip3D = (function () {
   function buildWearView(set) {
     var root = new T.Group(); var hero = buildHero(); root.add(hero.root);
     var pal = set.palette;
-    for (var i = 0; i < set.pieces.length; i++) { var key = set.pieces[i].key; var pc = PIECE_BUILD[key](pal, _level < 3 || key === set.primary); if (key === set.primary) pc.scale.multiplyScalar(1.0); hero.slots[key].add(pc); }
+    for (var i = 0; i < set.pieces.length; i++) { var key = set.pieces[i].key; var pc = PIECE_BUILD[key](pal, _level < 2 || key === set.primary); if (key === set.primary) pc.scale.multiplyScalar(1.0); hero.slots[key].add(pc); }
     var fxp = buildFX(pal, _level); root.add(fxp.group);
-    var ringM = new T.Mesh(G('ringGround', function () { return new T.RingGeometry(1.32, 1.38, 32); }), bas('#bfa678', { trans: true, op: 0.5, side: T.DoubleSide })); ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.02; root.add(ringM);
+    var ringM = new T.Mesh(G('ringGround', function () { return new T.RingGeometry(1.32, 1.38, SEG.groundRing); }), bas('#bfa678', { trans: true, op: 0.5, side: T.DoubleSide })); ringM.rotation.x = -Math.PI / 2; ringM.position.y = 0.02; root.add(ringM);
     root.userData.hero = hero; root.userData.fxp = fxp;
     return root;
   }
@@ -777,16 +799,26 @@ XY.Equip3D = (function () {
   function buildBothViews(set) {
     if (_gearGroup) { disposeUnique(_gearGroup); _gearGroup = null; }
     if (_wearGroup) { disposeUnique(_wearGroup); _wearGroup = null; }
-    var budgetW = BUDGET.wear, bgT = _backdrop ? countTris(_backdrop.group) : 0, level = 0, wear, gear;
+    var budgetW = BUDGET.wear, level = 0, wear, gear;
     for (level = 0; level <= 2; level++) {
       _level = level; wear = buildWearView(set); _wearGroup = wear; _scene.add(wear);
-      if (countTris(_scene) <= budgetW) break;
+      // level===2 为最低质量兜底：即使仍超限也保留该结果，不再 dispose→重复重建（M3 第三级可达 + 去空转）
+      if (countTris(_scene) <= budgetW || level === 2) break;
       disposeUnique(wear); _wearGroup = null;
     }
-    if (!_wearGroup) { _level = 2; _wearGroup = buildWearView(set); _scene.add(_wearGroup); }
     _downgraded = _level > 0;
     _fxParts = _wearGroup.userData.fxp;
     gear = buildGearView(set); _gearGroup = gear; _scene.add(gear);
+    // M4：gear 视图运行期校验（消 BUDGET.gear 死常量）；超预算且仍有降级余量时把两视图统一降到 level 2（仅主件描边）后重建
+    _gearTris = (_backdrop ? countTris(_backdrop.group) : 0) + countTris(_gearGroup);
+    if (_gearTris > BUDGET.gear && _level < 2) {
+      _level = 2; _downgraded = true;
+      disposeUnique(_wearGroup); _wearGroup = buildWearView(set); _scene.add(_wearGroup);
+      _fxParts = _wearGroup.userData.fxp;
+      disposeUnique(_gearGroup); _gearGroup = buildGearView(set); _scene.add(_gearGroup);
+      _gearTris = (_backdrop ? countTris(_backdrop.group) : 0) + countTris(_gearGroup);
+    }
+    _gearOver = _gearTris > BUDGET.gear;
     applyViewVisibility();
     measure();
   }
@@ -841,10 +873,11 @@ XY.Equip3D = (function () {
   }
   function nowT() { try { return (typeof performance !== 'undefined' && performance.now) ? performance.now() / 1000 : 0; } catch (_) { return 0; } }
   function render(t) {
-    if (!_ready || !_renderer || !_scene || !_camera) return;
+    if (!_ready || !_renderer || !_scene || !_camera || _ctxLost) return;
     var tt = (typeof t === 'number') ? t : nowT();
     updateScene(tt, typeof t === 'number');
-    try { _renderer.render(_scene, _camera); } catch (_) { return; }
+    try { _renderer.render(_scene, _camera); _renderFails = 0; }
+    catch (_) { _renderFails++; if (_renderFails >= 3) { _ready = false; _active = false; stopLoop(); } return; }
     if (_renderer.info && _renderer.info.render) _calls = _renderer.info.render.calls || 0;
     measure();
   }
@@ -879,6 +912,10 @@ XY.Equip3D = (function () {
         _renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         _renderer.outputColorSpace = T.SRGBColorSpace; _renderer.toneMapping = T.NoToneMapping; _renderer.setClearColor(0xf7f0de, 1);
         initCore();
+        // M8：WebGL 上下文丢失/恢复兑底（文案不入渲染 DOM、不受缺字约束，仅一次性 console.warn）
+        _onCtxLost = function (e) { if (e && e.preventDefault) e.preventDefault(); _ctxLost = true; _ready = false; _active = false; stopLoop(); if (!_ctxLostWarned) { _ctxLostWarned = true; try { console.warn('[equip3d] webgl context lost, degrade to fallback'); } catch (_) {} } };
+        _onCtxRestored = function (e) { if (e && e.preventDefault) e.preventDefault(); _ctxLost = false; _renderFails = 0; try { if (_mounted) { _ready = true; _active = true; startLoop(); render(); } } catch (_) {} };
+        if (_canvas.addEventListener) { _canvas.addEventListener('webglcontextlost', _onCtxLost, false); _canvas.addEventListener('webglcontextrestored', _onCtxRestored, false); }
       }
       if (_canvas.parentNode !== host) host.appendChild(_canvas);
       _host = host; _mounted = true;
@@ -912,12 +949,15 @@ XY.Equip3D = (function () {
     try { _geo.forEach(function (g) { if (g.dispose) g.dispose(); }); } catch (_) {}
     try { _mat.forEach(function (m) { if (m.dispose) m.dispose(); }); } catch (_) {}
     _tex.clear(); _geo.clear(); _mat.clear();
-    try { if (_outlineMat) _outlineMat.dispose(); if (_fxOutMat) _fxOutMat.dispose(); } catch (_) {}
-    _outlineMat = _fxOutMat = null;
+    try { if (_canvas && _onCtxLost && _canvas.removeEventListener) _canvas.removeEventListener('webglcontextlost', _onCtxLost, false); if (_canvas && _onCtxRestored && _canvas.removeEventListener) _canvas.removeEventListener('webglcontextrestored', _onCtxRestored, false); } catch (_) {}
+    _onCtxLost = _onCtxRestored = null;
+    try { if (_outlineMat) _outlineMat.dispose(); } catch (_) {}
+    _outlineMat = null;
     try { if (_renderer) { _renderer.dispose(); if (_renderer.forceContextLoss) _renderer.forceContextLoss(); } } catch (_) {}
     try { if (_canvas && _canvas.parentNode) _canvas.parentNode.removeChild(_canvas); } catch (_) {}
     _renderer = _scene = _camera = _canvas = _host = null;
     _tris = 0; _meshes = 0; _calls = 0; _downgraded = false; _level = 0;
+    _gearTris = 0; _gearOver = false; _ctxLost = false; _renderFails = 0; _ctxLostWarned = false;
   }
   function resize(w, h) {
     if (!_renderer || !_camera) return;
@@ -926,7 +966,7 @@ XY.Equip3D = (function () {
     _renderer.setPixelRatio(ratio);
     _renderer.setSize(w, h, false);
     _camera.aspect = w / h; _camera.updateProjectionMatrix();
-    render(nowT());
+    render(); // m7：拖窗不传数字→updateScene snap=false，不吸附相机、不打断动画
   }
   function setSet(id) {
     if (!id) return false;
@@ -946,7 +986,7 @@ XY.Equip3D = (function () {
   function setOrbit(yaw, pitch, zoom) { _orbit.yaw = (yaw == null ? 0 : yaw); _orbit.pitch = (pitch == null ? 0 : pitch); _orbit.zoom = (zoom == null ? 1 : clamp(zoom, 0.55, 1.8)); applyCam(currentCamGoal(), true); }
   function nameOf(id) { var s = getDef(id); return s ? s.name : ''; }
   function info() {
-    return { setId: _curSetId, name: nameOf(_curSetId), view: _view, tier: _tier, focus: _focus, enabled: enabled(), ready: _ready, tris: _tris, meshes: _meshes, downgraded: _downgraded };
+    return { setId: _curSetId, name: nameOf(_curSetId), view: _view, tier: _tier, focus: _focus, enabled: enabled(), ready: _ready, tris: _tris, meshes: _meshes, downgraded: _downgraded, gearTris: _gearTris, gearOver: _gearOver };
   }
   function stats() { return { tris: _tris, meshes: _meshes, calls: _calls }; }
 
@@ -956,6 +996,7 @@ XY.Equip3D = (function () {
     setSet: setSet, setView: setView, setTier: setTier, setFocus: setFocus, setOrbit: setOrbit, render: render,
     info: info, stats: stats,
     buildSet: buildSet, sets: sets, setInfo: setInfo, fallbackHTML: fallbackHTML, PIECE_SLOTS: PIECE_SLOTS,
-    BASE: BASE, SET_ART: SET_ART, PIECE_KEYS: PIECE_KEYS, BUDGET: BUDGET
+    BASE: BASE, SET_ART: SET_ART, PIECE_KEYS: PIECE_KEYS, BUDGET: BUDGET,
+    SEG: SEG, SEG_KIND: SEG_KIND, SEG_CAP: SEG_CAP
   };
 })();
