@@ -7,6 +7,16 @@ XY.MetaUI = (function () {
   let lastSweep = null; // { index: 0..11, rewards: string[] }
   // 历练 3 段同页分段：null=自动默认段，0|1|2=用户选定（同页重绘，非第 2 跳）
   let dungeonSeg = null;
+  // 套装图鉴（万象同页分段，非第 2 跳）：选择态纯内存、不写存档；eq3dLive=3D 台是否已挂载
+  const EQ_VIEWS = [['gear', '展示'], ['wear', '穿戴']];
+  const EQ_TIERS = [2, 4, 6];
+  const EQ_FOCUS = [['all', '全览'], ['crown', '冠'], ['armor', '甲'], ['boots', '靴'], ['blade', '刀'], ['necklace', '链'], ['ring', '戒']];
+  const equipSel = {
+    setId: (typeof XY !== 'undefined' && XY.SETS && XY.SETS[0]) ? XY.SETS[0].id : null,
+    view: 'gear', tier: 6, focus: 'all'
+  };
+  let eq3dLive = false;
+  const eqOrbit = { yaw: 0, pitch: 0, zoom: 1 };
 
   function icoTag(icon, glyph, cls) {
     return (XY.Icon && XY.Icon.html) ? XY.Icon.html(icon, glyph, cls) : `<i class="ico3d${cls ? ' ' + cls : ''} ico3d-fb-on"><b class="ico3d-fb">${XY.Glyph ? XY.Glyph.render(glyph || '') : (glyph || '')}</b></i>`;
@@ -443,7 +453,8 @@ XY.MetaUI = (function () {
     const cards = [
       { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '货郎 · 寻宝', sub: '乾坤袋 · 概率公示', status: gachaUnlocked ? ('寻宝令 ' + (m.tickets || 0) + ' · 保底 ' + (XY.Gacha.NORMAL.pityMax - m.gacha.normalPity) + ' 抽') : '', need: XY.Meta.FEATURES.gacha, unlocked: gachaUnlocked, dot: gachaUnlocked && (m.tickets || 0) > 0 },
       { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女 · 时装', sub: '程序化配色 · 零战力', status: fashionUnlocked ? ('已藏 ' + XY.Fashion.ownedCount(s) + ' 套 · 风华 ' + XY.Fashion.glamour(s)) : '', need: XY.Meta.FEATURES.fashion, unlocked: fashionUnlocked, dot: false },
-      { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙 · 西游图鉴', sub: '八十一难妖王录', status: codexUnlocked ? ('已入册 ' + cx.count + '/' + cx.total) : '', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked, dot: codexUnlocked && cx.milestones.some(x => x.can) }
+      { key: 'goCodex', glyph: '鉴', icon: 'codex', title: '书中仙 · 西游图鉴', sub: '八十一难妖王录', status: codexUnlocked ? ('已入册 ' + cx.count + '/' + cx.total) : '', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked, dot: codexUnlocked && cx.milestones.some(x => x.can) },
+      { key: 'goEquip', glyph: '装', icon: 'equip', title: '套装图鉴', sub: '九卷主题套 · 3D 外观', status: '主题套 ' + XY.SETS.length + ' 卷', need: XY.Meta.FEATURES.codex, unlocked: codexUnlocked }
     ];
     const grid = cards.map(c => c.unlocked
       ? `<button class="world-card" data-do="${c.key}">${icoTag(c.icon, c.glyph)}<span><b>${XY.Glyph.render(c.title)}</b><small>${XY.Glyph.render(c.status || c.sub)}</small></span>${c.dot ? '<em></em>' : ''}</button>`
@@ -451,7 +462,7 @@ XY.MetaUI = (function () {
     ).join('');
     const body = strip(s) + `<div class="world-grid">${grid}</div>
       <section class="card"><h3>${XY.Glyph.render('万象')}</h3><p data-gx-keep>货郎管寻宝，织女管衣裳，书中仙记妖王。主线推进到第 9 难后，万象逐步开放。</p></section>`;
-    metaPage('万象', body, { goGacha: gacha, goWardrobe: wardrobe, goCodex: codex }, {
+    metaPage('万象', body, { goGacha: gacha, goWardrobe: wardrobe, goCodex: codex, goEquip: equipCodex }, {
       tab: 'world', seal: '万象', back: XY.UI.home, scene: 'world'
     });
   }
@@ -638,6 +649,227 @@ XY.MetaUI = (function () {
     metaPage('西游图鉴', body, actions, { back: world, tab: 'world', seal: '图鉴', scene: 'codex', keepScroll: true });
   }
 
+  /* ---------- 套装图鉴（万象同页分段 · XY.Equip3D 嵌入台 / 无 WebGL 六宫格降级） ---------- */
+  function eqRoot() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+    const root = document.getElementById('screen');
+    return (root && typeof root.querySelector === 'function') ? root : null;
+  }
+  function eqFind(sel) { const root = eqRoot(); return root ? root.querySelector(sel) : null; }
+  function eqAll(sel) {
+    const root = eqRoot();
+    return (root && typeof root.querySelectorAll === 'function') ? Array.prototype.slice.call(root.querySelectorAll(sel)) : [];
+  }
+  function eqMark(el, cls, on) {
+    if (!el || !el.classList) return;
+    if (on && el.classList.add) el.classList.add(cls);
+    else if (!on && el.classList.remove) el.classList.remove(cls);
+  }
+  function eqHasEngine() { return !!(typeof XY !== 'undefined' && XY.Equip3D); }
+  function eqEnabled() {
+    if (!eqHasEngine() || !XY.Equip3D.enabled) return false;
+    try { return !!XY.Equip3D.enabled(); } catch (e) { return false; }
+  }
+  function eqName(id) {
+    const list = (typeof XY !== 'undefined' && XY.SETS) ? XY.SETS : [];
+    for (let i = 0; i < list.length; i++) { if (list[i].id === id) return list[i].name; }
+    return '';
+  }
+  function eqArt(id) {
+    const art = (eqHasEngine() && XY.Equip3D.SET_ART) ? XY.Equip3D.SET_ART[id] : null;
+    return art || null;
+  }
+  // 数值卡：setInfo().rows 逐字经 XY.Glyph.render（与行囊 sets() 同口径），当前件数档高亮
+  function eqStatsHTML() {
+    const name = eqName(equipSel.setId);
+    const head = `<h3>${XY.Glyph.render(name || '套装')}</h3>`;
+    if (!eqHasEngine() || !XY.Equip3D.setInfo) return head + '<p data-gx-keep>外观图未加载，套装数值可在行囊 · 套装图录查看。</p>';
+    let info = null;
+    try { info = XY.Equip3D.setInfo(equipSel.setId); } catch (e) { info = null; }
+    const rows = (info && info.rows) || [];
+    const art = eqArt(equipSel.setId);
+    const fx = (art && art.fx) ? (art.fx['t' + equipSel.tier] || '') : '';
+    const line = rows.map(r => `<div class="eq3d-stat${(+r.n === +equipSel.tier) ? ' on' : ''}"><span>${XY.Glyph.render(r.text)}</span></div>`).join('');
+    return head +
+      ((art && art.motif) ? `<p class="eq3d-motif" data-gx-keep>${art.motif}</p>` : '') +
+      `<div class="eq3d-stat-rows">${line}</div>` +
+      (fx ? `<p class="eq3d-fx" data-gx-keep>${equipSel.tier} 件特效：${fx}</p>` : '');
+  }
+  function eqChip(row, val, doStr, label, on) {
+    return `<button data-do="${doStr}" data-eq3d-row="${row}" data-eq3d-val="${val}" class="seg${on ? ' on' : ''}" aria-pressed="${!!on}">${XY.Glyph.render(label)}</button>`;
+  }
+  // 原地局部更新（不重建 .panel / 不替换 canvas 节点）：chip 选中态 + 数值卡
+  function eqSyncChips() {
+    eqAll('[data-eq3d-row]').forEach(b => {
+      const row = b.getAttribute('data-eq3d-row'), val = b.getAttribute('data-eq3d-val');
+      let on = false;
+      if (row === 'set') on = val === String(equipSel.setId);
+      else if (row === 'view') on = val === equipSel.view;
+      else if (row === 'tier') on = String(val) === String(equipSel.tier);
+      else if (row === 'focus') on = val === String(equipSel.focus);
+      eqMark(b, 'on', on);
+      if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function eqPatchStats() {
+    const box = eqFind('[data-eq3d-stats]');
+    if (box) box.innerHTML = eqStatsHTML();
+  }
+  // 引擎产出的降级六宫格文本在 UI 侧补图字化（长文除外，本段全为短标签）
+  function eqGlyphPass(scope) {
+    if (!scope || typeof scope.querySelectorAll !== 'function' || !XY.Glyph || !XY.Glyph.render) return;
+    Array.prototype.forEach.call(scope.querySelectorAll('.eq3d-fb-title,.eq3d-fb-nm,.eq3d-fb-stat'), el => {
+      const t = el.textContent || '';
+      const html = XY.Glyph.render(t);
+      if (html.indexOf('class="gx"') >= 0) el.innerHTML = html;
+    });
+  }
+  function eqPatchFallback() {
+    const host = eqFind('[data-eq3d-stage]');
+    if (!host || !eqHasEngine() || !XY.Equip3D.fallbackHTML) return;
+    let html = '';
+    try { html = XY.Equip3D.fallbackHTML(equipSel.setId) || ''; } catch (e) { html = ''; }
+    host.innerHTML = html;
+    eqGlyphPass(host);
+  }
+  function eqOrbitReset() { eqOrbit.yaw = 0; eqOrbit.pitch = 0; eqOrbit.zoom = 1; }
+  function eqOrbitApply() {
+    if (!eqHasEngine() || !XY.Equip3D.setOrbit) return;
+    try { XY.Equip3D.setOrbit(eqOrbit.yaw, eqOrbit.pitch, eqOrbit.zoom); } catch (e) {}
+  }
+  // 拖拽旋转 / 滚轮放大：在 canvas 内自持调 setOrbit，不建 data-do 按钮（无第 2 层交互入口）
+  function eqOrbitBind(host) {
+    const cv = (host && host.querySelector) ? host.querySelector('canvas') : null;
+    if (!cv || cv.__eq3dOrbit || typeof cv.addEventListener !== 'function') return;
+    cv.__eq3dOrbit = true;
+    let ptr = null;
+    const move = (dx, dy, dz) => {
+      eqOrbit.yaw += dx;
+      eqOrbit.pitch = Math.max(-0.3, Math.min(0.8, eqOrbit.pitch + dy));
+      eqOrbit.zoom = Math.max(0.55, Math.min(1.8, eqOrbit.zoom * dz));
+      eqOrbitApply();
+    };
+    const down = e => {
+      const p = (e.touches && e.touches[0]) || e;
+      ptr = { x: p.clientX, y: p.clientY };
+      if (e.preventDefault && e.cancelable) e.preventDefault();
+    };
+    const drag = e => {
+      if (!ptr) return;
+      const p = (e.touches && e.touches[0]) || e;
+      move((p.clientX - ptr.x) * 0.012, (ptr.y - p.clientY) * 0.01, 1);
+      ptr = { x: p.clientX, y: p.clientY };
+      if (e.preventDefault && e.cancelable) e.preventDefault();
+    };
+    const up = () => { ptr = null; };
+    const wheel = e => {
+      if (e.preventDefault && e.cancelable) e.preventDefault();
+      move(0, 0, e.deltaY > 0 ? 1.08 : 0.925);
+    };
+    if (typeof window !== 'undefined' && window.PointerEvent) {
+      cv.addEventListener('pointerdown', down);
+      cv.addEventListener('pointermove', drag);
+      cv.addEventListener('pointerup', up);
+      cv.addEventListener('pointercancel', up);
+    } else {
+      cv.addEventListener('mousedown', down);
+      cv.addEventListener('mousemove', drag);
+      cv.addEventListener('mouseup', up);
+      cv.addEventListener('touchstart', down, { passive: false });
+      cv.addEventListener('touchmove', drag, { passive: false });
+      cv.addEventListener('touchend', up);
+    }
+    cv.addEventListener('wheel', wheel, { passive: false });
+  }
+  // metaPage 渲染后的挂载段：能挂就挂 3D，否则走 fallbackHTML；降级态隐 视图/件数/特写 三行
+  function eqStageMount() {
+    const host = eqFind('[data-eq3d-stage]');
+    const liveWrap = eqFind('[data-eq3d-live]');
+    if (!host || !eqHasEngine()) { eq3dLive = false; return; }
+    let ok = false;
+    if (eqEnabled()) {
+      host.innerHTML = '';
+      try { ok = !!XY.Equip3D.mount(host, equipSel); } catch (e) { ok = false; }
+    }
+    eq3dLive = ok;
+    if (ok) {
+      if (liveWrap && liveWrap.removeAttribute) liveWrap.removeAttribute('hidden');
+      eqOrbitReset();
+      eqOrbitBind(host);
+    } else {
+      if (liveWrap && liveWrap.setAttribute) liveWrap.setAttribute('hidden', '');
+      eqPatchFallback();
+    }
+    eqSyncChips();
+    eqPatchStats();
+  }
+
+  function equipCodex() {
+    const s = state();
+    if (!XY.Meta.unlocked(s, 'codex')) {
+      metaPage('套装图鉴', `<div class="card locked-panel"><h3>${XY.Glyph.render('套装图鉴还未展开')}</h3><p data-gx-keep>通关第${XY.Meta.FEATURES.codex}难后解锁套装图鉴，可逐卷查看九卷主题套外观。</p></div>`, {}, {
+        back: world, tab: 'world', seal: '套装', scene: 'codex'
+      });
+      return;
+    }
+    const list = (typeof XY !== 'undefined' && XY.SETS) ? XY.SETS : [];
+    if (!list.some(x => x.id === equipSel.setId)) equipSel.setId = list.length ? list[0].id : null;
+    if (!list.length || !eqHasEngine()) {
+      metaPage('套装图鉴', strip(s) + `<div class="card locked-panel"><h3>${XY.Glyph.render('套装图鉴还未展开')}</h3><p data-gx-keep>外观图未加载，本次无法展示九卷主题套。</p></div>`, {}, {
+        back: world, tab: 'world', seal: '套装', scene: 'codex'
+      });
+      return;
+    }
+    const live = eqEnabled();
+    const setChips = list.map(set => eqChip('set', set.id, 'equip-set-' + set.id, set.name, set.id === equipSel.setId)).join('');
+    const viewChips = EQ_VIEWS.map(pair => eqChip('view', pair[0], 'equip-view-' + pair[0], pair[1], pair[0] === equipSel.view)).join('');
+    const tierChips = EQ_TIERS.map(t => eqChip('tier', t, 'equip-tier-' + t, t + ' 件', t === equipSel.tier)).join('');
+    const focusChips = EQ_FOCUS.map(pair => eqChip('focus', pair[0], 'equip-focus-' + pair[0], pair[1], pair[0] === equipSel.focus)).join('');
+    const body = `<div class="meta-strip"><span>${XY.Glyph.render('主题套')} <b>${list.length}</b></span><span>${XY.Glyph.render('当前')} <b>${XY.Glyph.render(eqName(equipSel.setId))}</b></span><span>${XY.Glyph.render('六件')} <b>6</b></span></div>
+      <div class="eq3d-stage" data-eq3d-stage="1"></div>
+      <div class="eq3d-chips eq3d-sets" data-eq3d-grp="set">${setChips}</div>
+      ${live ? `<div data-eq3d-live="1"><div class="eq3d-chips" data-eq3d-grp="view">${viewChips}</div><div class="eq3d-chips" data-eq3d-grp="tier">${tierChips}</div><div class="eq3d-chips eq3d-focus" data-eq3d-grp="focus">${focusChips}</div></div>` : ''}
+      <section class="card eq3d-stats" data-eq3d-stats>${eqStatsHTML()}</section>`;
+    const actions = {};
+    list.forEach(set => {
+      actions['equip-set-' + set.id] = () => {
+        equipSel.setId = set.id;
+        eqOrbitReset();
+        if (eq3dLive) { try { XY.Equip3D.setSet(set.id); } catch (e) { eq3dLive = false; } }
+        if (!eq3dLive) eqPatchFallback();
+        eqSyncChips();
+        eqPatchStats();
+      };
+    });
+    EQ_VIEWS.forEach(pair => {
+      actions['equip-view-' + pair[0]] = () => {
+        equipSel.view = pair[0];
+        equipSel.focus = 'all'; // 引擎 setView 同时清特写，UI 选择态同步
+        eqOrbitReset();
+        if (eq3dLive) { try { XY.Equip3D.setView(pair[0]); } catch (e) {} }
+        eqSyncChips();
+      };
+    });
+    EQ_TIERS.forEach(t => {
+      actions['equip-tier-' + t] = () => {
+        equipSel.tier = t;
+        if (eq3dLive) { try { XY.Equip3D.setTier(t); } catch (e) {} }
+        eqSyncChips();
+        eqPatchStats();
+      };
+    });
+    EQ_FOCUS.forEach(pair => {
+      actions['equip-focus-' + pair[0]] = () => {
+        equipSel.focus = pair[0];
+        eqOrbitReset();
+        if (eq3dLive) { try { XY.Equip3D.setFocus(pair[0]); } catch (e) {} }
+        eqSyncChips();
+      };
+    });
+    metaPage('套装图鉴', body, actions, { back: world, tab: 'world', seal: '套装', scene: 'codex', keepScroll: true });
+    eqStageMount();
+  }
+
   /* ---------- 页签入口 ---------- */
   function tab(name) {
     const s = state();
@@ -651,6 +883,6 @@ XY.MetaUI = (function () {
 
   return {
     tab, inn, signPage, activityPage, offlinePage,
-    dungeonTab, dungeonWin, dungeonFail, world, gacha, wardrobe, codex
+    dungeonTab, dungeonWin, dungeonFail, world, gacha, wardrobe, codex, equipCodex
   };
 })();

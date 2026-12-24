@@ -317,3 +317,48 @@ button.primary .ico3d.btn-ico .ico3d-fb{color:#7a3a1c}
 @media (prefers-reduced-motion: reduce){
   .npc em,.world-card em,.tabbar button em,.chest.can,.sign-day.today,.settle-gains .row{animation:none!important}
 }
+
+/* 套装图鉴（万象同页分段 · XY.Equip3D 嵌入台 / 无 WebGL 六宫格降级） */
+.eq3d-stage{position:relative;height:48vw;max-height:320px;min-height:186px;margin:0 0 10px;border:1px solid #c98a2a;border-radius:14px;background:linear-gradient(180deg,#fffaf0,#f2ead9 62%,#eae0c8);box-shadow:0 2px 5px #5b3a1a26,inset 0 1px 0 #fff;overflow:hidden}
+.eq3d-stage::before{content:'';position:absolute;inset:4px;border:1px solid #e2c27c;border-radius:10px;pointer-events:none;z-index:2}
+canvas.eq3d-canvas{display:block;width:100%;height:100%;touch-action:none}
+/* chip 行沿用历练 tier-seg 家族（纸底 + 朱红选中），只多行换行 */
+.eq3d-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.eq3d-chips button{flex:1 1 auto;min-width:0;min-height:36px;padding:6px 4px;font-size:12.5px;border:1px solid var(--rule);border-radius:9px;background:#fffaf0;color:var(--ink)}
+.eq3d-chips button.on{background:linear-gradient(115deg,#b9472b,#a63823);color:#fff6df;border-color:transparent}
+.eq3d-sets button{flex:1 1 28%}
+.eq3d-chips[data-eq3d-grp="view"] button{flex:1 1 40%}
+.eq3d-chips[data-eq3d-grp="tier"] button{flex:1 1 26%}
+.eq3d-focus button{flex:0 1 auto;padding:6px 11px}
+.eq3d-stats{margin-top:2px}
+.eq3d-stats h3{font-size:16px;letter-spacing:.06em}
+.eq3d-motif{margin-top:3px;font-size:12px;letter-spacing:.02em;color:var(--muted)}
+.eq3d-stat-rows{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:9px}
+.eq3d-stat{display:flex;align-items:center;justify-content:center;min-width:0;padding:7px 4px;border:1px solid var(--rule);border-radius:9px;background:#fffaf0;font-size:12px;color:var(--muted)}
+.eq3d-stat span{min-width:0;overflow-wrap:anywhere}
+.eq3d-stat.on{border-color:#c98a2a;background:#fff6e2;color:var(--ink);font-weight:700;box-shadow:inset 0 0 0 1px #e2c27c55}
+.eq3d-fx{margin-top:9px;font-size:12px;line-height:1.6;color:var(--muted)}
+/* 降级六宫格（XY.Equip3D.fallbackHTML 产出，无 canvas） */
+.eq3d-fallback{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:10px 8px}
+.eq3d-fb-title{font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--ink)}
+.eq3d-fb-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:100%;max-width:300px}
+.eq3d-fb-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:5px 3px;border:1px solid var(--rule);border-radius:9px;background:#fffaf0;font-size:10.5px;color:var(--muted)}
+.eq3d-fb-cell > svg{display:block;width:26px;height:26px}
+.eq3d-fb-nm{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eq3d-fb-stats{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 8px;font-size:11px;color:var(--muted)}
+.eq3d-fb-stat{font-variant-numeric:tabular-nums}
+@media(max-width:380px){
+  .eq3d-chips{gap:5px}
+  .eq3d-chips button{font-size:11.5px;padding:5px 3px;min-height:34px}
+  .eq3d-focus button{padding:5px 8px}
+  .eq3d-stat-rows{gap:4px}
+  .eq3d-stat{font-size:11px;padding:6px 3px}
+}
+@media(max-width:360px){
+  .eq3d-stage{height:52vw;min-height:170px}
+  .eq3d-fb-grid{gap:4px}
+  .eq3d-fb-cell > svg{width:22px;height:22px}
+}
+@media(max-height:640px){
+  .eq3d-stage{height:40vw;min-height:150px}
+}

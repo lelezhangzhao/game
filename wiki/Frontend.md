@@ -6,15 +6,15 @@
 data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js → music-manifest.js → music.js
 → portraits.js → icons.js → glyphs.js → fashion.js → meta.js → gacha.js → dungeon.js
 → armory.js → (vendor/pixi) → (vendor/three) → field3d.js → field.js → battle.js
-→ equip-icons.js → bag.js → ui.js → ui-meta.js → main.js
+→ equip-icons.js → bag.js → equip3d.js → ui.js → ui-meta.js → main.js
 ```
-（`demo/index.html` 共 26 个 `<script>` = 24 个 `js/` 业务脚本 + 2 个 `vendor/`（`vendor/pixi/pixi.min.js`、`vendor/three/three.min.js`）；本轮新增 `js/armory.js`（兵典 100 式纯数据 / 纯函数注册表，位于 `dungeon.js` 之后）；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
+（`demo/index.html` 共 27 个 `<script>` = 25 个 `js/` 业务脚本 + 2 个 `vendor/`（`vendor/pixi/pixi.min.js`、`vendor/three/three.min.js`）；run `20261223-1004-equip-3d-land` 新增 `js/equip3d.js`（`XY.Equip3D` 套装 3D 预览引擎，位于 `bag.js` 之后、`ui.js` 之前，供 `ui-meta.js` 的「套装图鉴」分段消费）；此前 `js/armory.js`（兵典 100 式纯数据 / 纯函数注册表，位于 `dungeon.js` 之后）；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
 
 顺序约束：
 
 - `skill-icons.js`（`XY.SkillIcon`，12 枚在用技能图标注册表）在 `data.js` 之后、`balance.js` / `state.js` 之前；`balance.js` 在求值阶段就执行 `apply(loadCache())`，必须在 `data.js` 之后。
-- `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`music-manifest.js` 在 `audio.js` 之后、`music.js` 之前；`equip-icons.js` 在 `bag.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
-- `vendor/three/three.min.js`（Three.js r187 离线 IIFE，挂 `window.THREE`）必须在 `field3d.js` 之前，`field3d.js` 必须在 `field.js` 之前；无 THREE 时 `XY.Field3D` 降级为空实现。
+- `cloud.js`（定义 `XY.Storage`）必须在 `state.js` 之前；`music-manifest.js` 在 `audio.js` 之后、`music.js` 之前；`equip-icons.js` 在 `bag.js` 之前；`equip3d.js`（`XY.Equip3D`）在 `bag.js` 之后、`ui.js` / `ui-meta.js` 之前；`ui.js` 必须在 `ui-meta.js` 之前；`main.js` 最后启动。
+- `vendor/three/three.min.js`（Three.js r187 离线 IIFE，挂 `window.THREE`）必须在 `field3d.js` 之前，`field3d.js` 必须在 `field.js` 之前；无 THREE 时 `XY.Field3D` 降级为空实现；`equip3d.js` 同样依赖 THREE（在 `three.min.js` 之后加载即可），缺 THREE 或无 WebGL2 时 `XY.Equip3D.enabled() === false`，「套装图鉴」分段改渲染 `fallbackHTML()` 六宫格。
 - `armory.js`（`XY.ARMORY` 兵典 100 式注册表）在 `dungeon.js` 之后、`field3d.js` / `field.js` 之前；缺载时 `field.js` 的 `paintWeapons()` 早退且 `wOn=false`，护法圈与武器绘制静默回退 legacy，不抛错。
 - 图字加载顺序：`icons.js` < `glyphs.js` < 首个调用方（`field.js` / `battle.js` / `bag.js` / `ui.js` / `ui-meta.js` / `cloud.js` / `icons.js` 兜底）< `main.js`；`glyphs.js` 提供 `XY.Glyphs` 数据块与 `XY.Glyph` 运行时（`icons.js` 的局部 `gx()` 在加载期只定义、渲染期才调用 `XY.Glyph.render`）。缺载时 `field.js` 的 `glyph()` 直接跳过不崩，`icons.js` 的 `gx()` 兜底为纯文本；`?gx=0` / `xy_glyph_off=1` / 数据缺失时 `XY.Glyph.enabled() === false`，全局降级为纯文本。
 
@@ -44,15 +44,16 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `field.js` | 表现 | 战场渲染：程序化 Canvas 图集（90 帧，含 `spike` 与刀族 4 帧 `bladeMoon`/`bladeFang`/`bladeCleaver`/`bladeArc`；`佛/斗/沙/定` 4 字经 `XY.Glyph.fieldPath` 绘制）、PIXI Sprite 池 + 2D 回退、画布叠层（3D：under 2D + Three + over 2D；2D PIXI：`renderer.view` + over 2D；2D 回退单画布）、阵型、护法圈 `ringLayer`（圈沿 **4/5/6 刀等级档刀轮** `bladeWheel`，帧名 / 尺寸 / 半径见下「护法圈沿刀轮」条 + 四人本命飞刀 `heroBlades`）、敌方兵械环 `foeBladePlan`/`drawFoeBlade` 与武器图集 `paintWeapons`（10×10×128 离屏懒建）/`blitW`（同帧硬上限 `WMAX=26`，实测恒 ≤20）、敌方弧形血圈 `drawFoeArc`、接触反馈 `contactPlan`/`contactFx`（A/B/C/D 四态）、特效/命中拾取、2D 视觉居中 `planVisuals`（无外推；`FOE_D_K=1.8`/`K2D`/`K_UNKNOWN=0.71`）与 `info().foeViews`、3D 同帧回填、`seq` + 量化 `foot` 稳定排序 | `XY.Field.mount/draw/pick/stop/mode/info` |
 | `battle.js` | 业务 | 战斗状态机：rAF 固定步长、三槽 `[本命/战技/绝技]` 冷却、战斗 HUD 技能栏水墨令符四态渲染（`dataset.sk/st/f` 三键守卫 + `--skfill` 剩余遮罩角）、头像施放脉冲 `bt-atk-pulse`、护法圈（`ring*` 几何/硬墙/圈伤/12 kind 技能）、四阵型、自动托管（三槽自动施放与阵形自动跟随）、集火、AI（`approach`）、重击、机关、暂停/撤退/速度 | `XY.Battle.*` |
 | `bag.js` | 界面 | 装备页：十槽（左 5 右 5 双戒）环绕全身立绘、专属/公共归属徽标、公共首饰库页（佩戴/卸下/调配/一键最优）、对比/强化/预设/套装图录、异宝仅属性文案（「仅提供属性（不提供技能）」）、一键强化、特效 | `XY.Bag.open` |
+| `equip3d.js` | 表现 | 套装 3D 预览引擎（B 低多边形水墨）：`mount(host,{setId,view,tier,focus})` 独立 canvas（`canvas.eq3d-canvas`，类名 `eq3d-*`）+ 与战场 `field3d.js` 完全隔离的 renderer/动画环、`setSet/setView/setTier/setFocus/setOrbit(yaw,pitch,zoom)`、`setInfo(id).rows`（2/4/6 件数值文案）、`fallbackHTML(id)`（无 WebGL 六宫格降级）、`enabled/ready/unmount/stop/resize`、`?equip3d=0/1` 与 `window.__xyEquip3d` 独立开关、三角面预算 `BUDGET`；不写存档、不触碰战斗状态 | `XY.Equip3D.*` |
 | `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、技能风格三选一、音乐/音效/振动）、战斗入口、检查点/结算（双模式：主线逐关自动续关、选关重玩自动重打同关；停结算页再次挑战/自选关卡）/续行、失败恢复、战术评级；首页 mast LOGO 与「关于 · 一路向西」页内面板（brand）；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
-| `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（单副本「说书人 · 历练」12 档 3 段同页分段 `tier-seg-0/1/2`（第1至4档/第5至8档/第9至12档，`aria-pressed` 标记当前段）+ 单卡 `.dw-card[data-dungeon="daily"]` + 当前段 4 行 `.diff-row[data-tier="i"]`（`第N档 · Lv.10N`）+ 挑战 `fight-i` / 扫荡 `sweep-i` + 副本说明折叠 + 奖励图标×数量 + 装备掉率 chip（未首通「装备 100%」/ 已首通「装备 50%」/ 第 12 档「装备 100%」，与 `grantGear` 同口径）+ 未解锁总入口同页锁卡（`通关第9难解锁 · 十二档挑战：Lv.10 - Lv.120`），胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex）；历练扫荡原地结果条（`lastSweep {index,rewards}`、`sweepText(index,rewards,left)` 同名奖励聚合、`patchSweepCard(idx,r)` 单卡内 `.dw-result` 唯一结果条与徽章图字化）+ 返回顺序 `tierBack()`（非默认段 → 默认段 → 首页）+ `tab('dungeon')` 重置段 / `recoveryDungeon` 保留段 + `metaPage` 同视图保滚动/折叠记忆 + `claimAll` 空态禁用 | `XY.MetaUI.*` |
+| `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（单副本「说书人 · 历练」12 档 3 段同页分段 `tier-seg-0/1/2`（第1至4档/第5至8档/第9至12档，`aria-pressed` 标记当前段）+ 单卡 `.dw-card[data-dungeon="daily"]` + 当前段 4 行 `.diff-row[data-tier="i"]`（`第N档 · Lv.10N`）+ 挑战 `fight-i` / 扫荡 `sweep-i` + 副本说明折叠 + 奖励图标×数量 + 装备掉率 chip（未首通「装备 100%」/ 已首通「装备 50%」/ 第 12 档「装备 100%」，与 `grantGear` 同口径）+ 未解锁总入口同页锁卡（`通关第9难解锁 · 十二档挑战：Lv.10 - Lv.120`），胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）/套装图鉴（`equipCodex()` 万象同页分段：`XY.Equip3D` 3D 台 + 四行 chip（切套 9 / 视图「展示·穿戴」2 / 件数「2·4·6 件」3 / 特写 7）+ `setInfo().rows` 数值卡，chip 点击原地局部更新不重建面板保 canvas 常驻；拖拽旋转与滚轮缩放由 UI 侧在 canvas 内自持调 `setOrbit`、不建 `data-do`；无 WebGL 或 `mount()` 失败时隐藏 视图/件数/特写 三行并渲染 `fallbackHTML()` 六宫格）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex）；历练扫荡原地结果条（`lastSweep {index,rewards}`、`sweepText(index,rewards,left)` 同名奖励聚合、`patchSweepCard(idx,r)` 单卡内 `.dw-result` 唯一结果条与徽章图字化）+ 返回顺序 `tierBack()`（非默认段 → 默认段 → 首页）+ `tab('dungeon')` 重置段 / `recoveryDungeon` 保留段 + `metaPage` 同视图保滚动/折叠记忆 + `claimAll` 空态禁用 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含旧档自动施法一次性恢复、skillTheme 字段迁移）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程（State.load → SkillIcon.setTheme → UI.home） | `XY.Settings`、`XY.Native` |
 
 ## 页面层级（最多跳一次）
 
 **规则（硬约束）**：主页面 = 底部五页签（西行 / 客栈 / 历练 / 万象 / 我的）；浏览路径最多允许「主页面 → 子页面」1 次整页跳转（页签互切属主页面层，不计跳数）；禁止「子页面 → 子页面」（第 2 次整页跳转）及更深层级；多级内容一律改为同一主页面内显示（同页分段 / 页内面板 / 抽屉浮层），不更换页面壳、不丢失底栏；子页面只能返回主页面或打开页内面板；对局（战斗）为全屏场景，仅允许从主页面或其分段 1 次进入，局内不得再打开其他页面；返回键 `XY.Native.onBack` 顺序为「抽屉/浮层 → 子页面 → 分段 → 主页面根（再次返回退出）」。
 
-**0 级主页面（底部五页签）**：西行 `ui.js:home()` · 客栈 `ui-meta.js:inn()` · 历练 `ui-meta.js:dungeonTab()`（同页 3 段分段 `tier-seg-0/1/2`，属主页面内显示、不构成整页跳转） · 万象 `ui-meta.js:world()` · 我的 `ui.js:profile()`。西行首页 mast LOGO → 同页页内面板 `ui.js:about()`（0 次整页跳转，`#screen.camp` 壳内 `#brand-sheet`，返回键 → `home()`）；`XY.UI.navInfo()` 待 `single-hop-nav` 落地接入（页内面板 depth=1，锚点 `#brand-sheet[role="region"]` 与 `XY.UI.back()` 返回 `true`）。
+**0 级主页面（底部五页签）**：西行 `ui.js:home()` · 客栈 `ui-meta.js:inn()` · 历练 `ui-meta.js:dungeonTab()`（同页 3 段分段 `tier-seg-0/1/2`，属主页面内显示、不构成整页跳转） · 万象 `ui-meta.js:world()`（同页分段：根 / 寻宝 `gacha()` / 时装 `wardrobe()` / 图鉴 `codex()` / 套装图鉴 `equipCodex()`，均为 `meta-panel` 壳 + 底栏 `tab:'world'` 常驻，不构成整页跳转）· 我的 `ui.js:profile()`。西行首页 mast LOGO → 同页页内面板 `ui.js:about()`（0 次整页跳转，`#screen.camp` 壳内 `#brand-sheet`，返回键 → `home()`）；`XY.UI.navInfo()` 待 `single-hop-nav` 落地接入（页内面板 depth=1，锚点 `#brand-sheet[role="region"]` 与 `XY.UI.back()` 返回 `true`）。
 
 **1 级子页面（仅这些）**：装备（`bag.js` `XY.Bag.open`，从西行体系 1 跳进入、返回来源分段）· 云端与存档（`cloud.js` `XY.Cloud.open`，从「我的」1 跳进入）· 对局（战斗全屏 `ui.js:play()`，从西行战前分段或历练 1 跳进入；从历练 `fight-i` 发起是历练页唯一 1 次整页跳转，失败页/续行页返回 `dungeonTab()` 保留当前段）。装备内部 6 面板、云端内部 3 页签与历练 3 段分段均属同页分段/面板，不是额外跳转；对局 HUD 内的技能栏 `.bt-skills` 随 `s.selected` 与 `.bt-legend` 互斥 `hidden` 显隐，属同一全屏场景内的显隐控件，不构成跳转。
 
@@ -61,12 +62,22 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | 原多级链路 | 同页方案 |
 |---|---|
 | 客栈 → 签到 → 活跃 | 客栈页签内同页分段：根 / 签到 / 活跃 / 离线 |
-| 万象 → 寻宝 / 时装 / 图鉴（含从客栈进入的返回错位） | 万象页签内同页分段：根 / 寻宝 / 时装 / 图鉴；客栈 NPC 切到万象对应分段 |
+| 万象 → 寻宝 / 时装 / 图鉴 / 套装图鉴（含从客栈进入的返回错位）| 万象页签内同页分段：根 / 寻宝 / 时装 / 图鉴 / 套装图鉴；客栈 NPC 切到万象对应分段 |
 | 西行 → 取经图 → 战前 → 装备 | 西行页签内同页分段：营地 / 取经图 / 战前 / 队伍 / 结算 / 续行；装备保留 1 跳并返回来源分段 |
 | 历练 → 续行 / 告捷 / 中断 | 历练页签内同页分段：根 / 续行 / 告捷 / 中断 |
 | 续行 → 「放弃本场？」整页确认 | 同页抽屉浮层，`onBack` 优先关闭 |
 
 收敛完成前不得新增任何第 2 次整页跳转入口；完成后由 `tools/nav-test.js` 守卫并在本节更新为已落盘实现。
+
+### 万象 · 套装图鉴（3D 预览，2026-12-24，run 20261223-1004-equip-3d-land）
+
+- **入口**：万象页 `world()` 卡区第 4 卡 `goEquip`（`glyph:'装'` / `icon:'equip'` / 标题「套装图鉴」/ 副标「九卷主题套 · 3D 外观」/ 状态「主题套 9 卷」），解锁位复用 `XY.Meta.FEATURES.codex` 与 `XY.Meta.unlocked(s,'codex')`（不新增 FEATURES 项）；actions 中 `goEquip: equipCodex`。
+- **层级**：`equipCodex()` 是万象页签内的**同页分段**（非第 2 次整页跳转），走 `metaPage('套装图鉴', body, actions, { back: world, tab: 'world', seal: '套装', scene: 'codex', keepScroll: true })`；返回链 `equipCodex → world → home`（`XY.Native.onBack` → `XY.UI.back()`），底栏「万象」保持高亮；段内不跳其它子页面，装备详情仍由行囊（`bag.js`，1 跳）承载。
+- **选择态**：模块级 `equipSel = { setId, view:'gear', tier:6, focus:'all' }`（纯内存、不写存档、reload 回默认）；`eq3dLive` 标记 3D 台是否已挂载，所有 chip 处理函数用它守卫。
+- **22 个 `data-do`**（均无冒号，与 `ui.js` 的 `split(':')` 委托兼容，且不命中 `actionIcon` 正则）：`equip-set-<setId>`×9 / `equip-view-gear` `equip-view-wear` / `equip-tier-2|4|6` / `equip-focus-all|crown|armor|boots|blade|necklace|ring`。每个 handler：更新 `equipSel` → 调 `XY.Equip3D.setSet/setView/setTier/setFocus` → `eqSyncChips()`（`.on` + `aria-pressed`）+ 需重算数值的行调 `eqPatchStats()`；均**不重建 `.panel`** 以复用常驻 canvas。
+- **拖拽 / 滚轮**：`eqOrbitBind(host)` 在 `canvas` 上自持监听（pointer 优先，回退 mouse/touch；`wheel` 以 `passive:false` 预防页面滚动）调 `XY.Equip3D.setOrbit(yaw,pitch,zoom)`，不建 `data-do` 按钮（不入按钮 e2e 覆盖集）；切套 / 切视图 / 切特写 时 `eqOrbitReset()` 与引擎轨道清零同步。
+- **降级链**：`XY.Equip3D` 缺载或 `enabled() === false` 时 body 不输出 视图/件数/特写 三行（仅切套行 + 数值卡），挂载段 `host.innerHTML = fallbackHTML(setId)` 并 `eqGlyphPass()` 补图字化；`enabled()` 为真但 `mount()` 抛错时给 `[data-eq3d-live]` 加 `hidden` 并同样填 fallback（半降级不抛错）。
+- **样式**：`demo/css/meta.css` 末尾 `.eq3d-*` 段（`.eq3d-stage` 高 `48vw` ≤ 320px 圆角金框、`canvas.eq3d-canvas` 100% + `touch-action:none`、`.eq3d-chips` 复用 `.seg`/`.tier-seg` 家族、数值卡 `.eq3d-stats/.eq3d-stat(.on)/.eq3d-motif/.eq3d-fx`、降级 `.eq3d-fallback/.eq3d-fb-title/.eq3d-fb-grid/.eq3d-fb-cell/.eq3d-fb-nm/.eq3d-fb-stats/.eq3d-fb-stat` + 380/360px 与矮屏媒体查询），沿用宣纸水墨 token，未引入新色值族与新字体。
 
 ## 依赖关系
 
@@ -202,7 +213,7 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 - **扫荡原地反馈（单副本 12 档）**：`ui-meta.js` 模块级内存 `lastSweep`（`{ index, rewards }`，`index` 为 0..11 档位；不写存档、reload 清空、初始 `null` 不渲染结果条保 `dungeon` 视觉基线）；`sweep-*` 成功后不再 `toast`，改由 `patchSweepCard(idx, r)` 原地局部更新：在单卡 `.dw-card[data-dungeon="daily"]` 内 `.diff-row[data-tier="<idx>"]` 之后插入唯一 `<p class="dw-result" role="status" aria-live="polite" data-gx-keep>`，徽章经 `XY.Glyph.render('今日剩余 N 次')` 更新，`r.left <= 0` 时禁用该卡全部 `[data-do^="fight-"]` / `[data-do^="sweep-"]`（不重新启用），保留 `panel.scrollTop`/`root.scrollTop`；结构/桩环境不满足（如 node 桩无 `createElement`）或异常时回退 `dungeonTab()`。切段仅当前 `lastSweep.index` 所属段渲染结果条（切走隐藏、切回恢复）；失败仍 `toast(r.msg)`。
 - **展示层聚合**：`aggRewards(list)` 仅用于 `.dw-result` 文案 `sweepText(index, rewards, left)`（`上次扫荡 · 第N档：<聚合奖励>　今日剩余 M 次`），同名 `名称 ×N` 按首次出现合并计数，不修改 `dungeon.js` 原始 `rewards`，`dungeonWin` 奖励行不聚合。
 - **历练分段与返回**：`dungeonSeg`（模块级，`null` = 默认段）驱动 `tier-seg-0/1/2`（`第1至4档` / `第5至8档` / `第9至12档`，`aria-pressed` 标记当前段）；默认段 = `XY.Dungeon.defaultSeg(s)`（当前等级可达最高档所在 `floor(i/4)` 段，低于 Lv.10 回退第 1 段）；`tierBack()` 返回顺序「非默认段 → 默认段 → `XY.UI.home()`」并作为 `metaPage` 的 `back`；`tab('dungeon')`（底部页签入口）重置 `dungeonSeg = null`，`recoveryDungeon` 的 `leave` 调 `dungeonTab()` 不重置、保留当前段；未解锁总入口渲染同页锁卡（`通关第9难解锁 · 十二档挑战：Lv.10 - Lv.120`，无 `tier-seg` / `fight-*` / `sweep-*` 按钮）。
-- **`metaPage` 保滚动/折叠记忆**：签名仍为 `metaPage(title, body, actions, opts)`；`.panel.meta-panel` 输出 `data-view="${seal}"`，`document.getElementById('screen')` 判空、无查询能力（node 桩）直接返回模板默认渲染。仅同视图重绘（`prevView != null && nextView === prevView`）时恢复 `details.fold` 的 `open[]`，且 `opts.keepScroll === true` 时恢复 `.panel.scrollTop`（兼容恢复 `root.scrollTop`，`#screen.meta` 非滚动容器为 no-op）；先恢复 fold 再恢复 scrollTop。`keepScroll: true` 传入签到/活跃/离线/历练/寻宝/时装/图鉴 7 处；客栈、万象、告捷、挫折、锁态分支不传。首次进入/跨视图/离开再回/reload 均用模板默认。
+- **`metaPage` 保滚动/折叠记忆**：签名仍为 `metaPage(title, body, actions, opts)`；`.panel.meta-panel` 输出 `data-view="${seal}"`，`document.getElementById('screen')` 判空、无查询能力（node 桩）直接返回模板默认渲染。仅同视图重绘（`prevView != null && nextView === prevView`）时恢复 `details.fold` 的 `open[]`，且 `opts.keepScroll === true` 时恢复 `.panel.scrollTop`（兼容恢复 `root.scrollTop`，`#screen.meta` 非滚动容器为 no-op）；先恢复 fold 再恢复 scrollTop。`keepScroll: true` 传入签到/活跃/离线/历练/寻宝/时装/图鉴/套装图鉴 8 处；客栈、万象、告捷、挫折、锁态分支不传。首次进入/跨视图/离开再回/reload 均用模板默认。
 - **`claimAll` 空态禁用**：`activityPage` 按 `canClaim = info.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can` 设置 footer `btn('claimAll', '一键领取', true, !canClaim)`；`claimAll` 内 `if (!r.claimed) return toast('暂无可领取奖励')` 防御保留。
 
 ## 首页品牌 LOGO（2026-12-22）
