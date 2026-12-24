@@ -23,6 +23,8 @@
   .meta { font-family:ui-monospace,Menlo,monospace; font-size:11px; color:var(--muted); margin-bottom:16px; }
   ol { text-align:left; font-size:12px; line-height:1.9; color:var(--muted); padding-left:18px; border-top:1px solid var(--rule); padding-top:14px; }
   b { color:var(--ink); font-weight:400; }
+  .old { font-size:11px; color:var(--muted); margin-bottom:12px; letter-spacing:.04em; }
+  .old a { color:var(--accent); text-decoration:none; border-bottom:1px solid rgba(168,50,42,.35); }
   .foot { margin-top:16px; font-size:10px; letter-spacing:.14em; color:var(--gold); }
 </style>
 </head>
@@ -30,8 +32,8 @@
   <div class="card">
     <div class="seal"><img src="icon.png" alt="一路向西"></div>
     <h1>一路向西</h1>
-    <div class="sub">Android 内测版 · v0.4.38（装备套装 3D）</div>
-    <a class="btn" href="xiyou-0.4.38.apk">下 载 安 装</a>
+    <div class="sub">Android 内测版 · v0.4.39（护法突围 3D）</div>
+    <a class="btn" href="xiyou-0.4.39.apk">下 载 安 装</a>
     <div class="meta">约 12 MB · Android 7.0+ · 无需 Google Play</div>
     <ol>
       <li>点上方按钮下载 APK（浏览器提示「可能有害」时选<b>仍要下载</b>）。</li>
@@ -40,11 +42,14 @@
     </ol>
     <div class="meta">本版更新</div>
     <ol>
-      <li>万象新增「套装图鉴」：九卷装备主题套以低多边形 3D 造型同页分段预览。</li>
-      <li>穿戴件、背景与施法特效程序化渲染，低端机自动三级降级，WebGL 丢失自动回退。</li>
-      <li>沿用上游「令符三套」技能主题与护法圈刀轮（Lv1–25 四刀 / Lv26–50 五刀 / Lv51–120 六刀）。</li>
-      <li>纯表现层改动，不影响数值、存档与难度；全量 e2e 门禁通过（77 用例 / 3922 断言）。</li>
+      <li>护法圈突围：英雄沿圈外切方向重新选位，不再背向怪群堆在同一侧，突围时可跳出圈沿集火。</li>
+      <li>3D figurines 造型层：护法与敌群以低多边形立体小人站场，受动、转向、命中帧程序化驱动，低端机自动降级。</li>
+      <li>修复第 63 难卡关：阵型站位补上离圆心几何下限（MINR），高难集火回归真实仇恨、不再空转。</li>
+      <li>护法圈参数沿用 r0=18 / rmax=27，沿用上游装备套装 3D 与令符三套主题。</li>
+      <li>纯表现与站位改动，不影响数值、存档与难度。</li>
     </ol>
+    <div class="meta">历史包（可回退）</div>
+    <div class="old"><a href="xiyou-0.4.38.apk">v0.4.38 装备套装3D</a> · <a href="xiyou-0.4.37.apk">v0.4.37 护法刀轮</a></div>
     <div class="foot">MAKEFUTURABLE.XYZ</div>
   </div>
 </body>
