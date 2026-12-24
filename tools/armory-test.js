@@ -244,7 +244,7 @@ for (const s of [SA, SB]) {
   s.ctx.XY.State = { expInfo: () => ({ level: 80 }) };
 }
 function fullScene() {
-  const ally = (id, x, y) => ({ id, kind: id, hp: 100, max: 100, x, y });
+  const ally = (id, x, y) => ({ id, kind: id, hp: 100, max: 100, stats: { interval: .4 }, x, y });
   const foes = [];
   for (let i = 0; i < 10; i++) foes.push({ kind: 'elite', hp: 50, max: 50, x: 66, y: 50, seq: i });
   return {
@@ -774,7 +774,7 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
   // 交击 spark 同样落在距圈心 Rpx 处（contactFx 取圈上切点），故本帧先确认 spikes===0 以保证半径窗纯净，
   // 再逐把按解析刀心点位分组（不依赖半径窗反推）——避免将交击火花计入刀轮。
   assert.equal(infT.blades.spikes, 0, 't=1.3 帧应无交击火花（半径窗纯净前提；实测 ' + infT.blades.spikes + '）');
-  const wm = SA.R.drawImg.filter(d => Math.abs(Math.hypot(d.tx - cx, d.ty - cy) - Rpx) <= 1);
+  const wm = SA.R.drawImg.filter(d => Math.abs(Math.hypot(d.tx - cx, d.ty - cy) - Rpx) <= 1e-6);
   assert.equal(wm.length, winfo.n * 3, '圈沿刀轮应 ' + winfo.n + ' 把 × 3 层 = ' + winfo.n * 3 + ' 次（实测 ' + wm.length + '）');
   const preQw = winfo.phase < BLADE_REF.pre ? 1 - winfo.phase / BLADE_REF.pre : 0;
   const expGloss = Math.min(1, BLADE_REF.alphaGloss + BLADE_REF.gloss * preQw);
