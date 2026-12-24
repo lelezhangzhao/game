@@ -22,6 +22,7 @@ XY.Battle = (function () {
   const formNames = Object.keys(formations);
   const counts = (stage, size) => XY.battleCounts(typeof stage === 'number' ? XY.STAGES[stage-1] : stage, size);
   const cap = 100;
+  const worldMin = -50, worldMax = 150;
   const clamp = (value, min=0, max=100) => Math.max(min,Math.min(max,value));
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
   let s, root, raf, last;
@@ -83,9 +84,47 @@ XY.Battle = (function () {
     const tip = patterns[stage.id] || '点敌集火 · 重击切龟甲';
     return tip + (stage.need ? ` · ${stage.need}${keyed(stage) ? '可破' : '可克制'}` : '');
   }
+  function releaseStick(event) {
+    if (!s?.stick || (event?.pointerId != null && event.pointerId !== s.stick.id)) return;
+    $('.bt-ground').classList.remove('steering');
+    s.stick = null;
+  }
+  function bindStick(ground) {
+    ground.onpointerdown = e => {
+      if (e.button !== 0 || s.stick || s.paused || s.delay || s.over) return;
+      s.dragged = false;
+      s.stick = { id:e.pointerId, x:e.clientX, y:e.clientY, vx:0, vy:0 };
+      ground.setPointerCapture(e.pointerId);
+    };
+    ground.onpointermove = e => {
+      const p = s.stick;
+      if (!p || p.id !== e.pointerId) return;
+      const dx=e.clientX-p.x, dy=e.clientY-p.y, d=Math.hypot(dx,dy);
+      const speed=clamp((d-8)/40,0,1);
+      p.vx=dx*speed/(d||1); p.vy=dy*speed/(d||1);
+      if (!speed && !s.dragged) return;
+      s.dragged=true;
+      const rect=ground.getBoundingClientRect();
+      ground.style.setProperty('--stick-x', (p.x-rect.left)+'px');
+      ground.style.setProperty('--stick-y', (p.y-rect.top)+'px');
+      ground.style.setProperty('--knob-x', p.vx*32+'px');
+      ground.style.setProperty('--knob-y', p.vy*32+'px');
+      ground.classList.add('steering');
+    };
+    ground.onpointerup = ground.onpointercancel = ground.onlostpointercapture = releaseStick;
+    // WebView 不为第二根手指合成 click，松开时仅激活仍在指下的战控按钮。
+    root.onpointerup = e => {
+      if (e.pointerType!=='touch' || e.isPrimary || !s.stick || e.pointerId===s.stick.id) return;
+      const b=e.target.closest('button[data-do]');
+      if (b && b.contains(document.elementFromPoint(e.clientX,e.clientY))) b.click();
+    };
+    globalThis.addEventListener?.('blur', releaseStick);
+  }
   function stop() {
     cancelAnimationFrame(raf);
     if (root) {
+      root.onpointerup = null;
+      globalThis.removeEventListener?.('blur', releaseStick);
       root.removeEventListener('click', click);
       XY.Field.stop();
     }
@@ -93,6 +132,7 @@ XY.Battle = (function () {
   }
   function finish(win) {
     if (!s || s.over) return;
+    releaseStick();
     s.over = true;
     cancelAnimationFrame(raf);
     if (!win && s.expBase && XY.State?.get) {
@@ -106,6 +146,7 @@ XY.Battle = (function () {
   function pause() {
     if (!s || s.over) return;
     cancelAnimationFrame(raf);
+    releaseStick();
     s.paused = true;
     $('.bt-pause').hidden = false;
     XY.Music?.duck(true);
@@ -130,6 +171,7 @@ XY.Battle = (function () {
     root.classList.add('battle');
     mount();
     XY.Field.mount($('.bt-ground'),s);
+    bindStick($('.bt-ground'));
     root.addEventListener('click', click);
     render();
     last = performance.now();
@@ -141,6 +183,10 @@ XY.Battle = (function () {
   }
   function begin() {
     const { wave, id, stage } = s;
+    s.offsetX = s.offsetY = 0;
+    s.camera = { x:0, y:0 };
+    s.facing = 1;
+    s.walking = false;
     snapshotExp();
     s.team.forEach((h,i) => {
       const [x,y] = home(h);
@@ -168,22 +214,38 @@ XY.Battle = (function () {
     s.bossHp = anchor*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? enemy.bossPeak : enemy.bossNorm))*scale.hp;
     s.damage = (o.damage != null ? o.damage : XY.enemyDamage(id))*scale.atk;
     if (s.env) {
-      s.main = makeFoe('scroll',68,51,s.mobHp*190,{name:tasks[wave-1]});
+      // 经卷不主动靠近，缩圈后仍需在挂机站位的触圈范围内。
+      s.main = makeFoe('scroll',60,51,s.mobHp*190,{name:tasks[wave-1]});
       s.foes.push(s.main);
     }
     s.initial = s.env ? s.main.max : s.count;
     const names = s.opts && s.opts.waveNames || ['山道伏兵','精英拦路'];
     report(s.env ? tasks[wave-1] : ['', '点敌集火', '绝技自动', '妖王来袭'][wave]);
     ringGeom();
+    // begin() 后 ringC 必存在；合成态（无 s.ring）早退，避免相机锚与镜头写入 NaN。
+    s.cameraAnchor = s.ringC ? { ...s.ringC } : { x:0, y:0 };
   }
   function home(h, form=s.form) {
-    return s.team.length === 1 ? [43,51] : formations[form].pos[XY.HERO_ORDER.indexOf(h.id)];
+    if (s.team.length === 1) return [43+s.offsetX,51+s.offsetY];
+    const pos = formations[form].pos;
+    const [x,y] = pos[XY.HERO_ORDER.indexOf(h.id)];
+    // 按实际出战阵容的质心内收，纵向换算为屏宽单位，给所有阵型留出圈边余量。
+    let cx=0, cy=0;
+    for (const u of s.team) {
+      const [px,py] = pos[XY.HERO_ORDER.indexOf(u.id)];
+      cx+=px; cy+=py;
+    }
+    cx/=s.team.length; cy/=s.team.length;
+    return [cx+(x-cx)*.5+s.offsetX,cy+(y-cy)*.5/ringAspect()+s.offsetY];
   }
   function makeFoe(kind,x,y,hp,extra) {
     const cfg = XY.BATTLE_FOES[kind], max = Math.max(1,Math.round(hp*cfg.hp));
     return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
       touchSfx:false, touchSfxAt:-9,
       next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), target:null, hitAt:-9, seq:++s.seq, ...extra };
+  }
+  function spawnInView(kind,x,y,hp,extra) {
+    return makeFoe(kind,s.camera.x+x,s.camera.y+y,hp,extra);
   }
   function spawn() {
     if (s.spawned >= s.count || s.t < s.nextSpawn) return;
@@ -198,7 +260,7 @@ XY.Battle = (function () {
       const side = [0,0,1,2,0,3][(Math.floor(n/5)+s.wave-1)%6];
       const [x,y] = [[98,lane],[lane,2],[lane,98],[2,lane]][side];
       const kind = table[(n+s.wave*3+s.id)%table.length];
-      s.foes.push(makeFoe(kind,x,y,s.mobHp,{base:true}));
+      s.foes.push(spawnInView(kind,x,y,s.mobHp,{base:true}));
     }
     s.nextSpawn = s.t+1.6;
   }
@@ -208,7 +270,7 @@ XY.Battle = (function () {
     s.counter = keyed(stage) && !s.breakAt;
     const names = id === 45 && s.counter ? ['青狮','白象','大鹏'] : [stage.boss];
     const hp = s.bossHp*(id === 52 && !s.counter ? .5 : 1);
-    s.foes = names.map((name,i) => makeFoe('boss',81,names.length === 1 ? 51 : 29+i*22,hp/names.length,{name}));
+    s.foes = names.map((name,i) => spawnInView('boss',81,names.length === 1 ? 51 : 29+i*22,hp/names.length,{name}));
     s.main = s.foes[0];
     s.initial = s.foes.reduce((sum,e) => sum+e.max,0);
     Object.assign(s,{heavy:10, heavyN:0, nextAttack:1.5, pulse:1, bossAt:s.t, phase:1, round:0, focus:null});
@@ -218,7 +280,7 @@ XY.Battle = (function () {
     if ((id === 33 || id === 80) && !s.counter) {
       const heroes = allies().sort((a,b) => XY.power(b.stats)-XY.power(a.stats));
       (id === 80 ? heroes.slice(0,1) : heroes).forEach((h,i) => {
-        s.foes.push(makeFoe('elite',69+i%2*14,23+i*18,h.max*(id === 80 ? 1.2 : 1)/XY.BATTLE_FOES.elite.hp,
+        s.foes.push(spawnInView('elite',69+i%2*14,23+i*18,h.max*(id === 80 ? 1.2 : 1)/XY.BATTLE_FOES.elite.hp,
           {name:h.cfg.name+'幻身', portrait:h.id, clone:h}));
       });
     }
@@ -228,9 +290,9 @@ XY.Battle = (function () {
     s.focus = null;
     s.copies = true;
     const real = Math.floor(Math.random()*3);
-    s.main.x = 73;
-    s.main.y = 29+real*22;
-    s.foes = [0,1,2].map(i => i === real ? s.main : makeFoe('boss',73,29+i*22,1,{fake:true,name:'幻影'}));
+    s.main.x = s.camera.x+73;
+    s.main.y = s.camera.y+29+real*22;
+    s.foes = [0,1,2].map(i => i === real ? s.main : spawnInView('boss',73,29+i*22,1,{fake:true,name:'幻影'}));
   }
   function reveal() {
     s.foes = [s.main];
@@ -406,6 +468,39 @@ XY.Battle = (function () {
     const c = ringCenter(), rad = ringRadius(c);
     s.ringC = c; s.ringR = rad;
     return { c, r: rad };
+  }
+  function moveParty(dt) {
+    const p=s.stick, c=s.ringC, r=s.ringR, a=ringAspect();
+    s.walking=false;
+    if (!c || r == null || !s.camera) return;
+    if (!p && !s.offsetX && !s.offsetY) return;
+    const step=24*dt;
+    let dx=(p?.vx||0)*step, dy=(p?.vy||0)*step;
+    // 以屏宽为统一单位。只计算迎面受力，背向撤退不减速。
+    let pressure=0;
+    for (const e of s.foes) {
+      if (!alive(e) || e.kind==='scroll' || e.fake) continue;
+      const x=e.x-c.x, y=(e.y-c.y)*a, d=Math.hypot(x,y);
+      const gap=d-foeLim(e);
+      if (!d || gap>step) continue;
+      const toward=(dx*x+dy*y)/d;
+      if (toward<=0) continue;
+      if (e.kind==='boss') {
+        const blocked=Math.max(0,toward-Math.max(0,gap));
+        dx-=blocked*x/d; dy-=blocked*y/d;
+      } else if (toward>Math.hypot(dx,dy)*.35) pressure+=e.kind==='elite'?2:1;
+    }
+    const drag=1+.25*pressure+.06*pressure*pressure;
+    dx=clamp(c.x+dx/drag,worldMin+r,worldMax-r)-c.x;
+    dy=clamp(c.y+dy/drag/a,worldMin+r/a,worldMax-r/a)-c.y;
+    if (Math.hypot(dx,dy)<1e-7) return;
+    s.walking=true;
+    if (Math.abs(dx)>1e-5) s.facing=Math.sign(dx);
+    s.offsetX+=dx; s.offsetY+=dy;
+    for (const h of s.team) { h.x+=dx; h.y+=dy; }
+    c.x+=dx; c.y+=dy;
+    s.camera.x=clamp(c.x-(s.cameraAnchor?.x ?? 0),worldMin,worldMax-100);
+    s.camera.y=clamp(c.y-(s.cameraAnchor?.y ?? 0),worldMin,worldMax-100);
   }
   function ringTouch(e) {
     if (!s.ringC || s.ringR == null) ringGeom();
@@ -636,6 +731,7 @@ XY.Battle = (function () {
         if (h.id==='sha') effect('mingBurst',h,20,.95); else effect('guard',h,20);
         break;
     }
+    h.castUntil=s.t+.6;
     h.attackUntil=s.t+.26;
     const light = skill.kind === 'pudu' && s.team.length === 1 && s.id <= 3;
     report(light ? '佛光普照' : skill.name);
@@ -751,6 +847,7 @@ XY.Battle = (function () {
     }
     if(s.formCd<=2.4)s.shift=null;
     ringGeom();
+    moveParty(dt);
     while (s.ring.bursts.length && s.ring.bursts[0].at <= s.t) {
       const b = s.ring.bursts.shift();
       ringBurst(b.mul);
@@ -788,6 +885,7 @@ XY.Battle = (function () {
       if(s.wave===3){summonBoss();return;}
     }
     if (!s.foes.length || (s.copies && !alive(s.main))) {
+      releaseStick();
       s.delay = 1.6;
       s.earned = Math.round(s.total*[0,.2,.5,1][s.wave]);
       snapshotExp();
@@ -815,7 +913,7 @@ XY.Battle = (function () {
   }
   function recommend(){
     if (s.main) return s.heavy<=6?'龟甲':(s.fog || s.id===51)?'雁行':s.env?'锋矢':'锥形';
-    if (s.foes.some(e=>e.kind==='assassin' && e.x<33 && e.y>32 && e.y<70)) return '龟甲';
+    if (s.foes.some(e=>e.kind==='assassin' && e.x<s.offsetX+33 && e.y>s.offsetY+32 && e.y<s.offsetY+70)) return '龟甲';
     if (allies().some(h => rate(h)<.35)) return '龟甲';
     const dense = Math.max(8, s.team.length*6) - (s.form==='雁行'?2:0);
     if (s.foes.length >= dense) return '雁行';
@@ -852,7 +950,7 @@ XY.Battle = (function () {
       const touch=ringTouch(e);
       if(e.kind==='assassin' && e.x<=unit.x) e.flankDone=true;
       const flank=e.kind==='assassin' && !e.flankDone && unit!==sand && e.x>unit.x;
-      const goal=flank?{x:26,y:e.y<50?22:80}:unit;
+      const goal=flank?{x:Math.max(worldMin+3,s.offsetX+26),y:clamp(s.offsetY+(e.y<s.offsetY+50?22:80),worldMin+3,worldMax-3)}:unit;
       const d=distance(e,goal);
       if(e.kind!=='scroll' && !touch && !(e.root>0) && d>.01){
         const k=Math.min(1,dt*cfg.speed*(e.slow>0?.45:1)/Math.max(.01,d));
@@ -888,23 +986,27 @@ XY.Battle = (function () {
     }
     // 3) 边界与含入：clamp 仅作候选、contain 一次写回、墙优先不二次 clamp（scroll 不参与）
     function settle(e){
-      const c=s.ringC;
-      if(!c||s.ringR==null){ e.x=clamp(e.x,3,97); e.y=clamp(e.y,3,97); return; }
+      const c=s.ringC, lo=worldMin+3, hi=worldMax-3;
+      const x=clamp(e.x,lo,hi), y=clamp(e.y,lo,hi);
+      if(!c||s.ringR==null){ e.x=x; e.y=y; return; }
       const lim=foeLim(e), a=ringAspect();
-      const x=clamp(e.x,3,97), y=clamp(e.y,3,97);
       const dx=x-c.x, dy=(y-c.y)*a, d=Math.hypot(dx,dy);
       if(d>=lim-RING_EPS && !wasTouch.has(e)){ e.x=x; e.y=y; return; }
       let tx, ty;
       if(d<1e-4){ const g=(((e.seq%16)+.5)/16)*Math.PI*2;
         tx=c.x+lim*Math.cos(g); ty=c.y+lim*Math.sin(g)/a; }
       else { const k=lim/d; tx=c.x+dx*k; ty=c.y+dy*k/a; }
-      if(tx>=3&&tx<=97&&ty>=3&&ty<=97){ e.x=tx; e.y=ty; return; }
-      if(ty<3||ty>97){ const E=ty<3?3:97, q=lim*lim-Math.pow((E-c.y)*a,2);
-        if(q>=0){ const xx=c.x+(tx>=c.x?1:-1)*Math.sqrt(q);
-          if(xx>=3&&xx<=97){ e.x=xx; e.y=E; return; } } }
-      if(tx<3||tx>97){ const E=tx<3?3:97, q=lim*lim-Math.pow(E-c.x,2);
-        if(q>=0){ const yy=c.y+(ty>=c.y?1:-1)*Math.sqrt(q)/a;
-          if(yy>=3&&yy<=97){ e.x=E; e.y=yy; return; } } }
+      if(ty<lo||ty>hi){
+        ty=clamp(ty,lo,hi);
+        const delta=(tx>=c.x?1:-1)*Math.sqrt(Math.max(0,lim*lim-Math.pow((ty-c.y)*a,2)));
+        tx=c.x+delta;
+        if(tx<lo||tx>hi) tx=c.x-delta;
+      } else if(tx<lo||tx>hi){
+        tx=clamp(tx,lo,hi);
+        const delta=(ty>=c.y?1:-1)*Math.sqrt(Math.max(0,lim*lim-Math.pow(tx-c.x,2)))/a;
+        ty=c.y+delta;
+        if(ty<lo||ty>hi) ty=c.y-delta;
+      }
       e.x=tx; e.y=ty;
     }
     for(const e of foes){
@@ -934,10 +1036,10 @@ XY.Battle = (function () {
     const bg = s.bg || (s.env ? 5 : (s.id-1)%9+1);
     root.innerHTML = `
       <div class="bt-head"><strong class="bt-title"></strong><span>${XY.Glyph.render('西行')}</span></div>
-      <div class="bt-area" style="background-image:linear-gradient(#f4ecd329,#f4ecd34d),url('assets/bg/s${bg}.webp')">
+      <div class="bt-area">
         <div class="bt-bar"><span class="bt-name"></span><span class="bt-percent" data-gx-keep></span><div class="bt-track"><i></i></div></div>
         <div class="bt-notice" data-gx-keep></div>
-        <div class="bt-ground"></div>
+        <div class="bt-ground" style="background-image:linear-gradient(#f4ecd329,#f4ecd34d),url('assets/bg/s${bg}.webp')"></div>
         <div class="bt-focus" data-gx-keep></div>
         <div class="bt-forms">${formNames.map(name=>`<button class="bt-form has-ico" data-do="form" data-id="${name}" aria-label="${name}阵">${uiIco(FORM_ICO[name])}<span class="btn-tx">${XY.Glyph.render(name)}</span></button>`).join('')}</div>
       </div>
@@ -962,6 +1064,7 @@ XY.Battle = (function () {
       const card = $(`[data-id="${id}"]`), h = s.team.find(u => u.id === id);
       if (!h) { card.disabled = true; return; }
       h.card = card;
+      h.portraitNode = card.querySelector('img');
 
       h.hpBar = card.querySelector('.bt-track i');
       h.expBar = card.querySelector('.bt-exp i');
@@ -991,6 +1094,7 @@ XY.Battle = (function () {
   }
   function render() {
     const { form, wave, selected, auto, focus } = s;
+    if (!alive(s.lead)) s.lead = s.team.find(h => h.id === 'wukong' && alive(h)) || s.team.find(alive);
     XY.Field.draw(s);
     s.advice=recommend();
     text('.bt-title',s.stage.name+' · 第'+s.wave+'段');
@@ -1013,9 +1117,18 @@ XY.Battle = (function () {
     text('.bt-log',`${form}　伤 ${Math.round(f.damage)} · 杀 ${f.kills}`);
     const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
     s.team.forEach(h => {
+      if (h.portraitNode) {
+        const image = window.Figurines?.image(h.id, XY.Fashion?.skinFor(XY.State.get(), h.id));
+        if (image?.naturalWidth) {
+          h.portraitNode.src = image.src;
+          h.portraitNode = null;
+        }
+      }
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
       h.card.classList.toggle('bt-picked',h === selected);
       h.card.classList.toggle('bt-atk-pulse', !!h.attackUntil && h.attackUntil > s.t);
+      h.card.classList.toggle('bt-lead',h === s.lead);
+      h.card.classList.toggle('bt-casting',alive(h) && h.castUntil > s.t);
       h.card.disabled = !alive(h);
       h.hpBar.style.width = rate(h)*100+'%';
       if (h.expBar) h.expBar.style.width = expPct+'%';
@@ -1079,6 +1192,7 @@ XY.Battle = (function () {
     const b = event.target.closest('button[data-do]');
     if(!s || s.over)return;
     if (!b && !s.paused && !s.delay && event.target.closest('.bt-ground')) {
+      if (s.dragged || s.stick) return;
       const e=XY.Field.pick(event,s);
       if(e && s.copies && !e.fake)reveal();
       else {s.focus=s.focus===e?null:e;if(e?.fake)report('幻影无伤');}
@@ -1105,7 +1219,10 @@ XY.Battle = (function () {
     }
     if (action === 'form' && !s.formCd && !s.delay) switchForm(id);
     if (action === 'select') {
-      s.selected = s.selected?.id === id ? null : s.team.find(h => h.id === id);
+      const hero = s.team.find(h => h.id === id && alive(h));
+      if (!hero) return;
+      s.lead = hero;
+      s.selected = s.selected === hero ? null : hero;
     }
     if (action === 'skill' && s.selected) {cast(s.selected,+id);s.selected=null;}
 

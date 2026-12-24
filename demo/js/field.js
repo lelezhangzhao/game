@@ -28,6 +28,9 @@ XY.Field = (function () {
     healer:.54, summoner:.54, tang:.54, wukong:.51, bajie:.57, sha:.59, scroll:.40
   };
   let ghostRpx = 0;
+  // 突围镜头：战斗保留世界坐标，所有图层（地面/图集/over）与点选共用同一屏幕投影；无 camera 时等价旧式 x*width/100。
+  const screenX = x => (x - (state?.camera?.x ?? 0)) * width / 100;
+  const screenY = y => (y - (state?.camera?.y ?? 0)) * height / 100;
   // 兵典 100 式武器图集（离屏 10×10×128，不并入主图集；wOn=false 时全路径回退旧实现）。
   let watlas = null, wframes = null, wbase = null, wstage = null, wpool = [], wused = 0, wLeft = 0, wOn = false;
   const WTILE = 128, WCOLS = 10, WMAX = 26;
@@ -387,6 +390,34 @@ XY.Field = (function () {
   }
 
   let base;
+  // 造型立绘（figurines）缓存：以 <img> 对象为键，一张离屏 tile 画布 + 独立 PIXI 纹理；确定性、无随机。
+  // FIG_CAP 与 Figurines.image() 的 24 源 LRU 同量级，防止长局内皮肤/妖王轮换时无界增长（每条目 = 1 张 192² 画布 + 1 个 GPU 纹理）。
+  const FIG_CAP = 32;
+  const figures = new Map();
+  function figure(name) {
+    if (!name) return null;
+    let skin;
+    try { skin = XY.HEROES && XY.HEROES[name] && XY.Fashion?.skinFor ? XY.Fashion.skinFor(XY.State?.get?.(), name) : undefined; } catch (_) { skin = undefined; }
+    const image = window.Figurines?.image(name, skin);
+    if (!image?.naturalWidth || !image.naturalHeight) return null;
+    if (!figures.has(image)) {
+      const source = document.createElement('canvas');
+      source.width = source.height = tile;
+      const scale = tile / Math.max(image.naturalWidth, image.naturalHeight);
+      const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+      source.getContext('2d').drawImage(image, (tile-w)/2, (tile-h)/2, w, h);
+      let tex = null;
+      try { if (renderer && window.PIXI) tex = new window.PIXI.Texture(new window.PIXI.BaseTexture(source)); } catch (_) { tex = null; }
+      figures.set(image, { source, tex, x:0, y:0, key:image.src });
+      if (figures.size > FIG_CAP) {
+        const oldest = figures.keys().next().value;
+        const gone = figures.get(oldest);
+        figures.delete(oldest);
+        gone?.tex?.destroy(true);
+      }
+    }
+    return figures.get(image);
+  }
   function mount(container,s) {
     stop();
     host=container; pool=[]; targets=[]; layer=null; lastViews=[];
@@ -436,6 +467,8 @@ XY.Field = (function () {
     if (frames) for (const f of frames.values()) f.tex?.destroy();
     if (wframes) for (const f of wframes) if (f && f.tex) f.tex.destroy();
     wbase?.destroy();
+    for (const f of figures.values()) f.tex?.destroy(true);
+    figures.clear();
     base?.destroy(); renderer?.destroy(true);
     stage=base=renderer=null; wbase=null; wstage=null; wframes=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
@@ -451,11 +484,14 @@ XY.Field = (function () {
   }
 
   // 两条路径共用同一图集、绘制顺序和屏幕坐标。WebGL 每帧只更新池内精灵。
+  // key 允许为主图集帧名（string）或 figurine 独立帧对象（自带 source/tex），两者共用同一池与 tint 逻辑。
   function blit(key,x,y,w,h=w,alpha=1,angle=0,tint=0xffffff) {
     if (alpha<=0 || !w || !h) return;
-    const f=frames.get(key);
+    const f=typeof key==='string'?frames.get(key):key;
+    if (!f) return;
     const g=mode3d && layer==='under'?uctx:ctx;
     if (renderer) {
+      if (!f.tex) return;
       let sp=pool[used];
       if (!sp) {
         sp=new window.PIXI.Sprite(f.tex); sp.anchor.set(.5); stage.addChild(sp); pool.push(sp);
@@ -469,14 +505,14 @@ XY.Field = (function () {
     if (key==='bar') {
       g.fillStyle='#'+tint.toString(16).padStart(6,'0'); g.fillRect(-64*1.45,-64*1.45,128*1.45,128*1.45);
     } else if (tint===0xffffff) {
-      g.drawImage(atlas,f.x,f.y,tile,tile,-tile/2,-tile/2,tile,tile);
+      g.drawImage(f.source||atlas,f.x,f.y,tile,tile,-tile/2,-tile/2,tile,tile);
     } else {
       f.colors ||= new Map();
       if (!f.colors.has(tint)) {
         const img=document.createElement('canvas'); img.width=img.height=tile;
-        const c2=img.getContext('2d'); c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+        const c2=img.getContext('2d'); c2.drawImage(f.source||atlas,f.x,f.y,tile,tile,0,0,tile,tile);
         c2.globalCompositeOperation='multiply'; c2.fillStyle='#'+tint.toString(16).padStart(6,'0'); c2.fillRect(0,0,tile,tile);
-        c2.globalCompositeOperation='destination-in'; c2.drawImage(atlas,f.x,f.y,tile,tile,0,0,tile,tile);
+        c2.globalCompositeOperation='destination-in'; c2.drawImage(f.source||atlas,f.x,f.y,tile,tile,0,0,tile,tile);
         f.colors.set(tint,img);
       }
       g.drawImage(f.colors.get(tint),-tile/2,-tile/2);
@@ -506,7 +542,7 @@ XY.Field = (function () {
   const RING_FSTAMP={spike:'spike',water:'water',fire:'fire',thunder:'spark',light:'falun',sand:'sandSwirl',venom:'lotus'};
   function ringLayer(s,t,W,H) {
     const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
-    const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
+    const cx=screenX(s.ringC.x), cy=screenY(s.ringC.y), Rpx=s.ringR*W/100;
     const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
     const angle=orbits.get(s).angle;
     blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.19+.03*Math.sin(t*2.6),angle,fc);
@@ -574,7 +610,7 @@ XY.Field = (function () {
   // 接触反馈（over 层）：B 段呼吸弧 + A 段交击 spark/刃光 + C 段 elite×1.3/boss 扩散环 + D 段残光；判定与 contactPlan 同源，全部走 blitB 预算。
   // 早退只由「无 bladeFx 条目」触发（DEF-C）：e.touch===false 仍可能处于 D 段，须先发残光再返回；D 段残光是 exits 计数的唯一绘制点。
   function contactFx(c,p,u,s,t) {
-    const C=s.ringC, Rpx=s.ringR*width/100, Cx=C.x*width/100, Cy=C.y*height/100;
+    const C=s.ringC, Rpx=s.ringR*width/100, Cx=screenX(C.x), Cy=screenY(C.y);
     const e=bladeFx.get(p.seq);
     if(!e) return;
     const dx=p.gx-Cx, dy=p.gy-Cy, dPx=Math.max(1,Math.hypot(dx,dy)), ang=Math.atan2(dy,dx);
@@ -1120,8 +1156,8 @@ XY.Field = (function () {
     },
     jindou(e,t,size,x,y,r,left,q,a,color) {
       const dir=e.dir>0?1:-1;
-      const sx=(e.fx??e.x)*width/100, sy=(e.fy??e.y)*height/100;
-      const tx=(e.tx??e.x)*width/100, ty=(e.ty??e.y)*height/100;
+      const sx=screenX(e.fx??e.x), sy=screenY(e.fy??e.y);
+      const tx=screenX(e.tx??e.x), ty=screenY(e.ty??e.y);
       if (e.mode==='launch') {
         blit('dash',sx+(tx-sx)*q*.45,sy+(ty-sy)*q*.45,r*1.7,r*.9,a*.7,Math.atan2(ty-sy,tx-sx),color);
         for(let i=0;i<3;i++) {
@@ -1148,7 +1184,7 @@ XY.Field = (function () {
       const dir=e.dir>0?1:-1;
       if (!e.hit) {
         blit('huoyan',x,y-r*.05,r*(1.1+q*.5),r*(.95+q*.4),a*.95,t*2,0xffd76a);
-        blit('wukong2',x-dir*r*.35,y,r,r,a*.6,dir*.15,0xffdf81);
+        blit(figure('wukong') || 'wukong2',x-dir*r*.35,y,r,r,a*.6,dir*.15,0xffdf81);
         blit('jindou',x-dir*r*.2,y+r*.4,r*.9,r*.5,a*.6,0);
         for(let i=0;i<6;i++) {
           const ang=i*TAU/6+t*2, d=r*(.45+q*.7);
@@ -1303,7 +1339,7 @@ XY.Field = (function () {
   function effect(e,t,size) {
     const left=e.until-t, color=colors[e.type];
     if (!(left>0) || !color) return;
-    const x=e.x*width/100, y=e.y*height/100;
+    const x=screenX(e.x), y=screenY(e.y);
     const r=Math.max(size*.48,(e.r||0)*width/100);
     const dur=e.life||e.time||.6, q=clamp(1-left/dur), a=clamp(left*4);
     const fn=special[e.type];
@@ -1353,6 +1389,12 @@ XY.Field = (function () {
     }
     if (!width || !height) return;
     s.aspect = height / width;
+    // 突围镜头：地图背景随 camera 平移（背景原图 16:9，宽/竖屏均等比覆盖两屏地图）。
+    if (s.camera && host.style) {
+      host.style.backgroundSize = width*9 > height*16 ? 'cover, 200% auto' : 'cover, auto 200%';
+      const x = s.camera.x * width / 100, y = s.camera.y * height / 100;
+      host.style.backgroundPosition = `center, calc(50% - ${x}px) calc(50% - ${y}px)`;
+    }
     if(ctx) ctx.clearRect(0,0,width,height);
     if(mode3d && uctx) uctx.clearRect(0,0,width,height);
     if(octx) octx.clearRect(0,0,width,height);
@@ -1361,21 +1403,25 @@ XY.Field = (function () {
     const flash=clamp((cd-2.4)/.6), units=[];
     function place(u,i,ally) {
       if (!(u.hp>0)) return;
-      let x=u.x,y=u.y;
-      x=x*width/100; y=y*height/100;
+      const x=screenX(u.x), y=screenY(u.y);
       const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
       const copy=!ally && s.copies;
       const rawKind=ally?u.id:copy?'bone':u.portrait||u.kind;
+      // 造型立绘取键：复制体用本体名、妖王用 u.name（未命中则回退 figure('boss')）、其他取 kind/portrait；经卷不用立绘。
+      const name=copy?s.main.name:rawKind==='boss'?u.name:rawKind;
+      const figurine=rawKind==='scroll'?null:figure(name) || (u.kind==='boss'?figure('boss'):null);
       const scale=Math.min(.76,3.8/Math.sqrt(s.foes.length));
       const factor=ally?1:copy||rawKind==='boss'?1.32:rawKind==='elite'?scale*1.4:rawKind==='scroll'?1:scale;
       const seq=Number.isFinite(u.seq)?u.seq:(ally?-4+i:1000+i);
-      const d0=size*factor;
+      // modelScale：全身立绘/低模的造型基准缩放（经卷例外），同时是 field3d 贴圈适配的入参。
+      const modelScale=u.kind==='scroll'?1:.5;
+      const d0=size*factor*(ally?modelScale:1);
       const d=(!ally && u.kind!=='scroll')?Math.min(d0,FOE_D_K*rpx):d0;
-      const dir=ally?1:-1, wave=Math.sin(t*4+seq*2.43);
+      const dir=ally?(s.facing||1):-1, wave=Math.sin(t*(ally&&s.walking?8:4)+seq*2.43);
       const hit=clamp((u.hitUntil-t)/.18)||0, attack=clamp((u.attackUntil-t)/.24)||0;
       const lift=rawKind==='flying'?.16+.05*wave:.018*wave;
       const swing=d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08);
-      units.push({u,ally,seq,rawKind,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
+      units.push({u,ally,seq,rawKind,figurine,modelScale,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
         cx:gx+swing,cy:gy-d*lift});
     }
     s.team.forEach((u,i)=>place(u,i,true)); s.foes.forEach((u,i)=>place(u,i,false));
@@ -1388,11 +1434,12 @@ XY.Field = (function () {
         const p = bySeq.get(rec.seq);
         if (!p) continue;
         p.vx = rec.x; p.vy = rec.y; p.vr = rec.r;
-        p.cx = rec.x; p.cy = rec.y;
+        // 造型立绘走屏幕四边形（billboard），不接收 3D 反推的圈心对齐，保留 walk/attack 摆动。
+        if (!p.figurine) { p.cx = rec.x; p.cy = rec.y; }
         p.sx = p.ax; p.sy = p.ay;
       }
       lastViews = recs.map(({seq,kind,fake,x,y,r})=>({seq,kind,fake,x,y,r}));
-      for (const p of units) if (p.ally) { p.cx = p.vx; p.cy = p.vy; }
+      for (const p of units) if (p.ally && !p.figurine) { p.cx = p.vx; p.cy = p.vy; }
     }
     formation(units.filter(p=>p.ally),s,size,flash);
     updateOrbits(s,t);
@@ -1414,7 +1461,7 @@ XY.Field = (function () {
         if(fade>0) {
           blit('sandSwirl',px,foot,d*1.15,d*.46,.8*fade,t*2.2,0xffd98a);
           blit('sandSwirl',px,foot,d*.78,d*.32,.55*fade,-t*3,0xe8b45a);
-          const ang0=foeN?Math.atan2(foeCy/foeN*height/100-foot,foeCx/foeN*width/100-px):0;
+          const ang0=foeN?Math.atan2(screenY(foeCy/foeN)-foot,screenX(foeCx/foeN)-px):0;
           for(let i=0;i<6;i++) {
             const a2=ang0+(i-2.5)*.36;
             blit('sandDune',px+Math.cos(a2)*d*.62,foot+Math.sin(a2)*d*.26-d*.04,d*.42,d*.34,.85*fade,0,i%2?0xe8b45a:0xffd98a);
@@ -1443,7 +1490,7 @@ XY.Field = (function () {
     for(const p of units) {
       if(p.u.fake) continue;
       if(p.ally) blit('shadow',p.sx,p.sy,p.d*.87,p.d*.29,.56);
-      else blit('shadow',p.sx,p.sy,Math.min(p.d*.87,p.rpx*1.9),Math.min(p.d*.29,p.rpx*.55),.56);
+      else blit('shadow',p.sx,p.gy+(p.sy-p.gy)*p.modelScale,Math.min(p.d*.87,p.rpx*1.16)*p.modelScale,Math.min(p.d*.29,p.rpx*.32)*p.modelScale,.56);
     }
     layer='over';
     for(const p of units) {
@@ -1451,12 +1498,28 @@ XY.Field = (function () {
       const pose=attack?2:wave>0?1:0;
       if(ally && kind==='wukong' && u.combo>0) {
         blit('huoyan',p.x,p.foot,d*1.05,d*.5,.75+.1*Math.sin(t*8),0,0xffd166);
-        if(!mode3d) {
-          blit('wukong2',cx-dir*d*.3,cy,d*.82,d*.82,.42,-dir*.12,0xffd27a);
-          for(const side of [-1,1]) blit('wukong2',cx+d*.26,cy+side*d*(.4+.13*wave),d*.85,d*.85,.58,side*.18,0xffd27a);
+        if(!mode3d || p.figurine) {
+          const ghost=p.figurine || 'wukong2';
+          blit(ghost,cx-dir*d*.3,cy,d*.82,d*.82,.42,-dir*.12,0xffd27a);
+          for(const side of [-1,1]) blit(ghost,cx+d*.26,cy+side*d*(.4+.13*wave),d*.85,d*.85,.58,side*.18,0xffd27a);
         }
       }
-      if(!mode3d) blit(kind+pose,cx,cy,d*dir,d*(1+.022*wave),1,dir*(attack*.14-hit*.24),hit>.35?0xff8976:0xffffff);
+      if(p.figurine) {
+        // 造型人物：侧宽/贴地起伏/前倾都按行走相位走，3D 下由 Field3D 以同一组参数做 billboard。
+        const step=ally && s.walking?wave:0;
+        p.side=ally?d*.84:Math.min(d,p.rpx*1.45);
+        p.artY=cy-p.side*.045*Math.abs(step);
+        p.tilt=dir*(attack*.14-hit*.24+step*.075);
+        p.tint=hit>.35?0xff8976:0xffffff;
+        if(!mode3d) blit(p.figurine,cx,p.artY,p.side*dir,p.side*(1+.022*wave),1,p.tilt,p.tint);
+      } else if(!mode3d) {
+        // 低模/剪影回退：尺寸严格贴合自身血圈内切，并随 modelScale 收缩（与 Field3D 贴圈适配同源）。
+        const stretch=1+.022*wave;
+        const limit=p.rpx-p.lw/2-Math.abs(cy-p.gy);
+        const side=ally||u.kind==='scroll'?d:Math.min(d,Math.max(0,2*limit/Math.hypot(1,stretch)))*p.modelScale;
+        const centerY=ally?cy:p.gy+(cy-p.gy)*p.modelScale;
+        blit(kind+pose,cx,centerY,side*dir,side*stretch,1,dir*(attack*.14-hit*.24),hit>.35?0xff8976:0xffffff);
+      }
       if(attack) {
         const aa=Math.min(1,attack*3);
         if(ally && kind==='wukong') blit('jingu',cx+dir*d*.42,cy,d*dir*1.05,d*.85,aa,dir*(attack-.5)*1.8,0xffe28a);
@@ -1527,6 +1590,7 @@ XY.Field = (function () {
     mode:mode3d?'3d':'2d',renderer:!!renderer,over:!!(octx||ctx),
     canvas:1+(mode3d?2:0)+(octx?1:0),
     ring:state&&state.ringC&&state.ringR?{x:state.ringC.x,y:state.ringC.y,r:state.ringR,form:(state.ring&&state.ring.form)||null}:null,
+    camera:state?.camera ? {...state.camera} : {x:0,y:0},
     view:width&&height?{w:width,h:height}:null,
     foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>{const e=bladeFx.get(p.seq)||{};return{seq:p.seq,x:p.gx,y:p.gy,r:p.rpx,kind:p.u.kind,fake:false,contact:!!e.contact,touch:(e.touch&&e.a0!=null&&e.a0>=0&&state)?Math.max(0,state.t-e.a0):0,impactQ:e.impactQ||0,preQ:e.preQ||0,hitAlive:e.hitAlive||0,whiteA:e.whiteA||0,spark:!!e.spark,exitFade:e.exitFade||0};}),
     blades:lastBlades||idleBlades(),
