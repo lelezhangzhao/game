@@ -126,7 +126,19 @@ assert.equal(XY.Field3D.enabled(), false, '无 THREE 时 3D 应自动关闭');
 assert.equal(XY.Field3D.mount({ appendChild() {} }), false, '无 THREE 时 mount 应返回 false');
 XY.Field3D.draw({}, [], 10); XY.Field3D.resize(100, 100, 1); XY.Field3D.stop();
 assert.equal(XY.Field3D.info(), null, '无 THREE 时 info 应为空');
-vm.runInThisContext(fieldSrc, { filename: 'demo/js/field.js' });
+// 仅在 Canvas blit 通过透明度、尺寸与上下文检查后记录帧，保留重复绘制。
+const blits = XY.testBlits = [];
+vm.runInThisContext(fieldSrc.replace('if (!g) return;', '$& XY.testBlits.push(key);'), { filename: 'demo/js/field.js' });
+function drawSolo(label) {
+  blits.length = 0;
+  counter.draw = 0;
+  XY.Field.draw(scene);
+  const heroes = blits.filter(k => /^(tang|wukong|bajie|sha)\d+$/.test(k)).map(k => k.replace(/\d+$/, ''));
+  const lead = scene.lead?.hp > 0 ? scene.lead : scene.team.find(u => u.hp > 0);
+  assert.deepEqual(heroes, lead ? [lead.id] : [], label + ' 应只绘制主控或首名存活队员一次');
+  assert.deepEqual(blits.filter(k => k === 'foHead' || k === 'mingwang'), [], label + ' 不应绘制人物特效');
+  return counter.draw;
+}
 
 const host = { clientWidth: 375, clientHeight: 667, appendChild() {} };
 const ally = (id, x, y) => ({ id, kind: id, hp: 100, max: 100, stats: { interval: 1 }, x, y });
@@ -210,6 +222,17 @@ assert.equal(JSON.stringify(XY.Field.info().foeRings), rings1, '两次绘制外�
 assert.equal(JSON.stringify(XY.Field.info().foeViews), views1, '两次绘制视觉居中信息应一致');
 assert.equal(JSON.stringify(XY.Field.info().blades), blades1, '两次绘制 blades 契约应逐字节一致');
 
+drawSolo('无 lead');
+scene.lead = {};
+drawSolo('失效 lead');
+scene.lead = scene.team[0];
+scene.lead.hp = 0;
+drawSolo('阵亡 lead');
+scene.team.forEach(u => { u.hp = 0; });
+drawSolo('全员阵亡');
+scene.team.forEach(u => { u.hp = 100; });
+scene.lead = scene.team[2];
+
 // 4) 逐特效渲染：每个特效在其生命周期内都应真实产出 drawImage
 const variants = [
   ['foHeal'], ['foGuard'], ['foBoost'], ['foRevive'], ['foPudu'], ['foHit'],
@@ -228,26 +251,23 @@ for (const [type, extra] of variants) {
     scene.t = t;
     scene.team.forEach(u => Object.assign(u, { combo: 0, tauntUntil: 0, reflectUntil: 0, attackUntil: 0, hitUntil: 0 }));
     scene.effects = [{ type, x: 60, y: 45, r: 18, t0: 2, life: 0.8, until: 2.8, ...(extra || {}) }];
-    counter.draw = 0;
-    XY.Field.draw(scene);
+    drawSolo(`${type} t=${t}`);
     assert.ok(counter.draw > 6, `${type} 在 t=${t} 应产出特效绘制`);
   }
 }
 
-// 5) 持续状态层：流沙壁垒沙环、不动明王金钟/定字/分摊连线、悟空分身残影与武器切换
+// 5) 持续状态层：流沙壁垒沙环、不动明王金钟/定字、悟空连招与武器切换（不额外绘制人物）
 scene.t = 2.5;
 scene.effects = [];
 scene.team.forEach(u => Object.assign(u, { combo: 0, tauntUntil: 0, reflectUntil: 0, attackUntil: 0, hitUntil: 0 }));
 const leads = [scene.team[0], scene.team[1], scene.team[3]];
 function drawLead(lead) {
   scene.lead = lead;
-  counter.draw = 0;
-  XY.Field.draw(scene);
-  return counter.draw;
+  return drawSolo(lead.id + ' 持续状态');
 }
 const baseDraw = leads.map(drawLead);
 scene.team[0].reflectUntil = 8;
-scene.team[3].tauntUntil = 8;
+scene.team[3].tauntUntil = 6; // 持续 4 秒，t=2.5 时沙环已进入可见期
 scene.team[1].combo = 2;
 scene.team[1].attackUntil = 3;
 scene.team[3].attackUntil = 3;

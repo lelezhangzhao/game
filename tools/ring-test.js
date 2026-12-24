@@ -106,7 +106,11 @@ global.cancelAnimationFrame = () => { frame = null; };
 
 for (const file of ['data', 'state', 'glyphs', 'field', 'battle']) {
   const name = path.join(__dirname, '../demo/js', file + '.js');
-  vm.runInThisContext(fs.readFileSync(name, 'utf8'), { filename: name });
+  let src = fs.readFileSync(name, 'utf8');
+  // §15–21 单独压测满编刀轨预算：给刀轨函数注入四个挂点，不向战场添加角色。
+  if (file === 'field') src = src.replace('heroBlades(s,units,t);',
+    'heroBlades(s,s.fullBladeLoad ? s.team.map(u=>({ally:true,u,d:size*.5,cx:screenX(u.x),cy:screenY(u.y)})) : units,t);');
+  vm.runInThisContext(src, { filename: name });
 }
 
 XY.Storage = { read: () => null, write: () => true };
@@ -1766,6 +1770,7 @@ function bladeScene(o) {
   return {
     t: opt.t || 0, id: 5, stage: { id: 5 }, form: '锋矢', formCd: 0, focus: null,
     ring, ringC: { x: 50, y: 50 }, ringR: opt.ringR != null ? opt.ringR : 24,
+    fullBladeLoad: true,
     aspect: 712 / 400, speed: 1, team, foes: opt.foes || [], effects: []
   };
 }

@@ -29,26 +29,33 @@
 .bt-legend{font-size:13px;font-weight:400;color:#59675f}
 .bt-party,.bt-skills,.bt-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2%}
 .bt-controls{grid-template-columns:repeat(3,1fr)}
-.battle .bt-party button{display:grid;justify-items:center;background:transparent;gap:3px;font-size:12px}
-.bt-party img,.bt-party .bt-track,.bt-dots{width:min(18vw,8.8vh,84px)}
-.bt-party img{display:block;border-radius:50%;aspect-ratio:1;border:2px solid #d9ae63;background:#193831;object-fit:cover;object-position:50% 12%}
-.bt-party button:disabled img{filter:grayscale(1);border-style:dashed}
-.bt-party .bt-lead img{border-color:var(--mint)}
-.bt-picked img{outline:3px solid var(--mint);outline-offset:1px}
-.bt-party .bt-casting img{filter:brightness(1.2) drop-shadow(0 0 5px #ffb32e);outline:2px solid #fff0a1;outline-offset:1px}
-.critical img{box-shadow:0 0 10px 3px #c22e13}
+.battle .bt-party button{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;background:transparent;gap:3px;font-size:12px}
+.bt-party button>img,.bt-party .bt-track{width:min(18vw,8.8vh,84px)}
+.bt-party button>img{display:block;border-radius:50%;aspect-ratio:1;border:2px solid #d9ae63;background:#193831;object-fit:cover;object-position:50% 12%}
+.bt-party button:disabled>img{filter:grayscale(1);border-style:dashed}
+.bt-party button.bt-lead>img{border-color:var(--mint)}
+.bt-party button.bt-picked>img{outline:3px solid var(--mint);outline-offset:1px}
+.bt-party button.bt-casting>img{filter:brightness(1.2) drop-shadow(0 0 5px #ffb32e);outline:2px solid #fff0a1;outline-offset:1px}
+.bt-party button.critical>img{box-shadow:0 0 10px 3px #c22e13}
 .bt-party .bt-track{background:#d5c6a4;height:5px}
 .bt-party .bt-track i,.bt-ready{background:var(--mint)}
 .bt-party .bt-exp{height:3px}
 .bt-exp i{background:#cd8b29!important}
 .bt-exp.maxed i{background:linear-gradient(90deg,#e0a52e,#f6d77a)!important}
 .bt-lv{font-size:.86em;font-weight:700;color:#a8621e;white-space:nowrap}
-.bt-dots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
-.bt-dots i{display:grid;place-items:center;aspect-ratio:1;border-radius:5px;background:#ece3cd;border:1px solid #cdbea1;color:#85735a;overflow:hidden;font-style:normal}
+.bt-dots{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.bt-dots i{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:5px;background:#ece3cd;border:1px solid #cdbea1;color:#85735a;overflow:hidden;font-style:normal}
 .bt-dots i svg{width:78%;height:78%;display:block;fill:currentColor}
 .bt-dots i b{font-size:clamp(8px,2.3vw,11px);font-weight:700;line-height:1}
-.bt-dots .bt-ready{background:var(--mint);color:#fff9ea;border-color:#175646}
-.bt-dots .bt-wait{background:conic-gradient(#c89543 var(--fill),#ece3cd 0);color:#4b3d28;border-color:#bda66e}
+.bt-dots .bt-ready{background:var(--mint);color:#fff9ea;border-color:#dfac4c;animation:skDotReady 2.4s ease-in-out infinite}
+.bt-dots .bt-wait{color:#4b3d28;border-color:#bda66e}
+.bt-dots .bt-wait::after{content:'';position:absolute;inset:0;background:conic-gradient(transparent var(--fill),#17120f99 0);pointer-events:none}
+.bt-dots .bt-spent{filter:grayscale(1);opacity:.6}
+.bt-dots .bt-fired{animation:skDotFire .32s ease-out 1}
+.bt-dots .bt-fired::before{content:'';position:absolute;inset:0;z-index:1;background:radial-gradient(#fff,#ffdf78);opacity:0;pointer-events:none;animation:skDotFlash .32s ease-out 1}
+@keyframes skDotReady{50%{border-color:#ffe59b;box-shadow:0 0 3px 1px #e4ae4973}}
+@keyframes skDotFire{30%{transform:translateY(-2px) scale(1.09);border-color:#fff9cf;box-shadow:0 0 7px 2px #ffbd32;filter:none;opacity:1}}
+@keyframes skDotFlash{20%{opacity:.9}}
 .bt-party button:disabled .bt-dots{opacity:.6}
 .bt-skills{margin:5px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
 .battle .bt-skills button.has-ico{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 1px;font-size:clamp(9px,2.5vw,11px);line-height:1;letter-spacing:0}
@@ -75,10 +82,10 @@
 .sk3d-fb-on .sk3d-fb{display:grid}
 .sk3d-fb-on .sk3d-wall{display:none}
 @keyframes skSweep{0%,62%{transform:translateX(-140%) skewX(-16deg)}100%{transform:translateX(280%) skewX(-16deg)}}
-.bt-dots .sk3d{--sk:15px;width:78%;height:78%}
+.bt-dots .sk3d{--sk:26px;width:100%;height:100%}
 .bt-skills .sk3d{--sk:20px}
 .bt-skills button.has-sk .btn-ico{display:none}
-@media(prefers-reduced-motion:reduce){.sk3d-gloss::after{animation:none;opacity:0}.sk3d-face{transform:none;transition:none}}
+@media(prefers-reduced-motion:reduce){.sk3d-gloss::after{animation:none;opacity:0}.sk3d-face{transform:none;transition:none}.bt-dots .bt-ready,.bt-dots .bt-fired,.bt-dots .bt-fired::before{animation:none}.bt-dots .bt-fired{border-color:#fff1ad;box-shadow:0 0 0 1px #dfac4c}}
 /* 减字 P2：重击倒计时进度环 */
 .bt-notice.bt-warn{position:relative;overflow:hidden}
 .bt-notice.bt-warn::after{content:'';position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#fff4dc,#ffd27a);transform-origin:left;animation:warnDrain 6s linear forwards;pointer-events:none}
@@ -89,9 +96,9 @@
 /* --skfill 必须 inherits:true：冷却遮罩落在 .bt-sk-ico::after（前景层，压住不透明白底图），
    注册属性 inherits:false 时伪元素只能拿到 initial-value（实测 0deg），遮罩会失效。 */
 @property --skfill{syntax:"<angle>";inherits:true;initial-value:0deg}
-.battle .bt-skills{--sk-paper:#f4ecd9;--sk-ink:#2b1d16;--sk-seal:#b23a2a;--sk-gold:#b98a3c;--sk-cyan:#4c6b66;--sk-ochre:#8a5a33;--sk-tile:clamp(30px,5.4vh,42px)}
+.battle .bt-skills{--sk-paper:#f4ecd9;--sk-ink:#2b1d16;--sk-seal:#b23a2a;--sk-gold:#b98a3c;--sk-cyan:#4c6b66;--sk-ochre:#8a5a33;--sk-tile:clamp(40px,6.5vh,54px)}
 /* 槽位高度 = 令牌 + 2px 间距 + 槽位名（line-height 1.35 ≈ 13.2px）+ 4px 内边距 + 4px 描边 */
-.battle .bt-skills button{height:clamp(56px,8.4vh,64px);border-radius:10px;border:2px solid transparent;overflow:visible;position:relative}
+.battle .bt-skills button{height:clamp(66px,9.6vh,80px);border-radius:10px;border:2px solid transparent;overflow:visible;position:relative}
 /* --sk 用 min(…,100%) 兜底并高度驱动宽高比：令牌永远不超出 .bt-sk-ico 实际高度，杜绝与槽位名重叠 */
 .battle .bt-skills .sk3d{--sk:var(--sk-tile);width:auto;height:min(var(--sk),100%);aspect-ratio:1;border-radius:22%}
 .battle .bt-skills button.bt-sk-locked .sk3d{--sk:calc(var(--sk-tile) - 4px)}

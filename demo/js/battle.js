@@ -40,7 +40,7 @@ XY.Battle = (function () {
   // 阵形与战控按钮的 3D 木雕图标（未加载 icons.js 时回退汉字）。
   const FORM_ICO = { 锋矢:'arrow', 雁行:'wing', 龟甲:'shell', 锥形:'cone' };
   const skillSlotNames = ['本命', '战技', '绝技'];
-  // 历史通用图标名，仅供 icon-test 契约与休眠技回退，不再由 mount 输出（技能栏改用 12 枚水墨令符 XY.SkillIcon）。
+  // 历史通用图标名，仅供 icon-test 契约与休眠技回退，不再由 mount 输出（技能栏改用 12 枚 3D 技能图标 XY.SkillIcon）。
   const SKILL_ICO = ['fate', 'fight', 'ult'];
   const uiIco = (name, glyph) => (XY.Icon && XY.Icon.html) ? XY.Icon.html(name, glyph, 'btn-ico') : `<i class="ico3d btn-ico ico3d-fb-on"><b class="ico3d-fb">${gxFb(glyph || '')}</b></i>`;
   function copyStats(saved) {
@@ -754,6 +754,7 @@ XY.Battle = (function () {
         break;
     }
     h.castUntil=s.t+.6;
+    h.castSlot=i;
     h.attackUntil=s.t+.26;
     const light = skill.kind === 'pudu' && s.team.length === 1 && s.id <= 3;
     report(light ? '佛光普照' : skill.name);
@@ -1216,16 +1217,18 @@ XY.Battle = (function () {
       h.skills.forEach((skill,i) => {
         const used = !!(skill && skill.uses && ((h.uses && h.uses[skill.id]) || 0) >= skill.uses);
         const cdLeft = Number(h.cd[i]) || 0;
-        const ready = !!(skill && !used && cdLeft <= 0 && h.lock <= 0 && s.foes.length && !s.delay);
+        const ready = !!(skill && alive(h) && !used && cdLeft <= 0 && h.lock <= 0 && s.foes.length && !s.delay);
         if (h.dots[i]) {
           h.dots[i].classList.toggle('bt-ready',ready);
           h.dots[i].classList.toggle('bt-wait',!!skill && !ready);
+          h.dots[i].classList.toggle('bt-fired',h.castUntil>s.t && h.castSlot===i);
+          h.dots[i].classList.toggle('bt-spent',used);
           if (skill && !ready) h.dots[i].style.setProperty('--fill',used?'0deg':`${360*(1-cdLeft/(Number(skill.cd)||1))}deg`);
         }
         if (h === selected) {
           const b = $('.bt-skills').children[i];
           if (!b) return;
-          // 水墨令符图标：仅当本命/战技/绝技对应的图标 id 变化时重写 innerHTML（rAF 每帧 render，dataset.sk 守卫防 DOM churn）。
+          // 3D 技能图标：仅当本命/战技/绝技对应的图标 id 变化时重写 innerHTML（rAF 每帧 render，dataset.sk 守卫防 DOM churn）。
           const sk = (XY.SkillIcon && XY.SkillIcon.iconId) ? (XY.SkillIcon.iconId(skill) || '-') : '-';
           if (b.dataset.sk !== sk) {
             b.dataset.sk = sk;

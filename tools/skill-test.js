@@ -218,8 +218,15 @@ assert.ok(!fs.existsSync(path.join(ROOT, 'demo/js/skills.js')), 'demo/js/skills.
 for (const token of ['.bt-sk-ready{', '.bt-sk-cool{', '.bt-sk-used{', '.bt-sk-locked{', 'conic-gradient(', '--skfill', '@property --skfill{']) {
   assert.ok(battleCss.includes(token), 'battle.css 缺少技能栏四态契约令牌 ' + token);
 }
-assert.ok(battleCss.includes('.bt-skills button{height:clamp(56px,8.4vh,64px)'), 'battle.css 技能槽高度应为 clamp(56px,8.4vh,64px)');
-assert.ok(/\.bt-skills\{[^}]*--sk-tile:clamp\(30px,5\.4vh,42px\)/.test(battleCss), 'battle.css 令牌 --sk-tile 应由 vh 驱动');
+assert.ok(battleCss.includes('.bt-skills button{height:clamp(66px,9.6vh,80px)'), 'battle.css 技能槽高度应为 clamp(66px,9.6vh,80px)');
+assert.match(battleCss, /\.bt-skills\{[^}]*--sk-tile:clamp\(40px,6\.5vh,54px\)/, '展开图标应随视口高度在 40~54px 间缩放');
+assert.match(battleCss, /\.bt-dots \.sk3d\{--sk:26px;width:100%;height:100%/, '三槽小图标应铺满格子');
+assert.doesNotMatch(battleCss, /\.bt-party\b[^{}>,\n]*\simg\s*[,\{]/, '头像规则不应匹配嵌套的 .sk3d-face');
+assert.match(battleCss, /\.bt-dots \.bt-wait::after\{[^}]*conic-gradient\([^}]*var\(--fill\)/, '小格冷却遮罩应在前景使用 --fill');
+assert.match(battleCss, /\.bt-dots \.bt-fired\{[^}]*animation:skDotFire/, '施放小格应有独立动效');
+assert.match(battleSrc, /h\.castSlot\s*=\s*i;/, '施放时记录技能槽索引');
+const fired = battleSrc.match(/h\.dots\[i\]\.classList\.toggle\('bt-fired',([^)]*)\)/);
+assert.deepEqual(fired?.[1].replace(/\s/g, '').split('&&').sort(), ['h.castSlot===i', 'h.castUntil>s.t'], '仅在施放窗口内点亮对应技能槽');
 
 // S8 静态契约 2：battle.js 必须保留 dataset 三键守卫与施放脉冲类名（DOM churn 与四态互斥的前提）。
 // 类名口径：脉冲类为 bt-atk-pulse（h.attackUntil 驱动、挂在 .bt-party button），

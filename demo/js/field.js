@@ -1094,7 +1094,7 @@ XY.Field = (function () {
     foHeal(e,t,size,x,y,r,left,q,a,color) {
       blit('falun',x,y+r*.3,r*(1.3+q*.9),r*(.52+q*.36),.75*a,t*.6,color);
       blit('seal',x,y+r*.3,r*(1.5+q),r*(.6+q*.4),.35*a,-t*1.2,color);
-      blit('foHead',x,y-r*(.22+q*.72),r*1.35,r*1.35,a,0,color);
+      blit('lotus',x,y-r*(.22+q*.72),r*1.35,r*1.35,a,0,color);
       blit('fo',x,y-r*(.92+q*.52),r*1.12,r*1.12,a,0,0xfff3c4);
       for(let i=0;i<6;i++) {
         const ang=i*TAU/6+t*.5;
@@ -1104,7 +1104,7 @@ XY.Field = (function () {
     foGuard(e,t,size,x,y,r,left,q,a,color) {
       blit('seal',x,y+r*.28,r*(1.4+q*1.1),r*(.56+q*.44),.5*a,t*1.8,color);
       blit('falun',x,y+r*.28,r*(1+q*.9),r*(.4+q*.36),.9*a,-t*1.4,color);
-      blit('foHead',x,y-r*(.15+q*.55),r*1.25,r*1.25,a,0,color);
+      blit('lotus',x,y-r*(.15+q*.55),r*1.25,r*1.25,a,0,color);
       blit('fo',x,y-r*(.98+q*.5),r,r,a,0,0xfff3c4);
       for(let i=0;i<8;i++) {
         const ang=i*TAU/8+t*.6, d=r*(.85+q*.25);
@@ -1113,7 +1113,7 @@ XY.Field = (function () {
     },
     foBoost(e,t,size,x,y,r,left,q,a,color) {
       blit('falun',x,y+r*.25,r*(1.25+q*.85),r*(.5+q*.34),.6*a,t*2.2,color);
-      blit('foHead',x,y+r*.12,r*.95,r*.95,a*.9,0,color);
+      blit('lotus',x,y+r*.12,r*.95,r*.95,a*.9,0,color);
       blit('fo',x,y-r*(.34+q*.56),r*1.5,r*1.5,a,(q-.5)*.28,0xfff1b0);
       for(let i=0;i<10;i++) {
         const k=(i/10+q*.9)%1;
@@ -1123,7 +1123,7 @@ XY.Field = (function () {
     foRevive(e,t,size,x,y,r,left,q,a,color) {
       blit('seal',x,y+r*.3,r*(1.4+q),r*(.56+q*.4),.45*a,t*1.5,0xfff0c0);
       blit('falun',x,y+r*.3,r*(1.15+q*.8),r*(.48+q*.34),.9*a,t*1.2,0xfff0c0);
-      blit('foHead',x,y-r*(.2+q*.65),r*1.45,r*1.45,a,0,0xfff4cf);
+      blit('lotus',x,y-r*(.2+q*.65),r*1.45,r*1.45,a,0,0xfff4cf);
       blit('fo',x,y-r*(1+q*.48),r*1.28,r*1.28,a,0,0xfff7d8);
       for(let i=0;i<10;i++) {
         const ang=i*TAU/10+t*.7;
@@ -1134,7 +1134,7 @@ XY.Field = (function () {
       blit('seal',x,y+r*.24,r*(1.5+q*.9),r*(.6+q*.36),.45*a,t*1.6,color);
       blit('falun',x,y+r*.24,r*(1.05+q*.95),r*(.42+q*.38),.95*a,t*1.8,color);
       blit('falun',x,y-r*.05,r*(.85+q*.7),r*(.85+q*.7),.5*a,-t*2.2,0xfff3c4);
-      blit('foHead',x,y-r*(.08+q*.45),r*1.25,r*1.25,a,0,0xfff4c8);
+      blit('lotus',x,y-r*(.08+q*.45),r*1.25,r*1.25,a,0,0xfff4c8);
       blit('fo',x,y-r*(.94+q*.46),r*1.35,r*1.35,a,0,0xfff8dd);
       for(let i=0;i<8;i++) {
         const ang=i*TAU/8+t*.55;
@@ -1206,7 +1206,6 @@ XY.Field = (function () {
       const dir=e.dir>0?1:-1;
       if (!e.hit) {
         blit('huoyan',x,y-r*.05,r*(1.1+q*.5),r*(.95+q*.4),a*.95,t*2,0xffd76a);
-        blit(figure('wukong') || 'wukong2',x-dir*r*.35,y,r,r,a*.6,dir*.15,0xffdf81);
         blit('jindou',x-dir*r*.2,y+r*.4,r*.9,r*.5,a*.6,0);
         for(let i=0;i<6;i++) {
           const ang=i*TAU/6+t*2, d=r*(.45+q*.7);
@@ -1336,7 +1335,6 @@ XY.Field = (function () {
     mingBurst(e,t,size,x,y,r,left,q,a,color) {
       blit('seal',x,y+r*.26,r*(1.5+q*.7),r*(.6+q*.28),.5*a,t*1.6,color);
       blit('mingFlame',x,y-r*.05,r*(1.15+q*.45),r*(1.15+q*.45),.9*a,t*1.2,0xffd166);
-      blit('mingwang',x,y-r*(.1+q*.15),r*(1.15+q*.25),r*(1.35+q*.28),a,0,0xffe9a0);
       blit('bell',x,y-r*.15,r*(1+q*.95),r*(1+q*.95),.7*a,0,0xffe8a0);
       blit('glyphDing',x,y-r*(1.65-q*.95),r*1.05,r*1.05,a,0,0xfff6d0);
       for(let i=0;i<12;i++) {
@@ -1424,7 +1422,7 @@ XY.Field = (function () {
     const t=s.t, size=Math.min(width*.207,height*.154,127), units=[];
     function place(u,i,ally) {
       if (!(u.hp>0)) return;
-      const anchor=ally && s.lead && s.ringC ? s.ringC : u;
+      const anchor=ally && s.ringC ? s.ringC : u;
       const x=screenX(anchor.x), y=screenY(anchor.y);
       const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
       const copy=!ally && s.copies;
@@ -1446,8 +1444,8 @@ XY.Field = (function () {
       units.push({u,ally,seq,rawKind,figurine,modelScale,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
         cx:gx+swing,cy:gy-d*lift});
     }
-    if (s.lead) place(s.lead,s.team.indexOf(s.lead),true);
-    else s.team.forEach((u,i)=>place(u,i,true));
+    const lead=s.lead?.hp>0 ? s.lead : s.team.find(u=>u.hp>0);
+    if (lead) place(lead,s.team.indexOf(lead),true);
     s.foes.forEach((u,i)=>place(u,i,false));
     planVisuals(units, s);
     if (mode3d && window.XY && XY.Field3D && typeof XY.Field3D.plan === 'function' && XY.Field3D.plan(units,s)) {
@@ -1467,7 +1465,7 @@ XY.Field = (function () {
     }
     updateOrbits(s,t);
     runnerView=null;
-    if (s.lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth) drawRunner(s,t);
+    if (lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth) drawRunner(s,t);
     else ringLayer(s,t,width,height);
     const foeBlades=(wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
     units.sort((a,b)=>{
@@ -1502,13 +1500,6 @@ XY.Field = (function () {
         if(fade>0) {
           blit('seal',px,foot,d*1.45,d*.58,.5*fade,t*1.5,0xffd166);
           blit('mingFlame',px,p.cy-d*.02,d*(1.05+.04*Math.sin(t*4)),d*(1.05+.04*Math.sin(t*4)),.75*fade,t*1.2,0xffd166);
-          blit('mingwang',px,p.cy-d*.04,d,d*1.18,.82*fade,0,0xffe9a0);
-          for(const q of units) {
-            if(!q.ally || q===p || !(q.u.hp>0)) continue;
-            const dx=q.x-px,dy=q.foot-foot;
-            blit('bar',px+dx/2,foot+dy/2,Math.hypot(dx,dy),2.2,.3*fade,Math.atan2(dy,dx),0xffd166);
-            blit('seal',q.x,q.foot,q.d*.85,q.d*.34,.4*fade,t*1.2,0xffd166);
-          }
         }
       }
     }
@@ -1524,11 +1515,6 @@ XY.Field = (function () {
       const pose=attack?2:wave>0?1:0;
       if(ally && kind==='wukong' && u.combo>0) {
         blit('huoyan',p.x,p.foot,d*1.05,d*.5,.75+.1*Math.sin(t*8),0,0xffd166);
-        if(!mode3d || p.figurine) {
-          const ghost=p.figurine || 'wukong2';
-          blit(ghost,cx-dir*d*.3,cy,d*.82,d*.82,.42,-dir*.12,0xffd27a);
-          for(const side of [-1,1]) blit(ghost,cx+d*.26,cy+side*d*(.4+.13*wave),d*.85,d*.85,.58,side*.18,0xffd27a);
-        }
       }
       if(p.figurine) {
         // 造型人物：侧宽/贴地起伏/前倾都按行走相位走，3D 下由 Field3D 以同一组参数做 billboard。

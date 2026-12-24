@@ -80,12 +80,9 @@ SLOT_TITLES = ("本命", "战技", "绝技")
 # s.delay（波次间隙 / 战场无敌，battle.js:791 每波必现 1.6s）在 DOM 上的唯一同帧可观测面。
 DELAY_NOTICES = ("整装出发", "功成")
 SKILL_STATE_CLASSES = ("ready", "cool", "used", "locked")
-# 槽位高度契约 clamp(56px,8.4vh,64px)：390×844 命中上限 64，390×640 命中下限 56。
-SKILL_BAR_HEIGHT = {844: 64.0, 640: 56.0}
-# 架构 §6.B-7 原写「.bt-dots .sk3d computed width == 15px」，实测该宽度由视口 clamp 驱动
-# （390×844 → 15.64px、390×640 → 12.03px，属既有 .bt-dots 尺寸行为，非 S2 引入），
-# 精确等值会写死成红断言 → QA 侧改为带容差的小尺寸守门带：只要没被 --sk-tile 连带放大即通过。
-DOTS_TILE_RANGE = (11.0, 17.0)
+# 展开槽高度由 clamp(66px,9.6vh,80px) 决定；390 宽下小格铺满三列，不随头像高度缩小。
+SKILL_BAR_HEIGHT = {844: 80.0, 640: 66.0}
+DOTS_TILE_RANGE = (24.0, 27.0)
 
 # 单次同步求值：四态类名、dataset 三键、computed style 指纹、图标与兜底状态一次取回，
 # 避免多次 evaluate 之间 rAF 推进导致「读到的是两个帧的状态」。
@@ -227,6 +224,18 @@ _CAST_PULSE_ON_JS = r"""() => {
   const party = document.querySelector('.bt-party');
   if (!party) return false;
   const rec = { on: 0, off: 0, peak: 0, last: 0, prev: 0, ticks: 0 };
+  // 在战斗 click 处理器之后同步读取 render 结果，避免 ×3 速下错过施放窗口。
+  document.getElementById('screen').addEventListener('click', event => {
+    if (!event.target.closest('.bt-skills [data-do="skill"][data-id="0"]')) return;
+    const ganlu = party.querySelector('[data-id="tang"] .bt-dots i:first-child');
+    const fired = party.querySelectorAll('.bt-dots i.bt-fired');
+    const after = getComputedStyle(ganlu, '::after');
+    rec.onlyGanlu = fired.length === 1 && fired[0] === ganlu;
+    rec.waitMask = ganlu.classList.contains('bt-wait') && after.content !== 'none' &&
+      after.backgroundImage.startsWith('conic-gradient(');
+    const face = getComputedStyle(ganlu.querySelector('.sk3d-face'));
+    rec.faceClean = face.filter === 'none' && face.outlineStyle === 'none';
+  }, { once: true });
   const cnt = () => document.querySelectorAll('.bt-party button.bt-atk-pulse').length;
   const tick = () => { const n = cnt(); rec.ticks++; if (n > rec.prev) rec.on++; if (n === 0 && rec.prev > 0) rec.off++;
     if (n > rec.peak) rec.peak = n; rec.last = n; rec.prev = n; };
@@ -449,7 +458,12 @@ _LAYOUT_JS = r"""() => {
 
 _DOTS_JS = r"""() => { const els = Array.from(document.querySelectorAll('.bt-party .bt-dots .sk3d'));
   return { n: els.length,
-    w: els.map(e => +e.getBoundingClientRect().width.toFixed(2)),
+    sizes: els.map(e => { const c = getComputedStyle(e); return [parseFloat(c.width), parseFloat(c.height)]; }),
+    facesFit: els.every(e => { const f = e.querySelector('.sk3d-face');
+      if (!f) return false;
+      const c = getComputedStyle(f);
+      return f.offsetWidth === e.clientWidth && f.offsetHeight === e.clientHeight &&
+        c.borderRadius === '26%' && c.borderTopWidth === '0px' && c.outlineStyle === 'none'; }),
     sk: Array.from(new Set(els.map(e => getComputedStyle(e).getPropertyValue('--sk')))),
     srcs: els.map(e => { const f = e.querySelector('.sk3d-face'); return f ? f.getAttribute('src') : ''; }),
     ok: els.every(e => { const f = e.querySelector('.sk3d-face'); return !!f && f.complete && f.naturalWidth > 0; }) }; }"""
@@ -626,22 +640,22 @@ def _assert_bar_fit(h, tag, want_h):
     lay = h.js(_FIT_JS)
     h.expect(lay["sw"] <= lay["cw"], "%s 技能栏不产生横向溢出（scroll %r ≤ client %r）" % (tag, lay["sw"], lay["cw"]))
     h.expect_eq(len(lay["rows"]), 3, "%s 技能栏恒三槽" % tag)
-    h.expect(all(abs(r["h"] - want_h) <= 0.5 for r in lay["rows"]), "%s 槽位高度 == %s（clamp(56px,8.4vh,64px)，实测 %r）" % (tag, want_h, [r["h"] for r in lay["rows"]]))
+    h.expect(all(abs(r["h"] - want_h) <= 0.5 for r in lay["rows"]), "%s 槽位高度 == %s（clamp(66px,9.6vh,80px)，实测 %r）" % (tag, want_h, [r["h"] for r in lay["rows"]]))
     h.expect(all(r["slack"] >= 0 for r in lay["rows"]), "%s .btn-tx 未被裁切（tx.bottom ≤ 内容盒底，实测 %r）" % (tag, [r["slack"] for r in lay["rows"]]))
     h.expect(all(r["gap"] >= 0 for r in lay["rows"]), "%s 图标不压槽位名（tx.top ≥ face.bottom，实测 %r）" % (tag, [r["gap"] for r in lay["rows"]]))
     h.expect(all(r["txH"] >= 11 for r in lay["rows"]), "%s 槽位名行高可读（line-height:1.35，实测 %r）" % (tag, [r["txH"] for r in lay["rows"]]))
 
 
 def _assert_dots_tile(h, ids, tag):
-    """§6.B-7（QA 口径修正）：12 枚槽位点仍是水墨令符、令牌 --sk:15px，
-    渲染宽度只要求落在容差带内（视口 clamp 决定，不被 --sk-tile 连带放大）。"""
+    """取布局尺寸，排除头像攻击脉冲与牌面透视变换对包围盒的影响。"""
     dots = h.js(_DOTS_JS)
     h.expect_eq(dots["n"], 12, "%s 护法圈三槽点位共 12 枚令符图标" % tag)
     h.expect_eq(sorted(dots["srcs"]), sorted("assets/skills/%s.webp" % i for i in ids), "%s 12 枚槽位点图标 == XY.SkillIcon.IDS 全集" % tag)
     h.expect_eq(dots["ok"], True, "%s 槽位点 webp 均已加载" % tag)
-    h.expect_eq(dots["sk"], ["15px"], "%s .bt-dots .sk3d 令牌仍为 --sk:15px" % tag)
+    h.expect_eq(dots["sk"], ["26px"], "%s .bt-dots .sk3d 令牌为 --sk:26px" % tag)
+    h.expect_eq(dots["facesFit"], True, "%s .sk3d-face 铺满图标，不受头像尺寸、圆边框及选中描边影响" % tag)
     lo, hi = DOTS_TILE_RANGE
-    h.expect(all(lo <= w <= hi for w in dots["w"]), "%s .bt-dots .sk3d 宽度在 %s~%s 容差带内（实测 %r）" % (tag, lo, hi, dots["w"]))
+    h.expect(all(lo <= n <= hi for size in dots["sizes"] for n in size), "%s .bt-dots .sk3d 宽高在 %s~%s 容差带内（实测 %r）" % (tag, lo, hi, dots["sizes"]))
 
 
 def _assert_static_skills(h, rec, ms, tag):
@@ -1193,6 +1207,10 @@ def battle_controls(h):
         label="bt-atk-pulse 施放脉冲会消退（不常驻）",
     )
     cast = _cast_pulse_off(h)
+    h.expect(cast and cast.get("onlyGanlu"), "手动甘露仅点亮唐僧本命小格 .bt-fired（采样 %r）" % (cast,))
+    h.expect(cast and cast.get("waitMask"), "甘露冷却小格 .bt-wait::after 生成前景 conic-gradient 遮罩")
+    h.expect(cast and cast.get("faceClean"), "甘露 .sk3d-face 不受施法头像滤镜及描边影响")
+    h.wait_js("() => !document.querySelector('.bt-dots i.bt-fired')", timeout=3000, label="甘露施放窗口结束后小格熄灭")
     h.expect(cast is not None and cast["peak"] >= 1, "施放瞬间 bt-atk-pulse 至少挂在 1 张护法卡（采样 %r）" % (cast,))
     h.expect(cast is not None and cast["off"] >= 1, "bt-atk-pulse 随后被摘除（采样 %r）" % (cast,))
     h.expect(cast is not None and cast["ticks"] >= 5, "bt-atk-pulse 观察器实际采样帧数 ≥ 5（非空转，快照 %r）" % (cast,))

@@ -207,7 +207,7 @@ class FakePath2D {
   moveTo() {} lineTo() {} closePath() {} arc() {} ellipse() {} rect() {}
   bezierCurveTo() {} quadraticCurveTo() {}
 }
-function makeSandbox(withArmory) {
+function makeSandbox(withArmory, renderSrc = fieldSrc) {
   const R = makeRes();
   const canvases = [];
   const sandbox = {
@@ -221,7 +221,7 @@ function makeSandbox(withArmory) {
   vm.runInContext(glyphsSrc, ctx, { filename: 'demo/js/glyphs.js' });
   if (withArmory) vm.runInContext(armorySrc, ctx, { filename: 'demo/js/armory.js' });
   vm.runInContext(field3dSrc, ctx, { filename: 'demo/js/field3d.js' });
-  vm.runInContext(fieldSrc, ctx, { filename: 'demo/js/field.js' });
+  vm.runInContext(renderSrc, ctx, { filename: 'demo/js/field.js' });
   return { ctx, R, canvases };
 }
 // 纯数据沙盒：不给 document/window/Path2D/performance，验证 armory.js 顶层零 DOM 依赖
@@ -803,7 +803,9 @@ test('T7', '上限 / 懒图集 / 热路径', () => {
   assert.equal(mainCount(), heavyMains, '同 scene 重画 blitW 次数应一致');
 
   // ── A8 over-budget 夹具（新沙盒隔离 bladeFx 态）：blits 恰 58 / 同帧重画仍 58 / PERF_CEIL ──
-  const S3 = makeSandbox(true);
+  // 只给刀轨压力测试提供满编挂点，角色绘制仍走单人路径。
+  const S3 = makeSandbox(true, fieldSrc.replace('heroBlades(s,units,t);',
+    'heroBlades(s,s.team.map(u=>({ally:true,u,d:size*.5,cx:screenX(u.x),cy:screenY(u.y)})),t);'));
   S3.ctx.XY.BALANCE = { ring: { tick: .5 } };
   S3.ctx.XY.State = { expInfo: () => ({ level: 80 }) };
   const F3 = S3.ctx.XY.Field;

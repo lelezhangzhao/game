@@ -29,15 +29,7 @@ PAD = 10          # 画布四周留白（px）
 LEGACY_Q = 86
 SMALL_Q = 80
 
-# 技能十式：在用 12 枚（IDS12），构建时优先取 ink/ 子目录水墨 PNG 满幅输出；
-# 休眠 28 枚精绘后可回补进 SKILL 走旧 tile 路径（见 SKILL_DORMANT），但回补不是无前提动作：
-#   1) 只回补名单而不补 ink/ 母版时，`--skills` 会向 demo/assets/skills/ 一次写 40 枚，
-#      且新 28 枚落到 SKILL_SIZE=128、旧 12 枚仍是 SKILL_INK_SIZE=192 → 混尺寸目录（12@192 + 28@128）。
-#   2) 40 枚直接打破 tools/skill-test.js 的「demo/assets/skills 恰 12 枚 .webp」与文件名集合==IDS 断言，
-#      并连带 tools/icon-test.js 的资源清单与总体积预算（<384KB）。
-#      旧 tile 路径的裁切/品质口径（128/q78/crop .84）也与水墨 192/q78/crop 1.0 不一致。
-#   3) 回补必须同一次改动内同步：28 枚 ink/ 水墨母版（保持单一尺寸）、demo/js/skill-icons.js 的 SI.IDS
-#      与绘制映射、skill-test.js 的 IDS12/枚数断言、icon-test.js 清单与体积预算、相关 wiki 台账。
+# 仅输出在用 12 枚；默认主题沿用存档键 ink，使用顶层 3D WebP 母版。
 SKILL = [
     'chongxiao', 'dasheng', 'ganlu', 'hengsao', 'hushen', 'jiuchi',
     'jindou', 'juanlian', 'liusha', 'pudu', 'tianpeng', 'xingyu'
@@ -56,20 +48,18 @@ SKILL_DORMANT = [
 SKILL_SIZE = 128
 SKILL_Q = 78
 SKILL_PAD = 6
-# 水墨令符子目录与参数（A 套基线：192/q78/满幅；ink 产物字节必须恒等，故 tile/save 参数不得改动）
-SKILL_INK_SUBDIR = 'ink'
 SKILL_INK_SIZE = 192
 SKILL_INK_Q = 78
 SKILL_INK_CROP = 1.0
 # 三主题构建表（run 20261223-1925-skill-theme-assets · 架构 §2-F）
-#   - ink：A 水墨令符，保持 192/q78/crop=1.0 且 ladder=[] 永不降级；输出 demo/assets/skills（字节恒等）。
+#   - ink：沿用原版 3D 构图，居中取 84%，从母版直接输出 192px。
 #   - dunhuang：B 敦煌金身，与 ink 同基线；ladder 用于单枚 >= 20000 B 时逐级降级（192/78 → 176/76 → 128/78）。
 #   - glaze：C 琉璃珐琅，深底大面积渐变风险最高；同 ladder 阶梯。
-# 每主题读取 app/assets/skills-src/{sub}/{name}.png → tile(size,crop) → save(quality=q,method=6)。
+# 敦煌与琉璃读取各自子目录的 PNG 母版。
 # 单枚预算 20000 B、每套 12 枚合计 204800 B（对齐 tools/skill-test.js 现有 A 套阈值口径）。
 THEMES = {
-    'ink':      dict(sub='ink',      out='demo/assets/skills',
-                     size=SKILL_INK_SIZE, q=SKILL_INK_Q, crop=SKILL_INK_CROP,
+    'ink':      dict(sub='', out='demo/assets/skills',
+                     size=SKILL_INK_SIZE, q=SKILL_INK_Q, crop=0.84,
                      ladder=[]),
     'dunhuang': dict(sub='dunhuang', out='demo/assets/skills-dunhuang',
                      size=SKILL_INK_SIZE, q=SKILL_INK_Q, crop=SKILL_INK_CROP,
@@ -143,7 +133,7 @@ def tile(img, size=SKILL_SIZE, crop=0.84):
 
 
 def build_skills(root, only=None):
-    """按 THEMES 遍历三主题；ink 分支调用完全相同的 tile()/save() 参数保证产物字节恒等；
+    """按 THEMES 的母版与裁切参数构建三主题；
     单枚 >= SKILL_BUDGET_SINGLE 且主题带 ladder 时逐级降级重建；SKILL_BUDGET_SUM 为每套硬预算。
     ladder 耗尽仍超线（或 ink 意外超线）→ 只打印告警，由调用方决定退路（架构 §10）；不改 A 套阈值。"""
     for key, t in THEMES.items():
@@ -156,17 +146,16 @@ def build_skills(root, only=None):
         maxb = 0
         warn = []
         for name in SKILL:
-            png = src_dir / f'{name}.png'
-            if not png.exists():
-                raise SystemExit(f'[{key}] 缺少母版：{png}')
+            src = src_dir / (f'{name}.webp' if key == 'ink' else f'{name}.png')
+            if not src.exists():
+                raise SystemExit(f'[{key}] 缺少母版：{src}')
             dst = out_dir / f'{name}.webp'
-            # 首次：与旧 --skills/ink 分支等价的 tile+save 调用（同 size、同 crop、同 q、同 method=6）
-            tile(Image.open(png), t['size'], crop=t['crop']).save(
+            tile(Image.open(src), t['size'], crop=t['crop']).save(
                 dst, 'WEBP', quality=t['q'], method=6)
             b = dst.stat().st_size
             if b >= SKILL_BUDGET_SINGLE:
                 for (sz, q, cr) in t['ladder']:
-                    tile(Image.open(png), sz, crop=cr).save(
+                    tile(Image.open(src), sz, crop=cr).save(
                         dst, 'WEBP', quality=q, method=6)
                     b = dst.stat().st_size
                     print(f'[{key}] {name}: ladder -> {sz}/{q}/{cr} => {b} B')
