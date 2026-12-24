@@ -252,8 +252,10 @@ XY.Battle = (function () {
     }
     return [cx+dx+s.offsetX, cy+dy/ringAspect()+s.offsetY];
   }
+  const isVanguard = kind => s.wave === 1 && kind === 'normal';
   function makeFoe(kind,x,y,hp,extra) {
-    const cfg = XY.BATTLE_FOES[kind], max = Math.max(1,Math.round(hp*cfg.hp));
+    const cfg = XY.BATTLE_FOES[kind];
+    const max = Math.max(1,Math.round(hp*cfg.hp*(isVanguard(kind) ? 1.2 : 1)));
     return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
       touchSfx:false, touchSfxAt:-9,
       next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), target:null, hitAt:-9, seq:++s.seq, ...extra };
@@ -1003,7 +1005,7 @@ XY.Battle = (function () {
         e.next=s.t+1.6; e.attackUntil=s.t+.3;
         // 前三难敌人稀疏；后续重点加强巡山小妖，避免特殊兵种叠加秒杀。
         const coef = s.id<=3 ? .30 : e.kind==='normal' ? .10 : .07;
-        hurt(unit,s.damage*cfg.atk*coef,false,false,e);
+        hurt(unit,s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1),false,false,e);
         if(e.kind==='hexer')unit.healCutUntil=s.t+3;
         if(e.kind==='breaker'){unit.barrier=0;unit.barrierUntil=0;}
       }

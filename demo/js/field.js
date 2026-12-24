@@ -719,17 +719,17 @@ XY.Field = (function () {
     const angle=orbits.get(s).angle;
     c.save();
     c.translate(x,y);
+    c.save();
     c.rotate(angle);
     // 刀尖位于原图半径的 96%，对齐实际碰撞边界。
     const half=radius/.96;
     c.drawImage(wheel,spiked?768:0,0,768,768,-half,-half,half*2,half*2);
-    c.rotate(-angle);
+    c.restore();
     castLayer(c,s,t,radius,angle);
     const size=Math.min(width*.18,radius,112);
-    const h=size*(frame || bladeReduced ? 1 : 1+.018*Math.sin(t*4));
     c.fillStyle='rgba(28,16,30,.35)';
     c.beginPath(); c.ellipse(0,size*.39,size*.19,size*.045,0,0,TAU); c.fill();
-    c.drawImage(runner,frame*160,s.runDir*160,160,160,-size/2,size*.4-h*.9,size,h);
+    c.drawImage(runner,frame*160,s.runDir*160,160,160,-size/2,-size/2,size,size);
     c.restore();
     runnerView={dir:s.runDir,frame,spiked};
     bladeHeroInfo=idleHeroes();
