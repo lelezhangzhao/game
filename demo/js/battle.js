@@ -1003,9 +1003,12 @@ XY.Battle = (function () {
         e.x+=(goal.x-e.x)*k;e.y+=(goal.y-e.y)*k;
       }else if(touch && e.kind!=='boss' && e.kind!=='scroll' && s.t>=e.next){
         e.next=s.t+1.6; e.attackUntil=s.t+.3;
-        // 前三难敌人稀疏；后续重点加强巡山小妖，避免特殊兵种叠加秒杀。
         const coef = s.id<=3 ? .30 : e.kind==='normal' ? .10 : .07;
-        hurt(unit,s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1),false,false,e);
+        const hit = s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1);
+        // 首卷小怪对高血量主角猛攻，随着血量下降收回加伤，避免围攻秒杀。
+        const press = s.id<=9 && s.wave<3 && unit.id==='tang';
+        const extra = press ? Math.min(hit*9, Math.max(0,unit.hp-unit.max*.85)) : 0;
+        hurt(unit,hit+extra,false,false,e);
         if(e.kind==='hexer')unit.healCutUntil=s.t+3;
         if(e.kind==='breaker'){unit.barrier=0;unit.barrierUntil=0;}
       }
