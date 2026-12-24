@@ -1,6 +1,6 @@
 ---
 name: push-after-changes
-description: 在本项目每次完成代码、配置、资源、文档或技能修改后，验证改动、提交并推送当前功能临时分支；并按 skills/feature-branch-workflow/SKILL.md 在验证通过后 merge 到 master、删除临时分支。只读操作或用户明确要求不推送时不适用。
+description: 在本项目每次完成代码、配置、资源、文档或技能修改后，验证改动、提交并推送当前功能临时分支；并按 skills/feature-branch-workflow/SKILL.md 在验证通过后 merge 到 master、删除临时分支。影响 Android 客户端的改动必须完成 APK 构建、真机覆盖安装和核验，无需用户另行要求。只读操作或用户明确要求不推送时不适用。
 ---
 
 # 修改完成后推送（功能分支流程）
@@ -14,4 +14,10 @@ description: 在本项目每次完成代码、配置、资源、文档或技能�
 3. 用简明的 Conventional Commits 信息提交；执行 `git push -u origin <临时分支>`，核对远端与本地 HEAD 一致。
 4. 验证通过后按 `skills/feature-branch-workflow/SKILL.md` 第 3–4 步 merge 到 `master`（`--ff-only` 优先；若产生 merge commit 则在干净树重跑门禁）并 `git push origin master`，然后删除本地与远端临时分支（`git branch -d <临时分支>`、`git push origin --delete <临时分支>`）并确认无残留。
 5. 不要强推或绕过钩子（pre-commit `--fast`、pre-push `--pre-push-check`）；验证失败、上游不明确或推送受阻时，保留改动并说明原因，不要将本地提交当作已推送，也不得把未验证改动 merge 到 `master`。
-6. 回复中注明分支（临时分支名 + 合并到 `master` 的提交）、短提交号和推送结果。
+6. **真机部署（强制收尾，不等用户提醒）**：凡改动会进入 Android 客户端（包括 `demo/**` 的玩法、界面、资源及 `app/**` 的原生代码、构建配置），或本次生成了 APK，都必须执行以下步骤。仅当用户明确要求不部署，或改动不影响客户端且未生成 APK（如纯文档、技能、测试）时跳过，并说明原因。
+   - 基于最终交付代码在 `app/` 执行 `CI=true npm run build:android`，确认 APK 全量门禁和按钮测试通过。已有同一版本代码的合格产物可复用；合并后客户端内容变化须重新构建、安装和核验。
+   - 手机通过 USB 接在 Windows 时，通过已配置的 SSH 连接 Windows，使用 `%LOCALAPPDATA%\StockAndroidTools\platform-tools\adb.exe` 执行 `devices -l`。不能因 Linux 本机无设备就跳过。确认目标设备、包名、已装版本和本次 APK，保留手机现有功能及存档。
+   - 将 APK 传至设备连接机，执行 `adb -s <序列号> install -r <APK>`，检查 `Success`。禁止卸载、清数据或强制降级；版本或签名冲突时先解决兼容问题。
+   - 用同一设备的 `dumpsys package` 核对 `versionName/versionCode`，用 `pm path` 定位 `base.apk` 并比对本地产物 SHA-256，再执行 `am start -W -n xyz.makefuturable.xiyou/.MainActivity` 确认 `Status: ok`。启动成功不等于已验收具体玩法或画面。
+   - 设备离线、未授权、目标不明确、安装或核验失败时，明确报告阻塞点和未验证项，不得把打包、推送或 Web 发布当作真机部署完成。
+7. 回复中注明分支（临时分支名 + 合并到 `master` 的提交）、短提交号、推送结果及**真机部署状态**（设备、版本、安装结果、摘要比对、启动结果，或阻塞／跳过原因）。
