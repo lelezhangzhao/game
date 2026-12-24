@@ -153,7 +153,7 @@ cloud.js(Storage) ──► state.js ──► meta.js ──► dungeon.js
 
 | 主题 key | 显示名 | 资产目录 | CSS 选择器 |
 |---|---|---|---|
-| `ink` | 立体 3D | `assets/skills/` | 默认（无属性 / `body[data-skill-theme="ink"]`） |
+| `ink` | 立体原版 | `assets/skills/` | 默认（无属性 / `body[data-skill-theme="ink"]`） |
 | `dunhuang` | 敦煌金身 | `assets/skills-dunhuang/` | `body[data-skill-theme="dunhuang"]` |
 | `glaze` | 琉璃珐琅 | `assets/skills-glaze/` | `body[data-skill-theme="glaze"]` |
 

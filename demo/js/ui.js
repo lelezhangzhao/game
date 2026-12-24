@@ -221,7 +221,7 @@ XY.UI = (() => {
     XY.Music?.scene('profile');
     const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
-    const SKIN_THEMES=[['ink','立体 3D'],['dunhuang','敦煌金身'],['glaze','琉璃珐琅']];
+    const SKIN_THEMES=[['ink','立体原版'],['dunhuang','敦煌金身'],['glaze','琉璃珐琅']];
     const themeRow=prefs=>SKIN_THEMES.map(([k,n])=>{const on=prefs.skillTheme===k;return '<button class="sk-theme'+(on?' is-on':'')+'" data-do="theme:'+k+'" aria-pressed="'+on+'"><img class="sk-theme-thumb" src="assets/skills'+(k==='ink'?'':'-'+k)+'/ganlu.webp" alt="" draggable="false">'+XY.Glyph.render(n)+'</button>'}).join('');
     const version = XY.VERSION || '0.4.0';
     const met = XY.Meta ? '<br>' + XY.Glyph.render(`功德 ${m.merit||0}　·　灵蕴 ${m.essence||0}　·　寻宝令 ${m.tickets||0}　·　限定券 ${m.limitedTickets||0}`) : '';
