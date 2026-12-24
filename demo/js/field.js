@@ -34,8 +34,8 @@ XY.Field = (function () {
   // m5（评审）：原 `touchFx` 为只写不读的死 Map（仅 delete/clear），状态已由 bladeFx + sweepTouch 承担 → 整体删除。
   // 圈沿刀轮 / 本命飞刀 / 碰撞反馈（纯表现，只读 battle 态；无 ring 时整族不绘）。
   const BLADE = {
-    tiers:[{min:1,n:4,frame:'bladeMoon',ks:.24},{min:26,n:5,frame:'bladeFang',ks:.26},{min:51,n:6,frame:'bladeCleaver',ks:.28}],
-    sizeMin:16, sizeMax:34, rev:.5, dir:1, pre:.22, hit:.24, enter:.15, exit:.12, gloss:.15,
+    tiers:[{min:1,n:4,frame:'bladeMoon',ks:.58},{min:26,n:5,frame:'bladeFang',ks:.61},{min:51,n:6,frame:'bladeCleaver',ks:.64}],
+    sizeMin:32, sizeMax:68, dir:1, pre:.22, hit:.24, enter:.15, exit:.12, gloss:.15,
     ink:0x29152a, alphaInk:.35, alphaBody:1, alphaGloss:.55, alphaTrail:.42,
     // m2 本命刀高光（02-architecture.md S10 裁决）：light/reflect 常量提亮 .85、thunder 8Hz 闪、attack 施法提亮；reduced 下三态退化常量 .55。
     glossHi:.85, thunderHi:.35, attackHi:.35,
@@ -44,10 +44,10 @@ XY.Field = (function () {
     maxBlits:58, maxTrail:12, maxSpikes:3, maxExit:2, maxBossRing:1,
     vibe:{boss:12, elite:8, other:0, cd:.5},
     heroes:{
-      tang:{n:1,frame:'bladeMoon',korb:.72,rev:.25,dir:1,trail:.45,c1:0xf4cf7a,c2:0xfff3c4,ct:0xfff3c4},
-      wukong:{n:3,frame:'bladeFang',korb:.80,rev:.75,dir:1,trail:.90,c1:0xffc24d,c2:0xfffaf0,ct:0xff9a3c},
-      bajie:{n:2,frame:'bladeMoon',korb:.86,rev:.50,dir:-1,trail:.70,c1:0x4fb8a8,c2:0xd5f6ee,ct:0x43deff},
-      sha:{n:2,frame:'bladeCleaver',korb:.70,rev:.25,dir:1,trail:.40,c1:0xb57a3d,c2:0xf0c57a,ct:0xe8b45a}
+      tang:{n:1,frame:'bladeMoon',korb:.72,dir:1,trail:.45,c1:0xf4cf7a,c2:0xfff3c4,ct:0xfff3c4},
+      wukong:{n:3,frame:'bladeFang',korb:.80,dir:1,trail:.90,c1:0xffc24d,c2:0xfffaf0,ct:0xff9a3c},
+      bajie:{n:2,frame:'bladeMoon',korb:.86,dir:-1,trail:.70,c1:0x4fb8a8,c2:0xd5f6ee,ct:0x43deff},
+      sha:{n:2,frame:'bladeCleaver',korb:.70,dir:1,trail:.40,c1:0xb57a3d,c2:0xf0c57a,ct:0xe8b45a}
     }
   };
   // mount 期预建 tint 的闭合枚举（4 新刀帧 × 会应用到的全部 tint 色；0xffffff 不建画布故略）。
@@ -359,21 +359,17 @@ XY.Field = (function () {
     stamp('glyphDing',()=>glyph('定',88,4));
     stamp('spike',()=>path('M0 -30 L11 6 L0 -2 L-11 6Z','white',null));
     // 圈沿刀轮等级档 + 本命飞刀：4 枚纯白剪影（tint 由调用方给，只用 path/oval/pair，不用 glyph）。
-    stamp('bladeMoon',()=>{ // 弯月外刃 + 内弧背脊（designer 参考主形）
-      path('M-6 -46 Q30 -34 34 8 Q30 30 14 40 Q24 12 12 -14 Q2 -34 -6 -46Z','white',null);
-      path('M-6 -46 Q-26 -30 -30 4 Q-28 26 -14 40 Q-20 14 -12 -14 Q-8 -32 -6 -46Z','white',null);
-      pair(()=>oval(0,-40,3,4,'white',null));
-    });
-    stamp('bladeFang',()=>{ // 尖齿短刀：主刃 + 3 齿
-      path('M0 -48 L14 -6 L10 40 L0 30 L-10 40 L-14 -6Z','white',null);
-      for(const y of [8,20,32]) path(`M10 ${y}L20 ${y+4}L10 ${y+8}Z`,'white',null);
-      for(const y of [8,20,32]) path(`M-10 ${y}L-20 ${y+4}L-10 ${y+8}Z`,'white',null);
-    });
-    stamp('bladeCleaver',()=>{ // 厚背开山刀：宽刃 + 背脊双线
-      path('M-16 -44 H16 Q22 -20 18 26 L0 40 L-18 26 Q-22 -20 -16 -44Z','white',null);
-      path('M-10 -38V22M10 -38V22',null,'white',3);
-      oval(0,-40,14,5,'white',null);
-    });
+    function saber(key, edge) {
+      stamp(key,()=>{
+        path(edge,'white',null);
+        path('M-22 22 Q0 15 22 22 L18 28 Q0 24 -18 28 Z','white',null);
+        path('M-6 24 H6 L4 52 H-4 Z','white',null);
+        oval(0,54,8,6,'white',null);
+      });
+    }
+    saber('bladeMoon','M-9 21 Q7 -12 -20 -61 Q26 -35 10 21 Z');
+    saber('bladeFang','M-10 21 L-6 -10 L-11 -9 L-7 -28 L-14 -60 Q15 -36 10 21 Z');
+    saber('bladeCleaver','M-11 21 L-15 -60 L17 -39 Q23 -8 10 21 Z');
     stamp('bladeArc',()=>{ // 新月刃光带（无 ink 描边）
       path('M-40 22 Q0 -46 40 22 Q0 -18 -40 22Z','white',null);
     });
@@ -512,18 +508,19 @@ XY.Field = (function () {
     const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
     const cx=s.ringC.x*W/100, cy=s.ringC.y*H/100, Rpx=s.ringR*W/100;
     const form=r.formUntil>t?r.form:null, fc=RING_FCOLOR[form]||0xffd27a;
-    blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.38+.06*Math.sin(t*2.6),t*.38,fc);
-    blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.12,-t*.22,fc);
+    const angle=orbits.get(s).angle;
+    blit('seal',cx,cy,Rpx*2.323,Rpx*2.323,.19+.03*Math.sin(t*2.6),angle,fc);
+    blit('seal',cx,cy,Rpx*3.1,Rpx*3.1,.06,0,fc);
     // tick 圈闪（相位前 0.22s）与半径残影（扩圈显内圈拖影、到期缩圈保留旧大圈）；复用 seal 帧，不新增印章。
     const tk=(XY.BALANCE&&XY.BALANCE.ring&&XY.BALANCE.ring.tick)||.5, ph=s.t%tk;
-    if(ph<.22){ const q=1-ph/.22, tw=Rpx*2.323*(1+.02*q); blit('seal',cx,cy,tw,tw,.18*q,t*.38,0xfff0c0); }
+    if(ph<.22){ const q=1-ph/.22, tw=Rpx*2.323*(1+.02*q); blit('seal',cx,cy,tw,tw,.10*q,angle,0xfff0c0); }
     ghostRpx+=(Rpx-ghostRpx)*.12; ghostRpx=Math.min(ghostRpx,Rpx+Math.max(6,Rpx*.25));
     const dg=Math.abs(ghostRpx-Rpx);
-    if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),-t*.22,fc);
+    if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),angle,fc);
     bladeWheel(s,r,t,cx,cy,Rpx);
     if(form&&RING_FSTAMP[form]){
       for(let i=0;i<12;i++){
-        const a=i*TAU/12+t*.25, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        const a=i*TAU/12+angle, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
         const sz=form==='spike'?Rpx*.34:Rpx*.3;
         blit(RING_FSTAMP[form],px,py,sz,sz,.82,a+Math.PI/2,fc);
       }
@@ -531,7 +528,7 @@ XY.Field = (function () {
     if(r.guard&&r.guardUntil>t){
       const fade=Math.min(1,(r.guardUntil-t)*2);
       for(let i=0;i<8;i++){
-        const a=i*TAU/8-t*.6, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        const a=i*TAU/8+angle, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
         if(r.guard==='bell') blit('bell',px,py,Rpx*.5,Rpx*.5,.8*fade,a+Math.PI/2,0xffd166);
         else blit('sandSwirl',px,py,Rpx*.52,Rpx*.3,.8*fade,a+Math.PI/2,0xe8b45a);
       }
@@ -540,13 +537,13 @@ XY.Field = (function () {
     if(slow||bleed){
       const col=slow?0x9beaff:0xff6b6b;
       for(let i=0;i<16;i++){
-        const a=i*TAU/16-t*(slow?1.1:.7), px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        const a=i*TAU/16+angle, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
         blit('spark',px,py,Rpx*.16,Rpx*.2,.55,a,i%2?0xffffff:col);
       }
     }
     if(root){
       for(let i=0;i<4;i++){
-        const a=i*TAU/4+t*.15, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
+        const a=i*TAU/4+angle, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
         blit('glyphDing',px,py,Rpx*.42,Rpx*.42,.8,0,0xffe9a0);
       }
     }
@@ -732,16 +729,42 @@ XY.Field = (function () {
     const since=tk-ph;
     return {phase:ph, since, preQ: ph<BLADE.pre?1-ph/BLADE.pre:0, hitQ: since<BLADE.hit?1-since/BLADE.hit:0};
   }
-  // 圈沿刀轮（等级档 4/5/6）：3 层/把（墨影→主色→高光），刀心严格=Rpx（本层禁 lerp），恒 0.5 圈/s 刃尖朝外。
+  // 每五次等效普攻转一圈。积分战斗时间，换装、加速和减速都不跳角。
+  const orbits=new WeakMap();
+  function advance(unit,t,rate) {
+    let o=orbits.get(unit);
+    if(!o || t<o.time) {
+      o={time:0,angle:0,rev:0};
+      orbits.set(unit,o);
+    }
+    o.rev=bladeReduced?0:rate/5;
+    o.angle=(o.angle+(t-o.time)*TAU*o.rev)%TAU;
+    o.time=t;
+    return o;
+  }
+  function updateOrbits(s,t) {
+    let sum=0, count=0;
+    for(const h of s.team) {
+      const speed=1+(s.haste>0?.4:0)+(s.pierce>0 && h.id==='wukong'?.5:0);
+      const rate=h.hp>0?speed/h.stats.interval:0;
+      advance(h,t,rate);
+      if(h.hp>0) { sum+=rate; count++; }
+    }
+    advance(s,t,count?sum/count:0);
+    for(const u of s.foes) {
+      const rate=u.kind==='boss'?(u.slow>0?.6:1)/(s.phase===3?1.15:1.45):.5;
+      advance(u,t,s.turned>0?0:rate);
+    }
+  }
   function bladeWheel(s,r,t,cx,cy,Rpx) {
     const lv=curLevel(s), ti=lv<=25?0:lv<=50?1:2, tier=BLADE.tiers[ti];
     const n=tier.n, frame=tier.frame;
     const size=Math.min(BLADE.sizeMax,Math.max(BLADE.sizeMin,Rpx*tier.ks));
-    const rc=Rpx, col=bladeColor(r,t);
+    const rc=Rpx, col=bladeColor(r,t), orbit=orbits.get(s);
     const tk=tkOf(), np=nextPhase(s,tk), preQ=bladeReduced?0:np.preQ;
     for(let i=0;i<n;i++) {
-      const thk=bladeReduced ? i*TAU/n : (t*TAU*BLADE.rev + i*TAU/n);
-      const px=cx+Math.cos(thk)*rc, py=cy+Math.sin(thk)*rc, ang=thk+Math.PI/2;
+      const thk=orbit.angle + i*TAU/n;
+      const px=cx+Math.cos(thk)*rc, py=cy+Math.sin(thk)*rc, ang=thk+Math.PI;
       blitB(frame,px,py,size*1.12,size*1.12,BLADE.alphaInk,ang,BLADE.ink);
       blitB(frame,px,py,size,size,BLADE.alphaBody,ang,col);
       if(!bladeReduced) blitB(frame,px,py,size*.72,size*.72,Math.min(1,BLADE.alphaGloss+BLADE.gloss*preQ),ang,0xffffff);
@@ -750,7 +773,7 @@ XY.Field = (function () {
     if(!bladeReduced && preQ>0) {
       // m1（PM 裁决）：相位刃光保留「第 0 把刀角」th0（与上方 for(i=0) 同相位），而非 contactPlan 算出的首个接触怪角；
       // contactPlan 后于 ringLayer 运行，若取接触角需重构 draw() 顺序（纯计算前移），风险>收益 → 保留本偏差，wiki 口径记「指向第 0 把刀角度」。
-      const th0=t*TAU*BLADE.rev, alpha=.18+.30*preQ;
+      const th0=orbit.angle, alpha=.18+.30*preQ;
       trail=alpha;
       blitB('bladeArc',cx+Math.cos(th0)*rc*BLADE.arcR,cy+Math.sin(th0)*rc*BLADE.arcR,size*1.5,size*.55,alpha,th0+Math.PI/2,col);
       const th1=th0+TAU/Math.max(1,n);
@@ -838,7 +861,7 @@ XY.Field = (function () {
         const attack=Math.min(1,Math.max(0,((p.u.attackUntil||0)-t)/.24));
         // m2：拖尾角走「buff→角覆盖表」（TRAIL_OVERRIDE），不再用 h.trail*(1+buffMul) 乘法近似；无覆盖的 buff 回退本命原值 h.trail。
         const trailAng=(eng&&TRAIL_OVERRIDE[eng]!=null)?TRAIL_OVERRIDE[eng]:h.trail;
-        const size=Math.max(10,orbRpx*.42), bodyCol=eng==='taunt'?0xc68d4a:h.c1;
+        const size=Math.max(19,orbRpx*.72), bodyCol=eng==='taunt'?0xc68d4a:h.c1;
         // m2 高光 + M2 reduced 收口：light/reflect→常量 .85、thunder→8Hz 闪、attack→施法提亮；reduced 下三态全部退化为静态常量 .55（BLADE.alphaGloss）。
         let glossA=BLADE.alphaGloss;
         if(!bladeReduced) {
@@ -848,8 +871,8 @@ XY.Field = (function () {
         }
         glossA=Math.min(1,glossA);
         for(let k=0;k<n;k++) {
-          const th=h.dir*TAU*h.rev*t + idx*TAU/4 + k*TAU/n;
-          const px=hx+Math.cos(th)*orbRpx, py=hy+Math.sin(th)*orbRpx*BLADE.squash, ang=th+Math.PI/2;
+          const th=h.dir*orbits.get(p.u).angle + idx*TAU/4 + k*TAU/n;
+          const px=hx+Math.cos(th)*orbRpx, py=hy+Math.sin(th)*orbRpx*BLADE.squash, ang=th+(h.dir>0?Math.PI:0);
           blitB(h.frame,px,py,size*1.12,size*1.12,BLADE.alphaInk,ang,BLADE.ink);
           blitB(h.frame,px,py,size,size,BLADE.alphaBody,ang,bodyCol);
           blitB(h.frame,px,py,size*.72,size*.72,glossA,ang,h.c2);
@@ -857,13 +880,13 @@ XY.Field = (function () {
           // m2：wukong combo 逐把半相位影（刀后 θ−π/n、α .35、1 枚/把，bladeMoon 残影形状），reduced 下不发射。
           if(!bladeReduced && eng==='combo') {
             const sTh=th-Math.PI/n;
-            blitB('bladeMoon',hx+Math.cos(sTh)*orbRpx,hy+Math.sin(sTh)*orbRpx*BLADE.squash,size,size,.35,sTh+Math.PI/2,bodyCol);
+            blitB('bladeMoon',hx+Math.cos(sTh)*orbRpx,hy+Math.sin(sTh)*orbRpx*BLADE.squash,size,size,.35,sTh+Math.PI,bodyCol);
           }
         }
         if(!bladeReduced && eng==='combo') blitB('bladeArc',hx,hy,size*1.6,size*.6,.5,t*3,h.ct);   // m2：combo 刃光（英雄中心）
         engraveFx(id,eng,hx,hy,size,t);
       }
-      out.push({id,n,frame:h.frame,orbR,orbRpx,rev:h.rev,dir:h.dir,color:eng==='taunt'?0xc68d4a:h.c1,buff:eng,ring:ringOfEng(eng)});
+      out.push({id,n,frame:h.frame,orbR,orbRpx,rev:alive?orbits.get(p.u).rev:0,dir:h.dir,color:eng==='taunt'?0xc68d4a:h.c1,buff:eng,ring:ringOfEng(eng)});
     }
     bladeHeroInfo=out;
   }
@@ -927,7 +950,7 @@ XY.Field = (function () {
   }
   function idleHeroes() {
     const order=(typeof XY!=='undefined'&&XY&&XY.HERO_ORDER)||heroes;
-    return order.map(id=>{const h=BLADE.heroes[id]||{};return{id,n:0,frame:h.frame||'bladeMoon',orbR:0,orbRpx:0,rev:h.rev||0,dir:h.dir||1,color:h.c1||BLADE.defColor,buff:null,ring:null};});
+    return order.map(id=>{const h=BLADE.heroes[id]||{};return{id,n:0,frame:h.frame||'bladeMoon',orbR:0,orbRpx:0,rev:0,dir:h.dir||1,color:h.c1||BLADE.defColor,buff:null,ring:null};});
   }
   // info 契约（02-architecture.md:258-297）。口径（评审 B1，采方案 b，PM/architect 裁决）：blades.spikes / blades.exits = 本帧交击/命中与 D 段残光的**获槽数**（分别 ≤3/≤2），**实发受 blits≤58 截断**可少于获槽数；非饱和帧（blits<58）二者相等。
   // m3（评审）：blades.count 同帧总刀数 = (wheel 实存 ? tier 刀轮数 : 0) + Σ heroes[].n；本帧 ringLayer 早退（enabled 但 s.ring 缺失 → wheel=null）时**不得计入刀轮数**；无 ring 的 idle 回退仍为 tier 基线（=4，见稳定值矩阵）。
@@ -935,7 +958,7 @@ XY.Field = (function () {
     const enabled=!!(s && s.ringC && s.ringR!=null);
     const lv=curLevel(s), tier=lv<=25?1:lv<=50?2:3, w=bladeWheelInfo, heros=bladeHeroInfo||idleHeroes();
     const sumH=heros.reduce((a,h)=>a+h.n,0);
-    const wheelObj=(enabled&&w)?{n:w.n,frame:w.frame,r:s.ringR,rpx:w.rpx,cx:w.cx,cy:w.cy,rev:BLADE.rev,dir:BLADE.dir,color:w.color,trail:w.trail,phase:w.phase}:null;
+    const wheelObj=(enabled&&w)?{n:w.n,frame:w.frame,r:s.ringR,rpx:w.rpx,cx:w.cx,cy:w.cy,rev:orbits.get(s).rev,dir:BLADE.dir,color:w.color,trail:w.trail,phase:w.phase}:null;
     const wheelCount=wheelObj?BLADE.tiers[tier-1].n:(enabled?0:BLADE.tiers[tier-1].n);   // m3：enabled 且 wheel===null → 不计刀轮；无 ring idle → tier 基线 4
     return {
       enabled, reduced:bladeReduced, level:lv, tier,
@@ -977,14 +1000,14 @@ XY.Field = (function () {
     return out;
   }
 
-  // 敌方兵械环绘制（over 层 2D）：逆时针 2.6s/圈，轨道 R=rpx（elite/boss 1.2×），切线朝向；count=2 时第二件。
+  // 敌方兵械环绘制（over 层 2D）：逆时针随攻击周期旋转，轨道 R=rpx（elite/boss 1.2×），切线朝向；count=2 时第二件。
   function drawFoeBlade(c,p,u,t,plan) {
     if(!c || !plan) return;
     const pl=plan.get(p.seq);
     if(!pl) return;
     const A=XY.ARMORY;
     const eb=u.kind==='elite' || u.kind==='boss';
-    const a=-t*TAU/2.6+(p.seq%7)*(TAU/7);
+    const a=-orbits.get(u).angle+(p.seq%7)*(TAU/7);
     const R=eb?p.rpx*1.2:p.rpx;
     const tw=p.rpx*(eb?1.05:.95);
     const light=u.hitUntil>t ? 1 : 0;
@@ -1372,6 +1395,7 @@ XY.Field = (function () {
       for (const p of units) if (p.ally) { p.cx = p.vx; p.cy = p.vy; }
     }
     formation(units.filter(p=>p.ally),s,size,flash);
+    updateOrbits(s,t);
     ringLayer(s,t,width,height);
     const foeBlades=(wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
     units.sort((a,b)=>{

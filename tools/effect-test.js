@@ -129,7 +129,7 @@ assert.equal(XY.Field3D.info(), null, '无 THREE 时 info 应为空');
 vm.runInThisContext(fieldSrc, { filename: 'demo/js/field.js' });
 
 const host = { clientWidth: 375, clientHeight: 667, appendChild() {} };
-const ally = (id, x, y) => ({ id, kind: id, hp: 100, max: 100, x, y });
+const ally = (id, x, y) => ({ id, kind: id, hp: 100, max: 100, stats: { interval: 1 }, x, y });
 const scene = {
   t: 2, form: '锋矢', formCd: 0,
   team: [ally('tang', 22, 60), ally('wukong', 20, 42), ally('bajie', 30, 72), ally('sha', 22, 54)],
