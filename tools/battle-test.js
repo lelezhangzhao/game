@@ -150,7 +150,10 @@ for (const stage of XY.STAGES) {
     }
     waves.add(checkpoint.wave);
     if (battle.status && battle.status.includes('佛光普照')) light = true;
-    if (battle.effects && battle.effects.some(f=>f.type==='buddha')) fxBuddha++;
+    const pudu = battle.ring.casts.pudu;
+    const blooming = pudu && battle.t - pudu.at < .8;
+    if (blooming && battle.ring.form === 'light' && battle.ring.formUntil > battle.t) fxBuddha++;
+    if (battle.delay > 0 && battle.delay < .8) assert.ok(!blooming, '转段等待后普度莲花应已淡出');
     if (stage.id===51 && battle.main && battle.form==='雁行') fogWing = true;
     if (battle.delay > 0 && battle.delay < .9) assert.ok(!battle.effects.some(f=>f.type==='buddha'),'转段不应遗留佛光特效');
     if (battle.delay > 0 && battle.delay < .5) assert.equal(battle.effects.length,0,'转段等待后特效应全部淡出');
