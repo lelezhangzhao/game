@@ -76,8 +76,7 @@ function parseArgsAtObject(src, braceIdx) {
 
 const MAIN_TABS = ['home', 'inn', 'dungeon', 'world', 'profile'];
 const BACK_WHITELIST = ['XY.UI.home', 'home', 'world', 'inn', 'dungeonTab', 'signPage', 'tierBack'];
-// 段（子页面）渲染函数：其 actions 不得正向调用其它段
-const SUBS = ['gacha', 'wardrobe', 'codex', 'equipCodex', 'signPage', 'activityPage', 'offlinePage', 'dungeonWin', 'dungeonFail'];
+// 段（子页面）渲染函数自动反查（见下方 SUBS）：其 actions/体内不得裸引用其它段
 const META_PAGE = objectVars(uiMetaSrc);
 
 function optsText(callArgs) {
@@ -89,6 +88,54 @@ function optsText(callArgs) {
 }
 function hasMainTab(t) { return MAIN_TABS.some(x => new RegExp("tab:\\s*'" + x + "'").test(t)); }
 function hasWhitelistBack(t) { return BACK_WHITELIST.some(x => new RegExp('back:\\s*' + x.replace(/\./g, '\\.') + '(\\s*[,}]|\\s*\\|\\|)').test(t)); }
+
+// ---------- S5 返工(M6)：段函数自动反查 + 字面量剥离 ----------
+// 规则：调用 metaPage 的顶层页函数 F，若其 opts.back 引用另一个「会调 metaPage 的页函数」P，
+// 则 F 是子页面（SUB），P = 父页面（backOf[F]）；否则为主页面锚点（inn/world/dungeonTab：back=XY.UI.home 或 resolver）。
+function topLevelFnSpans(src) {
+  const re = /^  function ([A-Za-z_$][\w$]*)\s*\(/gm;
+  const spans = []; let m;
+  while ((m = re.exec(src))) spans.push({ name: m[1], idx: m.index });
+  spans.sort((a, b) => a.idx - b.idx);
+  return spans;
+}
+const FN_SPANS = topLevelFnSpans(uiMetaSrc);
+function enclosingFn(at) {
+  let cur = null;
+  for (const s of FN_SPANS) { if (s.idx <= at) cur = s.name; else break; }
+  return cur;
+}
+// 去字符串/模板/注释，仅保留代码标识符，防 scene:'codex' 等字面量误报
+function stripLiterals(src) {
+  let out = '', i = 0;
+  while (i < src.length) {
+    const c = src[i], c2 = src[i + 1];
+    if (c === '/' && c2 === '/') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (c === '/' && c2 === '*') { i += 2; while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++; i += 2; continue; }
+    if (c === "'" || c === '"') { i = skipString(src, i, c); out += ' '; continue; }
+    if (c === '`') { i = skipTemplate(src, i); out += ' '; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+const META_CALLERS = {};
+for (const oi of callSites(uiMetaSrc, 'metaPage')) {
+  const fn = enclosingFn(oi);
+  if (!fn) continue;
+  const t = optsText(parseArgs(uiMetaSrc, oi));
+  const bm = t.match(/back:\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/);
+  if (!META_CALLERS[fn]) META_CALLERS[fn] = [];
+  META_CALLERS[fn].push(bm ? bm[1] : null);
+}
+const CALLER_NAMES = Object.keys(META_CALLERS);
+const SUBS = [];
+const BACK_OF = {};
+for (const fn of CALLER_NAMES) {
+  const parent = META_CALLERS[fn].find(b => b && CALLER_NAMES.indexOf(b) >= 0 && b !== fn);
+  if (parent) { SUBS.push(fn); BACK_OF[fn] = parent; }
+}
+// 回归守卫：自动反查须命中已知九段（新增段自动纳入，删段须复核）
+const EXPECTED_SUBS = ['signPage', 'activityPage', 'offlinePage', 'dungeonWin', 'dungeonFail', 'gacha', 'wardrobe', 'codex', 'equipCodex'];
 
 // ============================================================================
 test('AC-6 metaPage 每个调用点 opts 必含主 tab 或白名单 back', () => {
@@ -119,26 +166,34 @@ test('AC-6 equipCodex 套装图鉴：三调用均 tab:world 且 back:world', () 
   }
 });
 
-// 段函数体：取 `function NAME(...) {` 到下一个顶层 `function ` 声明前
-function fnBody(src, name) {
-  const m = new RegExp('function\\s+' + name + '\\s*\\(').exec(src);
-  if (!m) return null;
-  const startIdx = m.index;
-  const rest = src.slice(startIdx);
-  const nextFn = rest.slice(1).search(/\n\s*function\s+[A-Za-z_$][\w$]*\s*\(/);
-  const endAbs = nextFn < 0 ? src.length : startIdx + 1 + nextFn;
-  return src.slice(startIdx, endAbs);
+// 段函数体：按顶层 function 边界取整段（含箭头函数/嵌套体，修此前 nextFn 截断）
+function fnBody(name) {
+  for (let i = 0; i < FN_SPANS.length; i++) {
+    if (FN_SPANS[i].name === name) {
+      const start = FN_SPANS[i].idx;
+      const end = i + 1 < FN_SPANS.length ? FN_SPANS[i + 1].idx : uiMetaSrc.length;
+      return uiMetaSrc.slice(start, end);
+    }
+  }
+  return null;
 }
 
-test('AC-6 段函数 actions 不正向调用其它段（防子页面→子页面）', () => {
+test('AC-6 段函数体禁裸引用其它段（无括号亦计，含箭头体；仅父→子 back 边合法）', () => {
+  A(() => assert.deepEqual([...SUBS].sort(), [...EXPECTED_SUBS].sort(), '自动反查 SUBS 应命中已知九段，实测 ' + JSON.stringify([...SUBS].sort())));
+  A(() => assert.ok(SUBS.indexOf('equipCodex') >= 0, 'equipCodex 应被自动识别为段'));
   for (const self of SUBS) {
-    const body = fnBody(uiMetaSrc, self);
-    A(() => assert.ok(body !== null, '应存在段函数 ' + self));
-    if (body == null) continue;
+    const raw = fnBody(self);
+    A(() => assert.ok(raw !== null, '应存在段函数 ' + self));
+    if (raw == null) continue;
+    const body = stripLiterals(raw);
     for (const other of SUBS) {
       if (other === self) continue;
-      const re = new RegExp('(?<![A-Za-z0-9_.])' + other + '\\s*\\(');
-      A(() => assert.ok(!re.test(body), '段 ' + self + ' 不应调用其它段 ' + other + '()（子页面→子页面违例）'));
+      const re = new RegExp('(?<![A-Za-z0-9_.$])' + other + '(?![A-Za-z0-9_$])');
+      const hit = re.test(body);
+      // 合法边：引用自身父页（返回）或自身直接子页（一级下钻）；其余子→子均违例
+      const isBackNav = BACK_OF[self] === other;
+      const isForwardChild = BACK_OF[other] === self;
+      A(() => assert.ok(!hit || isBackNav || isForwardChild, '段 ' + self + ' 裸引用其它段 ' + other + '（子页面→子页面违例；' + (hit ? '既非返回父页 ' + BACK_OF[self] + ' 亦非下钻子页 ' + other + '.back=' + BACK_OF[other] : '') + '）'));
     }
   }
 });

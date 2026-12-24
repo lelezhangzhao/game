@@ -294,6 +294,7 @@ class Harness:
         self.assertions = 0
         self.step = 0
         self.warnings = []
+        self.unverified = []  # S5 返工(M7)：因环境被跳过的 live 断言记账（不静默记 passed）
 
     # ---------- 事件 ----------
     def _on_pageerror(self, error):
@@ -318,6 +319,16 @@ class Harness:
 
     def allow_console(self, pattern):
         self.console_allowed.append(re.compile(pattern))
+
+    def mark_unverified(self, label):
+        """S5 返工(M7)：当 live 分支（WebGL 不可用 / enabled()=false）被跳过时计入未验证，
+        不 flip status 为 failed、不静默记 passed；同时写进 warnings 以保证随报告透传。
+        返回记录条数供用例末尾断言。"""
+        entry = "UNVERIFIED[%s]: %s" % (self.case_name, label)
+        self.unverified.append(entry)
+        self.warnings.append(entry)
+        print("[unverified] " + entry)
+        return len(self.unverified)
 
     def console_failures(self):
         out = []
@@ -668,4 +679,5 @@ def run_case(browser, server, case, shots_dir=None, verbose=False):
         "page_errors": h.page_errors,
         "dialogs": h.dialogs,
         "warnings": h.warnings,
+        "unverified": h.unverified,
     }

@@ -64,7 +64,8 @@ python3 tools/verify.py --self-test
 `dirty` 只统计未被 ignore 覆盖的已跟踪/未跟踪改动。
 
 - **`--full`**：全部 items，按 matrix 顺序。
-- **`--fast`**：`fast: true` 的 items（5 项）。
+- **`--fast`**：`fast: true` 的 items（5 项：`syntax` + `node:difficulty`/`node:time`/`node:playability`/`node:field3d`）。
+  - **m10 决策（run `20261223-1004-equip-3d-land` S5 QA）**：`node:equip3d` 与 `node:nav` **有意不纳入 `--fast`**，归 `--changed`/`--full`。理由：① `tools/equip3d-test.js` 需在 vm 沙箱装载真实 three r187 + StubRenderer 并遍历 9 套 × {wear,gear} × {focus,tier} 建双视图，`--fast` 预算 `fast_s=60s` 不宜被单套加重（pre-commit 每提必跑，需保持轻量）；② `node:nav` 属静态解析门禁，仅在 `ui.js`/`ui-meta.js`/`nav-test.js` 变动时才需重跑，命中面已由 matrix `paths` 保证 `--changed` 必选；③ 两者的 matrix `paths` 分别含 `demo/js/equip3d.js`/`tools/equip3d-test.js`/`tools/glyphs-chars.txt` 与 `demo/js/ui.js`/`demo/js/ui-meta.js`/`tools/nav-test.js`，任一经 `--changed`  diff 命中即被选中（本 run S5 返工改 `tools/equip3d-test.js`/`tools/nav-test.js` → `--changed` run `20261224-135056-3243894` 实测同时选中 `node:equip3d`/`node:nav`/`browser:buttons` 三项并全 PASS），无需强行进 `--fast`。若未来需进 `--fast`，代价：pre-commit 增加 ≈1s（equip3d）+ 轻微 nav 解析开销，收益有限，维持现状。
 - **`--profile apk`**：只跑带 `apk` profile 的项（`browser:buttons`），root 默认 `app/www`，可被 `--root` 覆盖。
 - **`--changed`（默认）**：
   - 改动命中受保护路径 `tools/verify.py`、`tools/verify/**`、`tools/verify.sh`、`.github/workflows/**`、`.githooks/**`、`app/**` → 强制 full（`forced_full_reason=protected:<path>`）；
@@ -83,6 +84,8 @@ python3 tools/verify.py --self-test
 | `demo/js/field.js` | `node:armory`、`node:ring`、`node:effect`、`node:field3d`、`browser:buttons` |
 | `demo/js/meta.js` | `node:time`、`node:meta`、`browser:buttons` |
 | `demo/js/battle.js` | `node:auto-chain`、`node:battle`、`node:ring`、`node:level`、`node:dungeon`、`node:skill`、`node:difficulty`、`node:time`、`node:playability`、`browser:buttons` |
+| `demo/js/equip3d.js` / `tools/equip3d-test.js` | `node:equip3d`、`browser:buttons` |
+| `demo/js/ui-meta.js` / `tools/nav-test.js` | `node:nav`、`node:support`、`node:gacha`、`node:dungeon`、`node:meta-ui`、`browser:buttons` |
 | `docs/verification.md` | 仅 selfcheck（0 items） |
 | `tools/verify.py` 等受保护路径 | 强制 `--full` |
 | 未知路径（如 `unknown/file.xyz`） | 强制 `--full` |

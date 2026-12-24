@@ -1681,6 +1681,7 @@ def equip_codex_rich(h):
     h.expect(len(stats_seen) >= 2, "不同套装数值卡存在差异（观察到 %d 种）" % len(stats_seen))
     # live 行（view/tier/focus）仅引擎实时时渲染，需在此用例内全部点击以保覆盖
     if live:
+        pre_live = h.assertions
         h.wait_js("""() => document.querySelectorAll('#screen button[data-eq3d-row="view"]').length >= 2""", label="视图切换按钮渲染")
         for key in _eq_keys(h, "view"):
             h.click(key, settle=0.06)
@@ -1694,6 +1695,11 @@ def equip_codex_rich(h):
             h.expect_eq(_eq_active(h)["focus"], key.split("equip-focus-")[1], key + " 特写选中态")
         tris = h.js("() => { try { return XY.Equip3D.stats().tris; } catch(e){ return 0; } }")
         h.expect(0 < tris <= 30000, "实时段三角面预算 stats().tris<=30000（实际 %r）" % tris)
+        # M7：live 分支实际观察到（执行）的断言条数应 >= 1，证明未静默跳过
+        h.expect(h.assertions - pre_live >= 1, "equip_codex_rich live 分支断言条数应>=1（实际 %d）" % (h.assertions - pre_live))
+    else:
+        # M7：WebGL 不可用 / enabled()=false 时 view/tier/focus 未执行 → 显式计入未验证，不静默记 passed
+        h.mark_unverified("equip_codex_rich: 引擎 enabled()=false（WebGL 不可用），view/tier/focus live 断言未执行")
     h.expect_eq(len(h.page_errors), 0, "无页面异常")
     h.click("do:tab:world", settle=0.1)
     h.wait_title("万象")

@@ -85,6 +85,7 @@ function loadSandbox(opts) {
     devicePixelRatio: 1
   };
   const ctx = vm.createContext(sandbox);
+  let captured = null;
   vm.runInContext('globalThis.window = globalThis; globalThis.self = globalThis;', ctx);
   vm.runInContext(dataSrc, ctx, { filename: 'demo/js/data.js' });
   vm.runInContext(equipIconsSrc, ctx, { filename: 'demo/js/equip-icons.js' });
@@ -108,9 +109,25 @@ function loadSandbox(opts) {
     // 改用命名空间浅拷贝代理，仅替换 WebGLRenderer，其余类/常量全部委托真 three（产出真实几何 tris）。
     ctx.__StubRenderer = StubRenderer;
     vm.runInContext('(function(){var real=THREE;var p=Object.create(null);var names=Object.getOwnPropertyNames(real);for(var i=0;i<names.length;i++){var k=names[i];if(k==="WebGLRenderer")continue;try{Object.defineProperty(p,k,Object.getOwnPropertyDescriptor(real,k));}catch(e){p[k]=real[k];}}p.WebGLRenderer=__StubRenderer;THREE=p;})();', ctx);
+    // 可选：捕获 lam()/bas() 材质产物与 _scene 引用（供 AC-3 M1 风格静态断言 / M3 描边计数），
+    // 通过重建命名空间覆写 MeshLambertMaterial/MeshBasicMaterial/Scene —— p 的属性是从 real 拷来的
+    // non-configurable getter，无法原地 redefine，故整体重建一份 q 仅覆写目标类，其余委托真 three。
+    if (o.captureMats) {
+      const OrigLam = ctx.THREE.MeshLambertMaterial;
+      const OrigBas = ctx.THREE.MeshBasicMaterial;
+      const OrigScene = ctx.THREE.Scene;
+      const rec = { lam: [], bas: [], scene: null };
+      function WL(pp) { const m = new OrigLam(pp); rec.lam.push(m); return m; }
+      function WB(pp) { const m = new OrigBas(pp); rec.bas.push(m); return m; }
+      function WS() { const s = new OrigScene(); rec.scene = s; return s; }
+      WL.prototype = OrigLam.prototype; WB.prototype = OrigBas.prototype; WS.prototype = OrigScene.prototype;
+      ctx.__Ov = { MeshLambertMaterial: WL, MeshBasicMaterial: WB, Scene: WS };
+      vm.runInContext('(function(){var cur=THREE;var q=Object.create(null);var names=Object.getOwnPropertyNames(cur);for(var i=0;i<names.length;i++){var k=names[i];if(__Ov[k]){q[k]=__Ov[k];continue;}try{Object.defineProperty(q,k,Object.getOwnPropertyDescriptor(cur,k));}catch(e){q[k]=cur[k];}}THREE=q;})();', ctx);
+      captured = rec;
+    }
   }
   vm.runInContext(equip3dSrc, ctx, { filename: 'demo/js/equip3d.js' });
-  return { XY: ctx.XY, ctx };
+  return { XY: ctx.XY, ctx, rec: captured };
 }
 
 // ============================================================================
@@ -332,6 +349,189 @@ test('AC-1 有 THREE: enabled(setEnabled(true)) 后全链无抛', () => {
   GL.unmount();
   GL.stop();
   A(() => assert.equal(GL.ready(), false, 'stop 后 ready() 应为 false'));
+});
+
+// ============================================================================
+// 共享驱动辅助（S5 返工新增）：遍历 9 套两视图/七聚焦/三层 tier 触发全部材质与几何站点
+// ============================================================================
+function driveAllViews(E2, xy2) {
+  E2.setEnabled(true);
+  E2.mount(makeHost(), { setId: xy2.SETS[0].id });
+  for (const id of xy2.SETS.map(s => s.id)) {
+    E2.setSet(id);
+    for (const v of ['wear', 'gear']) { E2.setView(v, true); E2.render(2.4); }
+    for (const f of ['all'].concat(E2.PIECE_KEYS)) { E2.setFocus(f); E2.render(2.4); }
+    for (const t of [2, 4, 6]) { E2.setTier(t); E2.render(2.4); }
+  }
+}
+function countOutline(scene) {
+  let n = 0;
+  if (scene) scene.traverse(o => { if (o.userData && o.userData.outline) n++; });
+  return n;
+}
+
+// ============================================================================
+// AC-3 风格（M1）：材质工厂静态断言 —— 遍历所有 lam()/bas() 产物
+// ============================================================================
+const GLCAP = loadSandbox({ withThree: true, captureMats: true });
+const GEC = GLCAP.XY.Equip3D;
+const REC = GLCAP.rec;
+
+test('AC-3 风格(M1): 所有 lam() 产物 = MeshLambert 且 flatShading/vertexColors 真、map 为 null', () => {
+  driveAllViews(GEC, GLCAP.XY);
+  A(() => assert.ok(REC.lam.length > 0, '应捕获到 lam() 材质产物'));
+  let nonLam = 0, badFlat = 0, badVC = 0, badMap = 0;
+  for (const m of REC.lam) {
+    if (!m.isMeshLambertMaterial) nonLam++;
+    if (m.flatShading !== true) badFlat++;
+    if (m.vertexColors !== true) badVC++;
+    if (m.map != null) badMap++;
+  }
+  A(() => assert.equal(nonLam, 0, 'lam() 产物必须全为 isMeshLambertMaterial'));
+  A(() => assert.equal(badFlat, 0, 'lam() 产物 flatShading 必须恒 true（低多边形硬边风格）'));
+  A(() => assert.equal(badVC, 0, 'lam() 产物 vertexColors 必须恒 true（顶点着色去贴图依赖）'));
+  A(() => assert.equal(badMap, 0, 'lam() 产物 map 必须为 null（Lambert 不挂图集）'));
+});
+
+test('AC-3 风格(M1): bas() 带 map 的站点恰好 2 处（地面 + 阵纹面片）', () => {
+  const withMap = REC.bas.filter(m => m.map != null);
+  A(() => assert.equal(withMap.length, 2, 'bas() 带 map 站点应恰 2 处（地面 gTex + 阵纹 arrayTex），实测 ' + withMap.length));
+});
+
+// ============================================================================
+// AC-3 段数分类（M2 / §5.4）：SEG/SEG_KIND/SEG_CAP 契约 + 分类闭合 + >8 白名单指纹
+// ============================================================================
+const FB2 = loadSandbox({ withThree: false }).XY.Equip3D; // node 无 GL 即可断言 SEG 表
+// §5.3 九处豁免（>8 站点）白名单指纹（键→段数，不依赖行号）：新增或上调即 FAIL
+const EXEMPT_GT8 = {
+  bgGround: 24, bgSun: 16, bgMtn: 12, groundRing: 32,
+  cordPath: 20,
+  fxRing2a: 24, fxRing2b: 24, fxHalo: 28, fxHaloInner: 24
+};
+// §5.1 件体粗轮廓宿主（其键禁入 >8 名单）
+const PIECE_HOSTS = ['crownBand', 'crownRimUp', 'crownRimDn', 'armorCollar', 'armorBelt', 'armorMirror', 'pendantDisc', 'ringBandTube', 'ringBand'];
+
+test('AC-3 段数(M2): SEG/SEG_KIND/SEG_CAP 存在且每键 kind∈{piece,bg,fx,path} 且 SEG[k]≤SEG_CAP[kind]', () => {
+  A(() => assert.ok(FB2.SEG && typeof FB2.SEG === 'object', '应导出 SEG'));
+  A(() => assert.ok(FB2.SEG_KIND && typeof FB2.SEG_KIND === 'object', '应导出 SEG_KIND'));
+  A(() => assert.ok(FB2.SEG_CAP && typeof FB2.SEG_CAP === 'object', '应导出 SEG_CAP'));
+  const KINDS = ['piece', 'bg', 'fx', 'path'];
+  for (const kind of KINDS) A(() => assert.ok(FB2.SEG_CAP[kind] != null, 'SEG_CAP 应含 ' + kind));
+  for (const k of Object.keys(FB2.SEG)) {
+    const kind = FB2.SEG_KIND[k];
+    A(() => assert.ok(KINDS.indexOf(kind) >= 0, k + ' kind 必须∈{piece,bg,fx,path}，实测 ' + kind));
+    A(() => assert.ok(Number.isInteger(FB2.SEG[k]) && FB2.SEG[k] > 0, k + ' 段数须正整数'));
+    A(() => assert.ok(FB2.SEG[k] <= FB2.SEG_CAP[kind], k + '(' + kind + ') 段数 ' + FB2.SEG[k] + ' 须 ≤ CAP ' + FB2.SEG_CAP[kind]));
+  }
+});
+
+test('AC-3 段数(M2): piece 类段数落 [5,8]（消文档 ≤8 / 代码 24 / 测试不查三态分叉）', () => {
+  let pieceCount = 0;
+  for (const k of Object.keys(FB2.SEG)) {
+    if (FB2.SEG_KIND[k] !== 'piece') continue;
+    pieceCount++;
+    A(() => assert.ok(FB2.SEG[k] >= 5 && FB2.SEG[k] <= 8, 'piece ' + k + ' 段数须∈[5,8]，实测 ' + FB2.SEG[k]));
+  }
+  A(() => assert.equal(pieceCount, 9, 'piece 键应恰 9（六件粗轮廓缘），实测 ' + pieceCount));
+});
+
+test('AC-3 段数(M2): >8 站点白名单指纹精确 == §5.3 九处豁免；件体粗轮廓禁入 >8', () => {
+  const gt8 = {};
+  for (const k of Object.keys(FB2.SEG)) if (FB2.SEG[k] > 8) gt8[k] = FB2.SEG[k];
+  A(() => assert.equal(Object.keys(gt8).length, 9, '>8 豁免应恰 9 处，实测 ' + Object.keys(gt8).length));
+  A(() => assert.deepEqual(gt8, EXEMPT_GT8, '>8 站点指纹（键→段数）须精确匹配 §5.3 九处豁免，实测 ' + JSON.stringify(gt8)));
+  for (const host of PIECE_HOSTS) {
+    A(() => assert.ok(!(host in gt8), '件体粗轮廓 ' + host + ' 禁出现在 >8 名单'));
+  }
+});
+
+test('AC-3 段数(M2): 全部 SEG 键均有调用点 SEG.<key> 引用（无裸字面量段数，作用域限 SEG 表站点）', () => {
+  const defBlock = equip3dSrc.match(/var SEG = \{[\s\S]*?\};/);
+  A(() => assert.ok(defBlock, 'equip3d.js 应含 SEG 定义块'));
+  const outside = equip3dSrc.replace(defBlock[0], ''); // 排除定义块本身
+  for (const k of Object.keys(FB2.SEG)) {
+    const re = new RegExp('SEG\\.' + k + '\\b', 'g');
+    const hits = (outside.match(re) || []).length;
+    A(() => assert.ok(hits >= 1, '调用点须以 SEG.' + k + ' 引用段数（禁裸字面量），实测外部引用 ' + hits + ' 处'));
+  }
+});
+
+// ============================================================================
+// AC-3 降级三级（M3）：临时压 BUDGET.wear 驱动 level 链，downgraded 可达 + tris 单调降 + level2 描边收缩
+// ============================================================================
+test('AC-3 降级(M3): 逐级压缩 wear 预算 → downgraded 可达、tris 随 level 单调下降、level2 描边收缩（覆盖此前恒 false 未执行路径）', () => {
+  const cap = loadSandbox({ withThree: true, captureMats: true });
+  const Eg = cap.XY.Equip3D;
+  Eg.setEnabled(true);
+  Eg.mount(makeHost(), { setId: 'huoyun' });
+  const DEF_W = Eg.BUDGET.wear, DEF_G = Eg.BUDGET.gear;
+  A(() => assert.ok(Number.isFinite(DEF_W) && DEF_W > 0, '默认 BUDGET.wear 应为正，实测 ' + DEF_W));
+  // L0：默认预算，不降级
+  Eg.BUDGET.wear = DEF_W; Eg.BUDGET.gear = DEF_G;
+  Eg.setSet('huoyun'); Eg.setView('wear', true); Eg.render(2.4);
+  const t0 = Eg.stats().tris, o0 = countOutline(cap.rec.scene);
+  A(() => assert.equal(Eg.info().downgraded, false, '默认预算下 downgraded 应为 false'));
+  // L1：把预算压到刚好低于 L0，触发至少一级降级
+  Eg.BUDGET.wear = t0 - 1;
+  Eg.setSet('huoyun'); Eg.setView('wear', true); Eg.render(2.4);
+  const t1 = Eg.stats().tris;
+  A(() => assert.equal(Eg.info().downgraded, true, '压预算后 downgraded 须 true'));
+  A(() => assert.ok(t1 <= t0, 'L1 tris 须 ≤ L0，实测 ' + t1 + ' vs ' + t0));
+  // L2：预算压到极小，触达最低质量兜底（仅主件描边）
+  Eg.BUDGET.wear = 1;
+  Eg.setSet('huoyun'); Eg.setView('wear', true); Eg.render(2.4);
+  const t2 = Eg.stats().tris, o2 = countOutline(cap.rec.scene);
+  A(() => assert.equal(Eg.info().downgraded, true, 'L2 downgraded 须 true'));
+  A(() => assert.ok(t2 <= t1, 'L2 tris 须 ≤ L1（随 level 递增单调下降），实测 ' + t2 + ' vs ' + t1));
+  A(() => assert.ok(o2 < o0, 'L2 描边数须显著少于 L0（level2 仅主件描边），实测 ' + o2 + ' vs ' + o0));
+  A(() => assert.ok(o2 <= o0 * 0.5, 'L2 描边应收缩到 L0 半数以下，实测 ' + o2 + ' vs ' + o0));
+  // 复位（勿在生产代码留后门，测试内临时覆写后还原）
+  Eg.BUDGET.wear = DEF_W; Eg.BUDGET.gear = DEF_G; Eg.setSet('huoyun');
+});
+
+// ============================================================================
+// AC-3 gear 运行期校验（M4）：info().gearTris/gearOver 齐全 + 正常不超 + 压预算触发 gearOver/降级
+// ============================================================================
+test('AC-3 gear(M4): gearTris/gearOver 字段齐全，正常视图 ≤ BUDGET.gear 且 gearOver=false；压预算置 gearOver 并降级', () => {
+  const cap = loadSandbox({ withThree: true, captureMats: true });
+  const Eg = cap.XY.Equip3D;
+  Eg.setEnabled(true); Eg.mount(makeHost(), { setId: 'qujing' });
+  const DEF_W = Eg.BUDGET.wear, DEF_G = Eg.BUDGET.gear;
+  Eg.setView('gear', true); Eg.render(2.4);
+  const info = Eg.info();
+  A(() => assert.ok('gearTris' in info, 'info() 应含 gearTris（M4）'));
+  A(() => assert.ok('gearOver' in info, 'info() 应含 gearOver（M4）'));
+  A(() => assert.ok(Number.isInteger(info.gearTris) && info.gearTris > 0, 'gearTris 应为正整数，实测 ' + info.gearTris));
+  A(() => assert.ok(info.gearTris <= DEF_G, '正常 gear 视图 gearTris 须 ≤ BUDGET.gear(' + DEF_G + ')，实测 ' + info.gearTris));
+  A(() => assert.equal(info.gearOver, false, '正常 gear 视图 gearOver 须 false'));
+  // 压缩 gear 预算 → 触发 gearOver + 整体降级
+  Eg.BUDGET.gear = 1;
+  Eg.setSet('qujing'); Eg.setView('gear', true); Eg.render(2.4);
+  const o = Eg.info();
+  A(() => assert.equal(o.gearOver, true, '压 BUDGET.gear 至 1 后 gearOver 须 true'));
+  A(() => assert.equal(o.downgraded, true, 'gear 超预算应把整体降级 downgraded=true'));
+  A(() => assert.ok(o.gearTris > 1, 'gearTris 仍反映真实计数，实测 ' + o.gearTris));
+  // 复位
+  Eg.BUDGET.gear = DEF_G; Eg.BUDGET.wear = DEF_W; Eg.setSet('qujing');
+});
+
+// ============================================================================
+// m13 tris 软锚：固化 S5 返工后实测峰值，允许小幅上调（×1.10）、禁无解释翻倍/骤降
+// ============================================================================
+const EXPECT_MAX_TRIS = { wear: 14625, gear: 7599 };
+const SOFT_TRIS_SLACK = 1.10;
+test('m13 tris 软锚: 9 套峰值不超软锚×1.10（防风格悄然膨胀），且不骤降过半（防测试被悄悄放松）', () => {
+  const cap = loadSandbox({ withThree: true, captureMats: true });
+  const Eg = cap.XY.Equip3D; const xy = cap.XY;
+  driveAllViews(Eg, xy);
+  let maxWear = 0, maxGearInfo = 0;
+  for (const id of xy.SETS.map(s => s.id)) {
+    Eg.setSet(id); Eg.setView('wear', true); Eg.render(2.4); maxWear = Math.max(maxWear, Eg.stats().tris);
+    Eg.setView('gear', true); Eg.render(2.4); maxGearInfo = Math.max(maxGearInfo, Eg.info().gearTris);
+  }
+  A(() => assert.ok(maxWear <= EXPECT_MAX_TRIS.wear * SOFT_TRIS_SLACK, 'wear 峰值 tris ' + maxWear + ' 须 ≤ 软锚 ' + EXPECT_MAX_TRIS.wear + '×1.10'));
+  A(() => assert.ok(maxGearInfo <= EXPECT_MAX_TRIS.gear * SOFT_TRIS_SLACK, 'gear 峰值 tris ' + maxGearInfo + ' 须 ≤ 软锚 ' + EXPECT_MAX_TRIS.gear + '×1.10'));
+  A(() => assert.ok(maxWear >= EXPECT_MAX_TRIS.wear * 0.5, 'wear 峰值骤降需复核（软锚漂移保护），实测 ' + maxWear));
 });
 
 // ---------- 汇总 ----------

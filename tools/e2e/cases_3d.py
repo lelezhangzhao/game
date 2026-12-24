@@ -7,6 +7,28 @@ from . import visual
 
 ARTIFACT_DIR = Path(__file__).resolve().parents[2] / ".artifacts" / "button-e2e" / "visual" / "current"
 
+# S5 返工(M5)：穿戴视图 soft-anchor 参考族——主工作区 .artifacts/equip-3d-proposal/V4-B/shot-wear-6.png
+# 离线实测常量（不做 pixel 硬基线，swiftshader 跨机不稳；仅断言本帧亮度落在同一暖色族）。
+# 实测：lum_mean 214.90 / lum_std 44.21 / nonwhite 0.860 / rgb_mean 220.6,216.4,196.0（暖）。
+_WEAR_REF = {"lum_mean": 214.9, "lum_std": 44.2, "nonwhite": 0.860, "rgb": [220.6, 216.4, 196.0]}
+_WEAR_BAND = {"lum_min": 120.0, "lum_max": 246.0, "std_min": 8.0, "nonwhite_min": 0.30}
+
+
+def _lum_stats(path):
+    """用 PIL 计算截图亮度均值/标准差、非白比与 RGB 均值（供 wear soft-anchor 同族判定）。"""
+    Image, _ = visual._pil()
+    im = Image.open(str(path)).convert("RGB")
+    px = list(im.getdata())
+    n = len(px)
+    if n == 0:
+        return {"lum_mean": 0.0, "lum_std": 0.0, "nonwhite": 0.0, "rgb": [0, 0, 0]}
+    lum = [(p[0] * 299 + p[1] * 587 + p[2] * 114) // 1000 for p in px]
+    mean = sum(lum) / n
+    var = sum((x - mean) ** 2 for x in lum) / n
+    nonwhite = sum(1 for x in lum if x < 245) / n
+    rgb = [sum(p[i] for p in px) / n for i in range(3)]
+    return {"lum_mean": mean, "lum_std": var ** 0.5, "nonwhite": nonwhite, "rgb": rgb}
+
 
 def _snap(h):
     return h.js(
@@ -181,15 +203,19 @@ def equip3d_gallery(h):
     h.wait_title("套装图鉴")
     ok = h.js("() => { try { return !!XY.Equip3D.enabled(); } catch(e){ return false; } }")
     if not ok:
-        print("[visual] equip3d_gallery: 当前 headless 环境 WebGL2 不可用（enabled()=false），3D 截图未验证")
+        # M7：live 分支（WebGL2 不可用 / enabled()=false）被跳过时计入未验证，不静默记 passed
+        h.mark_unverified("equip3d_gallery: headless WebGL2 不可用（enabled()=false），3D 截图与 tris 预算未验证")
+        h.expect_eq(len(h.unverified), 1, "live 被跳过应显式记 1 条未验证")
         return
     h.wait_js("() => { try { return !!XY.Equip3D.ready(); } catch(e){ return false; } }", timeout=10000, label="Equip3D.ready()")
     ids = h.js("() => ((window.XY && XY.SETS) || []).map(s => s.id)")
     h.expect_eq(len(ids), 9, "图鉴画廊覆盖 9 套")
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
     stage = h.page.locator("#screen .eq3d-stage")
+    live_asserts = 0
     for sid in ids:
-        h.js("(id) => { XY.Equip3D.setSet(id); XY.Equip3D.render(2.4); }", sid)
+        # 默认 gear/陈列视图截图（原口径）
+        h.js("(id) => { XY.Equip3D.setSet(id); XY.Equip3D.setView('gear', true); XY.Equip3D.render(2.4); }", sid)
         h.page.wait_for_timeout(140)
         shot = ARTIFACT_DIR / ("equip3d_%s.png" % sid)
         stage.screenshot(path=str(shot))
@@ -201,5 +227,30 @@ def equip3d_gallery(h):
             "%s 3D 帧非白屏覆盖率合理（实际 %.2f%%）" % (sid, ps["non_bg_ratio"] * 100.0),
         )
         st = h.js("() => XY.Equip3D.stats()")
-        h.expect(0 < st["tris"] <= 30000, "%s stats().tris<=30000（实际 %r）" % (sid, st["tris"]))
-    print("[visual] equip3d_gallery: %d 套 3D 截图 + 三角面预算校验通过" % len(ids))
+        h.expect(0 < st["tris"] <= 30000, "%s gear stats().tris<=30000（实际 %r）" % (sid, st["tris"]))
+        live_asserts += 4
+        # M5：穿戴视图 setView('wear') 后 render(2.4) 截图 + 逐套 tris<=30000 + 同族 soft-anchor
+        h.js("(id) => { XY.Equip3D.setSet(id); XY.Equip3D.setView('wear', true); XY.Equip3D.render(2.4); }", sid)
+        h.page.wait_for_timeout(140)
+        wshot = ARTIFACT_DIR / ("equip3d_%s_wear.png" % sid)
+        stage.screenshot(path=str(wshot))
+        wps = visual.pixel_stats(wshot)
+        h.expect(wps["width"] > 0 and wps["height"] > 0, "%s wear 截图尺寸>0" % sid)
+        h.expect(wps["colors"] >= 8, "%s wear 3D 帧颜色数>=8（实际 %d）" % (sid, wps["colors"]))
+        h.expect(0.005 <= wps["non_bg_ratio"] <= 0.995, "%s wear 非白屏占比合理（实际 %.2f%%）" % (sid, wps["non_bg_ratio"] * 100.0))
+        wst = h.js("() => XY.Equip3D.stats()")
+        h.expect(0 < wst["tris"] <= 30000, "%s wear stats().tris<=30000（实际 %r）" % (sid, wst["tris"]))
+        # soft-anchor（非 pixel 硬基线）：亮度均值/标准差/非白比落参考同族带，偏暖（R≥B）
+        ls = _lum_stats(wshot)
+        h.expect(_WEAR_BAND["lum_min"] <= ls["lum_mean"] <= _WEAR_BAND["lum_max"],
+                 "%s wear 亮度均值 %.1f 应落同族带 [%s,%s]（参考 %.1f）" % (sid, ls["lum_mean"], _WEAR_BAND["lum_min"], _WEAR_BAND["lum_max"], _WEAR_REF["lum_mean"]))
+        h.expect(ls["lum_std"] >= _WEAR_BAND["std_min"],
+                 "%s wear 亮度标准差 %.1f 应>= %s（非纯色/非白屏，参考 %.1f）" % (sid, ls["lum_std"], _WEAR_BAND["std_min"], _WEAR_REF["lum_std"]))
+        h.expect(ls["nonwhite"] >= _WEAR_BAND["nonwhite_min"],
+                 "%s wear 非白像素比 %.2f 应>= %s（参考 %.2f）" % (sid, ls["nonwhite"], _WEAR_BAND["nonwhite_min"], _WEAR_REF["nonwhite"]))
+        h.expect(ls["rgb"][0] >= ls["rgb"][2] - 6,
+                 "%s wear 应偏暖（R%.1f ≥ B%.1f−6，同参考暖色族）" % (sid, ls["rgb"][0], ls["rgb"][2]))
+        live_asserts += 8
+    # M7：断言本用例确实观察到 ≥ 1 条 live 断言（否则应走 mark_unverified 分支）
+    h.expect(live_asserts >= 1, "equip3d_gallery live 断言条数应>=1（实际 %d）" % live_asserts)
+    print("[visual] equip3d_gallery: %d 套 gear+wear 截图、同族 soft-anchor 与三角面预算校验通过（live 断言 %d）" % (len(ids), live_asserts))
