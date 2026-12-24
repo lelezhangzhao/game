@@ -349,7 +349,7 @@ XY.battleCounts = function (stage, teamSize) {
 };
 
 XY.BATTLE_FOES = {
-  normal:   { name: '巡山小妖', hp: 1, speed: 15, atk: 1, range: 6, r: 3.6 },
+  normal:   { name: '巡山小妖', hp: 1.4, speed: 15, atk: 1, range: 6, r: 3.6 },
   armor:    { name: '铁甲妖', hp: 1.3, speed: 9, atk: 1, range: 6, physical: .5, r: 3.6 },
   resist:   { name: '御法妖', hp: 1.15, speed: 12, atk: 1, range: 7, magicTaken: .5, r: 3.6 },
   assassin: { name: '影袭妖', hp: .8, speed: 25, atk: 1.35, range: 6, r: 3.6 },

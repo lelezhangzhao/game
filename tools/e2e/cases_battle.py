@@ -693,7 +693,7 @@ def _wait_ring_tangent(h, snap_key, tag, timeout=10000):
 
 def _blades_wait_js(snap_key):
     """圈沿刀轮稳定帧（AC-1/AC-3/AC-5/AC-7）：同一帧内取快照，避免跳帧比较。
-    条件：轮已启用、刀数∈[4,6]、总刀数≤max、blits≤58、刀心半径与 Rpx 差≤1px、≥1 只怪 contact。
+    条件：轮已启用、刀数=8、总刀数≤max、blits≤58、刀心半径与 Rpx 差≤1px、≥1 只怪 contact。
     快照只存派生量与计数，断言在 Python 侧完成（失败时报实际值）。"""
     return (
         "() => { const i = XY.Field.info();"
@@ -701,7 +701,7 @@ def _blades_wait_js(snap_key):
         " const b = i.blades;"
         " if (!b || !b.enabled || !b.wheel) return false;"
         " const w = b.wheel, Rpx = i.ring.r * i.view.w / 100;"
-        " if (!(w.n >= 4 && w.n <= 6) || !(b.count <= b.max) || !(b.blits <= 58)) return false;"
+        " if (w.n !== 8 || !(b.count <= b.max) || !(b.blits <= 58)) return false;"
         " if (!(Math.abs(w.rpx - Rpx) <= 1)) return false;"
         " if (!(i.foeRings.length >= 1 && i.foeRings.some(f => f.contact))) return false;"
         " const num = x => typeof x === 'number' && Number.isFinite(x);"
@@ -735,13 +735,14 @@ def _wait_blades(h, snap_key, tag, timeout=10000):
     num01 = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float("inf")
     h.wait_js(
         _blades_wait_js(snap_key), timeout=timeout,
-        label="%s圈沿刀轮稳定帧（n∈[4,6]、|wrpx−Rpx|≤1、blits≤58、≥1 只 contact）" % tag,
+        label="%s圈沿刀轮稳定帧（n=8、|wrpx−Rpx|≤1、blits≤58、≥1 只 contact）" % tag,
     )
     s = h.js("() => window[%s]" % json.dumps(snap_key))
     print("    [blades] %s快照: %s" % (tag, json.dumps(s, ensure_ascii=False)))
     h.expect_eq(s["enabled"], True, "%sblades.enabled 应为 true（战斗态有 ring）" % tag)
     h.expect(s["tier"] in (1, 2, 3), "%sblades.tier∈{1,2,3}（实际 %r）" % (tag, s["tier"]))
-    h.expect_eq(s["wn"], [4, 5, 6][int(s["tier"]) - 1], "%s轮上刀数应 = [4,5,6][tier-1]（tier=%r → 实际 %r）" % (tag, s["tier"], s["wn"]))
+    h.expect_eq(s["wn"], 8, tag + "金色轮盘固定八刃")
+    h.expect_eq(s["count"], 8, tag + "仅显示主角刀轮，不叠加个人飞刀")
     h.expect(s["level"] >= 1 and s["level"] <= 120, "%sblades.level 应在 [1,120]（实际 %r）" % (tag, s["level"]))
     h.expect(s["wphase"] > 0 and s["wphase"] <= 0.5 + 1e-9, "%swheel.phase 应∈(0, tick=0.5]（实际 %r）" % (tag, s["wphase"]))
     h.expect(abs(s["wrpx"] - s["wantRpx"]) <= 1, "%s刀心半径与 Rpx=ring.r*view.w/100 差应≤1px（实际 %r vs %r）" % (tag, s["wrpx"], s["wantRpx"]))
@@ -775,8 +776,7 @@ def _wait_blades(h, snap_key, tag, timeout=10000):
     h.expect_eq(sorted(s["heroIds"].split(",")), sorted(["bajie", "sha", "tang", "wukong"]), "%sheroes.id 集合应为四护法" % tag)
     h.expect_eq(s["wkr"], s["ringR"], "%swheel.r 应等于 info().ring.r（实际 %r vs %r）" % (tag, s["wkr"], s["ringR"]))
     h.expect(num01(s["wrev"]) and num01(s["wdir"]), "%swheel.rev/dir 应为有限值（角速率契约）" % tag)
-    h.expect_eq(s["wframe"], {1: "bladeMoon", 2: "bladeFang", 3: "bladeCleaver"}[int(s["tier"])],
-        "%s轮上刀帧名应按等级档取值（tier=%r → 实际 %r）" % (tag, s["tier"], s["wframe"]))
+    h.expect_eq(s["wframe"], "golden-wheel", tag + "战场使用金色刀轮")
     h.expect(num01(s["wtrail"]), "%swheel.trail 应为有限数值（无预兆帧可为 0，实际 %r）" % (tag, s["wtrail"]))
     h.expect_eq(s["frBad"], 0, "%sfoeRings 新字段类型应全合法（非法 %d 项）" % (tag, s["frBad"]))
     h.expect_eq(s["frBadRange"], 0, "%sfoeRings 四态量应全∈[0,1]（越界 %d 项）" % (tag, s["frBadRange"]))
@@ -1478,9 +1478,9 @@ def battle_auto_form(h):
     h.expect(all(cd["disabled"]) and len(cd["disabled"]) == 4, "自动切阵后四个阵形按钮全部进入冷却（%r）" % (cd["disabled"],))
     h.expect(re.search(r"·\s*\d+s", cd["focus"]), "自动切阵后焦点栏显示冷却倒计秒（%r）" % (cd["focus"],))
     h.expect_eq(
-        h.js("() => { const dots = Array.from(document.querySelectorAll('.bt-party [data-id=\"wukong\"] .bt-dots i')); return dots.length === 3 && dots.every(i => i.classList.contains('bt-wait')); }"),
+        h.js("() => { const dots = Array.from(document.querySelectorAll('.bt-party [data-id=\"wukong\"] .bt-dots i')); return dots.length === 3 && dots.some(i => !i.classList.contains('bt-wait')); }"),
         True,
-        "自动托管第一段三槽技能自动进入冷却",
+        "切回托管后悟空保留未到释放时机的技能",
     )
     # S8 新增（AC-5/AC-7 补充）：自动托管下 attackUntil 被 strike() 不断续期，因此不锁时长，
     # 只断言 bt-atk-pulse 脉冲「出现过」且「归过零」（不常驻、不缺位），并保留采样证据。
@@ -1519,6 +1519,7 @@ def battle_3d_smoke(h):
     # 自动化/SwiftShader 环境默认关闭 3D，保持全部既有 2D 断言与 50 用例基线。
     h.expect_eq(h.js("() => XY.Field3D.enabled()"), False, "自动化环境默认回退 2D")
     h.js("() => { window.__xyForce3d = true; }")
+    _endless_wave(h)
     h.click("do:prepare", settle=0.1)
     h.wait_title("西梁女国 · 战前")
     h.click("do:enter", settle=0.1)
@@ -1529,7 +1530,7 @@ def battle_3d_smoke(h):
     )
     h.expect_eq(h.js("() => document.querySelectorAll('.bt-ground canvas').length"), 3, "3D 三画布叠层")
     h.expect_eq(h.js("() => XY.Field3D.info().units >= 1"), True, "3D 角色骨骼实例已生成")
-    h.expect_eq(h.js("() => XY.Field3D.info().models >= 4"), True, "低模角色模型已按种类缓存")
+    h.expect_eq(h.js("() => XY.Field3D.info().models >= 2"), True, "主控与敌方模型均已缓存")
     h.expect_eq(h.js("() => XY.Field3D.info().width > 0 && XY.Field3D.info().height > 0"), True, "3D 层随战场尺寸初始化")
     # 托管与倍速仍由 2D 上层 HUD 正常驱动
     h.click("do:speed", settle=0.05)
@@ -1544,9 +1545,7 @@ def battle_3d_smoke(h):
     _wait_visual_outside(h, "__viewSnap3d", "3D ", "3d")
     _save_ground_shot(h, "ring_3d_tangent.png")
     h.expect_eq(h.js("() => XY.Field3D.info().glError"), 0, "3D 外廓帧 glError 为 0")
-    h.click("do:mode", settle=0.05)
-    h.expect_eq(label_of(h, "do:mode"), "自动", "3D 下自动托管按钮可用")
-    # 3D 层不拦截指针：在战场右侧网格点按，直到经 2D 拾取选中敌人并出现集火文案
+    # 先验证集火，避免自动施法的短时提示覆盖集火文案。
     picked = h.js("""async () => {
       const wait = ms => new Promise(r => setTimeout(r, ms));
       const g = document.querySelector('.bt-ground'), r = g.getBoundingClientRect();
@@ -1566,6 +1565,8 @@ def battle_3d_smoke(h):
     # 3D 下视觉中心点击同样可集火（拾取走 2D 并集，视觉中心纳入）
     picked_vis = _pick_visual_center(h)
     h.expect_in("集火·", picked_vis, "3D 视觉中心点击可集火选中")
+    h.click("do:mode", settle=0.05)
+    h.expect_eq(label_of(h, "do:mode"), "自动", "3D 下自动托管按钮可用")
     h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")
 
 

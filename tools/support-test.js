@@ -90,8 +90,11 @@ assert.equal(XY.skillIcon(null), '');
 let clock = performance.now();
 const step = (n=1, ms=300) => { for (let i=0; i<n; i++) frame(clock += ms); };
 for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) step();
-assert.ok(tang.cd[0] > 0 && tang.cd[1] > 0 && tang.cd[2] > 0, '第一段自动托管即自动施放三槽技能');
-assert.ok(wukong.cd[0] > 0 && wukong.cd[1] > 0 && wukong.cd[2] > 0, '其他英雄本命/战技/绝技应自动施放');
+assert.deepEqual(tang.cd,[0,0,0], '满血且无威胁不浪费治疗和护盾');
+assert.equal(wukong.cd[2],0, '单只小怪保留连击');
+tang.hp=tang.max*.7;
+step(1,50);
+assert.ok(tang.cd[0]>0 && !tang.cd[2], '轻伤只放甘露');
 
 // 点头像只选中并接管该英雄，不关闭自动托管；手动施放护身。
 const press = dataset => click({target:{closest:()=>({dataset})}});
@@ -105,7 +108,9 @@ assert.equal(battle.selected, null, '施法后取消选中，自动托管继续'
 assert.equal(battle.auto, true, '手动施法后仍保持自动托管');
 
 // 护身（战技）：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒；每场限 3 次。
-tang.hp = Math.floor(tang.max*.25); tang.uses = {}; tang.cd[1] = 0;
+tang.hp = tang.max; tang.uses = {}; tang.cd[1] = 0;
+tang.castUntil = battle.ring.guardUntil = 0;
+battle.env=true; battle.heavy=.7;
 battle.team.forEach(h => { h.barrier = 0; h.barrierUntil = 0; });
 step(1, 50);
 assert.ok(tang.cd[1] > 19);
@@ -115,10 +120,12 @@ for (const h of battle.team.filter(u=>u.hp>0)) {
   assert.ok(h.barrierUntil >= battle.t + 3.9, h.cfg.name + ' 护盾应持续 4 秒');
 }
 
-// 绝技：冷却完毕自动释放（无额外能量条件）。
-tang.cd[2] = 0;
+tang.castUntil=0;
 step(1, 50);
-assert.ok(tang.cd[2] > 21, '普度冷却完毕应自动释放');
+assert.equal(tang.cd[2],0,'无伤不浪费普度');
+tang.hp=tang.max*.3;
+step(1, 50);
+assert.ok(tang.cd[2] > 21, '重伤优先普度');
 assert.equal(XY.HEROES.tang.ult.cd, 22);
 XY.Battle.stop();
 // 旧档兼容：5 槽 cd 折成 3 槽，uses 仅保留当前三技 id。
@@ -145,7 +152,7 @@ assert.deepEqual(resumed.uses, { ganlu: 2 }, '旧检查点次数应只保留三�
 assert.equal(resumed.skills.length, 3);
 assert.deepEqual(resumed.skills.map(s => s.id), ['ganlu','hushen','pudu']);
 XY.Battle.stop();
-// 异宝只提供属性不提供技能；首段自动托管即施放本命/战技/绝技三槽。
+// 异宝只提供属性，不改变自动施法时机。
 for (const stage of [XY.STAGES[6], XY.STAGES[7], XY.STAGES[8]]) {
   const got = XY.State.unlockFor(stage, true);
   const kind = stage.relic ? 'relic' : stage.mount ? 'mount' : 'pet';
@@ -171,7 +178,7 @@ assert.equal(geared.skills[1]?.kind, 'rush');
 assert.equal(geared.skills[2]?.kind, 'combo');
 let clock2 = performance.now();
 for (let i=0; (battle.t < 1.3 || !battle.foes.some(e=>e.hp>0)) && i<40; i++) frame(clock2 += 300);
-assert.ok(geared.cd.every(cd => cd > 0), '自动托管第一段即施放本命/战技/绝技三槽');
+assert.equal(geared.cd[2],0, '装备异宝后仍按实际目标数量决定是否连击');
 // 阵形自动：妖群密集时自动切到雁行（无需等待开局 1.2 秒）。
 const foe = battle.foes.find(e => e.hp>0 && !e.fake);
 while (battle.foes.length < 30) battle.foes.push({...foe, x:20, y:20, hp:foe.max, base:false});

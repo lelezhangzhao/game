@@ -238,18 +238,23 @@ for (const [type, extra] of variants) {
 scene.t = 2.5;
 scene.effects = [];
 scene.team.forEach(u => Object.assign(u, { combo: 0, tauntUntil: 0, reflectUntil: 0, attackUntil: 0, hitUntil: 0 }));
-counter.draw = 0;
-XY.Field.draw(scene);
-const baseDraw = counter.draw;
+const leads = [scene.team[0], scene.team[1], scene.team[3]];
+function drawLead(lead) {
+  scene.lead = lead;
+  counter.draw = 0;
+  XY.Field.draw(scene);
+  return counter.draw;
+}
+const baseDraw = leads.map(drawLead);
 scene.team[0].reflectUntil = 8;
 scene.team[3].tauntUntil = 8;
 scene.team[1].combo = 2;
 scene.team[1].attackUntil = 3;
 scene.team[3].attackUntil = 3;
 scene.team[0].hitUntil = 3;
-counter.draw = 0;
-XY.Field.draw(scene);
-assert.ok(counter.draw > baseDraw + 20, '持续状态光环/残影/分摊连线应显著增加绘制量');
+const extra = leads.map((lead, i) => drawLead(lead) - baseDraw[i]);
+assert.ok(extra.every(n => n > 0), `各主控持续状态应增加绘制量：${extra}`);
+assert.ok(extra.reduce((sum, n) => sum + n, 0) > 20, '三名主控的持续状态应显著增加绘制量');
 // 残血/阵亡不报错
 scene.team[2].hp = 0;
 XY.Field.draw(scene);

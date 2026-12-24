@@ -2,7 +2,7 @@
  * 1) 抖动/排序（AC-1） 2) 逼近与硬墙（AC-1/AC-2/AC-6） 3) hitAt 节流
  * 4) 圈参数/扩圈坡道/形态优先级（AC-4/AC-6） 5) scroll 圈伤 ×0.8（AC-7）
  * 6) 贴圈与 foeRings 一致性（AC-1） 7) 分离 r_p+r_q 与确定性（AC-3） 8) 扩圈到期与 expandRate=0（AC-4）
- * 9) 短画布允许出画 场景 A/B/C（AC-5） 10) 隔圈攻 2.0s 节拍与 wasTouch 吸附（AC-6）
+ * 9) 短画布允许出画 场景 A/B/C（AC-5） 10) 隔圈攻 1.6s 节拍与 wasTouch 吸附（AC-6）
  * 11) 容量 24/30/34 与 100 怪压力（AC-8）
  * 12) 怪物视觉居中于自身碰撞圆（FOE_D_K=1.8）与 foeViews 契约
  * 13) 触圈叮噹声（上升沿 / 0.4s 冷却 / 同帧优先级 / 参数与静音安全）
@@ -242,7 +242,8 @@ function testJitter() {
   let orderFlips = 0, tieChecks = 0, nearPairs = 0;
   for (let k = 31; k <= 300; k++) {
     const ord = hist[k].order;
-    assert.equal(ord.length, 18, 'order 应含 4 英雄 + 14 怪');
+    assert.equal(ord.length, 15, 'order 应含单主角 + 14 怪');
+    assert.equal(ord.filter(([seq])=>seq<0).length,1,'战场上只显示一个主角');
     for (let j = 1; j < ord.length; j++) {
       const s0 = ord[j - 1][0], f0 = ord[j - 1][1], s1 = ord[j][0], f1 = ord[j][1];
       assert.ok(f1 >= f0 - 1e-9, `第 ${k} 帧 order 应按 foot 非降（${f0} → ${f1}）`);
@@ -343,8 +344,9 @@ function testHitThrottle() {
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + XY.foeR('normal');
   const tang = battle.team.find(h => h.id === 'tang');
-  // 圈外固定流血怪：每帧 bleed → damageFoe(e, dt*30=1) 恰 1 次
-  const foeA = mkFoe(c.x, c.y - 60 / aspect, 1e9, { root: 1e9, bleed: 5 });
+  // 贴圈时逐帧流血；排除刀轮本身的周期伤害。
+  battle.ring.next = Infinity;
+  const foeA = mkFoe(c.x, c.y - lim / aspect, 1e9, { root: 5, bleed: 5, slow: 5, next: Infinity });
   // 3 只贴圈怪（唐僧方向）：每帧 next=0 触发触圈攻 → 对 tang hurt 3 次/帧
   const attackers = [-0.35, 0, 0.35].map(a => mkFoe(
     c.x + Math.cos(Math.PI + a) * lim,
@@ -380,6 +382,10 @@ function testHitThrottle() {
   assert.equal(aRefresh, 4, `20 次 damageFoe 应只刷新 hitUntil 4 次（实际 ${aRefresh}）`);
   assert.equal(tangRefresh, 4, `60 次 hurt 应只刷新 hitUntil 4 次（实际 ${tangRefresh}）`);
   assert.equal(hpA0 - foeA.hp, 20, 'bleed 20 帧应扣 20 血（伤害不节流）');
+  foeA.y = c.y - 60 / aspect;
+  step(1);
+  assert.equal(foeA.hp, hpA0 - 20, '离圈当帧停止流血');
+  assert.deepEqual([foeA.bleed,foeA.slow,foeA.root],[0,0,0],'离圈移除流血、减速和定身');
   assert.ok(tangHp0 - tang.hp > 0, 'tang 应实际掉血');
   console.log(`  节流：foeA 20 次 damageFoe 刷新 hitUntil ${aRefresh} 次；tang 60 次 hurt 刷新 ${tangRefresh} 次（节拍均 ≥0.18s，差值≈0.18）`);
 }
@@ -672,6 +678,13 @@ function testTouch() {
 }
 
 /* ── 7) 分离 r_p+r_q 与确定性（AC-3） ── */
+// 圈外不会保留定身，隔离移动速度以单独验证碰撞分离与缩圈。
+function stationaryStep(n) {
+  const kinds = [...new Set(battle.foes.map(e=>e.kind))];
+  const speeds = kinds.map(k=>XY.BATTLE_FOES[k].speed);
+  kinds.forEach(k=>XY.BATTLE_FOES[k].speed=0);
+  try { step(n); } finally { kinds.forEach((k,i)=>XY.BATTLE_FOES[k].speed=speeds[i]); }
+}
 function testSeparate() {
   // (a) 双怪完全重合（d<1e-4）：2 轮后距离 = r_p+r_q = 7.2，方向由 seq 定向且两次运行同坐标
   const coincident = () => {
@@ -681,7 +694,7 @@ function testSeparate() {
     const p = mkFoe(80, 88, 1e9, { root: 1e9 });
     const q = mkFoe(80, 88, 1e9, { root: 1e9 });
     battle.foes = [p, q];
-    step(2);
+    stationaryStep(2);
     return { p, q, c, aspect: battle.aspect };
   };
   const r1 = coincident();
@@ -700,7 +713,7 @@ function testSeparate() {
   const pA = mkFoe(70, 80, 1e9, { root: 1e9 });
   const pB = mkFoe(72, 80, 1e9, { root: 1e9 });
   battle.foes = [pA, pB];
-  step(1);
+  stationaryStep(1);
   assert.ok(Math.abs(pA.x - 67.4) <= 1e-9 && Math.abs(pB.x - 74.6) <= 1e-9, `近距对 x 应分至 67.4/74.6（实际 ${pA.x}/${pB.x}）`);
   assert.ok(Math.abs(pA.y - 80) <= 1e-9 && Math.abs(pB.y - 80) <= 1e-9, '近距对 y 应不变');
   assert.ok(Math.abs(Math.hypot(pA.x - pB.x, (pA.y - pB.y) * battle.aspect) - 7.2) <= 1e-9, '近距对分后距应 = 7.2');
@@ -743,7 +756,7 @@ function testSeparate() {
     const fl = mkFoe(62, 75, 1e9, { root: 1e9, kind: exempt });
     const nm = mkFoe(62, 75, 1e9, { root: 1e9 });
     battle.foes = [fl, nm];
-    step(1);
+    stationaryStep(1);
     assert.ok(Math.abs(fl.x - 62) <= 1e-9 && Math.abs(fl.y - 75) <= 1e-9,
       `${exempt} 不应被分离写入：重合 1 步后 (${fl.x},${fl.y}) 应仍为 (62,75)`);
     assert.ok(Math.abs(nm.x - 62) <= 1e-9 && Math.abs(nm.y - 75) <= 1e-9,
@@ -777,9 +790,10 @@ function testRampExpire() {
   }
   const snap = [{ x: f1.x, y: f1.y }, { x: f2.x, y: f2.y }];
   let guard = 0;
-  while (battle.t < battle.ring.rUntil && guard++ < 400) step(1);
+  while (battle.t < battle.ring.rUntil && guard++ < 400) stationaryStep(1);
   assert.ok(guard < 400, `甘露应于 400 帧内到期（已 ${guard} 帧）`);
-  step(1);
+  stationaryStep(1);
+  assert.equal(f1.root,0,'缩圈脱离后应立即解除定身');
   const infB = XY.Field.info();
   assert.ok(Math.abs(infB.ring.r - 18) <= 1e-9, `到期后 r 应回到 18（实际 ${infB.ring.r}）`);
   assert.equal(battle.ring.rAdd, 0, '到期后 rAdd 应清零');
@@ -950,7 +964,7 @@ function testShortCanvas() {
   }
 }
 
-/* ── 10) 隔圈攻 2.0s 节拍与 wasTouch 吸附（AC-6） ── */
+/* ── 10) 隔圈攻 1.6s 节拍与 wasTouch 吸附（AC-6） ── */
 function testCadence() {
   setupNormal();
   const inf0 = XY.Field.info();
@@ -965,7 +979,8 @@ function testCadence() {
     step(1);
     if (foe.next !== prevNext) {
       hits.push(battle.t);
-      assert.ok(Math.abs(foe.next - (battle.t + 2.0)) <= 1e-9, `第 ${f} 帧隔圈攻应设 next=t+2.0（next=${foe.next}, t=${battle.t}）`);
+      if (hits.length === 1) assert.ok(battle.team.some(h=>h.hp<h.max), '巡山小妖首次触圈攻击应实际扣血');
+      assert.ok(Math.abs(foe.next - (battle.t + 1.6)) <= 1e-9, `第 ${f} 帧隔圈攻应设 next=t+1.6（next=${foe.next}, t=${battle.t}）`);
       prevNext = foe.next;
     }
   }
@@ -973,8 +988,8 @@ function testCadence() {
   let maxGapDev = 0;
   for (let i = 1; i < hits.length; i++) {
     const gap = hits[i] - hits[i - 1];
-    maxGapDev = Math.max(maxGapDev, Math.abs(gap - 2.0));
-    assert.ok(gap >= 1.95 && gap <= 2.05, `隔圈攻间隔 ${gap.toFixed(4)} 应 ∈[1.95, 2.05]`);
+    maxGapDev = Math.max(maxGapDev, Math.abs(gap - 1.6));
+    assert.ok(gap >= 1.55 && gap <= 1.65, `隔圈攻间隔 ${gap.toFixed(4)} 应 ∈[1.55, 1.65]`);
   }
   // wasTouch 吸附：2 只同点 normal 被分离推离后由 settle 拉回 lim
   setupNormal();
@@ -2102,7 +2117,9 @@ function testBladeBuffs() {
     step(1);
     const wu = buffs().find(h => h.id === 'wukong');
     assert.equal(wu.buff, 'combo', 'wukong 同时具备 tick/spike+slow 应短路取 combo');
-    assert.equal(buffs().find(h => h.id === 'sha').buff, 'circle', 'spike 阵形下 sha 应回退 circle');
+    press({ do:'select', id:'sha' });
+    step(1);
+    assert.equal(buffs().find(h => h.id === 'sha').buff, 'circle', '切换主控后 spike 阵形下 sha 应回退 circle');
     setupNormal();
     battle.foes = farFoe();
     step(1);

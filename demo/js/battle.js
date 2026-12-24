@@ -88,6 +88,7 @@ XY.Battle = (function () {
     if (!s?.stick || (event?.pointerId != null && event.pointerId !== s.stick.id)) return;
     $('.bt-ground').classList.remove('steering');
     s.stick = null;
+    s.walking = false;
   }
   function bindStick(ground) {
     ground.onpointerdown = e => {
@@ -186,6 +187,8 @@ XY.Battle = (function () {
     s.offsetX = s.offsetY = 0;
     s.camera = { x:0, y:0 };
     s.facing = 1;
+    s.runDir = 2;
+    s.runPhase = 0;
     s.walking = false;
     snapshotExp();
     s.team.forEach((h,i) => {
@@ -361,17 +364,18 @@ XY.Battle = (function () {
     tally().saved += Math.max(0,raw-dealt-(sand && sand !== h && !shared && !pure && (s.form === '龟甲' || sand.reflectUntil>s.t) ? raw*(sand.reflectUntil>s.t ? .4 : .25) : 0));
     h.hp = Math.max(0,h.hp-Math.round(dealt));
     markHit(h);
-    if (source && h.reflectUntil>s.t) {
+    if (source && h.reflectUntil>s.t && !source.fake && ringTouch(source)) {
       damageFoe(source,raw*.75);
       if (h.id==='sha' && s.t - h.reflectFxAt >= .15) { h.reflectFxAt = s.t; effect('reflectHit',source,8,.3,{dir:source.x>h.x?1:-1}); }
     }
     if (!h.hp) { if (s.selected === h) s.selected = null; report(h.cfg.name+'倒下'); }
   }
   function target(h) {
-    if (alive(s.focus) && !s.focus.fake) return s.focus;
+    const eligible = e => alive(e) && !e.fake && (!h || ringTouch(e));
+    if (eligible(s.focus)) return s.focus;
     let best, rank = Infinity;
     for (const e of s.foes) {
-      if (!alive(e) || e.fake) continue;
+      if (!eligible(e)) continue;
       const score = (h ? distance(h,e) : 0)-(e.clone ? 60 : 0)-(e.kind === 'healer' || e.kind === 'summoner' || e.kind === 'hexer' || e.kind === 'breaker' ? 10 : 0);
       if (score<rank) { best = e; rank = score; }
     }
@@ -397,7 +401,7 @@ XY.Battle = (function () {
     return amount;
   }
   function strike(h,e,coef,magic=h.cfg.magic,area=false,scale=1) {
-    if (!alive(e) || e.fake) return 0;
+    if (!alive(e) || e.fake || !ringTouch(e)) return 0;
     h.attackUntil = s.t+.26;
     const { id, stage } = s;
     if (boss() && !s.counter && ((id === 52 || (id === 51 && s.form !== '雁行')) && Math.random()<.6)) return 0;
@@ -426,14 +430,14 @@ XY.Battle = (function () {
     if (!e) return;
     effect(type,e,radius,(extra&&extra.time)||.45,extra);
     for (const u of enemies()) {
-      if (distance(e,u)>radius) continue;
+      if (u.fake || !ringTouch(u) || distance(e,u)>radius) continue;
       strike(h,u,coef,h.cfg.magic,true);
       if (slow) u.slow = Math.max(u.slow,slow);
     }
   }
   function halo(h,e) {
     const targets = enemies()
-      .filter(u => u !== e && u.kind !== 'boss' && u.kind !== 'scroll' && !u.fake && distance(e,u) <= 12)
+      .filter(u => u !== e && u.kind !== 'boss' && u.kind !== 'scroll' && !u.fake && ringTouch(u) && distance(e,u) <= 12)
       .sort((a,b) => distance(e,a) - distance(e,b))
       .slice(0, 2);
     effect('buddha', e, 10);
@@ -504,8 +508,12 @@ XY.Battle = (function () {
     const drag=1+.25*pressure+.06*pressure*pressure;
     dx=clamp(c.x+dx/drag,worldMin+r,worldMax-r)-c.x;
     dy=clamp(c.y+dy/drag/a,worldMin+r/a,worldMax-r/a)-c.y;
-    if (Math.hypot(dx,dy)<1e-7) return;
+    const distance=Math.hypot(dx,dy*a);
+    if (distance<1e-7) return;
     s.walking=true;
+    // 以实际屏幕位移驱动八向步态，镜头跟随或沿墙滑行时也保持一致。
+    s.runDir=(Math.round(Math.atan2(dy*a,dx)*4/Math.PI)+8)%8;
+    s.runPhase=(s.runPhase+distance*12/16)%12;
     if (Math.abs(dx)>1e-5) s.facing=Math.sign(dx);
     s.offsetX+=dx; s.offsetY+=dy;
     for (const h of s.team) { h.x+=dx; h.y+=dy; }
@@ -589,12 +597,14 @@ XY.Battle = (function () {
     if (!skill || (Number(h.cd[i])||0)>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
     const used = skill.uses ? ((h.uses && h.uses[skill.id]) || 0) : 0;
     if (skill.uses && used >= skill.uses) return;
+    if (s.shield>0 && ['circle','dispel','flask'].includes(skill.kind) && !(alive(s.main) && ringTouch(s.main))) return;
     const dead = skill.kind === 'revive' ? s.team.find(u => !alive(u)) : null;
     if (skill.kind === 'revive' && !dead) return;
     h.cd[i] = Number(skill.cd) || 0;
     if (skill.uses) { if (!h.uses) h.uses = {}; h.uses[skill.id] = used + 1; }
     const buff = (key,seconds) => { s[key] = Math.max(s[key],seconds); };
     const free = () => allies().forEach(u => u.lock=0);
+    const contacts = () => enemies().filter(e=>!e.fake && ringTouch(e));
     /* 在用 12 kind：heal/barrier/pudu/dash/rush/combo/water/thunder/bombard/taunt/circle/reflect；其余 28 个旧 kind（含 revive）保留休眠，不再新增。 */
     switch (skill.kind) {
       case 'heal': {
@@ -625,7 +635,8 @@ XY.Battle = (function () {
         if (h.id==='tang') effect('foRevive', dead, 14, .95);
         break;
       case 'strike': {
-        const e = target();
+        const e = target(h);
+        if (!e) break;
         strike(h,e,skill.coef);
         if (skill.slow) e.slow = 3;
         break;
@@ -650,7 +661,7 @@ XY.Battle = (function () {
         if (h.id==='sha') effect('sandBurst',h,24,.65); else effect('guard',h,24,1);
         ringGuard('sand', 4);
         break;
-      case 'aoe': enemies().forEach(e => { strike(h,e,skill.coef); e.bleed = 4; }); break;
+      case 'aoe': contacts().forEach(e => { strike(h,e,skill.coef); e.bleed = 4; }); break;
       case 'dispel':
         s.shield = s.fog = 0;
         s.pierce = 8;
@@ -662,8 +673,8 @@ XY.Battle = (function () {
         if (boss() && s.id===18) { s.counter=true; s.breakAt=0; }
         buff('boost',8); break;
       case 'ward': buff('guard',6); break;
-      case 'smite': strike(h,target(),5.5,true); break;
-      case 'venom': enemies().forEach(e => {strike(h,e,1.8,true);e.bleed=10;}); break;
+      case 'smite': strike(h,target(h),5.5,true); break;
+      case 'venom': contacts().forEach(e => {strike(h,e,1.8,true);e.bleed=10;}); break;
       case 'rush': {
         const te = target(h);
         if (te) effect('wukong_hit', te, 8, .32, { dir: h.x <= te.x ? 1 : -1, strong: true });
@@ -672,10 +683,10 @@ XY.Battle = (function () {
         break;
       }
       case 'shelter': heal(.15); buff('guard',4); break;
-      case 'sack': enemies().forEach(e => e.slow=8); free(); break;
+      case 'sack': contacts().forEach(e => e.slow=8); free(); break;
       case 'gold': buff('pierce',5); buff('haste',5); break;
       case 'mercy': heal(.25); break;
-      case 'flask': s.shield=0; strike(h,target(),4.2,true); break;
+      case 'flask': s.shield=0; strike(h,target(h),4.2,true); break;
       case 'dive': enemies().forEach(e => strike(h,e,2.3,false)); break;
       case 'elixir': heal(.12); buff('haste',8); break;
       case 'decoy': s.fog=0; buff('guard',5); break;
@@ -689,7 +700,7 @@ XY.Battle = (function () {
       case 'palm': enemies().forEach(e => strike(h,e,4.2,true)); break;
       case 'mirror': s.fog=0; buff('pierce',12); break;
       case 'moon': heal(.18); free(); break;
-      case 'earth': buff('guard',10); strike(h,target(),3,true); break;
+      case 'earth': buff('guard',10); strike(h,target(h),3,true); break;
       case 'circle': {
         s.shield = 0;
         const c = ringCenter();
@@ -701,7 +712,7 @@ XY.Battle = (function () {
       case 'light': heal(.12); enemies().forEach(e => strike(h,e,3,true)); break;
       case 'mend': heal(.2); buff('pierce',6); break;
       case 'lotus': buff('guard',8); buff('haste',8); break;
-      case 'void': free(); strike(h,target(),8,true); break;
+      case 'void': free(); strike(h,target(h),8,true); break;
       case 'pudu': {
         heal(.18*healPenalty());
         const solo = s.team.length === 1 && s.id <= 3;
@@ -751,11 +762,49 @@ XY.Battle = (function () {
   function turn(h,dt) {
     h.cd = h.cd.map(t => Math.max(0,t-dt));
     if (h.lock>0) { h.lock -= dt; return; }
-    if (s.auto && s.t>=1.2 && !(s.selected && s.selected.id === h.id)) {
-      // 自动托管：三槽技能冷却完毕且可释放即自动施放。
-      const order = [0, 1, 2];
-      for (const i of order) cast(h,i);
+    if (!s.auto || s.t<1.2 || s.selected===h || h.castUntil>s.t || s.delay) return;
+    const ready = i => {
+      const skill=h.skills[i];
+      return skill && !h.cd[i] && (!skill.uses || (h.uses[skill.id] || 0)<skill.uses);
+    };
+    if (!h.skills.some((_,i)=>ready(i))) return;
+    // 仅自动托管择机；手动施法仍由 cast 校验冷却、次数和目标。
+    const near=enemies().filter(e=>!e.fake && ringTouch(e));
+    const group=near.filter(e=>e.kind!=='scroll' && e.kind!=='boss');
+    // 护经卷的任务目标也需要持续输出，但没有妖王的普攻和护盾。
+    const objective=near.includes(s.main) && (boss() || s.env);
+    const heavy=(boss() || s.env) && s.heavy<=.85;
+    const focused=group.some(e=>e.next<=s.t+.65 && (group.length>=2 || s.team.length===1 || e.kind==='elite'));
+    const bossHit=boss() && s.nextAttack<=.45 && s.heavy>4;
+    const guardFree=s.ring.guardUntil<=s.t;
+    const formFree=s.ring.formUntil<=s.t;
+    const hp=allies().map(rate), low=Math.min(...hp);
+    let slot;
+    if (h.id==='tang') {
+      // 前三难单人普度还会开启佛光，在妖王重击前兼作护盾和反击。
+      const soloLight=s.team.length===1 && s.id<=3 && (heavy || (focused && low<.9)) && guardFree;
+      const atRisk=low<.75 && (heavy || focused || bossHit) && guardFree && !ready(0);
+      if (ready(2) && (low<.4 || hp.filter(v=>v<.65).length>=2 || soloLight || atRisk)) slot=2;
+      else if (ready(1) && guardFree && (heavy || focused || bossHit)) slot=1;
+      else if (ready(0) && (low<.75 || (low<.85 && (focused || bossHit || heavy)))) slot=0;
+    } else if (h.id==='wukong') {
+      if (s.shield>0) return;
+      if (objective && formFree && ready(0)) slot=0;
+      else if (ready(2) && (objective || group.length>=3)) slot=2;
+      else if (!formFree) return;
+      else if (ready(1) && (group.some(e=>e.kind==='elite') || group.length>=2 || (objective && !ready(0)))) slot=1;
+      else if (ready(0) && near.length) slot=0;
+    } else if (h.id==='bajie') {
+      if (s.shield>0) return;
+      if (ready(1) && formFree && (group.length>=4 || (objective && (s.env || s.phase>=2)))) slot=1;
+      else if (ready(2) && (objective || group.length>=3) && !s.ring.bursts.length) slot=2;
+      else if (ready(0) && formFree && group.filter(e=>!(e.slow>0)).length>=2 && !(s.ring.edges.slow?.until>s.t)) slot=0;
+    } else if (h.id==='sha') {
+      if (ready(1) && objective && (s.shield>0 || (formFree && s.phase===3 && s.heavy>5))) slot=1;
+      else if (ready(0) && (guardFree || rate(h)<.6) && (heavy || focused || bossHit || (rate(h)<.6 && near.length))) slot=0;
+      else if (ready(2) && rate(h)>.6 && ((objective && boss() && s.phase===3 && s.nextAttack<=.6) || (low<.4 && group.length>=2))) slot=2;
     }
+    if (slot!==undefined) cast(h,slot);
   }
   function mechanism() {
     if (s.dungeon) return;
@@ -870,6 +919,10 @@ XY.Battle = (function () {
     if(recommend()===s.form)s.stats.matched+=dt;
     enemies().forEach(e => {
       if (e.fake) return;
+      if ((e.bleed>0 || e.root>0 || e.slow>0) && !ringTouch(e)) {
+        e.bleed = e.root = e.slow = 0;
+        return;
+      }
       if (e.bleed>0) { e.bleed -= dt; damageFoe(e,dt*30); }
       if (e.root>0) e.root -= dt;
       e.slow -= dt;
@@ -948,7 +1001,7 @@ XY.Battle = (function () {
       let unit, best=-Infinity;
       for(const h of party){
         if(!alive(h))continue;
-        const score=(e.hate.get(h)||0)-distance(h,e)+(e.target===h?3:0)+(e.kind==='assassin' && h.id==='tang'?65:0)+(h===sand?(h.tauntUntil>s.t && distance(h,e)<24?120:s.form==='龟甲'?20:4):0);
+        const score=(e.hate.get(h)||0)-distance(h,e)+(e.target===h?3:0)+(e.kind==='assassin' && h.id==='tang'?65:0)+(h===sand?(h.tauntUntil>s.t && distance(h,e)<24 && ringTouch(e)?120:s.form==='龟甲'?20:4):0);
         if(score>best){unit=h;best=score;}
       }
       if(!unit)return;
@@ -967,8 +1020,10 @@ XY.Battle = (function () {
         const k=Math.min(1,dt*cfg.speed*(e.slow>0?.45:1)/Math.max(.01,d));
         e.x+=(goal.x-e.x)*k;e.y+=(goal.y-e.y)*k;
       }else if(touch && e.kind!=='boss' && e.kind!=='scroll' && s.t>=e.next){
-        e.next=s.t+2.0; e.attackUntil=s.t+.3;
-        hurt(unit,s.damage*cfg.atk*.06,false,false,e);
+        e.next=s.t+1.6; e.attackUntil=s.t+.3;
+        // 前三难敌人稀疏；后续重点加强巡山小妖，避免特殊兵种叠加秒杀。
+        const coef = s.id<=3 ? .30 : e.kind==='normal' ? .10 : .07;
+        hurt(unit,s.damage*cfg.atk*coef,false,false,e);
         if(e.kind==='hexer')unit.healCutUntil=s.t+3;
         if(e.kind==='breaker'){unit.barrier=0;unit.barrierUntil=0;}
       }
@@ -1071,11 +1126,27 @@ XY.Battle = (function () {
       </div>
       <div class="bt-pause" hidden><div><strong>${XY.Glyph.render('暂歇片刻')}</strong><p>${XY.Glyph.render('撤退将按失败结算')}</p><button class="has-ico" data-do="quit">${uiIco('back','返')}<span class="btn-tx">${XY.Glyph.render('撤退')}</span></button><button class="has-ico" data-do="resume">${uiIco('march','征')}<span class="btn-tx">${XY.Glyph.render('继续西行')}</span></button></div></div>`;
 
+    // 默认与换装立绘共用各自的头肩区域：[左，上，边长]，单位为原图像素。
+    const headCrops = {
+      tang: [22, 6, 410], wukong: [88, 4, 414],
+      bajie: [30, 20, 342], sha: [52, 0, 350]
+    };
     XY.HERO_ORDER.forEach(id => {
       const card = $(`[data-id="${id}"]`), h = s.team.find(u => u.id === id);
+      const src = window.Figurines?.url(id, XY.Fashion?.skinFor(XY.State.get(), id));
+      if (src) {
+        const image = new Image();
+        image.onload = () => {
+          const [x, y, size] = headCrops[id];
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 252;
+          canvas.getContext('2d').drawImage(image, x, y, size, size, 0, 0, canvas.width, canvas.height);
+          card.querySelector('img').src = canvas.toDataURL();
+        };
+        image.src = src;
+      }
       if (!h) { card.disabled = true; return; }
       h.card = card;
-      h.portraitNode = card.querySelector('img');
 
       h.hpBar = card.querySelector('.bt-track i');
       h.expBar = card.querySelector('.bt-exp i');
@@ -1128,13 +1199,6 @@ XY.Battle = (function () {
     text('.bt-log',`${form}　伤 ${Math.round(f.damage)} · 杀 ${f.kills}`);
     const expPct = lv.maxed ? 100 : Math.round(lv.pct*1000)/10;
     s.team.forEach(h => {
-      if (h.portraitNode) {
-        const image = window.Figurines?.image(h.id, XY.Fashion?.skinFor(XY.State.get(), h.id));
-        if (image?.naturalWidth) {
-          h.portraitNode.src = image.src;
-          h.portraitNode = null;
-        }
-      }
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
       h.card.classList.toggle('bt-picked',h === selected);
       h.card.classList.toggle('bt-atk-pulse', !!h.attackUntil && h.attackUntil > s.t);

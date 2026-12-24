@@ -489,8 +489,8 @@ XY.Field = (function () {
     if (alpha<=0 || !w || !h) return;
     const f=typeof key==='string'?frames.get(key):key;
     if (!f) return;
-    const g=mode3d && layer==='under'?uctx:ctx;
-    if (renderer) {
+    const g=layer==='skill'?overCtx():mode3d && layer==='under'?uctx:ctx;
+    if (renderer && layer!=='skill') {
       if (!f.tex) return;
       let sp=pool[used];
       if (!sp) {
@@ -520,20 +520,42 @@ XY.Field = (function () {
     g.restore();
   }
 
-  function formation(points,s,size,flash) {
-    if (!points.length) return;
-    const color=({龟甲:0x65ffde,锋矢:0xff9753,雁行:0x9beaff,锥形:0xffdb60})[s.form]||0xffdc84;
-    const x=points.reduce((sum,p)=>sum+p.x,0)/points.length;
-    const y=points.reduce((sum,p)=>sum+p.foot,0)/points.length;
-    points.sort((a,b)=>Math.atan2(a.foot-y,a.x-x)-Math.atan2(b.foot-y,b.x-x));
-    points.forEach((p,i)=>{
-      const q=points[(i+1)%points.length], dx=q.x-p.x,dy=q.foot-p.foot;
-      if(i!==1||points.length!==2) blit('bar',p.x+dx/2,p.foot+dy/2,Math.hypot(dx,dy)*1.035,1.5+flash*2,.44+flash*.5,Math.atan2(dy,dx),color);
-      blit('seal',p.x,p.foot,size*.97,size*.4,.65+flash*.35,0,color);
-    });
-    const d=size*(1.4+flash);
-    blit('seal',x,y,d,d,.26+.55*flash,s.t*.38+flash*2,color);
-    if(flash) blit('seal',x,y,d*1.5,d*1.5,flash*.6,-s.t-flash*3);
+  const runner = typeof Image === 'function' ? new Image() : null;
+  const wheel = typeof Image === 'function' ? new Image() : null;
+  if (runner) {
+    runner.src='assets/hero8.webp';
+    wheel.src='assets/golden-wheel.webp';
+  }
+  let runnerView=null;
+  function drawRunner(s,t) {
+    const c=overCtx(), r=s.ring, radius=s.ringR*width/100;
+    const x=screenX(s.ringC.x), y=screenY(s.ringC.y);
+    const frame=s.walking && !bladeReduced ? 1+Math.floor(s.runPhase) : 0;
+    const spiked=s.team.some(h=>h.castUntil>t) || r.formUntil>t || r.guardUntil>t || r.tickUntil>t || r.rUntil>t || Object.values(r.edges).some(e=>e?.until>t);
+    const angle=orbits.get(s).angle;
+    c.save();
+    c.translate(x,y);
+    c.rotate(angle);
+    // 刀尖位于原图半径的 96%，对齐实际碰撞边界。
+    const half=radius/.96;
+    c.drawImage(wheel,spiked?768:0,0,768,768,-half,-half,half*2,half*2);
+    c.rotate(-angle);
+    const size=Math.min(width*.18,radius,112);
+    const h=size*(frame || bladeReduced ? 1 : 1+.018*Math.sin(t*4));
+    c.fillStyle='rgba(28,16,30,.35)';
+    c.beginPath(); c.ellipse(0,size*.39,size*.19,size*.045,0,0,TAU); c.fill();
+    c.drawImage(runner,frame*160,s.runDir*160,160,160,-size/2,size*.4-h*.9,size,h);
+    c.restore();
+    runnerView={dir:s.runDir,frame,spiked};
+    bladeHeroInfo=idleHeroes();
+    for (const h of bladeHeroInfo) {
+      const unit=s.team.find(u=>u.id===h.id);
+      if (unit) {
+        h.buff=engraveOf(s,unit,t);
+        h.ring=ringOfEng(h.buff);
+      }
+    }
+    bladeWheelInfo={n:8,frame:'golden-wheel',rpx:radius,cx:x,cy:y,color:0xffcf57,trail:0,phase:nextPhase(s,tkOf()).phase};
   }
 
   // 护法圈地面层（只调 blit；3D 走 under 层、2D 走图集层）与敌方弧形血圈（over/ctx）。
@@ -995,7 +1017,7 @@ XY.Field = (function () {
     const lv=curLevel(s), tier=lv<=25?1:lv<=50?2:3, w=bladeWheelInfo, heros=bladeHeroInfo||idleHeroes();
     const sumH=heros.reduce((a,h)=>a+h.n,0);
     const wheelObj=(enabled&&w)?{n:w.n,frame:w.frame,r:s.ringR,rpx:w.rpx,cx:w.cx,cy:w.cy,rev:orbits.get(s).rev,dir:BLADE.dir,color:w.color,trail:w.trail,phase:w.phase}:null;
-    const wheelCount=wheelObj?BLADE.tiers[tier-1].n:(enabled?0:BLADE.tiers[tier-1].n);   // m3：enabled 且 wheel===null → 不计刀轮；无 ring idle → tier 基线 4
+    const wheelCount=wheelObj?wheelObj.n:(enabled?0:BLADE.tiers[tier-1].n);   // m3：enabled 且 wheel===null → 不计刀轮；无 ring idle → tier 基线 4
     return {
       enabled, reduced:bladeReduced, level:lv, tier,
       count: wheelCount + (enabled?sumH:0), max:14,
@@ -1340,7 +1362,7 @@ XY.Field = (function () {
     const left=e.until-t, color=colors[e.type];
     if (!(left>0) || !color) return;
     const x=screenX(e.x), y=screenY(e.y);
-    const r=Math.max(size*.48,(e.r||0)*width/100);
+    const r=e.r>0 ? Math.min(e.r,state.ringR ?? Infinity)*width/100 : size*.48;
     const dur=e.life||e.time||.6, q=clamp(1-left/dur), a=clamp(left*4);
     const fn=special[e.type];
     if (fn) { fn(e,t,size,x,y,r,left,q,a,color); return; }
@@ -1399,11 +1421,11 @@ XY.Field = (function () {
     if(mode3d && uctx) uctx.clearRect(0,0,width,height);
     if(octx) octx.clearRect(0,0,width,height);
     layer = mode3d ? 'under' : null;
-    const t=s.t, cd=s.formCd||0, size=Math.min(width*.207,height*.154,127);
-    const flash=clamp((cd-2.4)/.6), units=[];
+    const t=s.t, size=Math.min(width*.207,height*.154,127), units=[];
     function place(u,i,ally) {
       if (!(u.hp>0)) return;
-      const x=screenX(u.x), y=screenY(u.y);
+      const anchor=ally && s.lead && s.ringC ? s.ringC : u;
+      const x=screenX(anchor.x), y=screenY(anchor.y);
       const gx=x, gy=y, rpx=foeR(u.kind)*width/100, lw=Math.max(2,rpx*.12);
       const copy=!ally && s.copies;
       const rawKind=ally?u.id:copy?'bone':u.portrait||u.kind;
@@ -1424,7 +1446,9 @@ XY.Field = (function () {
       units.push({u,ally,seq,rawKind,figurine,modelScale,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
         cx:gx+swing,cy:gy-d*lift});
     }
-    s.team.forEach((u,i)=>place(u,i,true)); s.foes.forEach((u,i)=>place(u,i,false));
+    if (s.lead) place(s.lead,s.team.indexOf(s.lead),true);
+    else s.team.forEach((u,i)=>place(u,i,true));
+    s.foes.forEach((u,i)=>place(u,i,false));
     planVisuals(units, s);
     if (mode3d && window.XY && XY.Field3D && typeof XY.Field3D.plan === 'function' && XY.Field3D.plan(units,s)) {
       const recs = XY.Field3D.views();
@@ -1441,9 +1465,10 @@ XY.Field = (function () {
       lastViews = recs.map(({seq,kind,fake,x,y,r})=>({seq,kind,fake,x,y,r}));
       for (const p of units) if (p.ally && !p.figurine) { p.cx = p.vx; p.cy = p.vy; }
     }
-    formation(units.filter(p=>p.ally),s,size,flash);
     updateOrbits(s,t);
-    ringLayer(s,t,width,height);
+    runnerView=null;
+    if (s.lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth) drawRunner(s,t);
+    else ringLayer(s,t,width,height);
     const foeBlades=(wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
     units.sort((a,b)=>{
       const fa=Math.round(a.foot*100), fb=Math.round(b.foot*100);
@@ -1454,7 +1479,7 @@ XY.Field = (function () {
     for(const f of s.foes) if(f.hp>0){foeCx+=f.x;foeCy+=f.y;foeN++;}
     // 持续状态光环（地面层）：流沙壁垒与不动明王分摊。
     for(const p of units) {
-      if(!p.ally) continue;
+      if(!p.ally || runnerView) continue;
       const u=p.u, d=p.d, px=p.x, foot=p.foot;
       if(u.tauntUntil>t) {
         const fade=Math.min(clamp((t-(u.tauntUntil-4))*6),clamp((u.tauntUntil-t)*2));
@@ -1488,13 +1513,14 @@ XY.Field = (function () {
       }
     }
     for(const p of units) {
-      if(p.u.fake) continue;
+      if(p.u.fake || (p.ally && runnerView)) continue;
       if(p.ally) blit('shadow',p.sx,p.sy,p.d*.87,p.d*.29,.56);
       else blit('shadow',p.sx,p.gy+(p.sy-p.gy)*p.modelScale,Math.min(p.d*.87,p.rpx*1.16)*p.modelScale,Math.min(p.d*.29,p.rpx*.32)*p.modelScale,.56);
     }
     layer='over';
     for(const p of units) {
       const {u,kind,ally,dir,d,wave,hit,attack,cx,cy}=p;
+      if (ally && runnerView) continue;
       const pose=attack?2:wave>0?1:0;
       if(ally && kind==='wukong' && u.combo>0) {
         blit('huoyan',p.x,p.foot,d*1.05,d*.5,.75+.1*Math.sin(t*8),0,0xffd166);
@@ -1531,7 +1557,7 @@ XY.Field = (function () {
     }
     // 角色前方层：不动明王金钟护罩、定字与倒计时环。
     for(const p of units) {
-      if(!p.ally) continue;
+      if(!p.ally || runnerView) continue;
       const u=p.u;
       if(u.reflectUntil>t) {
         const fade=Math.min(clamp((t-(u.reflectUntil-6))*6),clamp((u.reflectUntil-t)*2));
@@ -1543,13 +1569,25 @@ XY.Field = (function () {
         }
       }
     }
-    if(s.ringC&&s.ringR!=null) heroBlades(s,units,t);
-    for(const e of s.effects||[]) effect(e,t,size);
+    if(!runnerView && s.ringC && s.ringR!=null) heroBlades(s,units,t);
     const actx=overCtx(), ringOn=!!(s.ringC&&s.ringR!=null);
+    if (s.effects?.length) {
+      // PIXI 精灵不受 Canvas 裁剪影响，技能统一走现有前景画布。
+      if (ringOn) {
+        layer='skill';
+        actx.save();
+        actx.beginPath();
+        actx.arc(screenX(s.ringC.x),screenY(s.ringC.y),s.ringR*width/100,0,TAU);
+        actx.clip();
+      }
+      for (const e of s.effects) effect(e,t,size);
+      if (ringOn) { actx.restore(); layer='over'; }
+    }
     if(ringOn) contactPlan(s,units,t);
     for(const p of units) {
       const {u,d,cx,cy,ally}=p;
       if (ally) {
+        if (runnerView) continue;
         const w=d*.54,h=Math.max(3,d*.058),y=Math.max(h,cy-d*.44);
         const hp=clamp(u.hp/(u.max||u.hp));
         blit('bar',cx,y,w+3,h+2,.92,0,0x29152a);
@@ -1569,7 +1607,13 @@ XY.Field = (function () {
       renderer.render(stage);
     }
     lastBlades=bladeInfo(s,t);
-    if(mode3d && window.XY && XY.Field3D) XY.Field3D.draw(s,units,size);
+    if(mode3d && window.XY && XY.Field3D) {
+      if (runnerView) {
+        const leadIndex=units.findIndex(p=>p.ally);
+        if (leadIndex>=0) units.splice(leadIndex,1);
+      }
+      XY.Field3D.draw(s,units,size);
+    }
   }
 
   function pick(event,s) {
@@ -1595,6 +1639,6 @@ XY.Field = (function () {
     foeRings:(targets||[]).filter(p=>!p.u.fake&&p.gx!=null).map(p=>{const e=bladeFx.get(p.seq)||{};return{seq:p.seq,x:p.gx,y:p.gy,r:p.rpx,kind:p.u.kind,fake:false,contact:!!e.contact,touch:(e.touch&&e.a0!=null&&e.a0>=0&&state)?Math.max(0,state.t-e.a0):0,impactQ:e.impactQ||0,preQ:e.preQ||0,hitAlive:e.hitAlive||0,whiteA:e.whiteA||0,spark:!!e.spark,exitFade:e.exitFade||0};}),
     blades:lastBlades||idleBlades(),
     foeViews:lastViews || [],
-    order:lastOrder||[]
+    runner:runnerView, order:lastOrder||[]
   }:null};
 })();

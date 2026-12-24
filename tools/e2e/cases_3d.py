@@ -68,7 +68,7 @@ def verify_3d_quality(h):
           const num = v => typeof v === 'number' && Number.isFinite(v);
           return i.revision === '187'
             && num(i.units) && i.units > 0
-            && num(i.models) && i.models >= 4
+            && num(i.models) && i.models >= 2
             && num(i.width) && i.width > 0 && num(i.height) && i.height > 0
             && num(i.ratio) && i.ratio >= 1 && i.ratio <= 2
             && num(i.pixelWidth) && i.pixelWidth > 0 && num(i.pixelHeight) && i.pixelHeight > 0
@@ -89,7 +89,7 @@ def verify_3d_quality(h):
     h.expect_eq(s["fieldMode"], "3d", "Field.info().mode 为 3d")
     h.expect_eq(info["revision"], "187", "three 修订号")
     h.expect(info["units"] > 0, "3D 角色单位数 > 0（实际 %r）" % info["units"])
-    h.expect(info["models"] >= 4, "3D 模型种类数 >= 4（实际 %r）" % info["models"])
+    h.expect(info["models"] >= 2, "3D 至少加载主角与敌方两种模型（实际 %r）" % info["models"])
     h.expect(info["width"] > 0 and info["height"] > 0, "3D 视口宽高 > 0（实际 %rx%r）" % (info["width"], info["height"]))
     h.expect(1.0 <= info["ratio"] <= 2.0, "3D 像素比 ratio ∈ [1,2]（实际 %r）" % info["ratio"])
     h.expect(cv is not None, ".bt-3d canvas 存在")
@@ -110,6 +110,18 @@ def verify_3d_quality(h):
     h.expect(info["textures"] >= 0, "WebGL textures 为数（实际 %r）" % info["textures"])
     h.expect_eq(info["glError"], 0, "WebGL glError 为 0")
     h.expect(0 <= info["frameMs"] < 60000, "frameMs 有限且合理（实际 %r）" % info["frameMs"])
+
+    team = h.js("() => XY.HERO_ORDER")
+
+    def check_lead(hero, hidden, label):
+        h.expect_eq(h.js("() => Array.from(document.querySelectorAll('.bt-party .bt-lead'), b => b.dataset.id)"),
+                    [hero], label + "：唯一主角头像")
+        h.expect_eq(h.js("() => document.querySelector('.bt-skills').hidden"), hidden, label + "：技能栏状态")
+        field = h.js("() => XY.Field.info()")
+        h.expect_eq([seq for seq, _ in field["order"] if seq < 0], [team.index(hero) - 4], label + "：仅主角入场")
+        h.expect_eq(field["runner"]["frame"], 0, label + "：少年待机")
+
+    check_lead("wukong", True, "默认悟空居中")
 
     # ---- 像素统计与帧差（对 .bt-ground 真实渲染区域截图两帧）----
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
@@ -190,6 +202,52 @@ def verify_3d_quality(h):
             info2["width"], info2["height"], cv2["width"], cv2["height"], info2["ratio"],
         )
     )
+
+    h.click("do:select@tang", settle=0.08)
+    check_lead("tang", False, "点唐僧切换主角")
+    h.click("do:select@tang", settle=0.08)
+    check_lead("tang", True, "收起技能栏后仍为唐僧")
+    h.click("do:mode", settle=0)
+    h.wait_js(
+        """() => {
+          const {order, runner} = XY.Field.info();
+          return runner?.spiked && !!document.querySelector('.bt-party .bt-casting[data-id=wukong]')
+            && !!document.querySelector('.bt-party .bt-lead[data-id=tang]')
+            && order.filter(([seq]) => seq < 0).length === 1;
+        }""",
+        label="悟空托管施法时头像点亮，唐僧仍单人居中",
+    )
+    h.click("do:mode", settle=0)
+    h.wait_js("() => !document.querySelector('.bt-party .bt-casting')", label="恢复手动后施法状态消退")
+
+    # 读取同帧 WebGL 像素，不用外廓估算值代替实际渲染结果。
+    pixels = h.js("""() => {
+      const f = XY.Field3D, cv = document.querySelector('.bt-3d');
+      const {width:w, height:h} = f.info(), x = w/2, y = h/2;
+      const probe = document.createElement('canvas');
+      probe.width = 100; probe.height = 100;
+      const ctx = probe.getContext('2d', {willReadFrequently:true});
+      let checked = 0;
+      for (const [kind, name] of [['boss','牛魔王'], ['normal','巡山小妖'], ['flying','飞妖']]) {
+        const u = {kind, name, x, y}, r = XY.foeR(kind)*w/100, d = 1.8*r;
+        for (const t of [0, .5, 1]) {
+          u.x = x + t*10;
+          const units = [{u, kind, rawKind:kind, seq:1, dir:-1, gx:u.x, gy:y, foot:y+.34*d,
+            d, rpx:r, lw:Math.max(2,.12*r), attack:t, hit:t===1?1:0}];
+          f.plan(units,{t}); f.draw({t},units);
+          ctx.clearRect(0,0,100,100);
+          ctx.drawImage(cv,50-u.x,50-y,w,h);
+          const data = ctx.getImageData(0,0,100,100).data;
+          let max = 0;
+          for(let i=0;i<10000;i++) if(data[4*i+3]>127)
+            max = Math.max(max, Math.hypot(i%100-49.5, Math.floor(i/100)-49.5));
+          if (!max || max>r*.5+1) return {kind,t,max,r};
+          checked++;
+        }
+      }
+      return checked;
+    }""")
+    h.expect_eq(pixels, 9, '普通怪、首领、飞怪在移动、出招、受击时实际像素不越圈')
 
     # ---- 回退开关：关闭强制开关后 enabled() 为 false ----
     h.expect_eq(
