@@ -1064,7 +1064,8 @@ XY.Battle = (function () {
       if(!alive(e)||e.kind==='scroll')continue;
       settle(e);
     }
-    // 触圈叮噹声：触碰上升沿触发，单怪 0.4 战斗秒重触发间隔，同帧只保留优先级最高的一只（boss > elite > 其他）
+    // 刀轮加载后由画面中的刀尖交击触发音效，避免触圈时重复播放。
+    if (XY.Field.bladeAudio?.()) return;
     let sfxFoe=null, sfxPri=-1;
     for(const e of foes){
       if(!alive(e)||e.kind==='scroll')continue;
@@ -1162,7 +1163,8 @@ XY.Battle = (function () {
   function render() {
     const { form, wave, selected, auto, focus } = s;
     if (!alive(s.lead)) s.lead = s.team.find(h => h.id === 'wukong' && alive(h)) || s.team.find(alive);
-    XY.Field.draw(s);
+    const clash=XY.Field.draw(s);
+    if(clash) sound('ringDing',clash.priority ? 1 : .85,{pitch:clash.pitch});
     s.advice=recommend();
     text('.bt-title',s.stage.name+' · 第'+s.wave+'段');
     s.warning = !s.delay && (boss() || s.env) && s.heavy<=6;
