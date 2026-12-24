@@ -170,7 +170,7 @@ def brand_about(h):
     h.expect_eq(panel["logs"], 10, "更新记录条数")
     h.expect(panel["log0"].startswith("v" + version), "更新记录首条应以 v%s 开头，实际 %r" % (version, panel["log0"]))
     logs_text = "\n".join(panel["logTexts"])
-    for needle in ["令符三套", "护法刀轮", "技能令符", "护法百式", "界面排版修复", "自动续关与选关重玩", "品牌徽章与元页改进", "护法圈与怪圈一致", "全界面图字化", "全页面独立配乐"]:
+    for needle in ["装备套装3D", "令符三套", "护法刀轮", "技能令符", "护法百式", "界面排版修复", "自动续关与选关重玩", "品牌徽章与元页改进", "护法圈与怪圈一致", "全界面图字化"]:
         h.expect_in(needle, logs_text, "更新记录文案")
     h.expect_eq(panel["ver"], "v%s · 单机离线可玩" % version, "版本行")
     h.expect_eq(panel["motto"], "八十一难 · 一路向西", "面板题记")

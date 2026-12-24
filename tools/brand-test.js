@@ -17,7 +17,7 @@ const ungx = s => String(s).replace(/<span class="gx"[\s\S]*?<\/span><\/span>/g,
 const SITE_URL = 'https://makefuturable.xyz/xiyou-dl/';
 const PRIVACY_URL = 'https://makefuturable.xyz/xiyou/privacy.html';
 const FIXED_NOW = 1768449600000; // 与 e2e fixtures.FIXED_MS 一致（2026-01-15 12:00 +08:00），保证确定性
-const EXPECT_LOGS = ['令符三套', '护法刀轮', '技能令符', '护法百式', '界面排版修复', '自动续关与选关重玩', '品牌徽章与元页改进', '护法圈与怪圈一致', '全界面图字化', '全页面独立配乐'];
+const EXPECT_LOGS = ['装备套装3D', '令符三套', '护法刀轮', '技能令符', '护法百式', '界面排版修复', '自动续关与选关重玩', '品牌徽章与元页改进', '护法圈与怪圈一致', '全界面图字化'];
 
 let checks = 0;
 let passed = 0;
