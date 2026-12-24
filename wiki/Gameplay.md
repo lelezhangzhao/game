@@ -17,12 +17,12 @@
 ## 护法圈（v0.4.25 工作区 · 硬墙 / 无耐久 / 不可打破）
 
 - **核心循环**：取消单体普攻与单体技能，所有攻击体现在护法圈——怪触圈每 `0.5s` 吃圈伤（`ringTick()` 唯一伤害入口），圈外怪不掉血；怪自己的圆圈=血量（`drawFoeArc` 血弧），耗尽即死并走既有击杀 / 经验 / 集火清除链路；圆圈是**硬墙**（怪不能进圈）且**不可打破**（无耐久、无破圈、无 `ring.hp`）。治疗=扩圈、护盾=圈上防护装置。
-- **几何（v0.4.31 缩圈 + 几何下限）**：圆心=存活英雄质心 `ringCenter()`；半径 `R = max(far + pad, min(rmax, r0 + ringAddNow()))`（`far = max ringDist(h, c)`，每名存活英雄到圆心按 `aspect` 纵向拉伸的距离）；`r0=24`、`rmax=36`、`pad=4`、`aspect=1.78`（`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）。三句口径：① `rmax` 只压 `r0 + 扩圈`，几何下限恒生效（`R ≥ far + pad`，不挤出英雄：每名存活英雄 `ringDist(h,c) + pad ≤ R`）；② 几何下限之上的扩圈不可见（`min(rmax, r0 + ringAddNow()) ≤ far + pad` 时 `R` 不变，如雁行甘露后仍 34.27）；③ 四阵基准 `R`（4 人队、aspect=1.78）：锋矢 24 / 锥形 24.29 / 龟甲 30.84 / 雁行 34.27（均 ≤ `rmax` 36）。扩圈 `rAdd` 按 `expandRate=.25s` smoothstep 缓入缓出（`rAdd/rFrom/rT0/rDur/rUntil`）。怪物碰撞圆半径 `XY.foeR(kind)` 为唯一真源（`normal/armor/resist/assassin/ranged/flying/healer/summoner/hexer/breaker/scroll=3.6`、`elite=5.04`、`boss=6.0`，见 `BATTLE_FOES[kind].r`）；触圈判定 `ringDist(e, s.ringC) ≤ R + foeR(e.kind) + 1e-6`（`ringDist` 按 `aspect` 纵向拉伸）；`settle(e)` 把触圈/圈内怪（分离前记录 `wasTouch`）按圆 `lim = R + foeR(e.kind)` 径向贴回，墙优先不再二次 clamp（`scroll` 跳过）。
+- **几何（v0.4.31 缩圈 + 几何下限 · v0.4.37 突围内收）**：圆心=存活英雄质心 `ringCenter()`；半径 `R = max(far + pad, min(rmax, r0 + ringAddNow()))`（`far = max ringDist(h, c)`，每名存活英雄到圆心按 `aspect` 纵向拉伸的距离）；`r0=18`、`rmax=27`、`pad=4`、`aspect=1.78`（`s.aspect = height/width` 每帧刷新，回退 `ring.aspect`）。挂机站位 `home()` 把阵型坐标按**出战质心内收 0.5**（纵向上再除 `aspect`，battle.js:239），故四阵 `far` 较内收前减半。三句口径：① `rmax` 只压 `r0 + 扩圈`，几何下限恒生效（`R ≥ far + pad`，不挤出英雄：每名存活英雄 `ringDist(h,c) + pad ≤ R`）；② 几何下限之上的扩圈不可见（`min(rmax, r0 + ringAddNow()) ≤ far + pad` 时 `R` 不变）——内收后四阵 `far+pad ≤ 12.51 < r0 18`，常态不再命中该分支（仅英雄阵亡/外推使下限抬升时出现；`ring-test` §14 用 `r0=6` 合成场景逐字覆盖该分支与 `rmax` 截断分支）；③ 四阵基准 `R`（4 人队、aspect=1.78）：锋矢 / 雁行 / 龟甲 / 锥形均为 **18**（`r0` 胜出，far+pad 依次 9.00 / 12.51 / 11.63 / 11.61）。扩圈 `rAdd` 按 `expandRate=.25s` smoothstep 缓入缓出（`rAdd/rFrom/rT0/rDur/rUntil`）。怪物碰撞圆半径 `XY.foeR(kind)` 为唯一真源（`normal/armor/resist/assassin/ranged/flying/healer/summoner/hexer/breaker/scroll=3.6`、`elite=5.04`、`boss=6.0`，见 `BATTLE_FOES[kind].r`）；触圈判定 `ringDist(e, s.ringC) ≤ R + foeR(e.kind) + 1e-6`（`ringDist` 按 `aspect` 纵向拉伸）；`settle(e)` 把触圈/圈内怪（分离前记录 `wasTouch`）按圆 `lim = R + foeR(e.kind)` 径向贴回，墙优先不再二次 clamp（`scroll` 跳过）；v0.4.37 随行战场后边界取世界带 `worldMin+3=-47 / worldMax-3=147`（非画布 `[3,97]`），短画布下触圈怪可合法出画但必严格贴环。
 - **圈伤公式（`XY.BALANCE.ring`，不热更；最终 `k=.77 / solo=1.5 / scroll=.8 / burst=3`）**：
-  - 配置：`{ r0:24, rmax:36, aspect:1.78, pad:4, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`（旧全局 `eR/bossER` 已移除，改由 `BATTLE_FOES[kind].r` / `XY.foeR` 按怪种给碰撞半径）。
+  - 配置：`{ r0:18, rmax:27, aspect:1.78, pad:4, tick:.5, k:.77, solo:1.5, expandRate:.25, focus:1.3, burst:3, scroll:0.8, prio:{spike:1,venom:2,sand:3,water:4,fire:5,thunder:6,light:7} }`（旧全局 `eR/bossER` 已移除，改由 `BATTLE_FOES[kind].r` / `XY.foeR` 按怪种给碰撞半径；v0.4.37 突围缩圈 `r0 24→18 / rmax 36→27`，其余字段逐字未变）。
   - 每 0.5s 对每只触圈非 `fake` 怪、每名存活英雄结算 `strike(h,e,cfg.coef,cfg.magic,false,scale)`（走既有 `strike` 乘区与击杀 / 经验链路）：`scale = tick × spd / h.stats.interval × k × (s.team.length===1 ? solo : 1) × m × (e===s.focus ? focus : 1) × (e.kind==='scroll' ? scroll : 1)`。
   - `spd = 1 + (s.haste>0 ? .4 : 0) + (s.pierce>0 && h.id==='wukong' ? .5 : 0)`；`m = (mul ?? formMult) × (burst ? burst : 1) × (s.t < tickUntil ? tickMul : 1)`（`ringBurst(mul)` 走 `mul×burst×tickMul`，不吃 `formMult`）；`tickMul` 为每跳伤害倍率（`combo` ×2），不改变 0.5s 节拍。
-  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `target=max(有效 rAdd, r0×pct)`（甘露 +30% = +7.2，锋矢 24→31.2；普度 +20% = +4.8，单独施放 24→28.8；两者都 < `rmax` 36），并记录 `rFrom=当前 ringAddNow()`、`rT0`、`rDur=expandRate`，由 `ringAddNow()` 按 smoothstep 在 0.25s 内缓入到目标；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
+  - 形态优先级 `prio`：高优先覆盖低优先并重置倍率与到期；同优先取 `formMult=max`、`formUntil=max`；低优先忽略。`ringAddR(pct,dur)` 取 `target=max(有效 rAdd, r0×pct)`（甘露 +30% = +5.4，锋矢 18→23.4；普度 +20% = +3.6，单独施放 18→21.6；两者都 < `rmax` 27），并记录 `rFrom=当前 ringAddNow()`、`rT0`、`rDur=expandRate`，由 `ringAddNow()` 按 smoothstep 在 0.25s 内缓入到目标；`ringAddTick` / `ringEdge` / `ringGuard` 取最大值并延后到期。
   - 受击表现 `markHit(u)`：`s.t - (u.hitAt ?? -9) >= .18` 才刷新 `hitUntil = s.t + .18`（`hurt` / `damageFoe` / 英雄 DoT 三处调用；`hitUntil` 驱动闪白）。
 - **12 个在用技能映射**（三槽 `h.cfg.skill/third/ult`；28 个休眠 kind 原样保留）：
 
@@ -50,16 +50,16 @@
 
 - 每英雄三槽固定 `[skill, third, ult]` = `[本命, 战技, 绝技]`，冷却在 `h.cd[3]` 倒计时，部分技能限次 `h.uses`（`ganlu 6 / hushen 3 / chongxiao 3 / xingyu 2 / hengsao 2`）；异宝仅提供属性、不提供技能；旧档 5 槽冷却经 `normalizeCd` / `normalizeUses` 兼容。
 - 四阵型：锋矢 / 雁行 / 龟甲 / 锥形，切阵冷却 3s（`s.formCd`）；自动托管下阵形持续按 `recommend()` 自动跟随切换（自动切换与手动切阵共用冷却）；结算页按推荐阵型占比给 S/A/B/C 评级。
-- 四阵坐标（`formations.<阵>.pos = [tang, wukong, bajie, sha]`，屏宽 %）与几何下限（4 人队、`aspect=1.78`、`pad=4`）：
+- 四阵坐标（`formations.<阵>.pos = [tang, wukong, bajie, sha]`，屏宽 %）与几何下限（4 人队、`aspect=1.78`、`pad=4`；`far`/`基准 R` 已计入 v0.4.37 `home()` 质心内收 0.5）：
 
 | 阵 | 座标（唐/悟/戒/净） | `far` | `far+pad` | 基准 `R` | 攻/受 |
 |---|---|---|---|---|---|
-| 锋矢 | (36,52) (46,43) (46,61) (56,52) | 16.02 | 20.02 | **24**（r0 胜出） | 攻+20% / 减伤20% |
-| 雁行 | (35,51) (46,34) (46,68) (54,51) | 30.27 | 34.27 | **34.27**（几何下限） | — |
-| 龟甲 | (43,51) (42,36) (42,66) (52,51) | 26.84 | 30.84 | **30.84**（几何下限） | 攻-20% / 减伤40% |
-| 锥形 | (32,51) (60,51) (42,66) (47,51) | 20.29 | 24.29 | **24.29**（几何下限） | — |
+| 锋矢 | (36,52) (46,43) (46,61) (56,52) | 5.00 | 9.00 | **18**（r0 胜出） | 攻+20% / 减伤20% |
+| 雁行 | (35,51) (46,34) (46,68) (54,51) | 8.51 | 12.51 | **18**（r0 胜出） | — |
+| 龟甲 | (43,51) (42,36) (42,66) (52,51) | 7.63 | 11.63 | **18**（r0 胜出） | 攻-20% / 减伤40% |
+| 锥形 | (32,51) (60,51) (42,66) (47,51) | 7.61 | 11.61 | **18**（r0 胜出） | — |
 
-  （雁行翼位由旧 `46,24 / 46,77` 内收为 `46,34 / 46,68`，`far+pad=34.27 ≤ rmax 36`；四阵均满足 `far+pad ≤ rmax`，`ring-test` 第 14 段逐阵断言 `ringDist(h,c)+pad ≤ R`。）
+  （v0.4.37 突围：`home()` 按出战质心内收 0.5（纵向再除 `aspect`）使四阵 `far+pad` 最大仅 12.51，均 `< r0 18` ⇒ 基准 `R` 恒由 `r0` 主导、扩圈恒可见（甘露 18→23.4）；四阵均满足 `far+pad ≤ rmax 27`，`ring-test` 第 14 段逐阵断言 `ringDist(h,c)+pad ≤ R` 且 `R === r0`，并以 `r0=6 / r0=25` 合成场景保住「几何下限胜出→扩圈不可见」与「rmax 截断扩圈」两分支覆盖。）
 
 ## 等级与经验
 

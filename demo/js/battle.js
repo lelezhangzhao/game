@@ -236,7 +236,18 @@ XY.Battle = (function () {
       cx+=px; cy+=py;
     }
     cx/=s.team.length; cy/=s.team.length;
-    return [cx+(x-cx)*.5+s.offsetX,cy+(y-cy)*.5/ringAspect()+s.offsetY];
+    // 突围内收（系数 .5，designer 定档不回退 1.0）后加「离圆心几何下限」MINR：
+    // 个别阵型位（如锥形 sha、龟甲 tang）内收后几乎贴圆心（d≈0.9~2.1）被集火；沿其自身
+    // 方向外推到 MINR（≈r0·0.36，仍在圈内，不改圈半径 far+pad/r0 语义），使阵型在圈内均匀
+    // 张开、避免过度聚拢；已达标者原样保留。经三 seed(15/23/42) 全 243 关实测：6.5 为 6~7
+    // 干净窗口中心（两侧 5.5/7.5 会重新触发第 63 难 seed23 minHp=0 回归），零阵亡、无关低于 10%。
+    let dx=(x-cx)*.5, dy=(y-cy)*.5;
+    const d=Math.hypot(dx,dy), MINR=6.5;
+    if (d < MINR) {
+      if (d > 1e-6) { const k=MINR/d; dx*=k; dy*=k; }
+      else { const a=XY.HERO_ORDER.indexOf(h.id)/s.team.length*Math.PI*2; dx=Math.cos(a)*MINR; dy=Math.sin(a)*MINR; }
+    }
+    return [cx+dx+s.offsetX, cy+dy/ringAspect()+s.offsetY];
   }
   function makeFoe(kind,x,y,hp,extra) {
     const cfg = XY.BATTLE_FOES[kind], max = Math.max(1,Math.round(hp*cfg.hp));

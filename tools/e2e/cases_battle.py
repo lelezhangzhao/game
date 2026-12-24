@@ -1437,6 +1437,14 @@ def battle_auto_form(h):
     h.wait_title("一路向西")
     h.click("do:prepare", settle=0.1)
     h.wait_title("西梁女国 · 战前")
+    # v0.4.37 护法圈缩圈（r0 24→18 / rmax 36→27）后，第 1 段存活敌兵更快堆到 dense 阈值
+    # （battle.js:918 `s.foes.length >= dense`，dense=max(8, 队伍数×6)=24），推荐阵会在
+    # 「读 rec → 手动点 away」这两步之间由 锋矢/锥形 翻成 雁行；本用例原本把 away 取为
+    # 「非 rec 的雁行」，于是自动托管进场时 active 已等于推荐阵 → 不产生切阵 → 无 formCd
+    # （首轮全量取证：失败截图焦点栏为「荐·雁行　雁行·横扫·自动跟随」且无倒计秒）。
+    # 与 battle_controls 同法在进战前把本段钉成 4 只高血低伤（foes.length<24 且 atk=0），
+    # 使 recommend() 稳定不产出雁行 → away=雁行 必然触发一次自动切阵，切换与冷却可确定性取证。
+    _endless_wave(h)
     h.click("do:enter", settle=0.1)
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.expect_eq(label_of(h, "do:mode"), "手动", "初始手动托管")
@@ -1444,7 +1452,8 @@ def battle_auto_form(h):
         "() => { const m = document.querySelector('.bt-focus').textContent.match(/荐·([^　 ]+)/); return m ? m[1] : ''; }"
     )
     h.expect_in(rec, ["锋矢", "雁行", "龟甲", "锥形"], "读取推荐阵形")
-    away = "雁行" if rec != "雁行" else "龟甲"
+    h.expect(rec != "雁行", "钉段后推荐阵不应落到雁行（foes 少于 dense 阈值，实际 %r）" % (rec,))
+    away = "雁行"
     h.click("do:form@" + away, settle=0.05)
     h.expect_eq(_form_active(h), away, "手动改为非推荐阵形")
     h.click("do:mode", settle=0.05)
@@ -1457,6 +1466,17 @@ def battle_auto_form(h):
         label="自动托管切到推荐阵形",
     )
     h.expect_in("自动跟随", h.text(".bt-focus"), "自动跟随提示")
+    # 冷却取证紧跟「观测到自动切阵」这一点：switchForm 置 formCd=3（battle.js:925），×1 速下
+    # 只有 3 秒窗口；原用例把该断言放在下面 _CASTING_PULSE_JS（页内 40×50ms=2s 采样）与
+    # 图例等待之后，采样+往返会吃掉整个窗口 → 撞上 formCd 归零竞态（v0.4.37 首轮全量即在此
+    # 处拿到 False）。上移后同时断言「按钮全禁用」与「焦点栏倒计秒」，比原单点快照更强：
+    # 两者必须同帧成立，才说明确实是切阵带来的冷却而非残留禁用态。
+    cd = h.js(
+        "() => ({ disabled: Array.from(document.querySelectorAll('.bt-forms button')).map(b => b.disabled),"
+        " focus: (document.querySelector('.bt-focus') || {}).textContent || '' })"
+    )
+    h.expect(all(cd["disabled"]) and len(cd["disabled"]) == 4, "自动切阵后四个阵形按钮全部进入冷却（%r）" % (cd["disabled"],))
+    h.expect(re.search(r"·\s*\d+s", cd["focus"]), "自动切阵后焦点栏显示冷却倒计秒（%r）" % (cd["focus"],))
     h.expect_eq(
         h.js("() => { const dots = Array.from(document.querySelectorAll('.bt-party [data-id=\"wukong\"] .bt-dots i')); return dots.length === 3 && dots.every(i => i.classList.contains('bt-wait')); }"),
         True,
@@ -1482,11 +1502,6 @@ def battle_auto_form(h):
         "() => { const el = document.querySelector('.bt-legend'); return !!el && el.textContent.includes('自动托管'); }",
         timeout=6000,
         label="自动托管提示文案",
-    )
-    h.expect_eq(
-        h.js("() => Array.from(document.querySelectorAll('.bt-forms button')).every(b => b.disabled)"),
-        True,
-        "自动切阵后进入冷却",
     )
     h.click("do:mode", settle=0.05)
     h.expect_eq(label_of(h, "do:mode"), "手动", "切回手动托管")
@@ -1581,9 +1596,9 @@ def battle_ring(h):
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.wait_js(
         "() => { const i = XY.Field.info();"
-        " return !!i && !!i.ring && i.ring.r >= 24 && i.ring.x > 0 && i.ring.y > 0"
+        " return !!i && !!i.ring && i.ring.r >= 18 && i.ring.x > 0 && i.ring.y > 0"
         " && !!i.view && i.view.w > 0 && i.view.h > 0 && !!i.foeRings && i.foeRings.length >= 1; }",
-        label="护法圈 info 初始可用（r≥24、view.w/h>0、foeRings≥1）",
+        label="护法圈 info 初始可用（r≥18、view.w/h>0、foeRings≥1）",
     )
     info = h.js(
         "() => { const i = XY.Field.info(); return { over: i.over, mode: i.mode, renderer: !!i.renderer, canvas: i.canvas }; }"
@@ -1629,9 +1644,9 @@ def battle_ring(h):
     h.click("do:skill@0", settle=0.02)
     h.wait_js(
         "() => { const i = XY.Field.info(); const l = document.querySelector('.bt-legend');"
-        " return !!i && !!i.ring && i.ring.r >= 31.19 && !!l && l.textContent.includes('甘露'); }",
+        " return !!i && !!i.ring && i.ring.r >= 23.39 && !!l && l.textContent.includes('甘露'); }",
         timeout=4000,
-        label="甘露后护法圈扩大（0.25s 坡道走满 r>=31.19，实际 31.2）且 legend 提示",
+        label="甘露后护法圈扩大（0.25s 坡道走满 r>=23.39，实际 18+5.4=23.4）且 legend 提示",
     )
     # 甘露附魔落到唐僧本命刀（AC-3/AC-6）：buff='heal'、ring 驱动字段='rAdd'，且四人轨道半径仍为有限值
     eng = h.js(

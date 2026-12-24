@@ -17,3 +17,5 @@
 | 2026-12-22 | visual | 修复 .gx 图字被通配 span 选择器污染：取经图已渡节点标签重叠（.pin>span 单框两行）、底部页签文字居中（.tabbar button>span）、装备页标题/返回/银两与确认条（.xy-bag ... >span）、云存档页补 mast 页眉与边距及输入框 aria-label、360 小屏装备底栏不溢出 | zhaozhang | 7a5572b |
 | 2026-12-23 | visual | 我的页新增技能风格三选一行 | zhaozhang | b13674f |
 | 2026-12-23 | visual | 技能栏三主题名图字登记 + 我的页技能风格行 | zhaozhang | 7cf4300 |
+| 2026-12-24 | difficulty | v0.4.37 突围缩圈：质心内收0.5 + Y轴ringAspect + 缩圈 r0 18/rmax 27 改变触圈集合；21档全 win=Y 无回退；同24种子集均值 0.461→0.415、normal 0败0亡、weak 旧几何本有11/24阵亡，判定采样换边非难度回退；TAU=1 无法闭环 | zhaozhang | 80b9808 |
+| 2026-12-24 | difficulty | 突围站位加离圆心几何下限 MINR=6.5 后重采 | zhaozhang | 80b9808 |

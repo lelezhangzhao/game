@@ -124,17 +124,28 @@ def verify_3d_quality(h):
     fd = visual.frame_diff(fa, fb)
     h.expect(pa["width"] > 0 and pa["height"] > 0, "3D 截图尺寸 > 0（%rx%r）" % (pa["width"], pa["height"]))
     h.expect(pa["colors"] >= 20, "3D 帧颜色数 >= 20（实际 %d）" % pa["colors"])
-    # 全屏 WebGL 场景在 CI 软件渲染下众数色占比可低至 ~2%（实测 98.06%），上限留 1% 余量防过噪。
-    h.expect(
-        0.01 <= pa["non_bg_ratio"] <= 0.99,
-        "3D 帧非背景覆盖率 ∈ [1%%, 99%%]（实际 %.2f%%）" % (pa["non_bg_ratio"] * 100.0),
-    )
+    # v0.4.37 figurines 造型层：3D 场景铺满 .bt-ground（天空/地表网格 + 立绘 billboard），
+    # 页面底色众数（实测 #ffd27a）在帧内几乎无残留 → 非背景覆盖率天然逼近 100%（实测 99.51%），
+    # 原「≤ 99%」上界（旧口径：全屏 WebGL 场景众数色占比 ~2%）已不再是有效判据。
+    # 该上界的本意是「防逐帧随机噪声帧」，故改用与噪声可分的确定性指标，不删判据：
+    #   ① 非背景覆盖率 ≥ 1%（帧内有真实渲染内容，白屏/空帧会被抓）；
+    #   ② 相异色占比 ≤ 60%（纯噪声帧 colors≈total → 比值≈1；实测 42482/145470=29.2%）；
+    #   ③ 两帧差异占比 ≤ 50%（动画有界；逐帧随机噪声会接近 100%；实测 8.72%）。
+    for tag, p in (("首帧", pa), ("第二帧", pb)):
+        h.expect(
+            p["non_bg_ratio"] >= 0.01,
+            "3D %s非背景覆盖率 ≥ 1%%（实际 %.2f%%）" % (tag, p["non_bg_ratio"] * 100.0),
+        )
+        h.expect(
+            p["colors"] / p["total"] <= 0.60,
+            "3D %s相异色占比 ≤ 60%%（非纯噪声帧，实际 %.2f%%）" % (tag, p["colors"] / p["total"] * 100.0),
+        )
     h.expect(pb["colors"] >= 20, "3D 第二帧颜色数 >= 20（实际 %d）" % pb["colors"])
-    h.expect(
-        0.01 <= pb["non_bg_ratio"] <= 0.99,
-        "3D 第二帧非背景覆盖率 ∈ [1%%, 99%%]（实际 %.2f%%）" % (pb["non_bg_ratio"] * 100.0),
-    )
     h.expect(fd["diff_pixels"] > 0, "3D 两帧存在像素差异（实际差异 %d px）" % fd["diff_pixels"])
+    h.expect(
+        fd["diff_ratio"] <= 0.50,
+        "3D 两帧差异占比 ≤ 50%%（动画有界、非随机噪声，实际 %.3f%%）" % (fd["diff_ratio"] * 100.0),
+    )
     print(
         "[visual] 3D 帧统计: 尺寸=%dx%d 颜色=%d 非背景=%.1f%% 帧差=%d px (%.3f%%)"
         % (pa["width"], pa["height"], pa["colors"], pa["non_bg_ratio"] * 100.0, fd["diff_pixels"], fd["diff_ratio"] * 100.0)

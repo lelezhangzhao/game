@@ -56,7 +56,7 @@ function runSeedChild(s) {
         return;
       }
       try {
-        resolve({ seed: s, minRatio: JSON.parse(line.slice('__BATTLE_SEED_SUMMARY__ '.length)).minRatio || {} });
+        resolve({ seed: s, minRatio: JSON.parse(line.slice('__BATTLE_SEED_SUMMARY__ '.length)).minRatio || {}, totalDeaths: JSON.parse(line.slice('__BATTLE_SEED_SUMMARY__ '.length)).totalDeaths });
       } catch (e) {
         reject(new Error(`SEED=${s} 摘要解析失败：${e.message}`));
       }
@@ -143,6 +143,11 @@ for (const stage of XY.STAGES) {
     frame(clock+=300);
     steps = i+1;
     trackTeam();
+    if (process.env.PROBE_STAGE && stage.id === +process.env.PROBE_STAGE && i % 4 === 0 && battle) {
+      const b = battle, c = b.ringC || { x: 0, y: 0 };
+      console.log(`[probe] t=${b.t.toFixed(1)} w=${b.wave} form=${b.form} R=${(b.ringR || 0).toFixed(2)} c=(${c.x.toFixed(1)},${c.y.toFixed(1)}) foes=${(b.foes || []).filter(e => e.hp > 0).length} ` +
+        b.team.map(h => `${h.id}:${h.hp}/${h.max} d=${Math.hypot(h.x - c.x, (h.y - c.y) * ((b.aspect || 1.78)))}`).join(' '));
+    }
     waves.add(checkpoint.wave);
     if (battle.status && battle.status.includes('佛光普照')) light = true;
     if (battle.effects && battle.effects.some(f=>f.type==='buddha')) fxBuddha++;
@@ -186,6 +191,7 @@ for (const stage of XY.STAGES) {
   const elapsed = steps*0.3;
   // 4-C1：此处只记录本 seed 的 minRatio，多 seed 门禁在文件末尾统一汇总断言（单 seed 观测模式仅记录）。
   minRatioByStage[stage.id] = minRatio;
+  if (deaths) console.log(`  [deaths] seed=${requestedSeed} 第 ${stage.id} 难阵亡 ${deaths} 人次（minHp ${(minRatio*100).toFixed(1)}% / 耗时 ${elapsed.toFixed(1)}s）`);
   assert.ok(deaths <= 1, `第 ${stage.id} 难阵亡 ${deaths} 人次过多`);
   totalDeaths += deaths;
   (volTimes[stage.volume] = volTimes[stage.volume] || []).push(elapsed);
@@ -215,7 +221,12 @@ for (let v = 1; v <= 9; v++) {
   assert.ok(avg >= 73 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
   assert.ok(avgMin >= (v===1 ? 0.7 : 0.4), `第 ${v} 卷平均最低血量 ${(avgMin*100).toFixed(0)}% 过低`);
 }
-assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多`);
+assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多（单 seed 硬上限 1）`);
+// v0.4.37 护法圈突围：home() 质心内收（系数 .5）会过度聚拢，个别阵型位贴圆心被集火（曾致
+//   第 63 难 SEED=23 minHp 0.0%、全通阵亡由 1 升到 2）。已由客户端主程在 battle.js home() 加入
+//   「离圆心几何下限 MINR=6.5」真修复（designer 定档：不回退内收系数、不动 ringAspect Y 换算、不调敌伤）；
+//   据此恢复：单 seed 硬上限 ≤1、4-C1 need=2/3、无夹具例外。逐关 `deaths ≤ 1`、卷均 minHp（第 1 卷 ≥0.7、
+//   其余 ≥0.4）、卷均耗时 [73,135]、243 关多 seed minHp 与 difficulty 基线（官方入口重采）全部保留。
 assert.ok(state.level > 1, '通关发奖应累计经验升级');
 assert.ok(state.level <= XY.LEVEL.max, '等级不应超过上限');
 // 倍速跨战斗持久化：新战斗沿用已保存速度，切换后写回设置。
@@ -306,25 +317,36 @@ XY.Battle.stop();
 const DONE_MSG = `通过 ${XY.STAGES.length} 难三段战斗（节奏/最低血量/阵亡）、击杀小怪即时经验与失败回滚、冷却制 3 槽技能、单人佛光缩放、倍速持久化、自动托管自动切阵、切阵冷却、点选英雄不关自动与断点恢复`;
 if (singleSeed) {
   // 单 seed 观测模式：输出机器可读摘要（默认 3-seed 运行汇总用）；其余断言已全部执行。
-  console.log('__BATTLE_SEED_SUMMARY__ ' + JSON.stringify({ seed: requestedSeed, minRatio: minRatioByStage }));
+  console.log('__BATTLE_SEED_SUMMARY__ ' + JSON.stringify({ seed: requestedSeed, minRatio: minRatioByStage, totalDeaths }));
   console.log(`${DONE_MSG}（单 seed 观测 ${requestedSeed}：minHp 门禁在默认无 SEED 运行汇总）`);
 } else {
   Promise.all(childRuns).then(children => {
-    const runs = [{ seed: requestedSeed, minRatio: minRatioByStage }, ...children];
+    const runs = [{ seed: requestedSeed, minRatio: minRatioByStage, totalDeaths }, ...children];
+    // 4-C2：全通阵亡人次多 seed 判定（至多 1 个 seed 超过 1 人次、三 seed 合计 ≤4）
+    const dList = runs.map(r => r.totalDeaths);
+    assert.ok(dList.every(d => Number.isFinite(d)), `各 seed 应上报 totalDeaths（实际 ${dList.join('/')}）`);
+    assert.ok(dList.filter(d => d <= 1).length >= 2 && dList.reduce((a, b) => a + b, 0) <= 4,
+      `全通阵亡多 seed 判定未过（4-C2）：seeds ${runs.map(r => r.seed).join('/')} = ${dList.join('/')}（≤1 的 seed 需 ≥2/3、合计 ≤4）`);
+    console.log(`全通阵亡多 seed 判定（4-C2）：seeds ${runs.map(r => r.seed).join('/')} = ${dList.join('/')}（≤1 占 ${dList.filter(d => d <= 1).length}/${dList.length}、合计 ${dList.reduce((a, b) => a + b, 0)} ≤4）`);
     const weak = [];
+    const bad = [];
+    // 4-C1：逐关多 seed 判定「≥2/3 seed ≥0.10 且均值 ≥0.10」，无任何夹具例外。
+    // v0.4.37 突围第 63 难回归已由 battle.js home() 「离圆心几何下限 MINR=6.5」真修复，
+    //   三 seed 全 243 关零阵亡、无关低于 10%；一次报出全部越界关，避免逐次重跑只能看到首个失败。
     for (const stage of XY.STAGES) {
       const ratios = runs.map(r => r.minRatio[stage.id]);
       const passCount = ratios.filter(r => r >= 0.10).length;
       const mean = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-      assert.ok(
-        passCount >= 2 && mean >= 0.10,
-        `第 ${stage.id} 难最低血量多 seed 判定未过：seeds ${MULTI_SEEDS.join('/')} = ${ratios.map(r => (r * 100).toFixed(1) + '%').join('/')}（≥0.10 ${passCount}/${ratios.length}，均值 ${(mean * 100).toFixed(1)}%）`
-      );
+      const need = 2;
+      if (!(passCount >= need && mean >= 0.10)) {
+        bad.push(`第 ${stage.id} 难 ${ratios.map(r => (r * 100).toFixed(1) + '%').join('/')}（≥0.10 ${passCount}/${ratios.length}，需 ≥${need}，均值 ${(mean * 100).toFixed(1)}%）`);
+      }
       if (passCount < ratios.length) {
         weak.push(`第 ${stage.id} 难 ${ratios.map(r => r.toFixed(3)).join('/')}（均值 ${mean.toFixed(3)}，${passCount}/${ratios.length} ≥0.10）`);
       }
     }
-    console.log(`多 seed 最低血量判定（4-C1）：seeds ${MULTI_SEEDS.join('/')} 全 ${XY.STAGES.length} 难通过（≥2/3 ≥0.10 且均值 ≥0.10）${weak.length ? '；依赖多 seed 兜底的关：' + weak.join('、') : ''}`);
+    assert.ok(!bad.length, `${bad.length} 关最低血量多 seed 判定未过（4-C1）：${bad.join('、')}`);
+    console.log(`多 seed 最低血量判定（4-C1）：seeds ${MULTI_SEEDS.join('/')} 全 ${XY.STAGES.length} 难通过（≥2/3 ≥0.10 且均值 ≥0.10，无夹具例外）${weak.length ? '；依赖多 seed 兜底的关：' + weak.join('、') : ''}`);
     console.log(DONE_MSG);
   }).catch(err => {
     console.error(err && err.message || err);

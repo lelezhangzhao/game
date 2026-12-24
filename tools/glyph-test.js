@@ -393,15 +393,22 @@ test(13, 'index 顺序', () => {
   const srcs = [...indexSrc.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const jsScripts = (indexSrc.match(/<script\s+src="js\//g) || []).length;
   const totalScripts = (indexSrc.match(/<script\b/g) || []).length;
-  // 口径：基线 22 + glyphs + armory（兵典 100 式）+ equip3d（万象套装图鉴 3D 引擎）= 25 js（总 27 = 25 js + pixi + three）；
+  // 口径：基线 22 + glyphs + armory（兵典 100 式）+ equip3d（万象套装图鉴 3D 引擎）+ cast3d + figurines（v0.4.37 造型层）= 27 js（总 29 = 27 js + pixi + three）；
   // 并行音乐提交 16a4068 的 music-manifest.js 已计入基线 22，不是本单新增。
-  assert.equal(jsScripts, 25, 'index.html <script src="js/ 应为 25（基线 22 + glyphs + armory + equip3d），实测 ' + jsScripts);
-  assert.equal(totalScripts, 27, 'index.html 总 <script> 应为 27（25 js + pixi + three），实测 ' + totalScripts);
+  assert.equal(jsScripts, 27, 'index.html <script src="js/ 应为 27（基线 22 + glyphs + armory + equip3d + cast3d + figurines），实测 ' + jsScripts);
+  assert.equal(totalScripts, 29, 'index.html 总 <script> 应为 29（27 js + pixi + three），实测 ' + totalScripts);
   const at = f => indexSrc.indexOf('js/' + f + '"');
   assert.ok(at('icons.js') > -1 && at('glyphs.js') > -1 && at('field.js') > -1, '缺 icons/glyphs/field 脚本');
   assert.ok(at('icons.js') < at('glyphs.js'), 'icons.js 应在 glyphs.js 之前（' + at('icons.js') + ' < ' + at('glyphs.js') + '）');
   assert.ok(at('glyphs.js') < at('field.js'), 'glyphs.js 应在 field.js 之前（' + at('glyphs.js') + ' < ' + at('field.js') + '）');
   assert.equal((indexSrc.match(/js\/glyphs\.js/g) || []).length, 1, 'glyphs.js 应仅出现 1 次');
+  // v0.4.37 造型层加载位次：cast3d（three 几何工具）→ figurines（立绘索引）均在 vendor/three 与 field3d 之前、armory 之后
+  assert.ok(at('armory.js') > -1 && at('cast3d.js') > -1 && at('figurines.js') > -1 && at('field3d.js') > -1, '缺 armory/cast3d/figurines/field3d 脚本');
+  assert.ok(at('cast3d.js') < at('figurines.js'), 'cast3d.js 应在 figurines.js 之前（造型层先建几何后建索引）');
+  assert.ok(at('figurines.js') < at('field3d.js'), 'figurines.js 应在 field3d.js 之前（field3d 依赖立绘索引）');
+  assert.ok(at('armory.js') < at('cast3d.js') && indexSrc.indexOf('vendor/three') < at('cast3d.js'), 'cast3d.js 应在 armory.js 与 vendor/three 之后');
+  assert.equal((indexSrc.match(/js\/cast3d\.js/g) || []).length, 1, 'cast3d.js 应仅出现 1 次');
+  assert.equal((indexSrc.match(/js\/figurines\.js/g) || []).length, 1, 'figurines.js 应仅出现 1 次');
   assert.equal(srcs[srcs.length - 1], 'js/main.js', 'main.js 应最后加载，实际 ' + srcs[srcs.length - 1]);
   return '<script src="js/ = ' + jsScripts + '（总 <script> ' + totalScripts + '，含 pixi/three 两个 vendor）；icons(' + at('icons.js') + ') < glyphs(' + at('glyphs.js') + ') < field(' + at('field.js') + ')；glyphs ×1；main.js 最后（共 ' + srcs.length + ' 个脚本）';
 });

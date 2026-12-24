@@ -184,7 +184,8 @@ function testJitter() {
   const aspect = battle.aspect;
   assert.ok(Math.abs(aspect - 1.78) < 1e-9, `画布 400×712 时 aspect 应为 1.78（实际 ${aspect}）`);
   const B = XY.BALANCE.ring, R = inf0.ring.r, lim = R + XY.foeR('normal');
-  assert.equal(R, 24, '四人锋矢初始半径应为 24');
+  // v0.4.37 突围：home() 质心内收（×.5）+ 离圆心几何下限 MINR=6.5 ⇒ 锋矢四人 far=6.5、far+pad=10.5 < r0 18 ⇒ R 由 r0 决定
+  assert.equal(R, 18, '四人锋矢初始半径应为 18（r0 胜出，几何下限 10.5）');
   assert.ok(Math.abs(c.x - 46) < 1e-9 && Math.abs(c.y - 52) < 1e-9, '圆心应为四人质心 (46,52)');
 
   const foes = [];
@@ -391,7 +392,7 @@ function testParams() {
   const infA = XY.Field.info();
   const cA = { x: infA.ring.x, y: infA.ring.y };
   battle.foes = [mkFoe(cA.x, 16, 1e9, { root: 1e9 })]; // 圈外固定敌（扩圈后仍圈外）
-  assert.equal(infA.ring.r, 24, '初始半径应为 24');
+  assert.equal(infA.ring.r, 18, '初始半径应为 18（r0 胜出，锋矢四人几何下限 far+pad=10.5）');
   assert.equal(infA.ring.form, null, '初始不应有形态');
   const tang = battle.team.find(h => h.id === 'tang');
   const sha = battle.team.find(h => h.id === 'sha');
@@ -400,30 +401,31 @@ function testParams() {
   press({ do: 'skill', id: '0' });                                   // 甘露
   assert.equal(tang.cd[0], 14, '甘露应进入 14s 冷却');
   assert.ok(battle.ring.rUntil > battle.t, '甘露 rUntil 应晚于当前时刻');
-  assert.ok(Math.abs(battle.ring.rAdd - 7.2) <= 1e-9, `甘露应加半径 30%（rAdd=${battle.ring.rAdd}）`);
+  assert.ok(Math.abs(battle.ring.rAdd - 5.4) <= 1e-9, `甘露应加半径 r0×30%=5.4（rAdd=${battle.ring.rAdd}）`);
   assert.ok(Math.abs(battle.ring.rDur - 0.25) <= 1e-12, `甘露坡道时长应 0.25s（实际 ${battle.ring.rDur}）`);
-  // AC-4：0.25s smoothstep 缓入坡道（u=min(1,f·dt/0.25)，r=24+7.2·u²(3−2u)）
+  // AC-4：0.25s smoothstep 缓入坡道（u=min(1,f·dt/0.25)，r=max(far+pad 10.5, min(rmax 27, 18+5.4·u²(3−2u)))=18+5.4·u²(3−2u)）
+  const FLOOR_FS = 10.5;                                 // 锋矢四人几何下限 far+pad（6.5+4），恒 < r0 18
   const dtF = FRAME_MS / 1000, smooth = u => u * u * (3 - 2 * u);
+  const expR = f => Math.max(FLOOR_FS, Math.min(B.rmax, 18 + 5.4 * smooth(Math.min(1, f * dtF / 0.25))));
   const rampR = [];
   let prevR = XY.Field.info().ring.r;
-  assert.ok(Math.abs(prevR - 24) <= 1e-9, `甘露前半径应 24（实际 ${prevR}）`);
+  assert.ok(Math.abs(prevR - 18) <= 1e-9, `甘露前半径应 18（实际 ${prevR}）`);
   for (let f = 1; f <= 10; f++) {
     step(1);
     const r = XY.Field.info().ring.r;
     rampR.push(r);
-    const exp = 24 + 7.2 * smooth(Math.min(1, f * dtF / 0.25));
-    const expPrev = 24 + 7.2 * smooth(Math.min(1, (f - 1) * dtF / 0.25));
+    const exp = expR(f), expPrev = expR(f - 1);
     assert.ok(r >= prevR - 1e-12, `甘露扩圈第 ${f} 帧应单调非降（${prevR} → ${r}）`);
     assert.ok(Math.abs(r - exp) <= 1e-6, `甘露扩圈第 ${f} 帧 r=${r} 应≈${exp}`);
     assert.ok(Math.abs((r - prevR) - (exp - expPrev)) <= 1e-6,
       `甘露第 ${f} 帧增量 ${(r - prevR).toFixed(6)} 应匹配 smoothstep ${(exp - expPrev).toFixed(6)}`);
     prevR = r;
   }
-  assert.ok(Math.abs(rampR[0] - 24.350) <= 0.01, `坡道首帧 r≈24.350（实际 ${rampR[0]}）`);
-  assert.ok(rampR[0] < 31.2 - 0.5, `坡道首帧应明显小于目标 31.2（实际 ${rampR[0]}）`);
-  assert.ok(Math.abs(rampR[6] - 31.110) <= 0.01, `坡道第 7 帧 r≈31.110（实际 ${rampR[6]}）`);
+  assert.ok(Math.abs(rampR[0] - 18.263) <= 0.01, `坡道首帧 r≈18.263（实际 ${rampR[0]}）`);
+  assert.ok(rampR[0] < 23.4 - 0.5, `坡道首帧应明显小于目标 23.4（实际 ${rampR[0]}）`);
+  assert.ok(Math.abs(rampR[6] - 23.332) <= 0.01, `坡道第 7 帧 r≈23.332（实际 ${rampR[6]}）`);
   for (let f = 8; f <= 10; f++) {
-    assert.ok(Math.abs(rampR[f - 1] - 31.2) <= 1e-6, `坡道第 ${f} 帧起 u=1 应达 31.2（实际 ${rampR[f - 1]}）`);
+    assert.ok(Math.abs(rampR[f - 1] - 23.4) <= 1e-6, `坡道第 ${f} 帧起 u=1 应达 23.4（实际 ${rampR[f - 1]}）`);
   }
   let inf = XY.Field.info();
   assert.equal(inf.ring.form, null, '甘露后 info().ring.form 应为 null');
@@ -447,7 +449,7 @@ function testParams() {
   inf = XY.Field.info();
   assert.equal(battle.ring.form, null, '四人普度不应变为光形态');
   assert.equal(inf.ring.form, null, '四人普度 info().ring.form 应为 null');
-  assert.ok(Math.abs(inf.ring.r - 31.2) <= 1e-6, `普度后 info().ring.r 应仍为 31.2（甘露 rAdd=7.2 未过期，普度 24×20%=4.8 不覆盖；实际 ${inf.ring.r}）`);
+  assert.ok(Math.abs(inf.ring.r - 23.4) <= 1e-6, `普度后 info().ring.r 应仍为 23.4（甘露 rAdd=5.4 未过期，普度 18×20%=3.6 不覆盖；实际 ${inf.ring.r}）`);
 
   press({ do: 'select', id: 'sha' });
   press({ do: 'skill', id: '0' });                                   // 流沙壁垒
@@ -457,7 +459,7 @@ function testParams() {
   step(1);
   assert.equal(battle.ring.guard, 'sand', '沙障应持续');
   assert.ok(battle.ring.guardUntil > battle.t, '沙障 guardUntil 应 > battle.t');
-  console.log(`  参数A：甘露坡道 r 首帧=${rampR[0].toFixed(4)} 第7帧=${rampR[6].toFixed(4)} 第8帧起=${rampR[7].toFixed(4)}；普度后 r=${inf.ring.r.toFixed(4)}（=31.2，form=null），护身/普度 bell、流沙壁垒 sand 均生效`);
+  console.log(`  参数A：甘露坡道 r 首帧=${rampR[0].toFixed(4)} 第7帧=${rampR[6].toFixed(4)} 第8帧起=${rampR[7].toFixed(4)}；普度后 r=${inf.ring.r.toFixed(4)}（=23.4，form=null），护身/普度 bell、流沙壁垒 sand 均生效`);
 
   // (B) focus ×1.3：新开一场；单怪左侧触圈；置 crit=0、放大 atk 避免 round 量化；避开 form.atk/锥形/scroll 乘区
   setupNormal();
@@ -555,18 +557,19 @@ function testScroll() {
   assert.ok(scroll && scroll.kind === 'scroll', 's.main 应为 scroll 经卷');
   assert.ok(battle.foes.includes(scroll), 'scroll 应在 s.foes 中');
   const inf0 = XY.Field.info();
-  assert.ok(inf0 && inf0.ring && inf0.ring.r >= 24, 'env 场景护法圈应生效');
+  assert.ok(inf0 && inf0.ring && inf0.ring.r >= 18, 'env 场景护法圈应生效（r ≥ r0 18）');
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect;
   const d0 = Math.hypot(scroll.x - c.x, (scroll.y - c.y) * aspect);
   assert.ok(d0 <= inf0.ring.r + XY.foeR('scroll') + 1e-6, `scroll 初始应触圈（d=${d0.toFixed(2)}）`);
   const hp0 = scroll.hp;
   let prevNext = battle.ring.next, prevHp = scroll.hp, ticks = 0;
-  // AC-7：scroll 全豁免（不走位/不分离/不吸附）→ 150 帧坐标恒 (68,51)
+  // AC-7：scroll 全豁免（不走位/不分离/不吸附）→ 150 帧坐标恒 (60,51)
+  // （v0.4.37 突围：begin() 经卷位 x 由 68 内收到 60，与锥阵 slot1 (60,51) 同位，为有意改动）
   for (let f = 1; f <= 150; f++) {
     step(1);
-    assert.ok(Math.abs(scroll.x - 68) <= 1e-9 && Math.abs(scroll.y - 51) <= 1e-9,
-      `第 ${f} 帧 scroll 应恒在 (68,51)（实际 ${scroll.x},${scroll.y}）`);
+    assert.ok(Math.abs(scroll.x - 60) <= 1e-9 && Math.abs(scroll.y - 51) <= 1e-9,
+      `第 ${f} 帧 scroll 应恒在 (60,51)（实际 ${scroll.x},${scroll.y}）`);
     const ticked = battle.ring.next > prevNext + 1e-9;
     prevNext = battle.ring.next;
     assert.equal(battle.kills, 0, 'env 场景 s.kills 应保持 0');
@@ -586,7 +589,7 @@ function testScroll() {
   assert.ok(ticks >= 5, `150 帧应经历至少 5 次圈伤节拍（实际 ${ticks}）`);
   assert.ok(scroll.hp < hp0, 'scroll 血量应递减');
 
-  // AC-7：圈伤 ×0.8 —— normal 与 scroll 同为 lim=27.6（r0=24+3.6），同点/同 tick/同 scale，唯一差异 B.scroll
+  // AC-7：圈伤 ×0.8 —— normal 与 scroll 同为 lim=21.6（r0=18+3.6），同点/同 tick/同 scale，唯一差异 B.scroll
   setupNormal();
   const infC = XY.Field.info();
   const cC = { x: infC.ring.x, y: infC.ring.y };
@@ -606,7 +609,7 @@ function testScroll() {
   assert.ok(ds > 0, `scroll 单 tick 应受伤（ds=${ds}）`);
   assert.ok(Math.abs(ds / dn - 0.8) <= 0.01, `scroll/normal 单 tick 伤害比 ${(ds / dn).toFixed(5)} 应 ≈ 0.8`);
   assert.ok(Math.abs(ds - 0.8 * dn) <= Math.max(3, dn * 0.01), `scroll 伤害 ${ds} 应 ≈ 0.8×${dn}`);
-  console.log(`  scroll：150 帧坐标恒 (68,51)，${ticks} 次节拍 hp ${hp0} → ${scroll.hp}，kills=0，expGained=0；单 tick ds/dn=${ds}/${dn}=${(ds / dn).toFixed(5)}（×0.8）`);
+  console.log(`  scroll：150 帧坐标恒 (60,51)，${ticks} 次节拍 hp ${hp0} → ${scroll.hp}，kills=0，expGained=0；单 tick ds/dn=${ds}/${dn}=${(ds / dn).toFixed(5)}（×0.8）`);
 }
 
 let minStablePair = Infinity, minPairAt = '';
@@ -755,22 +758,22 @@ function testRampExpire() {
   const inf0 = XY.Field.info();
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect, lim0 = inf0.ring.r + XY.foeR('normal');
-  // 贴圈（右侧 lim）与贴顶（上方 27.6/1.78≈15.51，恰为 27.6 环）各 1 只
+  // 贴圈（右侧 lim）与贴顶（上方 21.6/1.78≈12.13，恰为 21.6 环）各 1 只
   const f1 = mkFoe(c.x + lim0, c.y, 1e9, { root: 1e9 });
   const f2 = mkFoe(c.x, c.y - lim0 / aspect, 1e9, { root: 1e9 });
   battle.foes = [f1, f2];
-  assert.ok(Math.abs(Math.hypot(f2.x - c.x, (f2.y - c.y) * aspect) - lim0) <= 1e-9, 'f2 初始应贴 27.6 环');
+  assert.ok(Math.abs(Math.hypot(f2.x - c.x, (f2.y - c.y) * aspect) - lim0) <= 1e-9, 'f2 初始应贴 21.6 环');
   press({ do: 'select', id: 'tang' });
   press({ do: 'skill', id: '0' });
   step(10);
   const infA = XY.Field.info();
-  assert.ok(Math.abs(infA.ring.r - 31.2) <= 1e-6, `坡道走满后 r 应 31.2（实际 ${infA.ring.r}）`);
+  assert.ok(Math.abs(infA.ring.r - 23.4) <= 1e-6, `坡道走满后 r 应 23.4（实际 ${infA.ring.r}）`);
   const limA = infA.ring.r + XY.foeR('normal');
-  assert.ok(Math.abs(limA - 34.8) <= 1e-6, `甘露 lim 应 34.8（实际 ${limA}）`);
+  assert.ok(Math.abs(limA - 27.0) <= 1e-6, `甘露 lim 应 27.0（实际 ${limA}）`);
   for (const [name, e] of [['f1', f1], ['f2', f2]]) {
     const d = Math.hypot(e.x - c.x, (e.y - c.y) * aspect);
-    assert.ok(d >= limA - 1e-6, `${name} 甘露后 ringDist ${d.toFixed(4)} 应 ≥ 34.8−1e-6`);
-    assert.ok(Math.abs(d - limA) <= 0.05, `${name} 甘露后应贴 34.8 环（|d−lim|=${Math.abs(d - limA).toFixed(4)}）`);
+    assert.ok(d >= limA - 1e-6, `${name} 甘露后 ringDist ${d.toFixed(4)} 应 ≥ 27.0−1e-6`);
+    assert.ok(Math.abs(d - limA) <= 0.05, `${name} 甘露后应贴 27.0 环（|d−lim|=${Math.abs(d - limA).toFixed(4)}）`);
   }
   const snap = [{ x: f1.x, y: f1.y }, { x: f2.x, y: f2.y }];
   let guard = 0;
@@ -778,7 +781,7 @@ function testRampExpire() {
   assert.ok(guard < 400, `甘露应于 400 帧内到期（已 ${guard} 帧）`);
   step(1);
   const infB = XY.Field.info();
-  assert.ok(Math.abs(infB.ring.r - 24) <= 1e-9, `到期后 r 应回到 24（实际 ${infB.ring.r}）`);
+  assert.ok(Math.abs(infB.ring.r - 18) <= 1e-9, `到期后 r 应回到 18（实际 ${infB.ring.r}）`);
   assert.equal(battle.ring.rAdd, 0, '到期后 rAdd 应清零');
   assert.equal(battle.ring.rFrom, 0, '到期后 rFrom 应清零');
   assert.equal(battle.ring.rDur, 0, '到期后 rDur 应清零');
@@ -790,7 +793,7 @@ function testRampExpire() {
   assert.ok(Math.abs(f2.x - snap[1].x) <= 1e-6 && Math.abs(f2.y - snap[1].y) <= 1e-6, '到期后 f2 不应被向内吸（坐标不变）');
   assert.ok(d1b >= limA - 1e-9, '到期后 f1 距离不应减小（缩圈不内吸）');
 
-  // expandRate=0 → 无坡道，甘露首帧即 31.2
+  // expandRate=0 → 无坡道，甘露首帧即 23.4
   const B = XY.BALANCE.ring, oldRate = B.expandRate;
   let firstR;
   try {
@@ -804,7 +807,7 @@ function testRampExpire() {
     assert.equal(battle.ring.rDur, 0, 'expandRate=0 时 rDur 应为 0');
     step(1);
     firstR = XY.Field.info().ring.r;
-    assert.ok(Math.abs(firstR - 31.2) <= 1e-6, `expandRate=0 甘露首帧 r 应即 31.2（实际 ${firstR}）`);
+    assert.ok(Math.abs(firstR - 23.4) <= 1e-6, `expandRate=0 甘露首帧 r 应即 23.4（实际 ${firstR}）`);
   } finally {
     B.expandRate = oldRate;
   }
@@ -815,46 +818,45 @@ function testRampExpire() {
 function testShortCanvas() {
   const oldW = node.clientWidth, oldH = node.clientHeight;
   try {
-    // 场景 A：360×247（a=247/360≈0.686111），甘露后 lim=34.8，8 怪初始半径 27（贴初始 lim=27.6）全触圈
-    node.clientWidth = 360; node.clientHeight = 247;
+    // 场景 A：360×190（a=190/360≈0.527778）——v0.4.37 随行战场后 settle 不再夹到画布 [3,97]，
+    //   而是夹到世界带 [worldMin+3, worldMax-3]=[-47,147]；短画布下触圈怪可合法出画但必须严格贴环。
+    //   8 怪初始半径 21（贴初始 lim=21.6）全触圈 → 甘露后 lim=27.0 → 纵向 27/0.5278≈51.16 ⇒ y=52−51.16≈0.84 出画。
+    node.clientWidth = 360; node.clientHeight = 190;
     setupNormal();
-    const aspA = 247 / 360;
-    assert.ok(Math.abs(battle.aspect - aspA) <= 1e-12, `场景A aspect 应 247/360（实际 ${battle.aspect}）`);
+    const aspA = 190 / 360;
+    assert.ok(Math.abs(battle.aspect - aspA) <= 1e-12, `场景A aspect 应 190/360（实际 ${battle.aspect}）`);
     const infA0 = XY.Field.info();
     assert.equal(infA0.view.w, 360, '场景A view.w 应 360');
-    assert.equal(infA0.view.h, 247, '场景A view.h 应 247');
+    assert.equal(infA0.view.h, 190, '场景A view.h 应 190');
     const cA = { x: infA0.ring.x, y: infA0.ring.y };
     assert.ok(Math.abs(cA.x - 46) <= 1e-9 && Math.abs(cA.y - 52) <= 1e-9, `场景A 圆心应 (46,52)（实际 ${cA.x},${cA.y}）`);
-    assert.equal(infA0.ring.r, 24, '场景A 初始半径应 24');
+    assert.equal(infA0.ring.r, 18, '场景A 初始半径应 18（r0 胜出）');
     const angsA = [15, 60, 105, 150, 195, 240, 285, 330].map(a => a * Math.PI / 180);
     const limA0 = infA0.ring.r + XY.foeR('normal');
-    assert.ok(Math.abs(limA0 - 27.6) <= 1e-12, `场景A 初始 lim 应 27.6（实际 ${limA0}）`);
-    const foesA = angsA.map(a => mkFoe(cA.x + Math.cos(a) * 27, cA.y + Math.sin(a) * 27 / aspA, 1e9, { root: 1e9 }));
+    assert.ok(Math.abs(limA0 - 21.6) <= 1e-12, `场景A 初始 lim 应 21.6（实际 ${limA0}）`);
+    const foesA = angsA.map(a => mkFoe(cA.x + Math.cos(a) * 21, cA.y + Math.sin(a) * 21 / aspA, 1e9, { root: 1e9 }));
     for (const e of foesA) assert.ok(e.x >= 3 && e.x <= 97 && e.y >= 3 && e.y <= 97, `场景A 初始怪应在 [3,97]（${e.x},${e.y}）`);
     battle.foes = foesA;
     press({ do: 'select', id: 'tang' });
     press({ do: 'skill', id: '0' });
     step(12);
     const infA = XY.Field.info();
-    assert.ok(Math.abs(infA.ring.r - 31.2) <= 1e-6, `场景A 甘露后 r 应 31.2（实际 ${infA.ring.r}）`);
+    assert.ok(Math.abs(infA.ring.r - 23.4) <= 1e-6, `场景A 甘露后 r 应 23.4（实际 ${infA.ring.r}）`);
     const limA = infA.ring.r + XY.foeR('normal');
-    assert.ok(Math.abs(limA - 34.8) <= 1e-6, `场景A lim 应 34.8（实际 ${limA}）`);
-    const wallA = [];
+    assert.ok(Math.abs(limA - 27.0) <= 1e-6, `场景A lim 应 27.0（实际 ${limA}）`);
+    const outA = [];                                   // 合法出画（超出可视 [3,97]）但仍在世界带内
     for (const e of foesA) {
       assert.ok(Number.isFinite(e.x) && Number.isFinite(e.y), '场景A 怪坐标应有限');
-      assert.ok(e.x >= 3 - 1e-9 && e.x <= 97 + 1e-9, `场景A x=${e.x} 出画 [3,97]`);
-      assert.ok(e.y >= 3 - 1e-9 && e.y <= 97 + 1e-9, `场景A y=${e.y} 出画 [3,97]`);
+      assert.ok(e.x >= -47 - 1e-9 && e.x <= 147 + 1e-9, `场景A x=${e.x} 出世界带 [-47,147]`);
+      assert.ok(e.y >= -47 - 1e-9 && e.y <= 147 + 1e-9, `场景A y=${e.y} 出世界带 [-47,147]`);
       const d = Math.hypot(e.x - cA.x, (e.y - cA.y) * aspA);
-      assert.ok(d >= limA - 1e-6, `场景A ringDist ${d.toFixed(4)} 应 ≥ 34.8−1e-6`);
-      if (Math.abs(e.y - 3) <= 1e-9 || Math.abs(e.y - 97) <= 1e-9) wallA.push(e);
+      assert.ok(d >= limA - 1e-6, `场景A ringDist ${d.toFixed(4)} 应 ≥ 27.0−1e-6`);
+      assert.ok(Math.abs(d - limA) <= 1e-6, `场景A 触圈怪应严格贴 27.0 环（|d−lim|=${Math.abs(d - limA).toExponential(2)}）`);
+      if (e.y < 3 - 1e-9 || e.y > 97 + 1e-9 || e.x < 3 - 1e-9 || e.x > 97 + 1e-9) outA.push(e);
     }
-    assert.ok(wallA.length >= 1, '场景A 应有 ≥1 只贴 y 边（y∈{3,97}）');
-    for (const e of wallA) {
-      const d = Math.hypot(e.x - cA.x, (e.y - cA.y) * aspA);
-      assert.ok(Math.abs(d - limA) <= 0.05, `场景A 贴边怪应同时贴 34.8 环（|d−lim|=${Math.abs(d - limA).toFixed(4)}）`);
-    }
+    assert.ok(outA.length >= 1, `场景A 短画布（360×190）应有 ≥1 只合法出画（实际 ${outA.length}）`);
 
-    // 场景 B：390×372（a=372/390≈0.953846），boss lim=30（24+6）+ 3 normal lim=27.6（24+3.6）
+    // 场景 B：390×372（a=372/390≈0.953846），boss lim=24（18+6）+ 3 normal lim=21.6（18+3.6）
     node.clientWidth = 390; node.clientHeight = 372;
     setupNormal();
     const aspB = 372 / 390;
@@ -865,8 +867,8 @@ function testShortCanvas() {
     const cB = { x: infB0.ring.x, y: infB0.ring.y };
     const limBoss = infB0.ring.r + XY.foeR('boss');
     const limNorm = infB0.ring.r + XY.foeR('normal');
-    assert.ok(Math.abs(limBoss - 30) <= 1e-12, `场景B boss lim 应 30（实际 ${limBoss}）`);
-    assert.ok(Math.abs(limNorm - 27.6) <= 1e-12, `场景B normal lim 应 27.6（实际 ${limNorm}）`);
+    assert.ok(Math.abs(limBoss - 24) <= 1e-12, `场景B boss lim 应 24（实际 ${limBoss}）`);
+    assert.ok(Math.abs(limNorm - 21.6) <= 1e-12, `场景B normal lim 应 21.6（实际 ${limNorm}）`);
     const foesB = [
       mkFoe(cB.x + limBoss - 1, cB.y, 1e9, { root: 1e9, kind: 'boss' }),
       mkFoe(cB.x - (limNorm - 1), cB.y, 1e9, { root: 1e9 }),
@@ -886,8 +888,11 @@ function testShortCanvas() {
       assert.ok(Math.abs(d - lim) <= 0.05, `场景B 怪 ${i} 应贴 lim ${lim}（|d−lim|=${Math.abs(d - lim).toFixed(4)}）`);
     }
 
-    // 场景 C：360×247，圆心合成 (90,10)（英雄 dashUntil=1e9 钉住）+ normal (90,2) → 墙优先写 (90, −55.88)
-    node.clientWidth = 360; node.clientHeight = 247;
+    // 场景 C：360×160（a=160/360≈0.444444），圆心合成 (90,10)（英雄 dashUntil=1e9 钉住）+ normal (90,2)
+    //   → 触圈后纵向需 27/a≈60.75 才够环，超出世界带下限 −47 ⇒ 走「墙优先」写回：y=−47、x=90+√(lim²−((−47−10)a)²)≈99.34
+    //   （r0 18 时代同场景 lim=34.8 用 360×247 即可撞墙；缩圈后把画布压到 360×160 保住墙优先分支覆盖）
+    node.clientWidth = 360; node.clientHeight = 160;
+    const aspC = 160 / 360;
     const runCorner = () => {
       setupNormal();
       for (const h of battle.team) { h.x = 90; h.y = 10; h.dashUntil = 1e9; }
@@ -900,16 +905,18 @@ function testShortCanvas() {
     };
     const cf1 = runCorner();
     const infC = XY.Field.info();
+    assert.ok(Math.abs(battle.aspect - aspC) <= 1e-12, `场景C aspect 应 160/360（实际 ${battle.aspect}）`);
     assert.ok(Math.abs(infC.ring.x - 90) <= 1e-9 && Math.abs(infC.ring.y - 10) <= 1e-9, `场景C 圆心应 (90,10)（实际 ${infC.ring.x},${infC.ring.y}）`);
-    assert.ok(Math.abs(infC.ring.r - 31.2) <= 1e-6, `场景C 甘露后 r 应 31.2（实际 ${infC.ring.r}）`);
+    assert.ok(Math.abs(infC.ring.r - 23.4) <= 1e-6, `场景C 甘露后 r 应 23.4（实际 ${infC.ring.r}）`);
     const limC = infC.ring.r + XY.foeR('normal');
+    assert.ok(Math.abs(limC - 27.0) <= 1e-6, `场景C lim 应 27.0（实际 ${limC}）`);
     assert.ok(Number.isFinite(cf1.x) && Number.isFinite(cf1.y), '场景C 怪坐标应有限（无 NaN）');
     assert.ok(cf1.y < 3, `场景C 怪应被写到 y<3（实际 y=${cf1.y}）`);
-    assert.ok(Math.abs(cf1.x - 90) <= 1e-6, `场景C 怪 x 应保持 90（实际 ${cf1.x}）`);
-    const expY = 10 - limC / aspA;
-    assert.ok(Math.abs(cf1.y - expY) <= 0.05, `场景C y=${cf1.y} 应≈10−lim/a=${expY}`);
-    const dC1 = Math.hypot(cf1.x - 90, (cf1.y - 10) * aspA);
-    assert.ok(dC1 >= limC - 1e-6, `场景C ringDist ${dC1} 应 ≥ 34.8−1e-6`);
+    assert.ok(Math.abs(cf1.y - (-47)) <= 1e-6, `场景C 纵向应贴世界下墙 −47（实际 ${cf1.y}）`);
+    const expX = 90 + Math.sqrt(Math.max(0, limC * limC - Math.pow((-47 - 10) * aspC, 2)));
+    assert.ok(Math.abs(cf1.x - expX) <= 1e-6, `场景C x=${cf1.x} 应≈90+√(lim²−((−47−10)a)²)=${expX.toFixed(4)}（墙优先，不二次 clamp）`);
+    const dC1 = Math.hypot(cf1.x - 90, (cf1.y - 10) * aspC);
+    assert.ok(Math.abs(dC1 - limC) <= 1e-6, `场景C ringDist ${dC1.toFixed(6)} 应严格贴 27.0 环（墙优先后仍在环上）`);
     const snapC = { x: cf1.x, y: cf1.y };
     step(1);
     assert.ok(Math.abs(cf1.x - snapC.x) <= 1e-6 && Math.abs(cf1.y - snapC.y) <= 1e-6,
@@ -930,13 +937,13 @@ function testShortCanvas() {
     const z1 = runZero(), z2 = runZero();
     for (const [n, z] of [['z1', z1], ['z2', z2]]) {
       assert.ok(Number.isFinite(z.x) && Number.isFinite(z.y), `d≈0 ${n} 坐标应有限（无 NaN）`);
-      const dz = Math.hypot(z.x - 90, (z.y - 10) * aspA);
-      assert.ok(dz >= 27.6 - 1e-6, `d≈0 ${n} ringDist ${dz} 应 ≥ 27.6−1e-6`);
-      assert.ok(Math.abs(dz - 27.6) <= 1e-6, `d≈0 ${n} 应被推到 27.6 环上（dz=${dz}）`);
+      const dz = Math.hypot(z.x - 90, (z.y - 10) * aspC);
+      assert.ok(dz >= 21.6 - 1e-6, `d≈0 ${n} ringDist ${dz} 应 ≥ 21.6−1e-6（未扩圈 lim=18+3.6）`);
+      assert.ok(Math.abs(dz - 21.6) <= 1e-6, `d≈0 ${n} 应被推到 21.6 环上（dz=${dz}）`);
     }
     assert.ok(Math.abs(z1.x - z2.x) <= 1e-12 && Math.abs(z1.y - z2.y) <= 1e-12,
       `d≈0 两次运行应同坐标（${z1.x},${z1.y} vs ${z2.x},${z2.y}）`);
-    console.log(`  短画布：A 360×247 8 怪 0 出画、贴边 ${wallA.length} 只（|d−34.8|≤0.05）；B 390×372 boss+3 normal 0 出画贴 lim；C → (${snapC.x.toFixed(2)},${snapC.y.toFixed(2)}) 固定点且两次一致；d≈0 → (${z1.x.toFixed(2)},${z1.y.toFixed(2)}) 两次一致`);
+    console.log(`  短画布：A 360×190 8 怪 ${outA.length} 只合法出画、其余贴边（|d−27.0|≤1e-6）；B 390×372 boss+3 normal 0 出画贴 lim；C 360×160 墙优先 → (${snapC.x.toFixed(2)},${snapC.y.toFixed(2)}) 固定点且两次一致；d≈0 → (${z1.x.toFixed(2)},${z1.y.toFixed(2)}) 两次一致`);
   } finally {
     node.clientWidth = oldW;
     node.clientHeight = oldH;
@@ -987,18 +994,18 @@ function testCadence() {
   console.log(`  节拍：隔圈攻 ${hits.length} 次 t=${hits.map(x => x.toFixed(4)).join('/')}（首间隔 ${(hits[1] - hits[0]).toFixed(4)}s，偏差 max ${maxGapDev.toFixed(4)}）；wasTouch 吸附 d=lim，配对距 ${pairD.toFixed(4)}`);
 }
 
-/* ── 11) 容量 24/30/34 与 100 怪压力（AC-8） ── */
+/* ── 11) 容量 18/23/26 与 100 怪压力（AC-8） ── */
 function testCapacity() {
   const B = XY.BALANCE.ring;
-  assert.equal(B.r0, 24, 'BALANCE.ring.r0 应 24');
-  assert.equal(B.rmax, 36, 'BALANCE.ring.rmax 应 36');
+  assert.equal(B.r0, 18, 'BALANCE.ring.r0 应 18（v0.4.37 设局缩圈，与 wiki/Frontend.md 屏宽 18% 一致）');
+  assert.equal(B.rmax, 27, 'BALANCE.ring.rmax 应 27（=r0×150%，扩圈上限 27%）');
   assert.equal(B.pad, 4, 'BALANCE.ring.pad 应 4');
   const capOf = (R, r) => Math.floor(Math.PI / Math.asin(r / (R + r)) + 1e-9);
   const rN = XY.foeR('normal');
   assert.ok(Math.abs(rN - 3.6) <= 1e-12, `XY.foeR('normal') 应 3.6（实际 ${rN}）`);
-  assert.equal(capOf(24, rN), 24, 'R=24 容量应 24');
-  assert.equal(capOf(31.2, rN), 30, 'R=31.2（甘露）容量应 30');
-  assert.equal(capOf(36, rN), 34, 'R=36（rmax）容量应 34');
+  assert.equal(capOf(18, rN), 18, 'R=18（基准 r0）容量应 18');
+  assert.equal(capOf(23.4, rN), 23, 'R=23.4（甘露 18+5.4）容量应 23');
+  assert.equal(capOf(27, rN), 26, 'R=27（rmax）容量应 26');
   const pairs = [
     ['normal', 'normal', 7.2], ['normal', 'elite', 8.64], ['normal', 'boss', 9.6],
     ['elite', 'elite', 10.08], ['elite', 'boss', 11.04], ['boss', 'boss', 12.0],
@@ -1033,7 +1040,7 @@ function testCapacity() {
   }
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   assert.ok(ms <= 2000, `100 怪×60 帧耗时 ${ms.toFixed(1)}ms 应 ≤ 2000ms`);
-  console.log(`  容量：cap(24/31.2/36)=24/30/34；normal 稳定帧最小配对 ${minStablePair.toFixed(4)}（≥7.15）；100 怪×60 帧 ${ms.toFixed(1)}ms，全部 ringDist≥lim−1e-6 且有限`);
+  console.log(`  容量：cap(18/23.4/27)=18/23/26；normal 稳定帧最小配对 ${minStablePair.toFixed(4)}（≥7.15）；100 怪×60 帧 ${ms.toFixed(1)}ms，全部 ringDist≥lim−1e-6 且有限`);
 }
 
 /* ── 12) 怪物视觉居中于自身碰撞圆（FOE_D_K=1.8）与 foeViews 契约（AC-1/AC-2/AC-4/AC-5） ── */
@@ -1162,9 +1169,12 @@ function testVisualViews() {
     assert.ok(rBy.has(kScroll.seq), 'foeRings 应仍含 scroll');
 
     // ① bone：临时 battle.copies=true → rawKind=bone（K2D.bone 0.47、factor 1.32），用完恢复
+    //   生产前置：copies 仅由 stage 7 幻身开启，那时 bossWave 已置 s.main=s.foes[0]（battle.js:274），
+    //   field.js:1411 的 `copy?s.main.name` 取的是本体名 ⇒ 夹具同样需补 s.main，不能留 null。
     setupNormal();
     const hadCopies = Object.prototype.hasOwnProperty.call(battle, 'copies');
     const oldCopies = battle.copies;
+    const oldMain = battle.main;
     let boneView, boneGeom;
     try {
       battle.copies = true;
@@ -1173,6 +1183,7 @@ function testVisualViews() {
       const limB = infB0.ring.r + XY.foeR('normal');
       const bone = mkFoe(cB.x + limB - 0.5, cB.y, 1e9, { root: 1e9, kind: 'normal' });
       battle.foes = [bone];
+      battle.main = bone;                                   // 幻身本体（与生产 s.main=s.foes[0] 同构）
       XY.Field.draw(battle);
       const infB = XY.Field.info();
       checkViews(infB, 'bone 场景');
@@ -1188,6 +1199,7 @@ function testVisualViews() {
       assert.ok(boneGeom.d <= FOE_D_K * boneGeom.rpx + 1e-9, `bone d=${boneGeom.d} 应 ≤ 1.8*rpx=${FOE_D_K * boneGeom.rpx}`);
       assert.ok(Math.abs(boneGeom.d - FOE_D_K * boneGeom.rpx) <= 1e-9, `bone d=${boneGeom.d} 应恰为 1.8*rpx=${FOE_D_K * boneGeom.rpx}（factor=1.32 的 size*factor 更大）`);
     } finally {
+      battle.main = oldMain;
       if (hadCopies) battle.copies = oldCopies; else delete battle.copies;
     }
 
@@ -1526,20 +1538,22 @@ function testRingDing() {
   }
 }
 
-/* ── 14) 四阵几何（aspect=1.78）：R ≥ far+pad（不挤出英雄）/ 雁行 far+pad ≤ rmax / 影袭 flankDone 一次性锁存 ── */
+/* ── 14) 四阵几何（aspect=1.78）：R ≥ far+pad（不挤出英雄）/ 几何下限胜出时扩圈不可见 / rmax 只截扩圈 / 影袭 flankDone 一次性锁存 ── */
 function testFormationGeometry() {
   const B = XY.BALANCE.ring, ASP = 1.78;
-  // 期望值：按 formations 四阵坐标 + aspect 1.78 手算（独立于实现）
+  // 期望值：按 formations 四阵坐标 + home() 质心内收 0.5（battle.js）+「离圆心几何下限 MINR=6.5」
+  //   对每个内收后 d<6.5 的阵型位沿其自身方向外推到 6.5（质心随之微移）后手算 far（独立于实现）
   //   far = max ringDist(hero, 质心)，基准 R = max(far+pad, min(rmax, r0+0))
+  //   v0.4.37 突围内收+下限后四阵 far+pad 最大仅 12.502 < r0 18 ⇒ 基准 R 恒由 r0 决定（留出 ≥5.5 圈边余量）
   const EXP = [
-    ['锋矢', 16.020000, 24],
-    ['雁行', 30.269293, 34.269293],
-    ['龟甲', 26.841246, 30.841246],
-    ['锥形', 20.287019, 24.287019]
+    ['锋矢', 6.5000000000, 18],
+    ['雁行', 8.5020677632, 18],
+    ['龟甲', 7.5314444996, 18],
+    ['锥形', 7.4351046233, 18]
   ];
   assert.equal(B.pad, 4, 'BALANCE.ring.pad 应 4');
-  assert.equal(B.rmax, 36, 'BALANCE.ring.rmax 应 36');
-  assert.equal(B.r0, 24, 'BALANCE.ring.r0 应 24');
+  assert.equal(B.rmax, 27, 'BALANCE.ring.rmax 应 27');
+  assert.equal(B.r0, 18, 'BALANCE.ring.r0 应 18');
   const savedHeroes = state.heroes.slice();
   const summary = [];
   try {
@@ -1569,42 +1583,61 @@ function testFormationGeometry() {
         `${form} R 应 = max(far+pad, min(rmax, r0+0))（实际 ${rg.r.toFixed(6)}）`);
       assert.ok(Math.abs(rg.r - rExp) <= 1e-5, `${form} 基准 R=${rg.r.toFixed(6)} 应 ≈${rExp}`);
       assert.ok(far + B.pad <= B.rmax + 1e-9, `${form} far+pad=${(far + B.pad).toFixed(4)} 应 ≤ rmax=${B.rmax}`);
+      // v0.4.37 新不变量：突围内收后四阵几何下限均低于 r0 ⇒ 基准圈恒由 r0 主导
+      assert.ok(far + B.pad <= B.r0 + 1e-9, `${form} far+pad=${(far + B.pad).toFixed(6)} 应 ≤ r0=${B.r0}（内收留出扩圈余量）`);
+      assert.equal(rg.r, B.r0, `${form} 基准 R 应恰为 r0 ${B.r0}（实际 ${rg.r}）`);
       summary.push(`${form} far+pad=${(far + B.pad).toFixed(2)}/R=${rg.r.toFixed(2)}`);
     }
-    // 雁行：far+pad≈34.27 ≤ rmax 36；几何下限之上扩圈不可见（甘露 +7.2 仍 34.27）
-    state.heroes = ['tang', 'wukong', 'bajie', 'sha'];
-    beginBattle(XY.STAGES[4], '雁行');
-    const rgY = XY.Field.info().ring;
-    assert.ok(Math.abs(rgY.r - 34.269293) <= 1e-5, `雁行基准 R=${rgY.r.toFixed(6)} 应 ≈34.27`);
-    assert.ok(Math.abs(rgY.r - (30.269293 + B.pad)) <= 1e-5, '雁行 R 应逐字等于 far+pad（≥r0 24，几何下限胜出）');
-    assert.ok(30.269293 + B.pad <= B.rmax + 1e-9, '雁行 far+pad 34.27 应 ≤ rmax 36');
-    battle.foes = [mkFoe(16, 16, 1e9, { root: 1e9 })];     // cast 需有目标；圈外固定敌
-    press({ do: 'select', id: 'tang' });
-    press({ do: 'skill', id: '0' });                       // 甘露 rAdd=7.2 → min(rmax, 31.2)=31.2 < 34.27
-    assert.ok(Math.abs(battle.ring.rAdd - 7.2) <= 1e-9, `雁行甘露应置 rAdd=7.2（实际 ${battle.ring.rAdd}）`);
-    step(10);
-    const rgY2 = XY.Field.info().ring;
-    assert.ok(Math.abs(rgY2.r - 34.269293) <= 1e-5, `雁行甘露后 R=${rgY2.r.toFixed(6)} 应仍 ≈34.27（几何下限之上扩圈不可见）`);
-    // 锋矢：甘露 24→31.2（几何下限 20.02 之下可见）
+    // 几何下限胜出场景：临时把 r0 压到 6（< far+pad），R 由 far+pad 决定，
+    //   此时甘露 rAdd=6×30%=1.8 → min(rmax, 7.8)=7.8 < far+pad ⇒ 扩圈不可见（守住 max() 两分支覆盖）。
+    //   再把 r0 抬到 25：25+7.5=32.5 被 rmax 27 截断 ⇒ min() 上限分支覆盖（rmax 只压 r0+扩圈，不压几何下限）。
+    const savedR0 = B.r0;
+    try {
+      B.r0 = 6;
+      state.heroes = ['tang', 'wukong', 'bajie', 'sha'];
+      beginBattle(XY.STAGES[4], '雁行');
+      const rgY = XY.Field.info().ring;
+      assert.ok(Math.abs(rgY.r - (8.5020677632 + B.pad)) <= 1e-5, `雁行 r0=6 基准 R=${rgY.r.toFixed(6)} 应 ≈far+pad=12.502068（几何下限胜出）`);
+      assert.ok(8.5020677632 + B.pad <= B.rmax + 1e-9, '雁行 far+pad 12.50 应 ≤ rmax 27');
+      battle.foes = [mkFoe(16, 16, 1e9, { root: 1e9 })];     // cast 需有目标；圈外固定敌
+      press({ do: 'select', id: 'tang' });
+      press({ do: 'skill', id: '0' });                       // 甘露 rAdd=6×30%=1.8 → min(27,7.8)=7.8 < 12.502
+      assert.ok(Math.abs(battle.ring.rAdd - 1.8) <= 1e-9, `r0=6 甘露应置 rAdd=1.8（实际 ${battle.ring.rAdd}）`);
+      step(10);
+      const rgY2 = XY.Field.info().ring;
+      assert.ok(Math.abs(rgY2.r - rgY.r) <= 1e-9, `雁行 r0=6 甘露后 R=${rgY2.r.toFixed(6)} 应仍 ≈12.502068（几何下限之上扩圈不可见）`);
+      B.r0 = 25;
+      beginBattle(XY.STAGES[4], '雁行');
+      battle.foes = [mkFoe(16, 16, 1e9, { root: 1e9 })];
+      press({ do: 'select', id: 'tang' });
+      press({ do: 'skill', id: '0' });
+      assert.ok(Math.abs(battle.ring.rAdd - 7.5) <= 1e-9, `r0=25 甘露应置 rAdd=7.5（实际 ${battle.ring.rAdd}）`);
+      step(10);
+      const rgCap = XY.Field.info().ring;
+      assert.ok(Math.abs(rgCap.r - B.rmax) <= 1e-9, `r0=25 甘露后 R=${rgCap.r.toFixed(6)} 应被 rmax ${B.rmax} 截断`);
+    } finally {
+      B.r0 = savedR0;
+    }
+    // 锋矢：甘露 18→23.4（几何下限 10.5 之下可见）
     beginBattle(XY.STAGES[4], '锋矢');
     battle.foes = [mkFoe(16, 16, 1e9, { root: 1e9 })];
     press({ do: 'select', id: 'tang' });
     press({ do: 'skill', id: '0' });
-    assert.ok(Math.abs(battle.ring.rAdd - 7.2) <= 1e-9, `锋矢甘露应置 rAdd=7.2（实际 ${battle.ring.rAdd}）`);
+    assert.ok(Math.abs(battle.ring.rAdd - 5.4) <= 1e-9, `锋矢甘露应置 rAdd=5.4（实际 ${battle.ring.rAdd}）`);
     step(10);
     const rgA = XY.Field.info().ring;
-    assert.ok(Math.abs(rgA.r - 31.2) <= 1e-6, `锋矢甘露后 R=${rgA.r.toFixed(6)} 应 31.2`);
+    assert.ok(Math.abs(rgA.r - 23.4) <= 1e-6, `锋矢甘露后 R=${rgA.r.toFixed(6)} 应 23.4`);
     assert.equal(battle.form, '锋矢', '甘露不应切阵型');
-    // 普度单独（rAdd=24×20%=4.8）→ R=28.8（< rmax 36）
+    // 普度单独（rAdd=18×20%=3.6）→ R=21.6（< rmax 27）
     beginBattle(XY.STAGES[4], '锋矢');
     battle.foes = [mkFoe(16, 16, 1e9, { root: 1e9 })];
     press({ do: 'select', id: 'tang' });
     press({ do: 'skill', id: '2' });
-    assert.ok(Math.abs(battle.ring.rAdd - 4.8) <= 1e-9, `普度应置 rAdd=4.8（实际 ${battle.ring.rAdd}）`);
+    assert.ok(Math.abs(battle.ring.rAdd - 3.6) <= 1e-9, `普度应置 rAdd=3.6（实际 ${battle.ring.rAdd}）`);
     step(10);
     const rgP = XY.Field.info().ring;
-    assert.ok(Math.abs(rgP.r - 28.8) <= 1e-6, `普度单独 R=${rgP.r.toFixed(6)} 应 28.8（< rmax 36）`);
-    console.log(`  四阵几何(1.78)：${summary.join(' ')}；雁行 far+pad=34.27≤rmax 36 甘露后仍 34.27（扩圈不可见）；锋矢甘露 24→31.2；普度单独 24→28.8`);
+    assert.ok(Math.abs(rgP.r - 21.6) <= 1e-6, `普度单独 R=${rgP.r.toFixed(6)} 应 21.6（< rmax 27）`);
+    console.log(`  四阵几何(1.78)：${summary.join(' ')}；r0=6 雁行 far+pad=12.50 胜出且甘露不可见；r0=25 甘露被 rmax 27 截断；锋矢甘露 18→23.4；普度单独 18→21.6`);
 
     // 影袭绕后一次性锁存（无沙僧 2 人队，原缩圈活锁场景）：flankDone 置位后不复位，最终触圈
     {

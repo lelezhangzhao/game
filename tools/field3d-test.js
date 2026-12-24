@@ -53,8 +53,13 @@ for (const gone of ['RING_VIS', 'SAFE3D', 'SEQ_DIR', 'seqAngle']) {
   assert.ok(!fieldSrc.includes(gone), 'field.js 不应残留旧外推符号 ' + gone);
 }
 assert.ok(!/\bRvis\b/.test(field3dSrc), 'field3d.js 不应残留 Rvis 径向外推');
-for (const key of ['BOB', 'PAD_T', 'PAD_B', 'PAD_H', 'UNKNOWN3D', 'rayToWorld', 'frameAt', 'hoverOf', 'boundsOf', 'measure', 'plan', 'views']) {
+// v0.4.37 figurines 造型层：贴圈适配由定值内边距（PAD_T/PAD_B/PAD_H/UNKNOWN3D）改为 Cast3D hull 量测 + 蒙皮信息（boneInverses/skinIndex）
+for (const key of ['BOB', 'boneInverses', 'skinIndex', 'rayToWorld', 'frameAt', 'hoverOf', 'boundsOf', 'measure', 'plan', 'views', 'hull']) {
   assert.ok(field3dSrc.includes(key), 'field3d.js 应含视觉/3D 标识 ' + key);
+}
+for (const gone of ['PAD_T', 'PAD_B', 'PAD_H', 'UNKNOWN3D']) {
+  assert.ok(!field3dSrc.includes(gone), 'field3d.js 不应残留定值内边距标识 ' + gone);
+  assert.ok(!fieldSrc.includes(gone), 'field.js 不应残留定值内边距标识 ' + gone);
 }
 // plan()：首循环写 p.ax=gx??cx、p.ay=foot??ay；非友军非 scroll 单位锚点 A=(gx,foot) 单次 measure，无多轮外推
 const planStart = field3dSrc.indexOf('function plan(units, s)');
