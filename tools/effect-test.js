@@ -82,8 +82,9 @@ const called = [...new Set([...battleSrc.matchAll(/effect\('([a-zA-Z0-9_]+)'/g)]
 for (const type of called) {
   assert.ok(SPECIAL.includes(type) || LEGACY.includes(type), 'battle.js 触发了未实现的特效 ' + type);
 }
-for (const type of SPECIAL.concat(['watersplash', 'jiuchi'])) {
-  assert.ok(battleSrc.includes("'" + type + "'"), 'battle.js 应触发特效 ' + type);
+for (const type of ['foBoost','foRevive','foHit']) assert.ok(called.includes(type));
+for (const type of ['foHeal','foGuard','foPudu','jindou','wukong_combo','watersplash','tianhe','jiuchi','sandBlock','sandBurst','mingBurst','reflectHit']) {
+  assert.ok(!called.includes(type), '不得重复触发旧版大范围特效 ' + type);
 }
 const splashArg = /splash\(([^;]*)\)/.exec(battleSrc);
 assert.ok(splashArg, 'battle.js 应保留 splash 通用溅射');
@@ -128,7 +129,8 @@ XY.Field3D.draw({}, [], 10); XY.Field3D.resize(100, 100, 1); XY.Field3D.stop();
 assert.equal(XY.Field3D.info(), null, '无 THREE 时 info 应为空');
 // 仅在 Canvas blit 通过透明度、尺寸与上下文检查后记录帧，保留重复绘制。
 const blits = XY.testBlits = [];
-vm.runInThisContext(fieldSrc.replace('if (!g) return;', '$& XY.testBlits.push(key);'), { filename: 'demo/js/field.js' });
+vm.runInThisContext(fieldSrc.replace('if (!g) return;', '$& XY.testBlits.push(key);')
+  .replace('let runnerView=null;', 'XY.testCast = castLayer; let runnerView=null;'), { filename: 'demo/js/field.js' });
 function drawSolo(label) {
   blits.length = 0;
   counter.draw = 0;
@@ -148,6 +150,21 @@ const scene = {
   foes: [{ kind: 'normal', hp: 50, max: 50, x: 80, y: 48 }],
   effects: []
 };
+for (const id of ['ganlu','hushen','pudu','jindou','chongxiao','dasheng','tianpeng','xingyu','jiuchi','liusha','hengsao','juanlian']) {
+  const c=makeCtx(), state={team:scene.team, ring:{casts:{[id]:{at:0,shot:1}}}};
+  let depth=0, painted=0, radius;
+  c.save=()=>depth++;
+  c.restore=()=>{ assert.ok(depth>0); depth--; };
+  c.arc=(x,y,r)=>{ if(!radius) { assert.deepEqual([x,y],[0,0]); radius=r; } };
+  c.clip=()=>{ assert.equal(depth,1); assert.ok(radius>0 && radius<=.9*60); };
+  c.fill=c.stroke=c.fillRect=()=>{ assert.ok(depth>0); painted++; };
+  XY.testCast(c,state,.25,60,.8);
+  assert.equal(depth,0,id+' 恢复画布');
+  assert.ok(painted>0,id+' 施法应可见');
+  painted=0;
+  XY.testCast(c,state,7,60,.8);
+  assert.equal(painted,0,id+' 到期后消失');
+}
 XY.Field.mount(host, scene);
 const info = XY.Field.info();
 assert.equal(info.count, 90, '图集应为 90 帧（原 66 + 新 24）');

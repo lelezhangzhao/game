@@ -2085,11 +2085,24 @@ function testBladeBuffs() {
       assert.ok(buffs().every(h => h.buff === null), `${hero} 施法前应无附魔`);
       cast(hero, idx);
       step(1);
+      const id = battle.team.find(h=>h.id===hero).skills[idx].id;
+      assert.deepEqual(Object.keys(battle.ring.casts),[id],`${id} 仅触发自己的圈内特效`);
       const hs = buffs();
       const me = hs.find(h => h.id === wid);
       assert.equal(me.buff, wantBuff, `${hero} 技能${idx} → ${wid}.buff 应 ${wantBuff}（实际 ${me.buff}）`);
       assert.equal(me.ring, wantRing, `${wantBuff} 驱动字段应为 ${wantRing}（实际 ${me.ring}）`);
       assert.equal(me.n, BR.heroes[wid], `${wid} 存活时 n 应 ${BR.heroes[wid]}`);
+      if (id==='jiuchi') {
+        const first = battle.ring.casts.jiuchi;
+        const shots = [first];
+        for (let frame=0; frame<100; frame++) {
+          step(1);
+          const fx = battle.ring.casts.jiuchi;
+          if (fx !== shots[shots.length-1]) shots.push(fx);
+        }
+        assert.deepEqual(shots.map(fx=>fx.shot), [1,2,3,4]);
+        shots.forEach((fx,i)=>assert.ok(Math.abs(fx.at-first.at-i*.8)<=FRAME_MS/1000, '轰击特效应与每次脉冲同步'));
+      }
       seen.add(wantBuff);
       hitCount[wantBuff] = (hitCount[wantBuff] || 0) + 1;
     }

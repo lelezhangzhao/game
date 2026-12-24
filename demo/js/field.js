@@ -526,6 +526,190 @@ XY.Field = (function () {
     runner.src='assets/hero8.webp';
     wheel.src='assets/golden-wheel.webp';
   }
+  function wardOrbit(n,phase) {
+    return Array.from({length:n},(_,i)=>{
+      const a=phase+TAU*i/n;
+      return {a,x:Math.cos(a),z:Math.sin(a),i};
+    }).sort((a,b)=>a.z-b.z);
+  }
+  function wardRing(c,y,r,h,color,w) {
+    c.save(); c.translate(0,y); c.scale(1,h);
+    arcFx(c,0,0,r,0,TAU,color,w); c.restore();
+  }
+  function wardGold(c,x,w) {
+    const g=c.createLinearGradient(x,0,x+w,0);
+    ['#733009','#ffb727','#fffbd1','#ee9320','#a74b0a','#ffe887'].forEach((v,i)=>g.addColorStop(i/5,v));
+    return g;
+  }
+  function wardLotus(c,r,open,phase) {
+    if(open<=0) return;
+    const k=r*(.28+.72*open)/100;
+    c.save(); c.translate(0,24); c.scale(k,k*.63);
+    const petal=wardGold(c,0,112);
+    for(const {a,z} of wardOrbit(10,phase)) {
+      c.save(); c.translate(0,-(1-open)*43-10+z*9); c.rotate(a);
+      c.beginPath(); c.moveTo(7,0); c.bezierCurveTo(34,-36,67,-24,100,0);
+      c.bezierCurveTo(66,31,29,29,7,0); c.closePath();
+      c.fillStyle=petal; c.fill(); c.strokeStyle='#ffe390'; c.lineWidth=3; c.stroke();
+      facet(c,[[7,0],[55,18],[99,0],[53,4]],'#883009aa');
+      facet(c,[[27,0],[64,-8],[99,0]],'#fffacb'); c.restore();
+    }
+    c.restore();
+  }
+  function wardRocks(c,phase,rise,flash) {
+    for(const {a,x,z} of wardOrbit(3,phase)) {
+      const k=(.58+.42*rise)*(1+z*.14), ridge=6*Math.sin(2*a);
+      c.save(); c.translate(x*70,z*44+32*(1-rise)); c.scale(k,k);
+      c.rotate(x*.26);
+      const A=[-20,-18], B=[3,-32], C=[22,-14], D=[16,18], E=[-4,32], F=[-19,12], M=[ridge,-7];
+      facet(c,[A,B,C,[20,22],[-3,38],[-22,15]],'#481e10');
+      facet(c,[A,B,C,M],'#ffc55b'); facet(c,[A,M,F],'#ce7025');
+      facet(c,[M,C,D,E],'#804016'); facet(c,[F,M,E],'#a95116');
+      facet(c,[B,C,M],'#ef942a'); facet(c,[A,B,M],'#ffeb93');
+      facet(c,[M,[ridge+4,-5],E],'#ffc044'); facet(c,[M,C,[ridge+3,-3]],'#fff2ae');
+      c.globalAlpha*=flash; facet(c,[A,B,C,D,E,F],'#ffdc7177');
+      facet(c,[F,[ridge,2],D,[ridge,10]],'#fffac4'); c.restore();
+    }
+  }
+  function wardBell(c,p) {
+    const hit=Math.max(0,p-.34), shake=Math.sin(hit*52)*Math.exp(-hit*6);
+    if(hit>0) wardRing(c,34,62+46*hit,.41,'#ffe994',7-8*hit);
+    c.save(); c.translate(0,-65*Math.max(0,1-p/.34)**2); c.rotate(.085*shake);
+    const metal=wardGold(c,-70,140);
+    arcFx(c,0,-68,12,0,TAU,metal,7);
+    c.beginPath(); c.moveTo(-69,32); c.bezierCurveTo(-48,4,-72,-63,0,-63);
+    c.bezierCurveTo(72,-63,48,4,69,32); c.ellipse(0,32,69,15,0,0,Math.PI);
+    c.save(); c.globalAlpha*=.52; c.fillStyle=metal; c.fill(); c.restore();
+    c.strokeStyle='#ffda72'; c.lineWidth=4; c.stroke();
+    for(const x of [-1,1]) facet(c,[[34*x,-45],[49*x,-20],[56*x,19],[43*x,4]],'#fff6bcaa');
+    for(const [y,r] of [[-36,43],[16,61],[32,69]]) {
+      wardRing(c,y+3,r,.22,'#8b440e',7); wardRing(c,y,r,.22,metal,6);
+    }
+    c.restore();
+  }
+  function drawWardCast(c,id,p,t) {
+    const bloom=Math.min(1,p*2.4), phase=t*.48+TAU*p;
+    if(id==='liusha') return wardRocks(c,phase*.62,bloom,Math.sin(Math.PI*p));
+    if(id==='hushen') return wardBell(c,p);
+    if(id==='ganlu') {
+      wardLotus(c,75,bloom,phase*.14);
+      for(let i=0;i<5;i++) {
+        const q=Math.max(0,(p-i*.055)/(1-i*.055)), x=(i-2)*34+8*Math.sin(phase+i), y=22-105*q+Math.abs(i-2)*12;
+        const r=10*Math.min(1,q*6);
+        if(!r) continue;
+        facet(c,[[x-r*.9,y-3],[x,y-r*1.7],[x+r*.9,y-3]],'#95ffda');
+        orb(c,x,y,r,'#087664','#baffef'); orb(c,x-r*.28,y-r*.38,r*.27,'#aaffec','#fff');
+      }
+      return;
+    }
+    const red=id==='juanlian', lock=Math.max(0,(p-.56)/.44), r=red?89-15*lock:82;
+    if(!red) {
+      wardLotus(c,79,bloom,phase*.11);
+      wardLotus(c,56,Math.max(0,Math.min(1,(p-.21)*2.6)),.31-phase*.13);
+    }
+    c.save(); c.scale(1,.72);
+    arcFx(c,0,0,r,0,TAU,'#9a511b',4);
+    if(red && lock>0) {
+      c.save(); c.globalAlpha*=lock;
+      for(const d of [61,87]) arcFx(c,0,0,d,0,TAU,wardGold(c,-d,2*d),5);
+      for(const {a} of wardOrbit(8,phase)) {
+        c.save(); c.rotate(a);
+        facet(c,[[58,0],[74,-13],[94,0],[74,13]],'#874214');
+        facet(c,[[60,0],[74,-10],[90,0],[74,4]],'#ffcf56'); c.restore();
+      }
+      c.restore();
+    }
+    c.restore();
+    for(const {x,z,a,i} of wardOrbit(16,phase)) {
+      const ruby=red && i%4!==0, size=(9+1.8*z)*(1-.85*lock);
+      if(!red && lock>0) arcFx(c,x*r,z*r*.72,8,a-.38,a+.38,'#fff398',size);
+      orb(c,x*r,z*r*.72,size,ruby?'#690e13':'#90410b',ruby?'#ff8860':'#fff4a2');
+    }
+  }
+  function orb(c,x,y,r,base,highlight) {
+    const g=c.createRadialGradient(x-r*.32,y-r*.42,0,x,y,r);
+    g.addColorStop(0,'#fff'); g.addColorStop(.32,highlight); g.addColorStop(1,base);
+    c.fillStyle=g; c.beginPath(); c.arc(x,y,r,0,TAU); c.fill();
+  }
+  function facet(c,points,fill) {
+    c.fillStyle=fill; c.beginPath();
+    for(const [x,y] of points) c.lineTo(x,y);
+    c.closePath(); c.fill();
+  }
+  function arcFx(c,x,y,r,start,end,color,lineWidth) {
+    c.strokeStyle=color; c.lineWidth=lineWidth;
+    c.beginPath(); c.arc(x,y,r,start,end); c.stroke();
+  }
+  // 半径占比、单次动画秒数、附魔秒数、绘制函数、刃光颜色。轰击每一击独立刷新。
+  const castStyle={
+    ganlu:[.45,.68,6,drawWardCast,jade], hushen:[.50,.64,4,drawWardCast,gold], pudu:[.75,.8,4,drawWardCast,light],
+    jindou:[.50,.45,6,drawWeaponCast,gold], chongxiao:[.60,.48,6,drawWeaponCast,'#ff6425'], dasheng:[.78,.78,5,drawWeaponCast,'#ff8d26'],
+    tianpeng:[.55,.68,5,drawWaterCast,'#46ebff'], xingyu:[.65,.53,5,drawWaterCast,'#c6adff'], jiuchi:[.80,.68,.8,drawWaterCast,'#96faff'],
+    liusha:[.50,.58,4,drawWardCast,gold], hengsao:[.65,.56,6,drawWeaponCast,'#ffac4b'], juanlian:[.75,.8,6,drawWardCast,'#ffc062']
+  };
+  function castImprint(c,s,id,t,age,angle,color) {
+    if(id==='hushen') {
+      if(s.team.some(h=>h.barrier>0 && h.barrierUntil>t)) arcFx(c,0,0,43,0,TAU,'#ffed9eaa',2.6);
+      return;
+    }
+    if(id==='liusha'||id==='juanlian') {
+      const sha=s.team.find(h=>h.id==='sha');
+      if(id==='liusha' && sha.tauntUntil>t && age>=.435) {
+        c.globalAlpha*=clamp((age-.435)/.145);
+        c.scale(.5,.5); wardRocks(c,(t*.48+TAU)*.62,1,clamp(1-(t-sha.guardFxAt)/.18));
+      }
+      if(id==='juanlian' && sha.reflectUntil>t) {
+        wardRing(c,0,56,.72,'#f9b054aa',3);
+        const q=(t-sha.reflectFxAt)/.32;
+        if(q>=0 && q<1) {
+          c.globalAlpha*=1-q; c.rotate(sha.reflectAngle);
+          arcFx(c,0,0,42+q*42,-.67,.67,color,7-5*q);
+        }
+      }
+      return;
+    }
+    c.rotate(angle);
+    if(id==='pudu') c.globalAlpha*=.72+.26*Math.sin(t*4);
+    if(id==='jiuchi') c.globalAlpha*=clamp(1-age/.64);
+    for(let i=0;i<8;i++) {
+      c.rotate(TAU/8);
+      if(id==='ganlu') {
+        if(i%2) orb(c,75+6*Math.sin(t*5+i),0,2.8,'#16ac75',color);
+      } else if(id==='xingyu') {
+        if((Math.floor(t*6)+i)%4) continue;
+        c.beginPath(); c.moveTo(81,0); c.lineTo(79,17); c.lineTo(67,24); c.lineTo(72,38); c.lineTo(57,57);
+        c.strokeStyle=color; c.lineWidth=2.4; c.stroke();
+      } else if(id==='chongxiao'||id==='hengsao') {
+        facet(c,[[71,-8],[87,0],[73,4]],color);
+        facet(c,[[71,-8],[87,0],[74,-2]],light);
+      } else {
+        arcFx(c,0,0,82,-(id==='jindou'?.38:.25),0,color,id==='jiuchi'?6:3);
+        if(id==='dasheng'||id==='tianpeng') arcFx(c,0,0,77,-.32,-.08,color,1.7);
+      }
+    }
+  }
+  function castLayer(c,s,t,radius,angle) {
+    const casts=s.ring.casts;
+    if(!casts) return;
+    const active=Object.keys(casts).filter(id=>castStyle[id] && t-casts[id].at<castStyle[id][2]);
+    if(!active.length) return;
+    // 先在当前帧的物理圈心裁剪，再做局部投影。内缩一像素留出抗锯齿余量。
+    c.save(); c.beginPath(); c.arc(0,0,Math.max(0,radius*.9-1),0,TAU); c.clip();
+    c.scale(radius/100,radius/100);
+    const count=active.filter(id=>t-casts[id].at<castStyle[id][1]).length;
+    for(const id of active) {
+      const [size,duration,life,paint,color]=castStyle[id], {at,shot}=casts[id], age=t-at;
+      c.save(); c.globalAlpha*=clamp((life-age)*5)/Math.sqrt(active.length);
+      castImprint(c,s,id,t,age,angle,color); c.restore();
+      if(age>=duration) continue;
+      const p=age/duration;
+      c.save(); c.globalAlpha*=clamp((1-p)*4)/Math.sqrt(count);
+      c.scale(size,size);
+      paint(c,id,bladeReduced?.52:p,bladeReduced?at:t,shot);
+      c.restore();
+    }
+    c.restore();
+  }
   let runnerView=null;
   function drawRunner(s,t) {
     const c=overCtx(), r=s.ring, radius=s.ringR*width/100;
@@ -540,6 +724,7 @@ XY.Field = (function () {
     const half=radius/.96;
     c.drawImage(wheel,spiked?768:0,0,768,768,-half,-half,half*2,half*2);
     c.rotate(-angle);
+    castLayer(c,s,t,radius,angle);
     const size=Math.min(width*.18,radius,112);
     const h=size*(frame || bladeReduced ? 1 : 1+.018*Math.sin(t*4));
     c.fillStyle='rgba(28,16,30,.35)';
@@ -559,9 +744,159 @@ XY.Field = (function () {
   }
 
   // 护法圈地面层（只调 blit；3D 走 under 层、2D 走图集层）与敌方弧形血圈（over/ctx）。
+  function weaponMetal(c,r,colors,spin) {
+    const g=c.createLinearGradient(0,-r,0,r);
+    g.addColorStop(0,colors[0]); g.addColorStop(.3+.14*Math.sin(spin),colors[1]);
+    g.addColorStop(.6,colors[2]); g.addColorStop(1,colors[0]);
+    return g;
+  }
+  function weaponStaff(c,len,spin,moon=false) {
+    const tilt=Math.sin(spin), r=moon?4:5;
+    const brass=weaponMetal(c,r+2,['#873410','#fffed7','#ffb41e'],spin);
+    const body=weaponMetal(c,r,moon?['#14233a','#91fff1','#22878a']:['#731128','#ffb477','#ee3015'],spin);
+    c.save(); c.scale(1-.2*tilt*tilt,1);
+    for (const side of [-1,1]) {
+      const h=r*(1+.25*tilt*side);
+      c.save(); c.scale(side,h/r);
+      facet(c,[[-1,-r],[len,-h],[len,h],[-1,r]],body);
+      c.fillStyle=brass;
+      c.fillRect(len-21,-r-1,3,2*r+2); c.fillRect(len-16,-r-2,16,2*r+4);
+      c.fillStyle='#a94717'; c.fillRect(len-12,-r-2,2,2*r+4);
+      c.fillStyle=side*tilt>0?'#fff0a3':'#bb5612';
+      c.beginPath(); c.ellipse(len,0,1+3*Math.abs(tilt),r+2,0,0,TAU); c.fill();
+      c.restore();
+    }
+    if (moon) {
+      c.translate(len,0); c.scale(1,.82+.18*Math.cos(spin));
+      c.fillStyle=weaponMetal(c,26,['#683223','#fffde2','#efad47'],spin);
+      c.beginPath(); c.moveTo(14,-26); c.bezierCurveTo(-16,-17,-16,17,14,26);
+      c.quadraticCurveTo(-5,0,14,-26); c.fill();
+      facet(c,[[14,-26],[-1,-9],[5,-10]],'#fffbe5');
+      orb(c,-4,0,5,'#164250','#80fff6');
+    }
+    c.restore();
+  }
+  function drawWeaponCast(c,id,p,t) {
+    const u=p*(2-p), spin=5*p+t*3;
+    if (id==='jindou') {
+      c.scale(1.7,1.7);
+      const a=TAU*(.5+.5*p), z=.8+.2*Math.cos(a+.5);
+      for (let i=0;i<3;i++) arcFx(c,0,0,32+i*5,a-Math.min(p*3,.7+i*.23),a,i===1?light:gold,4-i);
+      c.translate(37*Math.cos(a),37*Math.sin(a)); c.rotate(a+TAU*.25); c.scale(z,z);
+      for (const [x,y,r] of [[-14,3,6],[0,1,11],[10,3,8],[-6,5,7]]) orb(c,x,y,r,'#b54c0c','#fff68c');
+      arcFx(c,1,0,5,-2.8,2,light,2);
+      return;
+    }
+    if (id==='hengsao') {
+      c.rotate(-2.4+3.1*u); c.scale(1.45,1.1+.26*Math.sin(p*3));
+      const r=48+17*u;
+      c.fillStyle='rgba(255,144,26,.52)'; c.beginPath(); c.arc(0,0,r,-1.95,.42);
+      c.quadraticCurveTo(r*.8,-r*.7,r*Math.cos(-1.95),r*Math.sin(-1.95)); c.fill();
+      arcFx(c,0,0,r,-1.85,.4,'#ffae35',4); arcFx(c,0,0,r,-1.5,.25,light,2);
+      weaponStaff(c,46,spin,true);
+      return;
+    }
+    if (id==='chongxiao') {
+      c.scale(1.26,1.26); c.translate(37,-10*u); c.rotate(.6-1.85*u);
+      arcFx(c,0,0,30,0,1.1*u,'#ff781b',7); arcFx(c,0,0,33,0,.85*u,light,2);
+      weaponStaff(c,31,spin);
+      c.translate(28,0);
+    } else if (id==='dasheng') {
+      for (let i=0;i<3;i++) {
+        const q=clamp((p-i*.21)*2.3);
+        if (!q || q===1) continue;
+        c.save(); c.globalAlpha*=clamp(4*(1-q)); c.rotate([-.8,.8,0][i]+(i===1?-1:1)*(q- .6)*1.4);
+        for (const a of [0,TAU*.5]) arcFx(c,0,0,71,a-(i===1?0:q),a+(i===1?q:0),gold,5);
+        weaponStaff(c,74,spin+i); c.restore();
+      }
+      if (p<.6) return;
+    } else return;
+    const burst=id==='dasheng', f=burst?(p-.6)*2.5:p;
+    for (let i=0;i<(burst?18:8);i++) {
+      const d=(burst?26+42*f:4+13*f)*(1-.09*(i%4));
+      c.save(); c.rotate(i*2.4+f*.45);
+      facet(c,[[d-6,0],[d,-2],[d+5,0],[d,2]],i%2?light:burst?gold:'#ff5213'); c.restore();
+    }
+  }
+
   const overCtx = () => octx || ctx;
   const RING_FCOLOR={spike:0xffc94d,water:0x43deff,fire:0xff6328,thunder:0x9af0ff,light:0xffd45e,sand:0xe8b45a,venom:0x8ff08a};
   const RING_FSTAMP={spike:'spike',water:'water',fire:'fire',thunder:'spark',light:'falun',sand:'sandSwirl',venom:'lotus'};
+  function waterRibbon(c,a,r,y,h,spiral) {
+    const rim=[],foot=[];
+    for(let i=0;i<=22;i++) {
+      const u=i/22, b=a+u*(spiral?3.7:1.56), d=r*(spiral?.49+.51*u:1);
+      const x=d*Math.cos(b), z=y+d*.58*Math.sin(b), crest=h*Math.sin(Math.PI*u);
+      rim.push([x,z-crest*(1+.21*Math.sin(5*b))]);
+      foot.push([x*.94,z+crest*.22]);
+    }
+    const g=c.createLinearGradient(0,y-r*.6-h,0,y+r*.6);
+    g.addColorStop(0,'#92ffffbc'); g.addColorStop(.54,'#1174e78c'); g.addColorStop(1,'#20f5ffad');
+    facet(c,rim.concat(foot.reverse()),g);
+    c.beginPath(); rim.forEach(([x,z])=>c.lineTo(x,z));
+    c.strokeStyle='#70ffff91'; c.lineWidth=5; c.stroke();
+    c.strokeStyle='#e2ffff'; c.lineWidth=1.8; c.stroke();
+  }
+  function drawWaterCast(c,id,p,t,shot) {
+    c.lineJoin=c.lineCap='round';
+    if(id==='tianpeng') {
+      c.scale(1.68,1.68);
+      const turn=t*3+p*4, r=42+12*Math.sin(p*Math.PI);
+      for(let i=0;i<3;i++) waterRibbon(c,turn+i*TAU/3,r,5,13+i*3,true);
+      for(let i=0;i<7;i++) {
+        const a=turn+i*TAU/7, u=(p+i*.37)%1, d=32+10*Math.cos(i*4);
+        orb(c,d*Math.cos(a),d*.42*Math.sin(a)-31*u,5*Math.sin(u*Math.PI)+.6,'#087aca','#edffff');
+      }
+    } else if(id==='xingyu') {
+      c.scale(1.36,1.36);
+      for(let i=0;i<3;i++) {
+        const u=clamp((p-i*.07)*4), x=[-41,42,23][i], y=[13,18,43][i];
+        const sx=[34,-31,-52][i], sy=[-52,-54,-29][i], flick=Math.floor(t*22)+i*5;
+        c.beginPath(); c.moveTo(sx,sy);
+        for(let j=1;j<=8;j++) {
+          const f=u*j/8, k=Math.sin(f*Math.PI);
+          c.lineTo(sx+(x-sx)*f+13*k*Math.sin(flick+j*4),sy+(y-sy)*f+7*k*Math.cos(j*3+i));
+        }
+        for(const [w,color] of [[15,'#5533ff59'],[7,'#7763ff'],[3,'#eaffff']]) {
+          c.strokeStyle=color; c.lineWidth=w; c.stroke();
+        }
+        if(u<1) continue;
+        orb(c,x,y,6,'#5943ff','#ffffff');
+        c.save(); c.translate(x,y); c.scale(1,.5);
+        for(let j=0;j<3;j++) {
+          const a=t*13+j*TAU/3;
+          arcFx(c,0,0,11+5*Math.sin(p*12+i),a,a+1.6,j?'#80deff':'#be8aff',3);
+        }
+        c.restore();
+      }
+    } else if(id==='jiuchi') {
+      const hit=clamp(p/.38), lift=1-hit*hit, u=clamp((p-.38)/.62), side=shot%2?1:-1;
+      const a=shot*1.7+u*1.2, r=38+40*Math.sqrt(u), h=22*Math.sin(Math.PI*Math.sqrt(u));
+      if(u>0) for(let i=0;i<4;i++) waterRibbon(c,a+i*TAU/4,r,20,h,false);
+      c.save(); c.scale(side,1); c.translate(23*lift,14-50*lift-9*u);
+      c.rotate(-.61*lift+.09*Math.sin(shot*2)); c.scale(1-.35*lift,1);
+      const steel=c.createLinearGradient(0,-9,0,7);
+      ['#283969','#c4eaff','#ffffff','#6086bc','#24345b'].forEach((v,i)=>steel.addColorStop(i/4,v));
+      facet(c,[[-7,0],[3,0],[41,-55+26*lift],[33,-58+26*lift]],'#442741');
+      facet(c,[[-4,0],[-1,0],[38,-56+26*lift],[35,-57+26*lift]],'#ffa946');
+      for(let i=-4;i<=4;i++) {
+        const x=i*12, tip=27-8*lift-i*i*.27;
+        facet(c,[[x-5,2],[x+5,2],[x+4,tip-6],[x-2,tip],[x-4,tip-8]],'#354c81');
+        facet(c,[[x-4,4],[x,4],[x+1,tip-8],[x-2,tip]],'#bbdeff');
+        facet(c,[[x-4,4],[x-2,4],[x-2,tip]],'#fff');
+      }
+      facet(c,[[-55,-4],[-47,-9],[47,-9],[55,-4],[51,7],[-51,7]],steel);
+      orb(c,0,-2,10,'#9c4519','#fff795'); orb(c,0,-2,6,'#114ab0','#a6ffff');
+      c.restore();
+      if(u>0) {
+        waterRibbon(c,.79,r,23,h*.8,false);
+        for(let i=0;i<10;i++) {
+          const b=i*2.4+shot;
+          orb(c,r*.93*Math.cos(b),26+r*.45*Math.sin(b)-h*(1.3+.6*Math.sin(i*7)),2+i%4,'#147ad0','#eeffff');
+        }
+      }
+    }
+  }
   function ringLayer(s,t,W,H) {
     const r=s.ring; if(!r||!s.ringC||!s.ringR) return;
     const cx=screenX(s.ringC.x), cy=screenY(s.ringC.y), Rpx=s.ringR*W/100;
@@ -576,6 +911,7 @@ XY.Field = (function () {
     const dg=Math.abs(ghostRpx-Rpx);
     if(dg>1) blit('seal',cx,cy,ghostRpx*2.323,ghostRpx*2.323,Math.min(.16,dg*.01),angle,fc);
     bladeWheel(s,r,t,cx,cy,Rpx);
+    if(r.casts) return;
     if(form&&RING_FSTAMP[form]){
       for(let i=0;i<12;i++){
         const a=i*TAU/12+angle, px=cx+Math.cos(a)*Rpx, py=cy+Math.sin(a)*Rpx;
@@ -1466,7 +1802,13 @@ XY.Field = (function () {
     updateOrbits(s,t);
     runnerView=null;
     if (lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth) drawRunner(s,t);
-    else ringLayer(s,t,width,height);
+    else {
+      ringLayer(s,t,width,height);
+      if(lead && s.ringC && s.ringR && s.ring?.casts) {
+        const c=overCtx(); c.save(); c.translate(screenX(s.ringC.x),screenY(s.ringC.y));
+        castLayer(c,s,t,s.ringR*width/100,orbits.get(s).angle); c.restore();
+      }
+    }
     const foeBlades=(wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
     units.sort((a,b)=>{
       const fa=Math.round(a.foot*100), fb=Math.round(b.foot*100);
@@ -1477,7 +1819,7 @@ XY.Field = (function () {
     for(const f of s.foes) if(f.hp>0){foeCx+=f.x;foeCy+=f.y;foeN++;}
     // 持续状态光环（地面层）：流沙壁垒与不动明王分摊。
     for(const p of units) {
-      if(!p.ally || runnerView) continue;
+      if(!p.ally || runnerView || s.ring?.casts) continue;
       const u=p.u, d=p.d, px=p.x, foot=p.foot;
       if(u.tauntUntil>t) {
         const fade=Math.min(clamp((t-(u.tauntUntil-4))*6),clamp((u.tauntUntil-t)*2));
@@ -1543,7 +1885,7 @@ XY.Field = (function () {
     }
     // 角色前方层：不动明王金钟护罩、定字与倒计时环。
     for(const p of units) {
-      if(!p.ally || runnerView) continue;
+      if(!p.ally || runnerView || s.ring?.casts) continue;
       const u=p.u;
       if(u.reflectUntil>t) {
         const fade=Math.min(clamp((t-(u.reflectUntil-6))*6),clamp((u.reflectUntil-t)*2));
@@ -1563,7 +1905,7 @@ XY.Field = (function () {
         layer='skill';
         actx.save();
         actx.beginPath();
-        actx.arc(screenX(s.ringC.x),screenY(s.ringC.y),s.ringR*width/100,0,TAU);
+        actx.arc(screenX(s.ringC.x),screenY(s.ringC.y),Math.max(0,s.ringR*width*.009-1),0,TAU);
         actx.clip();
       }
       for (const e of s.effects) effect(e,t,size);
