@@ -1186,9 +1186,10 @@ XY.Battle = (function () {
     s.team.forEach(h => {
       h.card.classList.toggle('critical',alive(h)&&rate(h)<.3);
       h.card.classList.toggle('bt-picked',h === selected);
-      h.card.classList.toggle('bt-atk-pulse', !!h.attackUntil && h.attackUntil > s.t);
+      const casting = alive(h) && h.castUntil > s.t;
+      h.card.classList.toggle('bt-atk-pulse', casting);
       h.card.classList.toggle('bt-lead',h === s.lead);
-      h.card.classList.toggle('bt-casting',alive(h) && h.castUntil > s.t);
+      h.card.classList.toggle('bt-casting', casting);
       h.card.disabled = !alive(h);
       h.hpBar.style.width = rate(h)*100+'%';
       if (h.expBar) h.expBar.style.width = expPct+'%';

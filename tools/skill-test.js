@@ -229,8 +229,7 @@ const fired = battleSrc.match(/h\.dots\[i\]\.classList\.toggle\('bt-fired',([^)]
 assert.deepEqual(fired?.[1].replace(/\s/g, '').split('&&').sort(), ['h.castSlot===i', 'h.castUntil>s.t'], '仅在施放窗口内点亮对应技能槽');
 
 // S8 静态契约 2：battle.js 必须保留 dataset 三键守卫与施放脉冲类名（DOM churn 与四态互斥的前提）。
-// 类名口径：脉冲类为 bt-atk-pulse（h.attackUntil 驱动、挂在 .bt-party button），
-// 刻意不复用并行特性的 bt-casting（h.castUntil 驱动、作用于 img 的 filter/outline），同名会互相覆盖。
+// 头像脉冲与施法金光共用施法状态。
 for (const token of ['b.dataset.sk', 'b.dataset.st', 'b.dataset.f', "classList.toggle('bt-atk-pulse'", "ico.innerHTML"]) {
   assert.ok(battleSrc.includes(token), 'battle.js 缺少 ' + token);
 }

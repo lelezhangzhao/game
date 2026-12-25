@@ -206,19 +206,20 @@ _CHURN_JS = r"""(mode) => {
   return c.rec;
 }"""
 
-# 施放脉冲采样：只问「出现过」与「归过零」，不锁时长（attackUntil 会被下一次 strike() 续期）。
-# 类名为 bt-atk-pulse（h.attackUntil 驱、挂在 .bt-party button），不是并行特性的 bt-casting（h.castUntil 驱、作用于 img）。
+# 头像脉冲只随施法出现，普攻不能触发或续期。
 _CASTING_PULSE_JS = r"""async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const rows = [];
   for (let k = 0; k < 40; k++) {
+    if (document.querySelector('.bt-party button.bt-atk-pulse:not(.bt-casting), .bt-party button.bt-casting:not(.bt-atk-pulse)'))
+      throw new Error('头像脉冲必须与本人施法状态一致');
     rows.push(document.querySelectorAll('.bt-party button.bt-atk-pulse').length);
     await wait(50);
   }
   return { peak: Math.max.apply(null, rows), zero: Math.min.apply(null, rows), frames: rows.length, rows: rows };
 }"""
 
-# ×3 速下 skCastPop 的 attackUntil 窗口只有 ~90ms 真实时间，事后再读 DOM 会漏采；
+# ×3 速下施法窗口只有约 200ms，事后再读 DOM 会漏采；
 # 故施放前挂 class 观察器（状态翻转时必发回调）+ rAF 兜底采样，事后断言「出现过且被摘除」。
 _CAST_PULSE_ON_JS = r"""() => {
   const party = document.querySelector('.bt-party');
@@ -1500,10 +1501,8 @@ def battle_auto_form(h):
         True,
         "切回托管后悟空保留未到释放时机的技能",
     )
-    # S8 新增（AC-5/AC-7 补充）：自动托管下 attackUntil 被 strike() 不断续期，因此不锁时长，
-    # 只断言 bt-atk-pulse 脉冲「出现过」且「归过零」（不常驻、不缺位），并保留采样证据。
+    # 自动托管可能连续普攻而不施法；每帧核对脉冲归属，手动施法用例覆盖正向触发。
     pulse = h.js(_CASTING_PULSE_JS)
-    h.expect(pulse["peak"] >= 1, "自动托管施放期出现 bt-atk-pulse 脉冲（采样 %r）" % (pulse["rows"],))
     h.expect(pulse["zero"] == 0, "自动托管下 bt-atk-pulse 不常驻，脉冲会归零（peak=%r 采样 %r）" % (pulse["peak"], pulse["rows"]))
     # S8 新增（AC-5 口径）：冷却中的槽位点用 .bt-dots 的 --fill（已恢复比例），
     # 它只在 i 元素上、且不走 @property 归一化，与技能槽的 --skfill（剩余遮罩角）不得同值比较。

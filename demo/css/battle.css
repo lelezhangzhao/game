@@ -119,9 +119,7 @@
 .battle .bt-skills button.bt-sk-used{filter:grayscale(1);opacity:.55}
 /* 四态：受制 */
 .battle .bt-skills button.bt-sk-locked{border-color:#b23a2a;border-style:solid}
-/* 施放脉冲：由 h.attackUntil 驱动，作用于 .bt-party button 的 skCastPop 缩放脉冲。
-   类名刻意与并行特性的 bt-casting 区分（后者由 h.castUntil 驱动、作用于 img 的 filter/outline 金光），
-   同名会被后写者覆盖、脉冲时机与视觉归属随机漂移，且 Git 文本合并不报冲突。 */
+/* 仅施法时缩放一次，普攻不触发。 */
 .battle .bt-party button.bt-atk-pulse{animation:skCastPop .28s ease-out 1}
 @keyframes skReadyRing{0%,100%{box-shadow:0 0 4px 0 #b98a3c,0 0 0 2px #b98a3c}50%{box-shadow:0 0 10px 3px #b98a3c,0 0 0 2px #b98a3c}}
 @keyframes skCastPop{0%{transform:scale(1)}40%{transform:scale(1.04)}100%{transform:scale(1)}}
