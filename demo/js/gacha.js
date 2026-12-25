@@ -24,7 +24,9 @@ XY.Gacha = (function () {
       ['神', '0.5%', '永久普通时装 / 坐骑皮肤 / 宠物皮肤（未拥有优先）']
     ]
   };
-  const MERIT_SHOP = [
+  const GOODS = [
+    { id: 'silver5', name: '强化符 5% ×1', multiple: 5, daily: 2, reward: { charms: { 5: 1 } } },
+    { id: 'silver10', name: '强化符 10% ×1', multiple: 10, daily: 1, reward: { charms: { 10: 1 } } },
     { id: 'charm5', name: '强化符 5% ×1', merit: 40, reward: { charms: { 5: 1 } } },
     { id: 'charm10', name: '强化符 10% ×1', merit: 80, reward: { charms: { 10: 1 } } },
     { id: 'charm20', name: '强化符 20% ×1', merit: 160, reward: { charms: { 20: 1 } } },
@@ -178,18 +180,39 @@ XY.Gacha = (function () {
     return { ok: true, item: it, cost: price };
   }
 
-  function meritBuy(s, id, now) {
-    now = now == null ? Date.now() : now;
-    const entry = MERIT_SHOP.find(x => x.id === id);
-    if (!entry) return { ok: false };
+  function offers(s, now = Date.now()) {
+    if (!XY.Meta.unlocked(s, 'gacha')) return [];
+    const stage = XY.STAGES.filter(x => s.cleared[x.id]).pop();
+    const ec = XY.BALANCE.econ;
+    const base = Math.round(ec.clearBase + stage.lv * ec.clearLv);
     const g = s.meta.gacha;
-    const wk = XY.Meta.weekKey(now);
-    if (!g.meritWeek || g.meritWeek.id !== wk) g.meritWeek = { id: wk, ticket: 0 };
-    if (entry.limit && g.meritWeek.ticket >= entry.limit) return { ok: false, msg: '本周已达兑换上限' };
-    if ((s.meta.merit || 0) < entry.merit) return { ok: false, msg: '功德不足（需 ' + entry.merit + '）' };
-    s.meta.merit -= entry.merit;
+    return GOODS.filter(e => e.active !== false && (!e.need || s.cleared[e.need])).map(e => {
+      const currency = e.multiple ? 'silver' : 'merit';
+      const price = e.multiple ? base * e.multiple : e.merit;
+      const balance = currency === 'silver' ? s.silver : s.meta.merit;
+      const period = e.daily ? 'marketDay' : 'meritWeek';
+      const key = e.daily ? XY.Meta.today(now) : XY.Meta.weekKey(now);
+      const used = g[period]?.id === key ? g[period][e.id] || 0 : 0;
+      const cap = e.daily || e.limit;
+      const remaining = cap ? Math.max(0, cap - used) : null;
+      return {...e, currency, price, period, key, used, remaining, canBuy: remaining !== 0 && balance >= price};
+    });
+  }
+
+  function shopBuy(s, id, now) {
+    const entry = offers(s, now).find(e => e.id === id);
+    if (!entry) return { ok: false, msg: '商品尚未开放' };
+    if (entry.remaining === 0) return { ok: false, msg: entry.daily ? '今日已达购买上限' : '本周已达兑换上限' };
+    const silver = entry.currency === 'silver';
+    if (!entry.canBuy) return { ok: false, msg: silver ? '银两不足' : '功德不足' };
+    const wallet = silver ? s : s.meta;
+    wallet[entry.currency] -= entry.price;
+    if (entry.remaining !== null) {
+      const g = s.meta.gacha;
+      if (g[entry.period]?.id !== entry.key) g[entry.period] = { id: entry.key };
+      g[entry.period][id] = entry.used + 1;
+    }
     const rewards = XY.Meta.grant(s, entry.reward);
-    if (entry.id === 'ticket') g.meritWeek.ticket++;
     XY.State.save();
     return { ok: true, rewards };
   }
@@ -200,7 +223,7 @@ XY.Gacha = (function () {
   }
 
   return {
-    NORMAL, MERIT_SHOP, setRng, resetRng, pickTier, tierName, costOf, canAfford,
-    pull, redeem, meritBuy, history
+    NORMAL, offers, setRng, resetRng, pickTier, tierName, costOf, canAfford,
+    pull, redeem, shopBuy, history
   };
 })();

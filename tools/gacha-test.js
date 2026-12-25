@@ -161,18 +161,38 @@ assert.equal(XY.Gacha.redeem(s, 'tang_jinlan', BASE).ok, false, '默认时装不
 
 // 9) 功德商店：扣功德发奖，每周寻宝令限 3 次，跨周重置。
 s = newState();
-assert.equal(XY.Gacha.meritBuy(s, 'charm5', BASE).ok, false);
+assert.equal(XY.Gacha.shopBuy(s, 'charm5', BASE).ok, false);
 s.meta.merit = 2000;
 const charm5Before = s.charms[5] || 0;
-r = XY.Gacha.meritBuy(s, 'charm5', BASE);
+r = XY.Gacha.shopBuy(s, 'charm5', BASE);
 assert.equal(r.ok, true);
 assert.equal(s.charms[5], charm5Before + 1);
 assert.equal(s.meta.merit, 1960);
-for (let i = 0; i < 3; i++) assert.equal(XY.Gacha.meritBuy(s, 'ticket', BASE).ok, true);
+for (let i = 0; i < 3; i++) assert.equal(XY.Gacha.shopBuy(s, 'ticket', BASE).ok, true);
 assert.equal(s.meta.tickets, 3);
-let limit = XY.Gacha.meritBuy(s, 'ticket', BASE);
+let limit = XY.Gacha.shopBuy(s, 'ticket', BASE);
 assert.equal(limit.ok, false);
 assert.match(limit.msg, /上限|限/);
-assert.equal(XY.Gacha.meritBuy(s, 'ticket', BASE + 7 * DAY).ok, true, '下周应重置限购');
+assert.equal(XY.Gacha.shopBuy(s, 'ticket', BASE + 7 * DAY).ok, true, '下周应重置限购');
+
+// 仙市银两商品：按实际最高通关定价，日限购与寻宝令周限购相互独立。
+s = newState(false);
+assert.equal(XY.Gacha.shopBuy(s, 'silver5', BASE).ok, false);
+s.cleared[9] = true;
+s.cleared[18] = true;
+const cost = (200 + XY.STAGES[17].lv * 100) * 5;
+s.silver = cost - 1;
+assert.equal(XY.Gacha.shopBuy(s, 'silver5', BASE).ok, false);
+assert.equal(s.silver, cost - 1);
+s.silver = cost * 6;
+const marketCharmCount = s.charms[5] || 0;
+for (let i=0; i<2; i++) assert.equal(XY.Gacha.shopBuy(s, 'silver5', BASE).ok, true);
+assert.equal(XY.Gacha.shopBuy(s, 'silver5', BASE).ok, false);
+assert.equal(s.silver, cost * 4);
+assert.equal(s.charms[5], marketCharmCount + 2);
+assert.equal(XY.Gacha.shopBuy(s, 'silver10', BASE).ok, true);
+assert.equal(XY.Gacha.shopBuy(s, 'silver10', BASE).ok, false);
+assert.equal(XY.Gacha.shopBuy(s, 'silver5', BASE + DAY).ok, true);
+assert.equal(s.silver, cost);
 
 console.log('通过寻宝回归（概率 / 扣费 / 十连保底灵 / 60 抽保底神 / 新手 10 抽 / 重复转灵蕴 / 记录截断 / 兑换商店）');

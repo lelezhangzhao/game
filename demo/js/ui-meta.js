@@ -96,6 +96,7 @@ XY.MetaUI = (function () {
     const m = s.meta;
     const dotSign = sign.can || act.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can;
     const npcs = [
+      { key: 'goMarket', glyph: '市', icon: 'exchange', title: '三界仙市', sub: '强化 · 兑换 · 外观', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha') },
       { key: 'sign', glyph: '签', icon: 'sign', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
       { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
       { key: 'goDungeon', glyph: '书', icon: 'dungeon', title: '说书人', sub: '十二档 · 每十级一档', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
@@ -112,6 +113,7 @@ XY.MetaUI = (function () {
       sign: signPage,
       offline: offlinePage,
       goDungeon: () => tab('dungeon'),
+      goMarket: market,
       goGacha: () => gacha(),
       goWardrobe: () => wardrobe(),
       goCodex: () => codex()
@@ -472,6 +474,43 @@ XY.MetaUI = (function () {
   }
 
   /* ---------- 寻宝 ---------- */
+  function shopRows(s, actions, refresh) {
+    const offers = XY.Gacha.offers(s);
+    function row(key, name, detail, label, enabled, buy) {
+      actions[key] = () => {
+        const r = buy();
+        if (!r.ok) return toast(r.msg);
+        refresh();
+        toast('兑换成功 · ' + (r.item ? r.item.name : r.rewards.join('、')));
+      };
+      return `<div class="shop-row"><span><b>${XY.Glyph.render(name)}</b><small>${XY.Glyph.render(detail)}</small></span>
+        <button class="has-ico" data-do="${key}" ${enabled ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render(label)}</span></button></div>`;
+    }
+    function goods(currency, unit) {
+      return offers.filter(e => e.currency === currency).map(e => {
+        const left = e.remaining === null ? '' : ` · ${e.daily ? '今日' : '本周'}余 ${e.remaining}`;
+        return row('buy-' + e.id, e.name, `${unit} ${e.price}${left}`, e.remaining === 0 ? '售罄' : '兑换', e.canBuy, () => XY.Gacha.shopBuy(s, e.id));
+      }).join('');
+    }
+    const fashionShop = XY.Fashion.collectibles().map(it => {
+      const owned = XY.Fashion.isOwned(s, it.id), cost = it.essence || 300;
+      return row('redeem-' + it.id, it.name, `${it.rarity}品 · ${XY.Fashion.HERO_NAMES[it.hero] || it.hero} · 风华 ${it.glamour}`,
+        owned ? '已拥有' : `灵蕴 ${cost}`, !owned && s.meta.essence >= cost, () => XY.Gacha.redeem(s, it.id));
+    }).join('');
+    return { fashionShop, meritShop: goods('merit', '功德'), silverShop: goods('silver', '银两') };
+  }
+
+  function market() {
+    const s = state(), actions = {};
+    if (!XY.Meta.unlocked(s, 'gacha')) return inn();
+    const { silverShop, meritShop, fashionShop } = shopRows(s, actions, market);
+    const body = `<div class="meta-strip"><span>银两 <b>${s.silver}</b></span><span>功德 <b>${s.meta.merit}</b></span><span>灵蕴 <b>${s.meta.essence}</b></span></div>
+      <section class="card"><h3>${XY.Glyph.render('兜率宫 · 强化符')}</h3><p data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</p>${silverShop}</section>
+      <section class="card"><h3>${XY.Glyph.render('灵山宝阁 · 功德兑换')}</h3>${meritShop}</section>
+      <details class="fold"><summary>${XY.Glyph.render('天衣阁 · 灵蕴兑换永久外观')}</summary>${fashionShop}</details>`;
+    metaPage('三界仙市', body, actions, { back: inn, tab: 'inn', seal: '仙市', scene: 'inn', keepScroll: true });
+  }
+
   function gacha() {
     const s = state();
     const N = XY.Gacha.NORMAL;
@@ -491,18 +530,8 @@ XY.MetaUI = (function () {
     const canT1 = G.canAfford(s, 1, 'ticket'), canT10 = G.canAfford(s, 10, 'ticket');
     const canS1 = G.canAfford(s, 1, 'silver'), canS10 = G.canAfford(s, 10, 'silver');
     const rates = N.table.map(r => `<tr><td>${XY.Glyph.mark(r[0])}</td><td>${r[1]}</td><td data-gx-keep>${r[2]}</td></tr>`).join('');
-    const fashionShop = XY.Fashion.collectibles().map(it => {
-      const owned = XY.Fashion.isOwned(s, it.id);
-      const cost = it.essence || 300;
-      const ok = !owned && (m.essence || 0) >= cost;
-      return `<div class="shop-row"><span><b>${XY.Glyph.render(it.name)}</b><small>${XY.Glyph.render(`${it.rarity}品 · ${XY.Fashion.HERO_NAMES[it.hero] || it.hero} · 风华 ${it.glamour}`)}</small></span>
-        ${owned ? '<small class="owned-tag">' + XY.Glyph.render('已拥有') + '</small>' : `<button class="has-ico" data-do="redeem-${it.id}" ${ok ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render(`灵蕴 ${cost}`)}</span></button>`}</div>`;
-    }).join('');
-    const meritShop = G.MERIT_SHOP.map(e => {
-      const ok = (m.merit || 0) >= e.merit;
-      return `<div class="shop-row"><span><b>${XY.Glyph.render(e.name)}</b><small>${XY.Glyph.render(`功德 ${e.merit}`)}</small></span>
-        <button class="has-ico" data-do="buy-${e.id}" ${ok ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render('兑换')}</span></button></div>`;
-    }).join('');
+    const actions = {};
+    const { fashionShop, meritShop } = shopRows(s, actions, gacha);
     const logs = G.history(s, 12).map(h => `<div class="log-row"><span class="tier-tag tier-${h.tier}">${XY.Glyph.mark(h.tierName)}</span><span>${XY.Glyph.render(h.name)}</span><small>${fmtTime(h.t)}</small></div>`).join('') || '<p>' + XY.Glyph.render('尚无寻宝记录。') + '</p>';
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('寻宝令')} <b>${m.tickets || 0}</b></span><span>${XY.Glyph.render('银两')} <b>${s.silver}</b></span><span>${XY.Glyph.render('保底')} <b>${XY.Glyph.render(`${left} 抽`)}</b></span></div>
       ${pulls}
@@ -531,27 +560,11 @@ XY.MetaUI = (function () {
       gacha();
       toast(`寻宝完成 ${count} 抽 · 最高${XY.Gacha.tierName(best)}品`);
     }
-    const actions = {
+    Object.assign(actions, {
       pullT1: () => doPull(1, 'ticket'),
       pullT10: () => doPull(10, 'ticket'),
       pullS1: () => doPull(1, 'silver'),
       pullS10: () => doPull(10, 'silver')
-    };
-    XY.Fashion.collectibles().forEach(it => {
-      actions['redeem-' + it.id] = () => {
-        const r = XY.Gacha.redeem(s, it.id);
-        if (!r.ok) return toast(r.msg);
-        gacha();
-        toast('已兑换 · ' + r.item.name);
-      };
-    });
-    G.MERIT_SHOP.forEach(e => {
-      actions['buy-' + e.id] = () => {
-        const r = XY.Gacha.meritBuy(s, e.id);
-        if (!r.ok) return toast(r.msg || '功德不足');
-        gacha();
-        toast('兑换成功 · ' + r.rewards.join('、'));
-      };
     });
     metaPage('寻宝', body, actions, { back: world, tab: 'world', seal: '寻宝', scene: 'gacha', keepScroll: true });
   }
