@@ -563,6 +563,21 @@ def world_rich(h):
     h.wait_title("一路向西")
 
 
+@case("market_rich", "rich", "客栈仙市入口与银两强化符购买")
+def market_rich(h):
+    h.wait_title("一路向西")
+    h.click("do:tab:inn", settle=0.1)
+    h.click("do:goMarket", settle=0.1)
+    h.wait_title("三界仙市")
+    before = h.state()
+    for rate in (5, 10):
+        h.click(f"do:buy-silver{rate}", settle=0.1)
+        after = h.state()
+        h.expect_eq(after["charms"][str(rate)], before["charms"][str(rate)] + 1, "强化符到账")
+        assert after["silver"] < before["silver"]
+        before = after
+
+
 @case("gacha_rich", "rich", "寻宝单抽/十连、保底进度、灵蕴兑换与功德商店", timeout=20000)
 def gacha_rich(h):
     h.wait_title("一路向西")

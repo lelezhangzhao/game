@@ -482,7 +482,7 @@ XY.MetaUI = (function () {
         const r = buy();
         if (!r.ok) return toast(r.msg);
         refresh();
-        toast('兑换成功 · ' + (r.item ? r.item.name : r.rewards.join('、')));
+        toast(r.item ? '已兑换 · ' + r.item.name : '兑换成功 · ' + r.rewards.join('、'));
       };
       return `<div class="shop-row"><span><b>${XY.Glyph.render(name)}</b><small>${XY.Glyph.render(detail)}</small></span>
         <button class="has-ico" data-do="${key}" ${enabled ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render(label)}</span></button></div>`;
