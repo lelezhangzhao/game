@@ -66,6 +66,35 @@ function simulate(stageId, profile, seed0) {
   seed = PREP_SEED;
   XY.Storage = { read: () => null, write: () => true };
   const st = XY.State.load();
+  const originalStats = XY.State.heroStats;
+  if (typeof profile === 'number') {
+    const stage = XY.STAGES[stageId-1], target = XY.State.stageTarget(stageId);
+    st.heroes = target.heroes;
+    st.level = target.level;
+    st.keys = XY.STAGES.slice(0,stageId-1).map(x => x.key).filter(Boolean);
+    // 统一缩放生命和攻击，按战前实际读数反求倍率，保留技能、阵型与五行差异。
+    let f = 1, lo = .25, hi = 2;
+    XY.State.heroStats = id => {
+      const u = target.stats[target.heroes.indexOf(id)];
+      return {...u, hp:u.hp*f, atk:u.atk*f, magic:60+(u.magic-60)*f};
+    };
+    for (let i=0; i<16; i++) {
+      f = (lo+hi)/2;
+      if (XY.Battle.stagePower(stage,'锋矢').ratio < profile) lo = f; else hi = f;
+    }
+    assert.ok(Math.abs(XY.Battle.stagePower(stage,'锋矢').ratio-profile)<.001);
+  } else prepareGear(st, stageId, profile);
+  const teamPower = XY.State.teamPower();
+  seed = seed0;
+  result = null;
+  checkpoint = null;
+  prefs.speed = 1;
+  XY.Battle.start(XY.STAGES[stageId - 1], null, '锋矢', true);
+  XY.State.heroStats = originalStats;
+  return runBattle(teamPower);
+}
+
+function prepareGear(st, stageId, profile) {
   st.heroes = XY.HERO_ORDER.slice();
   for (let i = 1; i < stageId; i++) XY.State.reward(XY.STAGES[i - 1]);
   const lv = gearLv(profile, stageId);
@@ -83,12 +112,9 @@ function simulate(stageId, profile, seed0) {
       if (items.length) XY.State.equip(kind, items.length - 1, hid);
     }
   }
-  const teamPower = XY.State.teamPower();
-  seed = seed0;
-  result = null;
-  checkpoint = null;
-  prefs.speed = 1;
-  XY.Battle.start(XY.STAGES[stageId - 1], null, '锋矢', true);
+}
+
+function runBattle(teamPower) {
   let minRatio = 1, deaths = 0;
   const prevHp = {};
   const trackTeam = () => {
@@ -118,7 +144,25 @@ function simulate(stageId, profile, seed0) {
   };
 }
 
+function checkCurve() {
+  const bounds = [[0,5],[10,20],[30,45],[55,70],[85,95],[95,100],[99,100]];
+  const seeds = [101,202,307];
+  const misses = [];
+  for (const [i,[min,max]] of bounds.entries()) {
+    const power = 60+i*10;
+    let wins = 0;
+    for (const seed of seeds) for (const stage of XY.STAGES) {
+      if (simulate(stage.id,power/100,seed).win) wins++;
+    }
+    const total = seeds.length*XY.STAGES.length, rate = 100*wins/total;
+    console.log(`${power}%: ${wins}/${total} = ${rate.toFixed(2)}%`);
+    if (rate<min || rate>max) misses.push(power);
+  }
+  assert.deepEqual(misses, [], '通关率偏离目标的战力档位');
+}
+
 function main() {
+  if (process.argv.includes('--curve')) return checkCurve();
   const writeBaseline = process.argv.includes('--write-baseline');
   const t0 = Date.now();
   let checks = 0;

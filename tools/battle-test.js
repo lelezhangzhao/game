@@ -95,8 +95,9 @@ for (const stage of XY.STAGES) {
   if (stage.id<=3) assert.ok(teamSize===1 && total>=60 && total<=80, `第 ${stage.id} 难单人怪数应缩减`);
   else if (stage.id===4) assert.ok(teamSize===2 && total===114, '第 4 难双人怪数应适度缩减');
   else if (!stage.environment) assert.ok(total>=150 && total<=225);
-  // 成长曲线：贴合方案 B 正常养成（主线首通至 Lv88、强化约 30 级），专属槽与公共首饰统一设置强化等级。
-  const lv = Math.max(0, Math.round(0.365 * (stage.id - 1) + 5 * Math.sin(Math.PI * (stage.id - 1) / 80)));
+  // 全通回归使用足额强化，低战力卡关由独立的通关率模拟覆盖。
+  // 经卷关仍用原 +29 节奏样本，避免高强化秒收经卷掩盖机制问题。
+  const lv = stage.environment ? 29 : XY.State.stageTarget(stage.id).enhance;
   for (const hid of XY.HERO_ORDER) {
     for (const slot of Object.values(state.heroGear[hid].slots)) slot.lv = lv;
     for (const sl of XY.SLOTS) {
@@ -222,14 +223,13 @@ for (let v = 1; v <= 9; v++) {
   const avgMin = volMinHp[v].reduce((a,b)=>a+b,0) / volMinHp[v].length;
   // 用户拍板 3-C1：护法圈碰撞圆半径统一（0.4.29）后第 1 卷均耗时 73.7s，区间下限由 75 改为 73；上限 135 不变。
   assert.ok(avg >= 73 && avg <= 135, `第 ${v} 卷均耗时 ${avg.toFixed(1)}s 越界`);
-  assert.ok(avgMin >= (v===1 ? 0.7 : 0.4), `第 ${v} 卷平均最低血量 ${(avgMin*100).toFixed(0)}% 过低`);
+  assert.ok(avgMin >= 0.4, `第 ${v} 卷平均最低血量 ${(avgMin*100).toFixed(0)}% 过低`);
 }
 assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多（单 seed 硬上限 1）`);
 // v0.4.37 护法圈突围：home() 质心内收（系数 .5）会过度聚拢，个别阵型位贴圆心被集火（曾致
 //   第 63 难 SEED=23 minHp 0.0%、全通阵亡由 1 升到 2）。已由客户端主程在 battle.js home() 加入
 //   「离圆心几何下限 MINR=6.5」真修复（designer 定档：不回退内收系数、不动 ringAspect Y 换算、不调敌伤）；
-//   据此恢复：单 seed 硬上限 ≤1、4-C1 need=2/3、无夹具例外。逐关 `deaths ≤ 1`、卷均 minHp（第 1 卷 ≥0.7、
-//   其余 ≥0.4）、卷均耗时 [73,135]、243 关多 seed minHp 与 difficulty 基线（官方入口重采）全部保留。
+//   据此恢复：单 seed 硬上限 ≤1、4-C1 need=2/3、无夹具例外。逐关 `deaths ≤ 1`、卷均 minHp（七档校准后统一 ≥0.4）、卷均耗时 [73,135]、243 关多 seed minHp 与 difficulty 基线（官方入口重采）全部保留。
 assert.ok(state.level > 1, '通关发奖应累计经验升级');
 assert.ok(state.level <= XY.LEVEL.max, '等级不应超过上限');
 // 倍速跨战斗持久化：新战斗沿用已保存速度，切换后写回设置。

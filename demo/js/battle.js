@@ -1332,7 +1332,12 @@ XY.Battle = (function () {
     const hit = (ehp + 40*hps)*pressure*(id%9===0 ? cfg.trialDmg : 1);
     // 保留原关卡机制和远程调参的安全范围，避免个别五行组合造成难度突跳。
     const limit = (value, ref) => Math.max(.88*ref, Math.min(1.12*ref, value));
-    return { dps:limit(hp, XY.enemyAnchor(id)), damage:limit(hit, XY.enemyDamage(id)) };
+    // 固定卷内压力：后期护盾、群疗和防御叠加，原伤害不足以消耗队伍。首三难和经卷保留教学/收尾强度。
+    const stress = id<=3 || id===81 ? 1 : id<=6 ? 2.65 : id===7 ? 1.5 :
+      [2.9,1.14,1.13,1.17,1.21,1.28,1.65,2.18,2.65][volume-1];
+    // 每卷以缓冲关开场，中后段交替安排强化关，卷末试炼另有加成。
+    const rhythm = id<=9 || id===81 ? 1 : [.86,1.10,1.18,1.08,1.23,.92,1.10,1.16,1.03][(id-1)%9];
+    return { dps:limit(hp, XY.enemyAnchor(id)), damage:limit(hit, XY.enemyDamage(id))*stress*rhythm };
   }
 
   function stagePower(stage, formation) {
