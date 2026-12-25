@@ -212,11 +212,12 @@ XY.Battle = (function () {
     // 固定关卡强度（统一 D 锚点），让装备成长在回刷时仍有收益。
     const scale = XY.BALANCE.enemyScale, enemy = XY.BALANCE.enemy;
     const o = s.opts || {};
-    const anchor = o.dps != null ? o.dps : XY.enemyAnchor(id);
+    const budget = s.dungeon ? o : enemyBudget(stage);
+    const anchor = o.dps ?? budget.dps;
     s.mobHp = Math.max(1,anchor*[0,46,58,50][wave]*scale.hp/XY.waveBudget(stage, 4)[wave-1]);
     s.bonusKills = XY.waveBudget(stage, s.team.length)[wave-1] - s.count;
     s.bossHp = anchor*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? enemy.bossPeak : enemy.bossNorm))*scale.hp;
-    s.damage = (o.damage != null ? o.damage : XY.enemyDamage(id))*scale.atk;
+    s.damage = (o.damage ?? budget.damage)*scale.atk;
     if (s.env) {
       // 经卷不主动靠近，缩圈后仍需在挂机站位的触圈范围内。
       s.main = makeFoe('scroll',60,51,s.mobHp*190,{name:tasks[wave-1]});
@@ -1316,9 +1317,26 @@ XY.Battle = (function () {
       hps:hps*(solo && stage.id<=3 ? .6 : 1) };
   }
 
+  function recommendedStats(stage) {
+    const target = XY.State.stageTarget(stage.id);
+    return {...target, ...estimate(stage, target.heroes, target.stats, '锋矢')};
+  }
+
+  function enemyBudget(stage) {
+    const {id} = stage, {dps, ehp, hps} = recommendedStats(stage);
+    const cfg = XY.BALANCE.enemy, volume = Math.ceil(id/9);
+    // 将持续集火秒伤折为实际接敌输出；治疗和盾按约 40 秒有效利用量折算。
+    const uptime = id<=3 ? .25 : [.45,.59,.59,.54,.51,.47,.44,.39,.43][volume-1];
+    const pressure = id<=3 ? .005 : [.003,.006,.007,.007,.007,.007,.006,.005,.0045][volume-1];
+    const hp = dps*uptime*(id%9===0 ? cfg.trialHp : 1);
+    const hit = (ehp + 40*hps)*pressure*(id%9===0 ? cfg.trialDmg : 1);
+    // 保留原关卡机制和远程调参的安全范围，避免个别五行组合造成难度突跳。
+    const limit = (value, ref) => Math.max(.88*ref, Math.min(1.12*ref, value));
+    return { dps:limit(hp, XY.enemyAnchor(id)), damage:limit(hit, XY.enemyDamage(id)) };
+  }
+
   function stagePower(stage, formation) {
-    const {heroes, level} = XY.State.get(), target = XY.State.stageTarget(stage.id);
-    const recommended = estimate(stage, target.heroes, target.stats, '锋矢');
+    const {heroes, level} = XY.State.get(), recommended = recommendedStats(stage);
     const current = estimate(stage, heroes, heroes.map(XY.State.heroStats), formation);
     let count = 0, quality = 0, enhance = 0;
     for (const id of heroes) for (const slot of XY.SLOTS) {
@@ -1339,7 +1357,7 @@ XY.Battle = (function () {
     if (h < .6) gaps.push('续航不足，补生命或治疗');
     return { ratio, gaps, difficulty:['极难','困难','挑战','标准','轻松','简单','碾压'][tier],
       current:{...current, level, count, quality:count ? quality/count : null, enhance:count ? enhance/count : 0,
-        power:Math.round(target.power*ratio)}, recommended:{...target,...recommended} };
+        power:Math.round(recommended.power*ratio)}, recommended };
   }
 
   return { start, pause, stop, hint, counts, stagePower, normalizeCd, normalizeUses, isBattling:() => !!s && !s.over };
