@@ -968,9 +968,12 @@ XY.State = (function () {
   }
 
   function heroStats(heroId) {
+    return statsAt(heroId, heroGearStats(heroId), S.level, S.heroes);
+  }
+
+  function statsAt(heroId, g, level, allies) {
     var h = XY.HEROES[heroId];
-    var g = heroGearStats(heroId);
-    var lv = XY.LEVEL ? XY.LEVEL.mult(S.level) : 1;
+    var lv = XY.LEVEL ? XY.LEVEL.mult(level) : 1;
     var c = (XY.BALANCE && XY.BALANCE.combat) || {};
     var rawCrit = 8 + (g.crit || 0);
     var crit = Math.min(60, rawCrit);
@@ -981,7 +984,7 @@ XY.State = (function () {
     if (heroId === 'tang') {
       var share = c.healShare != null ? c.healShare : 0.35;
       XY.HERO_ORDER.forEach(function (id) {
-        if (id !== 'tang' && S.heroes && S.heroes.indexOf(id) >= 0) {
+        if (id !== 'tang' && allies && allies.indexOf(id) >= 0) {
           heal += (heroGearStats(id).heal || 0) * share;
         }
       });
@@ -1035,6 +1038,31 @@ XY.State = (function () {
     if (level >= XY.LEVEL.max) { level = XY.LEVEL.max; exp = 0; }
     t.level = level; t.exp = exp;
     return { raw: raw, gained: gained, levels: level - before, level: level };
+  }
+
+  // 卷内等级、强化线性增长，战力按等比增长。模板不计随机词条、流派和套装。
+  function stageTarget(id) {
+    const volume = Math.floor((id - 1) / 9), t = (id - 1) % 9 / 8;
+    const levels = [1,15,25,34,43,51,58,66,72];
+    const ends = [14,24,33,42,50,57,65,71,78];
+    const upgrades = [0,5,12,20,30,40,52,65,80,95];
+    const powers = [500,5000,9000,15000,24000,36000,52000,73000,100000,135000];
+    const mix = (a,b) => a + (b-a)*t;
+    const level = Math.round(mix(levels[volume], ends[volume]));
+    const enhance = Math.round(mix(upgrades[volume], upgrades[volume+1]));
+    const power = Math.round(powers[volume] * (powers[volume+1]/powers[volume]) ** t);
+    const [lo,hi] = [[0,1],[1,2],[2,2],[2,3],[3,3],[3,4],[4,4],[4,5],[5,5]][volume];
+    // 首难空装，此后逐步补齐基础装备，避免新存档一开始就被判定为困难。
+    const coverage = Math.min(1, (id-1)/6);
+    const mult = coverage * mix(XY.QUALITY[lo].mult, XY.QUALITY[hi].mult) * (1 + .06*enhance);
+    const gear = { hp:0, atk:0, def:0, magic:0, crit:0, spd:0 };
+    for (const slot of XY.SLOTS) {
+      if (id <= ({relic:7, mount:8, pet:9}[slot.id] || 0)) continue;
+      for (const key of Object.keys(slot.base)) gear[key] += slot.base[key]*mult;
+    }
+    const heroes = XY.HERO_ORDER.filter(h => h === 'tang' || XY.HEROES[h].unlockAt < id);
+    const stats = heroes.map(h => statsAt(h, gear, level, []));
+    return { level, enhance, power, quality:coverage ? mix(lo,hi) : null, heroes, stats };
   }
 
   function teamPower() {
@@ -1347,7 +1375,7 @@ XY.State = (function () {
     makeGear: makeGear, drop: drop, dropCharm: dropCharm, qualityFor: qualityFor,
     rollQualityWeights: rollQualityWeights, lootLines: lootLines,
     gearStats: gearStats, heroGearStats: heroGearStats, heroGear: gearOf,
-    heroStats: heroStats, teamPower: teamPower,
+    heroStats: heroStats, teamPower: teamPower, stageTarget: stageTarget,
     expNeed: expNeed, expInfo: expInfo, addExp: addExp,
     enhanceRate: enhanceRate, enhance: enhance, autoEnhance: autoEnhance, autoEnhanceAll: autoEnhanceAll,
     equip: equip, unlockFor: unlockFor, clearStage: clearStage,

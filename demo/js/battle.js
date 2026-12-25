@@ -1289,5 +1289,58 @@ XY.Battle = (function () {
 
     render();
   }
-  return { start, pause, stop, hint, counts, normalizeCd, normalizeUses, isBattling:() => !!s && !s.over };
+  // 假设正面持续集火、物法各半，按冷却估算治疗与护盾，不计走位和临时增益。
+  function estimate(stage, heroes, stats, formation) {
+    const {combat:c, ring, enemyScale} = XY.BALANCE, form = formations[formation];
+    const armor = c.armorBase + c.armorLv*stage.lv;
+    const defense = (c.defBase + c.defLv*stage.lv)*enemyScale.def;
+    const solo = heroes.length === 1, monk = stats[heroes.indexOf('tang')];
+    const {skill, third, ult} = XY.HEROES.tang;
+    let dps = 0, ehp = 0, hps = 0;
+    heroes.forEach((id,i) => {
+      const h = XY.HEROES[id], u = stats[i];
+      const atk = u.atk + (u.magic-60)*(h.magic ? .8 : c.magicMix);
+      const crit = 1 + u.crit/100*(.65 + u.critDmg/100);
+      const cone = formation === '锥形';
+      dps += atk*h.coef/u.interval * armor/(armor+defense*(h.magic ? .8 : 1))
+        * crit*XY.elemRate(h.elem,stage.elem)*form.atk*(cone && id==='wukong' ? 1.5 : 1);
+      const taken = cone && (id==='tang' || id==='bajie') ? 1.25 : form.taken;
+      const mitigation = .5*armor/(armor+u.def) + .5*armor/(armor+u.mdef);
+      ehp += u.hp/(mitigation*taken*XY.elemRate(stage.elem,h.elem));
+      if (monk) {
+        hps += .18*u.hp*((1+monk.heal/c.healScale)/skill.cd + 1/ult.cd)
+          + (.12*u.hp+.08*u.def)*(1/third.cd + 1/ult.cd);
+      }
+    });
+    return { dps:dps*ring.k*ring.focus*(solo ? ring.solo : 1), ehp,
+      hps:hps*(solo && stage.id<=3 ? .6 : 1) };
+  }
+
+  function stagePower(stage, formation) {
+    const {heroes, level} = XY.State.get(), target = XY.State.stageTarget(stage.id);
+    const recommended = estimate(stage, target.heroes, target.stats, '锋矢');
+    const current = estimate(stage, heroes, heroes.map(XY.State.heroStats), formation);
+    let count = 0, quality = 0, enhance = 0;
+    for (const id of heroes) for (const slot of XY.SLOTS) {
+      const item = XY.State.wornItem(id,slot.id);
+      if (!item) continue;
+      count++;
+      quality += item.q;
+      enhance += XY.State.slotLv(id,slot.id);
+    }
+    const d = current.dps/recommended.dps, e = current.ehp/recommended.ehp;
+    const h = recommended.hps ? current.hps/recommended.hps : 1;
+    const base = d**.45 * e**.35;
+    const ratio = recommended.hps ? base*h**.2 : base**(1/.8);
+    const tier = [.7,.85,.95,1.05,1.2,1.5].filter(x => ratio>=x).length;
+    const gaps = [];
+    if (d < .75) gaps.push('输出不足，优先强化武器');
+    if (e < .7) gaps.push('生存不足，优先强化衣装');
+    if (h < .6) gaps.push('续航不足，补生命或治疗');
+    return { ratio, gaps, difficulty:['极难','困难','挑战','标准','轻松','简单','碾压'][tier],
+      current:{...current, level, count, quality:count ? quality/count : null, enhance:count ? enhance/count : 0,
+        power:Math.round(target.power*ratio)}, recommended:{...target,...recommended} };
+  }
+
+  return { start, pause, stop, hint, counts, stagePower, normalizeCd, normalizeUses, isBattling:() => !!s && !s.over };
 })();

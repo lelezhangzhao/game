@@ -173,12 +173,26 @@ XY.UI = (() => {
     const chart = screen.querySelector('.chart');
     chart.scrollLeft = chart.scrollWidth * positions[id-start-1][0]/100 - chart.clientWidth/2;
   }
+  function powerCard(st) {
+    const {current:a, recommended:b, difficulty, ratio, gaps} = XY.Battle.stagePower(st,settings().formation);
+    const quality = q => q == null ? '未穿戴' : XY.QUALITY[Math.round(q)].name;
+    const metric = (label,key) => `${label} ${Math.round(a[key])} / ${Math.round(b[key])}`;
+    const lines = [
+      `当前 / 推荐（锋矢） · ${b.heroes.length}人基准`,
+      `等级 ${a.level} / ${b.level}　均品 ${quality(a.quality)} / ${quality(b.quality)}`,
+      `已穿 ${a.count}件　平均强化 +${a.enhance.toFixed(1)} / +${b.enhance}`,
+      metric('秒伤','dps')+'　'+metric('秒回含盾','hps'),
+      metric('有效生命','ehp'), ...gaps, '仅供估算，不限制挑战'
+    ];
+    return card(`本关战力 ${a.power} / ${b.power} · ${difficulty} ${Math.round(ratio*100)}%`,
+      lines.map(line=>XY.Glyph.render(line)).join('<br>'),true);
+  }
   function scout(st,back,mode='main') {
     XY.Music?.scene('prep');
     const again = () => scout(st,back,mode);
     if (XY.Meta && XY.Meta.seeStage && XY.Meta.seeStage(state(), st.id)) XY.State.save();
     const body = scene(st,img(st.id))+center(st.boss,`${number(st)}　/　${st.elem}　/　${st.note}`)+
-      card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
+      powerCard(st)+card(st.id===7?'辨真身':'应对之策',XY.Battle.hint(st))+
       (st.need ? card('破法异宝',st.need+' · 已携带') : '')+
       (st.environment ? '' : row('三段妖潮',XY.Battle.counts(st, state().heroes.length).join(' → ')+' → 妖王'))+
       `<div class="crew" aria-label="出战阵形">${formations.map(name=>`<button class="has-ico" data-do="form:${name}" aria-pressed="${settings().formation===name}">${btnIco(FORM_ICON[name])}<span class="btn-tx">${XY.Glyph.render(name)}</span></button>`).join('')}</div>`+
