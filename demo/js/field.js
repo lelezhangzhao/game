@@ -936,7 +936,7 @@ XY.Field = (function () {
   function drawFoeHealth(c,u,p,t) {
     if(!c || u.hp>=u.max) return;
     const pct=clamp(u.hp/u.max), w=p.rpx*1.5, h=Math.max(2,p.rpx*.13);
-    const x=p.gx-w/2, y=p.gy-p.rpx-h-2;
+    const x=p.gx-w/2, y=p.gy-p.rpx-(runnerView && u.kind!=='scroll'?.31*p.d:0)-h-2;
     const col=({boss:'#ff4d6d',elite:'#ff8a3d',healer:'#5ad8a2',armor:'#8fb3c4',resist:'#a99bff',flying:'#49ccde'}[u.kind])||'#ffb36b';
     c.save();
     c.fillStyle='rgba(41,21,42,.85)'; c.fillRect(x-1,y-1,w+2,h+2);
@@ -1291,7 +1291,7 @@ XY.Field = (function () {
       const dist=Math.hypot(u.x-C.x,(u.y-C.y)*asp);
       const touch=dist<=s.ringR+foeR(u.kind)+1e-6;
       if(touch && !e.prev) { e.a0=t; e.prev=true; e.exit0=-9; }
-      if(!touch && e.prev) { e.exit0=t; e.prev=false; e.blade=null; e.clashAt=-9; }
+      if(!touch && e.prev) { e.exit0=t; e.prev=false; }
       e.touch=touch;
       e.contact=touch && u.kind!=='scroll';
       // M2（评审）：装饰性 tick 预兆在 reduced-motion 下归零→ contactFx 接触弧退回 master 原式 .55+.25·sin(t·9.4)，“静态接触弧”名副其实。
@@ -1347,7 +1347,56 @@ XY.Field = (function () {
     return {enabled:false,reduced:bladeReduced,level:lv,tier,count:BLADE.tiers[tier-1].n,max:14,wheel:null,heroes:idleHeroes(),spikes:0,exits:0,blits:0};
   }
 
-  // 敌方兵械环：elite/boss 无条件入选，常规 kind 需贴圈；elite+boss 在前、常规在后，各按 seq 升序，总数 ≤10。
+  // 刀刃从护手延伸到刀尖。与金刀的径向刃段求交，不能用怪物身体代替兵器。
+  function enemyWheel(c,p,t) {
+    const u=p.u, o=orbits.get(u), w=bladeWheelInfo;
+    const n=u.kind==='boss'?8:u.kind==='elite'?5:3;
+    const r=p.rpx+.31*p.d, inner=p.rpx*.86, thickness=Math.max(1.5,r*.105);
+    const step=TAU/n, phase=(p.seq%7)*TAU/7-o.angle;
+    const near=Math.hypot(p.gx-w.cx,p.gy-w.cy)<=r+w.rpx+thickness;
+    const gold=orbits.get(state).angle, gap=TAU/w.n;
+    let pair=null, clash;
+    c.save(); c.translate(p.gx,p.gy); c.rotate(phase);
+    for(let i=0;i<n;i++) {
+      c.fillStyle=n===8?'#ff4257':n===5?'#ff9034':'#d7efff';
+      c.strokeStyle=n===8?'#661031':n===5?'#843718':'#344e79'; c.lineWidth=1;
+      c.beginPath(); c.moveTo(inner,thickness*.45);
+      c.lineTo(inner,-thickness*.55); c.lineTo(r,-thickness*.35);
+      c.lineTo(r-(r-inner)*.32,thickness*.65); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle='#fff7da'; c.fillRect(inner,-thickness*.45,(r-inner)*.68,thickness*.32);
+      c.fillStyle='#bc772e'; c.fillRect(inner-thickness*.3,-thickness,thickness*.5,thickness*2);
+      c.rotate(step);
+      if(!near || pair!==null) continue;
+      const a=phase+i*step, dx=Math.cos(a), dy=Math.sin(a);
+      const x=p.gx-w.cx, y=p.gy-w.cy;
+      const j=Math.round((Math.atan2(y+dy*r,x+dx*r)-gold)/gap);
+      const b=gold+j*gap, gx=Math.cos(b), gy=Math.sin(b);
+      // 在双方刃段的重叠区间内找离金刀轴线最近的一点，也覆盖迎面平行相碰。
+      const dot=dx*gx+dy*gy, start=x*gx+y*gy;
+      let lo=inner, hi=r;
+      if(Math.abs(dot)<1e-6) {
+        if(start<w.rpx*.65 || start>w.rpx) continue;
+      } else {
+        const h=(w.rpx*.65-start)/dot, k=(w.rpx-start)/dot;
+        lo=Math.max(lo,Math.min(h,k)); hi=Math.min(hi,Math.max(h,k));
+        if(lo>hi) continue;
+      }
+      const cross=dx*gy-dy*gx, off=x*gy-y*gx;
+      const q=Math.abs(cross)<1e-6?lo:Math.max(lo,Math.min(hi,-off/cross));
+      if(Math.abs(off+q*cross)>thickness*.55+w.rpx*.032) continue;
+      pair=i*w.n+(j+w.n)%w.n;
+      if(pair!==o.pair) {
+        o.spark={x:p.gx+q*dx,y:p.gy+q*dy,t};
+        clash={pitch:(n===8?.74:n===5?.88:1)*(pair%2?.91:1.09),priority:n};
+      }
+    }
+    c.restore(); o.pair=pair;
+    const f=o.spark;
+    if(f && !bladeReduced && t-f.t<.12) blitB('spark',f.x,f.y,r*1.45,r*1.45,1-(t-f.t)/.12,phase,0xffec99);
+    return clash;
+  }
+
+  // 未加载金刀素材时使用原有兵典图集。
   function foeBladePlan(s,units,t) {
     if(!wOn || !s || !s.ringC || s.ringR==null) return null;
     const A=(typeof XY!=='undefined' && XY && XY.ARMORY) || null;
@@ -1374,37 +1423,16 @@ XY.Field = (function () {
     return out;
   }
 
-  // 敌兵接战时举械迎向金刀，未接战时兵器绕身旋转。
   function drawFoeBlade(c,p,u,t,plan) {
     if(!c || !plan) return;
     const pl=plan.get(p.seq);
     if(!pl) return;
     const A=XY.ARMORY;
     const eb=u.kind==='elite' || u.kind==='boss';
-    const e=bladeFx.get(p.seq), wheel=bladeWheelInfo;
-    const engaged=runnerView && e?.contact;
-    const a=engaged ? Math.atan2(wheel.cy-p.gy,wheel.cx-p.gx) : -orbits.get(u).angle+(p.seq%7)*(TAU/7);
-    const R=engaged?p.rpx:eb?p.rpx*1.2:p.rpx;
-    const tw=p.rpx*(engaged?1.5:eb?1.05:.95);
+    const a=-orbits.get(u).angle+(p.seq%7)*(TAU/7);
+    const R=eb?p.rpx*1.2:p.rpx, tw=p.rpx*(eb?1.05:.95);
     const light=u.hitUntil>t ? 1 : 0;
-    const x=p.gx+Math.cos(a)*R, y=p.gy+Math.sin(a)*R;
-    let clash;
-    const drawn=blitW(pl.no,x,y,tw,tw,.96,a+Math.PI/2,light);
-    if(engaged && drawn) {
-      // 八把金刀的刀尖与敌方兵器相交时只响一次，下一把刀扫过可再次交击。
-      const step=TAU/wheel.n, phase=orbits.get(state).angle;
-      const slot=Math.round((a+Math.PI-phase)/step), tip=phase+slot*step;
-      const tx=wheel.cx+Math.cos(tip)*wheel.rpx, ty=wheel.cy+Math.sin(tip)*wheel.rpx;
-      const blade=Math.hypot(tx-x,ty-y)<=tw*.36 ? (slot+wheel.n)%wheel.n : null;
-      if(blade!==null && e.blade!==blade) {
-        e.clashAt=t;
-        const pitch=(u.kind==='boss'?.74:eb?.88:1)*(blade%2?.91:1.09);
-        clash={pitch,priority:e.prio};
-      }
-      e.blade=blade;
-      const fade=1-(t-(e.clashAt ?? -9))/.12;
-      if(!bladeReduced && fade>0) blitB('spark',x,y,tw*1.4,tw*1.4,fade,tip,0xffec99);
-    }
+    blitW(pl.no,p.gx+Math.cos(a)*R,p.gy+Math.sin(a)*R,tw,tw,.96,a+Math.PI/2,light);
     if(pl.count===2) {
       const it=A && A.byNo && A.byNo[pl.no];
       if(it && it.twin) {
@@ -1415,7 +1443,6 @@ XY.Field = (function () {
         blitW(pl.no,p.gx+Math.cos(a2)*R,p.gy+Math.sin(a2)*R,tw*.82,tw*.82,.9,a2+Math.PI/2,light);
       }
     }
-    return clash;
   }
 
   const colors={
@@ -1809,7 +1836,7 @@ XY.Field = (function () {
         castLayer(c,s,t,s.ringR*width/100,orbits.get(s).angle); c.restore();
       }
     }
-    const foeBlades=(wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
+    const foeBlades=(!runnerView && wOn && s.ringC && s.ringR!=null) ? foeBladePlan(s,units,t) : null;
     units.sort((a,b)=>{
       const fa=Math.round(a.foot*100), fb=Math.round(b.foot*100);
       return fa-fb || a.seq-b.seq;
@@ -1923,9 +1950,11 @@ XY.Field = (function () {
         blit('bar',cx-w*(1-hp)/2,y,w*hp,h,1,0,0x66f2ac);
       } else if (!u.fake) {
         drawFoeHealth(actx,u,p,t);
-        if(actx&&ringOn&&(!runnerView||!wOn||u.kind==='scroll')) contactFx(actx,p,u,s,t);
-        if(actx&&ringOn&&wOn) {
-          const hit=drawFoeBlade(actx,p,u,t,foeBlades);
+        if(actx&&ringOn&&!runnerView) {
+          contactFx(actx,p,u,s,t);
+          drawFoeBlade(actx,p,u,t,foeBlades);
+        } else if(actx && runnerView && u.kind!=='scroll') {
+          const hit=enemyWheel(actx,p,t);
           if(hit && (!clash || hit.priority>clash.priority)) clash=hit;
         }
       }
@@ -1962,7 +1991,7 @@ XY.Field = (function () {
     }
     return result;
   }
-  return {mount,draw,pick,stop,bladeAudio:()=>!!runnerView && wOn,mode:()=>mode3d?'3d':'2d',info:()=>frames?{
+  return {mount,draw,pick,stop,bladeAudio:()=>!!runnerView,mode:()=>mode3d?'3d':'2d',info:()=>frames?{
     count:frames.size,cols:10,rows:Math.ceil(frames.size/10),width:atlas.width,height:atlas.height,keys:[...frames.keys()],
     mode:mode3d?'3d':'2d',renderer:!!renderer,over:!!(octx||ctx),
     canvas:1+(mode3d?2:0)+(octx?1:0),

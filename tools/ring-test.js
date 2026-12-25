@@ -53,7 +53,7 @@ function makeCtx(owner) {
     closePath() {}, ellipse() {}, bezierCurveTo() {}, quadraticCurveTo() {},
     arc(x, y, r, a0, a1) { st.arc = { x, y, r, a0, a1 }; },
     fill() {},
-    stroke() { if (RST) RST.push({ alpha: ctx.globalAlpha, lw: ctx.lineWidth, style: ctx.strokeStyle, arc: st.arc }); },
+    stroke() { if (RST) RST.push({ alpha: ctx.globalAlpha, lw: ctx.lineWidth, style: ctx.strokeStyle, angle: st.rot, arc: st.arc }); },
     fillRect() {
       // tint 缓存画布的身份：tintCache/blit 懒建路径都是 multiply + 6 位 hex fillStyle（field.js:694 / :482）。
       if (owner && ctx.globalCompositeOperation === 'multiply' &&
@@ -99,6 +99,8 @@ const root = {
   removeEventListener: () => { click = null; }
 };
 global.window = global;
+let wheelLoaded = false;
+global.Image = class { get naturalWidth() { return wheelLoaded ? 1536 : 0; } };
 global.document = { getElementById: () => root, createElement: () => makeCanvas() };
 global.Path2D = FakePath2D;
 global.requestAnimationFrame = fn => { frame = fn; return 1; };
@@ -3087,6 +3089,39 @@ function testBladeCapacity() {
   } finally { state.level = savedLevel; realField.stop(); }
 }
 
+function testEnemyWheels() {
+  wheelLoaded = true;
+  setupNormal();
+  const b = battle;
+  b.foes = Array.from({length: 14}, (_,i) => mkFoe(b.ringC.x+37, b.ringC.y, 1e9,
+    {kind:i===13?'boss':i===12?'elite':'normal', root:1e9}));
+  const draw = () => {
+    RST = [];
+    assert.ok(!XY.Field.draw(b));
+    const blades = RST.filter(e => e.style==='#344e79');
+    assert.equal(blades.length, 36);
+    assert.equal(RST.filter(e => e.style==='#843718').length, 5);
+    assert.equal(RST.filter(e => e.style==='#661031').length, 8);
+    RST = null;
+    return blades[0].angle;
+  };
+  const a = draw(); b.t += .1;
+  assert.ok(draw()<a, '出生后未贴圈的刀阵也应逆向旋转');
+  const f = b.foes[0]; b.foes = [f];
+  f.x = b.ringC.x+b.ringR+XY.foeR('normal');
+  let hits = 0;
+  for(let i=0;i<120;i++) {
+    b.t += 1/30;
+    if(XY.Field.draw(b)) hits++;
+    assert.ok(!XY.Field.draw(b), '同帧不重复交击');
+  }
+  assert.ok(hits>0 && hits<15, '只在刀刃交错时触发');
+  f.x += 15;
+  for(let i=0;i<60;i++) { b.t += 1/30; assert.ok(!XY.Field.draw(b)); }
+  wheelLoaded = false;
+}
+
+testEnemyWheels();
 testJitter();
 testHardWall();
 testHitThrottle();
