@@ -521,7 +521,10 @@ XY.Field = (function () {
 
   const runner = typeof Image === 'function' ? new Image() : null;
   const wheel = typeof Image === 'function' ? new Image() : null;
+  const sabers = typeof Image === 'function' ? new Image() : null;
+  const saberRows = {normal:0, armor:1, resist:2, assassin:3, ranged:4, flying:5, healer:6, summoner:7, hexer:8, breaker:9, elite:1, boss:9};
   if (runner) {
+    sabers.src='assets/foe-sabers.webp';
     runner.src='assets/hero8.webp';
     wheel.src='assets/golden-wheel.webp';
   }
@@ -1352,28 +1355,28 @@ XY.Field = (function () {
     const u=p.u, o=orbits.get(u), w=bladeWheelInfo;
     const n=u.kind==='boss'?8:u.kind==='elite'?5:3;
     const r=p.rpx+.31*p.d, inner=p.rpx*.86, thickness=Math.max(1.5,r*.105);
+    const row=saberRows[u.kind] ?? 0, col=p.seq%10;
+    // 图格内护手在 (58,39)，刀尖在 (178,39)，刀柄与刀穗不参与交击。
+    const tilt=(n===8?40:n===5?35:30)*Math.PI/180;
+    const length=r-inner, scale=length/120;
+    // 先反转坐标系，再补偿护手偏移，使刀柄位置不随前倾角漂移。
+    const guardX=inner*Math.cos(tilt), guardY=inner*Math.sin(tilt);
     const step=TAU/n, phase=(p.seq%7)*TAU/7-o.angle;
     const near=Math.hypot(p.gx-w.cx,p.gy-w.cy)<=r+w.rpx+thickness;
     const gold=orbits.get(state).angle, gap=TAU/w.n;
     let pair=null, clash;
-    c.save(); c.translate(p.gx,p.gy); c.rotate(phase);
+    c.save(); c.translate(p.gx,p.gy); c.rotate(phase-tilt);
     for(let i=0;i<n;i++) {
-      c.fillStyle=n===8?'#ff4257':n===5?'#ff9034':'#d7efff';
-      c.strokeStyle=n===8?'#661031':n===5?'#843718':'#344e79'; c.lineWidth=1;
-      c.beginPath(); c.moveTo(inner,thickness*.45);
-      c.lineTo(inner,-thickness*.55); c.lineTo(r,-thickness*.35);
-      c.lineTo(r-(r-inner)*.32,thickness*.65); c.closePath(); c.fill(); c.stroke();
-      c.fillStyle='#fff7da'; c.fillRect(inner,-thickness*.45,(r-inner)*.68,thickness*.32);
-      c.fillStyle='#bc772e'; c.fillRect(inner-thickness*.3,-thickness,thickness*.5,thickness*2);
+      c.drawImage(sabers,col*192,row*96,192,96,guardX-58*scale,guardY-39*scale,192*scale,96*scale);
       c.rotate(step);
       if(!near || pair!==null) continue;
-      const a=phase+i*step, dx=Math.cos(a), dy=Math.sin(a);
-      const x=p.gx-w.cx, y=p.gy-w.cy;
-      const j=Math.round((Math.atan2(y+dy*r,x+dx*r)-gold)/gap);
+      const a=phase+i*step-tilt, dx=Math.cos(a), dy=Math.sin(a);
+      const x=p.gx-w.cx+guardX*dx-guardY*dy, y=p.gy-w.cy+guardX*dy+guardY*dx;
+      const j=Math.round((Math.atan2(y+dy*length,x+dx*length)-gold)/gap);
       const b=gold+j*gap, gx=Math.cos(b), gy=Math.sin(b);
       // 在双方刃段的重叠区间内找离金刀轴线最近的一点，也覆盖迎面平行相碰。
       const dot=dx*gx+dy*gy, start=x*gx+y*gy;
-      let lo=inner, hi=r;
+      let lo=0, hi=length;
       if(Math.abs(dot)<1e-6) {
         if(start<w.rpx*.65 || start>w.rpx) continue;
       } else {
@@ -1386,7 +1389,7 @@ XY.Field = (function () {
       if(Math.abs(off+q*cross)>thickness*.55+w.rpx*.032) continue;
       pair=i*w.n+(j+w.n)%w.n;
       if(pair!==o.pair) {
-        o.spark={x:p.gx+q*dx,y:p.gy+q*dy,t};
+        o.spark={x:w.cx+x+q*dx,y:w.cy+y+q*dy,t};
         clash={pitch:(n===8?.74:n===5?.88:1)*(pair%2?.91:1.09),priority:n};
       }
     }
@@ -1828,7 +1831,7 @@ XY.Field = (function () {
     }
     updateOrbits(s,t);
     runnerView=null;
-    if (lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth) drawRunner(s,t);
+    if (lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth && sabers?.naturalWidth) drawRunner(s,t);
     else {
       ringLayer(s,t,width,height);
       if(lead && s.ringC && s.ringR && s.ring?.casts) {

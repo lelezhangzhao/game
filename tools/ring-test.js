@@ -60,7 +60,12 @@ function makeCtx(owner) {
         /^#[0-9a-f]{6}$/.test(String(ctx.fillStyle))) owner.__tint = parseInt(String(ctx.fillStyle).slice(1), 16);
     },
     strokeRect() {},
-    drawImage(img) {
+    drawImage(img, sx, sy, sw, sh, x, y, width) {
+      if (RST && img.src==='assets/foe-sabers.webp') {
+        const scale=width/sw;
+        const tilt=Math.atan2(y+39*scale,x+58*scale)*180/Math.PI;
+        RST.push({sx, sy, angle:st.rot, tilt});
+      }
       if (REC) REC.push({
         cw: img && img.width, ch: img && img.height, tx: st.tx, ty: st.ty,
         sw: TILE * st.sx, sh: TILE * st.sy, rot: st.rot,
@@ -3098,15 +3103,28 @@ function testEnemyWheels() {
   const draw = () => {
     RST = [];
     assert.ok(!XY.Field.draw(b));
-    const blades = RST.filter(e => e.style==='#344e79');
+    const blades = RST.filter(e => e.sy===0);
     assert.equal(blades.length, 36);
-    assert.equal(RST.filter(e => e.style==='#843718').length, 5);
-    assert.equal(RST.filter(e => e.style==='#661031').length, 8);
+    assert.equal(new Set(blades.map(e=>e.sx)).size, 10);
+    assert.equal(RST.filter(e => e.sy===96).length, 5);
+    assert.equal(RST.filter(e => e.sy===864).length, 8);
+    for(const [sy,angle] of [[0,30],[96,35],[864,40]]) {
+      assert.ok(RST.filter(e=>e.sy===sy).every(e=>Math.abs(e.tilt-angle)<1e-6));
+    }
     RST = null;
     return blades[0].angle;
   };
   const a = draw(); b.t += .1;
   assert.ok(draw()<a, '出生后未贴圈的刀阵也应逆向旋转');
+  const kinds = ['normal','armor','resist','assassin','ranged','flying','healer','summoner','hexer','breaker'];
+  for (const [row,kind] of kinds.entries()) {
+    b.foes = Array.from({length:10}, () => mkFoe(b.ringC.x+37,b.ringC.y,1e9,{kind}));
+    RST = [];
+    XY.Field.draw(b);
+    const cells = RST.filter(e=>e.sy===row*96).map(e=>e.sx/192);
+    for(let j=0;j<10;j++) assert.equal(cells.filter(x=>x===j).length,3,`${kind} 刀型 ${j}`);
+    RST = null;
+  }
   const f = b.foes[0]; b.foes = [f];
   f.x = b.ringC.x+b.ringR+XY.foeR('normal');
   let hits = 0;
