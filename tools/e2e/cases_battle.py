@@ -1588,7 +1588,7 @@ def battle_3d_smoke(h):
     h.expect_eq(h.js("() => { window.__xyForce3d = false; return XY.Field3D.enabled(); }"), False, "关闭开关后回退 2D")
 
 
-@case("battle_ring", "battle_full", "护法圈：Field.info 圈参数/画布叠层、血圈外切、日志伤害、甘露扩圈与 legend 提示", timeout=15000)
+@case("battle_ring", "battle_full", "护法圈：Field.info 圈参数/画布叠层、血圈外切、日志伤害、甘露固定半径与 legend 提示", timeout=15000)
 def battle_ring(h):
     h.wait_title("一路向西")
     # 记录 XY.Sound.play 调用（无头环境 audio_stub 不产生音频节点，但 play 调用仍发生）：
@@ -1663,9 +1663,9 @@ def battle_ring(h):
     h.click("do:skill@0", settle=0.02)
     h.wait_js(
         "() => { const i = XY.Field.info(); const l = document.querySelector('.bt-legend');"
-        " return !!i && !!i.ring && i.ring.r >= 23.39 && !!l && l.textContent.includes('甘露'); }",
+        " return !!i && !!i.ring && i.ring.r === 18 && !!l && l.textContent.includes('甘露'); }",
         timeout=4000,
-        label="甘露后护法圈扩大（0.25s 坡道走满 r>=23.39，实际 18+5.4=23.4）且 legend 提示",
+        label="甘露后护法圈半径保持 18 且 legend 提示",
     )
     # 甘露附魔落到唐僧本命刀（AC-3/AC-6）：buff='heal'、ring 驱动字段='rAdd'，且四人轨道半径仍为有限值
     eng = h.js(

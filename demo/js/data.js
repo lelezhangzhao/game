@@ -89,7 +89,7 @@ XY.HEROES = {
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
     skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal', brief: '回血18%·圈伤+15%',
-      desc: '回血：全队回复 18% 生命（每场 6 次），刀圈伤害 +15% 持续 6 秒' },
+      desc: '回血：全队回复 18% 生命（每场 6 次），刀圈半径不变，伤害 +15% 持续 6 秒' },
     third: { id: 'hushen', name: '护身', short: '盾', cd: 20, uses: 3, kind: 'barrier', brief: '盾12%生命·4s',
       desc: '加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒（每场 3 次），圈上浮起护身装置 4 秒' },
     ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu', brief: '回血18%+盾·4s',
