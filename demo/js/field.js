@@ -717,7 +717,10 @@ XY.Field = (function () {
     return !bladeReduced && age>=0 && age<.16 ? Math.sin(TAU*age/.16)*.03 : 0;
   }
   let runnerView=null;
-  function drawRunner(s,t) {
+  function heroBladeCount(lead) {
+    return Math.max(1,Math.ceil(8*clamp(lead.hp/lead.max)));
+  }
+  function drawRunner(s,t,lead) {
     const c=overCtx(), r=s.ring, radius=s.ringR*width/100;
     const x=screenX(s.ringC.x), y=screenY(s.ringC.y);
     const frame=s.walking && !bladeReduced ? 1+Math.floor(s.runPhase) : 0;
@@ -728,8 +731,12 @@ XY.Field = (function () {
     c.save();
     c.rotate(angle);
     // 刀尖位于原图半径的 96%，对齐实际碰撞边界。
-    const half=radius/.96;
-    c.drawImage(wheel,spiked?768:0,0,768,768,-half,-half,half*2,half*2);
+    const scale=radius/(384*.96), n=heroBladeCount(lead);
+    // 取图集正右方的单刀，以同一刀尖半径均匀排布。
+    for(let i=0;i<n;i++) {
+      c.drawImage(wheel,(spiked?768:0)+568,336,200,96,184*scale,-48*scale,200*scale,96*scale);
+      c.rotate(TAU/n);
+    }
     c.restore();
     castLayer(c,s,t,radius,angle);
     const size=Math.min(width*.18,XY.BALANCE.ring.r0*width/100,112);
@@ -746,7 +753,7 @@ XY.Field = (function () {
         h.ring=ringOfEng(h.buff);
       }
     }
-    bladeWheelInfo={n:8,frame:'golden-wheel',rpx:radius,cx:x,cy:y,color:0xffcf57,trail:0,phase:nextPhase(s,tkOf()).phase};
+    bladeWheelInfo={n,frame:'golden-wheel',rpx:radius,cx:x,cy:y,color:0xffcf57,trail:0,phase:nextPhase(s,tkOf()).phase};
   }
 
   // 兵器金属光泽。
@@ -1139,7 +1146,8 @@ XY.Field = (function () {
   }
   function bladeWheel(s,r,t,cx,cy,Rpx) {
     const lv=curLevel(s), ti=lv<=25?0:lv<=50?1:2, tier=BLADE.tiers[ti];
-    const n=tier.n, frame=tier.frame;
+    const lead=s.lead?.hp>0?s.lead:s.team.find(h=>h.hp>0);
+    const n=r.casts && lead?heroBladeCount(lead):tier.n, frame=tier.frame;
     const size=Math.min(BLADE.sizeMax,Math.max(BLADE.sizeMin,Rpx*tier.ks));
     const rc=Rpx, col=bladeColor(r,t), orbit=orbits.get(s);
     const tk=tkOf(), np=nextPhase(s,tk), preQ=bladeReduced?0:np.preQ;
@@ -1835,7 +1843,7 @@ XY.Field = (function () {
     }
     updateOrbits(s,t);
     runnerView=null;
-    if (lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth && sabers?.naturalWidth) drawRunner(s,t);
+    if (lead && s.ringC && s.ringR && runner?.naturalWidth && wheel?.naturalWidth && sabers?.naturalWidth) drawRunner(s,t,lead);
     else {
       ringLayer(s,t,width,height);
       if(lead && s.ringC && s.ringR && s.ring?.casts) {

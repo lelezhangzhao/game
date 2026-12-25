@@ -206,7 +206,7 @@ XY.Battle = (function () {
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
-    s.ring = { rAdd:0, rFrom:0, rT0:0, rDur:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
+    s.ring = { rAdd:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
       edges:{ slow:null, root:null, bleed:null }, guard:null, guardUntil:0,
       next:XY.BALANCE.ring.tick, bursts:[], casts:{} };
     // 固定关卡强度（统一 D 锚点），让装备成长在回刷时仍有收益。
@@ -479,24 +479,18 @@ XY.Battle = (function () {
     return { x: x / list.length, y: y / list.length };
   }
   function ringDist(u, c) { return Math.hypot(u.x - c.x, (u.y - c.y) * ringAspect()); }
-  function ringRadius(c) {
-    const B = ringCfg();
-    let far = 0;
-    for (const h of allies()) far = Math.max(far, ringDist(h, c));
-    return Math.max(far + B.pad, Math.min(B.rmax, B.r0 + ringAddNow()));
-  }
   function ringGeom() {
     const r = s.ring;
     if (!r) return null;
     if (r.formUntil <= s.t) { r.form = null; r.formMult = 1; }
     if (r.tickUntil <= s.t) r.tickMul = 1;
-    if (r.rUntil <= s.t) { r.rAdd = 0; r.rFrom = 0; r.rT0 = 0; r.rDur = 0; }
+    if (r.rUntil <= s.t) r.rAdd = 0;
     if (r.guardUntil <= s.t) r.guard = null;
     for (const k of ['slow', 'root', 'bleed']) {
       const ed = r.edges[k];
       if (ed && ed.until <= s.t) r.edges[k] = null;
     }
-    const c = ringCenter(), rad = ringRadius(c);
+    const c = ringCenter(), rad = ringCfg().r0;
     s.ringC = c; s.ringR = rad;
     return { c, r: rad };
   }
@@ -556,20 +550,10 @@ XY.Battle = (function () {
     r.tickMul = Math.max(r.tickMul, mul);
     r.tickUntil = Math.max(r.tickUntil, s.t + dur);
   }
-  function ringAddNow() {                         // 当前生效 rAdd（smoothstep 缓入缓出）
-    const r = s.ring, B = ringCfg();
-    if (!r || r.rUntil <= s.t) return 0;
-    const dur = Number.isFinite(B.expandRate) ? Math.max(0, B.expandRate) : 0;
-    if (dur <= 0 || r.rDur <= 0) return r.rAdd;
-    const u = Math.min(1, Math.max(0, (s.t - r.rT0) / r.rDur));
-    return r.rFrom + (r.rAdd - r.rFrom) * (u * u * (3 - 2 * u));
-  }
+  // 保留附魔标记，原扩圈比例的一半转为刀圈增伤。
   function ringAddR(pct, dur) {
     const r = s.ring; if (!r) return;
-    const B = ringCfg(), from = ringAddNow();
-    const target = Math.max(r.rUntil > s.t ? r.rAdd : 0, B.r0 * pct);
-    r.rFrom = from; r.rAdd = target; r.rT0 = s.t;
-    r.rDur = Number.isFinite(B.expandRate) ? Math.max(0, B.expandRate) : 0;
+    r.rAdd = Math.max(r.rUntil > s.t ? r.rAdd : 0, ringCfg().r0 * pct);
     r.rUntil = Math.max(r.rUntil, s.t + dur);
   }
   function ringGuard(kind, dur) {
@@ -588,7 +572,8 @@ XY.Battle = (function () {
     const B = ringCfg(), r = s.ring;
     if (!r) return;
     ringGeom();
-    const m = (mul == null ? r.formMult : mul) * (burst ? B.burst : 1) * (s.t < r.tickUntil ? r.tickMul : 1);
+    const enchant = r.rUntil > s.t ? 1 + r.rAdd / B.r0 / 2 : 1;
+    const m = enchant * (mul == null ? r.formMult : mul) * (burst ? B.burst : 1) * (s.t < r.tickUntil ? r.tickMul : 1);
     const F = s.focus;
     const eSlow = r.edges.slow && r.edges.slow.until > s.t ? r.edges.slow : null;
     const eRoot = r.edges.root && r.edges.root.until > s.t ? r.edges.root : null;

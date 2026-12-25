@@ -25,8 +25,8 @@ XY.BALANCE = {
     critDmgOver: 0.4, critDmgCap: 110, spdCap: 100,
     magicMix: 0.32, healShare: 0.35, healScale: 200
   },
-  /* 护法圈：硬墙、无耐久；圆心=存活英雄质心，半径单位=屏宽百分比；k 为圈伤标定系数；expandRate 为扩圈缓入秒数（0/非有限=瞬时）（不热更） */
-  ring: { r0: 18, rmax: 27, aspect: 1.78, pad: 4, tick: .5, k: .77, solo: 1.5, expandRate: .25, focus: 1.3, burst: 3, scroll: 0.8,
+  /* 护法圈：硬墙、无耐久；圆心=存活英雄质心，半径单位=屏宽百分比；k 为圈伤标定系数；r0 固定，不随施法改变 */
+  ring: { r0: 18, rmax: 27, aspect: 1.78, pad: 4, tick: .5, k: .77, solo: 1.5, focus: 1.3, burst: 3, scroll: 0.8,
     prio: { spike: 1, venom: 2, sand: 3, water: 4, fire: 5, thunder: 6, light: 7 } },
   level: { perLevel: 0.004, breakStep: 0.08, breakEvery: 25 },
   econ: { clearBase: 200, clearLv: 100, failBack: 0.5 },
@@ -88,12 +88,12 @@ XY.HEROES = {
     id: 'tang', name: '唐僧', short: '唐', elem: '水', role: '辅助 · 治疗护盾',
     hp: 1500, atk: 80, def: 70, mdef: 80, interval: 1.35, coef: 0.8, magic: true,
     unlockAt: 1,
-    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal', brief: '回血18%·圈+30%',
-      desc: '回血：全队回复 18% 生命（每场 6 次），护法圈半径 +30% 持续 6 秒' },
+    skill: { id: 'ganlu', name: '甘露', short: '露', cd: 14, uses: 6, kind: 'heal', brief: '回血18%·圈伤+15%',
+      desc: '回血：全队回复 18% 生命（每场 6 次），刀圈伤害 +15% 持续 6 秒' },
     third: { id: 'hushen', name: '护身', short: '盾', cd: 20, uses: 3, kind: 'barrier', brief: '盾12%生命·4s',
       desc: '加盾：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒（每场 3 次），圈上浮起护身装置 4 秒' },
     ult: { id: 'pudu', name: '普度', cd: 22, kind: 'pudu', brief: '回血18%+盾·4s',
-      desc: '冷却 22 秒：全队回复 18% 生命并获得护盾，持续 4 秒；护法圈半径 +20% 持续 4 秒；单人出战化为佛光圈 ×2.5 持续 5 秒（佛光普照）' },
+      desc: '冷却 22 秒：全队回复 18% 生命并获得护盾，持续 4 秒；刀圈伤害 +10% 持续 4 秒；单人出战化为佛光圈 ×2.5 持续 5 秒（佛光普照）' },
     line: '开局只有你一个人。佛光微弱，但够撑到五行山。'
   },
   wukong: {
