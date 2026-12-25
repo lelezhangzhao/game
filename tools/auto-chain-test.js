@@ -19,7 +19,7 @@ const stats = () => ({ switches:0, matched:0, forms:{
   龟甲:{time:0,damage:0,kills:0,saved:0}, 锥形:{time:0,damage:0,kills:0,saved:0}
 }});
 
-for (const file of ['data','state','glyphs','ui']) {
+for (const file of ['data','state','glyphs','battle','ui']) {
   const name = path.join(__dirname, '../demo/js', file+'.js');
   vm.runInThisContext(fs.readFileSync(name, 'utf8'), {filename:name});
 }
@@ -29,7 +29,14 @@ XY.State.load();
 let state = XY.State.get();
 XY.portrait = () => 'assets/portraits/test.webp';
 let starts = [], stops = 0;
+assert.equal(XY.Battle.stagePower(XY.STAGES[0], '锋矢').ratio, 1);
+for (const stage of XY.STAGES) {
+  const result = XY.Battle.stagePower(stage, '锋矢');
+  assert.ok(Number.isFinite(result.ratio) && result.ratio > 0);
+  assert.equal(result.recommended.heroes.length, Math.min(4, Math.max(1, stage.id - 2)));
+}
 XY.Battle = {
+  stagePower: XY.Battle.stagePower,
   start(...args) { starts.push(args); },
   stop() { stops++; },
   isBattling: () => false,
