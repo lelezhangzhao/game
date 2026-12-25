@@ -501,6 +501,12 @@ function testParams() {
   press({ do: 'select', id: 'wukong' });
   press({ do: 'skill', id: '0' });                                   // 筋斗云 → spike 1.8 / 6s
   assert.equal(battle.ring.form, 'spike', '筋斗云应置 spike');
+  const pulse = battle.ring.castPulse;
+  assert.equal(pulse.hero, 'wukong');
+  assert.ok(battle.lead.cd[0] > 0);
+  press({ do: 'select', id: 'wukong' });
+  press({ do: 'skill', id: '0' });
+  assert.equal(battle.ring.castPulse, pulse, '冷却中连点不得重新触发抖动');
   assert.equal(battle.ring.formMult, 1.8, 'spike 倍率应为 1.8');
   withSolo(() => {
     press({ do: 'select', id: 'tang' });

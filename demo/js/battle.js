@@ -730,7 +730,7 @@ XY.Battle = (function () {
     }
     // 每个技能只保留最近一次施法；轰击由实际伤害脉冲驱动画面。
     if (skill.kind !== 'bombard') s.ring.casts[skill.id] = {at:s.t};
-    s.ring.castAt=s.t;
+    if (h === s.lead) s.ring.castPulse = {hero:h.id, at:s.t};
     h.castUntil=s.t+.6;
     h.castSlot=i;
     h.attackUntil=s.t+.26;

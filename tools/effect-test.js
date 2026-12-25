@@ -131,12 +131,13 @@ assert.equal(XY.Field3D.info(), null, '无 THREE 时 info 应为空');
 const blits = XY.testBlits = [];
 vm.runInThisContext(fieldSrc.replace('if (!g) return;', '$& XY.testBlits.push(key);')
   .replace('let runnerView=null;', 'XY.testCast = castLayer; XY.testShake = castShake; let runnerView=null;'), { filename: 'demo/js/field.js' });
-const caster = {ring:{}, team:[{attackUntil:3, hitUntil:3}]};
+const caster = {ring:{}, lead:{id:'tang', attackUntil:3, hitUntil:3, cd:[5]}};
 assert.equal(XY.testShake(caster,1),0);
-caster.ring.castAt=1;
-assert.ok(XY.testShake(caster,1.04)>0 && XY.testShake(caster,1.12)<0);
-assert.equal(XY.testShake(caster,1.17),0);
-assert.equal(XY.testShake(caster,2),0);
+caster.ring.castPulse={hero:'tang',at:1};
+assert.ok(XY.testShake(caster,1.05)>0);
+for (let frame=6;frame<=300;frame++) assert.equal(XY.testShake(caster,1+frame/60),0);
+caster.lead={id:'sha'};
+assert.equal(XY.testShake(caster,1.05),0);
 function drawSolo(label) {
   blits.length = 0;
   counter.draw = 0;

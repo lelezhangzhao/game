@@ -713,8 +713,10 @@ XY.Field = (function () {
     c.restore();
   }
   function castShake(s,t) {
-    const age=t-s.ring?.castAt;
-    return !bladeReduced && age>=0 && age<.16 ? Math.sin(TAU*age/.16)*.03 : 0;
+    const pulse=s.ring?.castPulse;
+    if (bladeReduced || !pulse || pulse.hero!==s.lead?.id) return 0;
+    const age=t-pulse.at;
+    return age>=0 && age<.1 ? Math.sin(Math.PI*age/.1)*.03 : 0;
   }
   let runnerView=null;
   function heroBladeCount(lead) {
