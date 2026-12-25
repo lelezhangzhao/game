@@ -64,6 +64,11 @@ for (const [key, ic] of [['sign', 'sign'], ['offline', 'offline'], ['goDungeon',
 }
 assert.equal((screen.innerHTML.match(/class="npc[ "]/g) || []).length, 6, '客栈应有 6 张 NPC 竖牌');
 
+click('goMarket');
+assert.match(ungx(screen.innerHTML), /三界仙市/);
+for (const key of ['buy-silver5', 'buy-charm5', 'redeem-']) assert.ok(screen.innerHTML.includes('data-do="' + key));
+click('tab:inn');
+
 // 签到。
 click('sign');
 assert.match(screen.innerHTML, /签到/);

@@ -96,7 +96,6 @@ XY.MetaUI = (function () {
     const m = s.meta;
     const dotSign = sign.can || act.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can;
     const npcs = [
-      { key: 'goMarket', glyph: '市', icon: 'exchange', title: '三界仙市', sub: '强化 · 兑换 · 外观', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha') },
       { key: 'sign', glyph: '签', icon: 'sign', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
       { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
       { key: 'goDungeon', glyph: '书', icon: 'dungeon', title: '说书人', sub: '十二档 · 每十级一档', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
@@ -108,7 +107,8 @@ XY.MetaUI = (function () {
       ? `<button class="npc" data-do="${n.key}">${icoTag(n.icon, n.glyph)}<span><b>${XY.Glyph.render(n.title)}</b><small>${XY.Glyph.render(n.sub)}</small></span>${n.dot ? '<em></em>' : ''}</button>`
       : `<button class="npc locked" disabled>${icoTag(n.icon, n.glyph)}<span><b>${XY.Glyph.render(n.title)}</b><small>${XY.Glyph.render(`通关第${n.need}难解锁`)}</small></span></button>`
     ).join('');
-    const body = strip(s) + `<div class="npc-grid">${grid}</div>`;
+    const open = XY.Meta.unlocked(s, 'gacha');
+    const body = strip(s) + `<button class="has-ico" data-do="goMarket" ${open ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render(open ? '三界仙市 · 强化与兑换' : `三界仙市 · 通关第${XY.Meta.FEATURES.gacha}难解锁`)}</span></button><div class="npc-grid">${grid}</div>`;
     metaPage('客栈', body, {
       sign: signPage,
       offline: offlinePage,
@@ -477,6 +477,7 @@ XY.MetaUI = (function () {
   function shopRows(s, actions, refresh) {
     const offers = XY.Gacha.offers(s);
     function row(key, name, detail, label, enabled, buy) {
+      if (!buy) return `<div class="shop-row"><span><b>${XY.Glyph.render(name)}</b><small>${XY.Glyph.render(detail)}</small></span><small class="owned-tag">${XY.Glyph.render(label)}</small></div>`;
       actions[key] = () => {
         const r = buy();
         if (!r.ok) return toast(r.msg);
@@ -495,7 +496,7 @@ XY.MetaUI = (function () {
     const fashionShop = XY.Fashion.collectibles().map(it => {
       const owned = XY.Fashion.isOwned(s, it.id), cost = it.essence || 300;
       return row('redeem-' + it.id, it.name, `${it.rarity}品 · ${XY.Fashion.HERO_NAMES[it.hero] || it.hero} · 风华 ${it.glamour}`,
-        owned ? '已拥有' : `灵蕴 ${cost}`, !owned && s.meta.essence >= cost, () => XY.Gacha.redeem(s, it.id));
+        owned ? '已拥有' : `灵蕴 ${cost}`, s.meta.essence >= cost, owned ? null : () => XY.Gacha.redeem(s, it.id));
     }).join('');
     return { fashionShop, meritShop: goods('merit', '功德'), silverShop: goods('silver', '银两') };
   }
@@ -504,7 +505,7 @@ XY.MetaUI = (function () {
     const s = state(), actions = {};
     if (!XY.Meta.unlocked(s, 'gacha')) return inn();
     const { silverShop, meritShop, fashionShop } = shopRows(s, actions, market);
-    const body = `<div class="meta-strip"><span>银两 <b>${s.silver}</b></span><span>功德 <b>${s.meta.merit}</b></span><span>灵蕴 <b>${s.meta.essence}</b></span></div>
+    const body = `<div class="meta-strip"><span>${XY.Glyph.render('银两')} <b>${s.silver}</b></span><span>${XY.Glyph.render('功德')} <b>${s.meta.merit}</b></span><span>${XY.Glyph.render('灵蕴')} <b>${s.meta.essence}</b></span></div>
       <section class="card"><h3>${XY.Glyph.render('兜率宫 · 强化符')}</h3><p data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</p>${silverShop}</section>
       <section class="card"><h3>${XY.Glyph.render('灵山宝阁 · 功德兑换')}</h3>${meritShop}</section>
       <details class="fold"><summary>${XY.Glyph.render('天衣阁 · 灵蕴兑换永久外观')}</summary>${fashionShop}</details>`;

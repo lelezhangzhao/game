@@ -134,8 +134,8 @@ for (const fn of CALLER_NAMES) {
   const parent = META_CALLERS[fn].find(b => b && CALLER_NAMES.indexOf(b) >= 0 && b !== fn);
   if (parent) { SUBS.push(fn); BACK_OF[fn] = parent; }
 }
-// 回归守卫：自动反查须命中已知九段（新增段自动纳入，删段须复核）
-const EXPECTED_SUBS = ['signPage', 'activityPage', 'offlinePage', 'dungeonWin', 'dungeonFail', 'gacha', 'wardrobe', 'codex', 'equipCodex'];
+// 回归守卫：自动反查须命中已知十段（新增段自动纳入，删段须复核）
+const EXPECTED_SUBS = ['signPage', 'activityPage', 'offlinePage', 'dungeonWin', 'dungeonFail', 'gacha', 'market', 'wardrobe', 'codex', 'equipCodex'];
 
 // ============================================================================
 test('AC-6 metaPage 每个调用点 opts 必含主 tab 或白名单 back', () => {
@@ -179,7 +179,7 @@ function fnBody(name) {
 }
 
 test('AC-6 段函数体禁裸引用其它段（无括号亦计，含箭头体；仅父→子 back 边合法）', () => {
-  A(() => assert.deepEqual([...SUBS].sort(), [...EXPECTED_SUBS].sort(), '自动反查 SUBS 应命中已知九段，实测 ' + JSON.stringify([...SUBS].sort())));
+  A(() => assert.deepEqual([...SUBS].sort(), [...EXPECTED_SUBS].sort(), '自动反查 SUBS 应命中已知十段，实测 ' + JSON.stringify([...SUBS].sort())));
   A(() => assert.ok(SUBS.indexOf('equipCodex') >= 0, 'equipCodex 应被自动识别为段'));
   for (const self of SUBS) {
     const raw = fnBody(self);
