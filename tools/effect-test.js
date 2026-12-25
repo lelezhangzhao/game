@@ -130,7 +130,13 @@ assert.equal(XY.Field3D.info(), null, '无 THREE 时 info 应为空');
 // 仅在 Canvas blit 通过透明度、尺寸与上下文检查后记录帧，保留重复绘制。
 const blits = XY.testBlits = [];
 vm.runInThisContext(fieldSrc.replace('if (!g) return;', '$& XY.testBlits.push(key);')
-  .replace('let runnerView=null;', 'XY.testCast = castLayer; let runnerView=null;'), { filename: 'demo/js/field.js' });
+  .replace('let runnerView=null;', 'XY.testCast = castLayer; XY.testShake = castShake; let runnerView=null;'), { filename: 'demo/js/field.js' });
+const caster = {ring:{}, team:[{attackUntil:3, hitUntil:3}]};
+assert.equal(XY.testShake(caster,1),0);
+caster.ring.castAt=1;
+assert.ok(XY.testShake(caster,1.04)>0 && XY.testShake(caster,1.12)<0);
+assert.equal(XY.testShake(caster,1.17),0);
+assert.equal(XY.testShake(caster,2),0);
 function drawSolo(label) {
   blits.length = 0;
   counter.draw = 0;

@@ -288,7 +288,7 @@ function testHardWall() {
   const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + XY.foeR('normal');
   const angles = [30, 90, 150, 210, 270, 330].map(a => a * Math.PI / 180);
   const D = 42;
-  const foes = angles.map((a, i) => mkFoe(c.x + Math.cos(a) * D, c.y + Math.sin(a) * D / aspect, i === 0 ? 10 : 1e9));
+  const foes = angles.map((a, i) => mkFoe(c.x + Math.cos(a) * D, c.y + Math.sin(a) * D / aspect, i === 0 ? 100 : 1e9));
   const outside = mkFoe(88, 14, 1e9, { root: 1e9 });
   battle.foes = [...foes, outside];
   const outHp0 = outside.hp;
@@ -297,7 +297,9 @@ function testHardWall() {
   let prevNext = battle.ring.next, ticks = 0, killed = false;
   const tickTimes = [];
   const exp0 = totalExp();
-  for (let f = 1; f <= 160; f++) {
+  for (let f = 1; f <= 240; f++) {
+    // 圈外定身会被驱散，长时观察时将对照怪放回远处。
+    outside.x=88; outside.y=14;
     for (let i = 0; i < foes.length; i++) prev[i] = { x: foes[i].x, y: foes[i].y, hp: foes[i].hp };
     step(1);
     const inf = XY.Field.info();
@@ -326,13 +328,14 @@ function testHardWall() {
     assert.equal(outside.hp, outHp0, `第 ${f} 帧圈外固定怪不应掉血`);
     if (foes[0].hp <= 0 && !killed) {
       killed = true;
+      assert.ok(Math.abs(battle.t-foes[0].firstHit-5)<.1, '连续贴圈的小怪应扛住约五秒伤害');
       assert.equal(battle.kills, 1, '击杀应计入 s.kills');
       assert.equal(battle.stats.forms[battle.form].kills, 1, '击杀应计入 tally().kills');
-      assert.equal(battle.expGained, 1, '击杀应计入 expGained');
-      assert.equal(totalExp() - exp0, 1, '击杀经验应即时入账');
+      assert.equal(battle.expGained, 2, '减半出怪后基础击杀经验应翻倍');
+      assert.equal(totalExp() - exp0, 2, '击杀经验应即时入账');
       assert.ok(!battle.foes.includes(foes[0]), '死亡怪应从 s.foes 移除');
     }
-    if (ticks >= 5) break;
+    if (ticks >= 5 && killed) break;
   }
   assert.ok(ticks >= 5, `应至少经历 5 次圈伤节拍（实际 ${ticks}）`);
   assert.ok(killed, '低血怪应被圈伤击杀');

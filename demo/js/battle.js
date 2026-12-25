@@ -213,7 +213,8 @@ XY.Battle = (function () {
     const scale = XY.BALANCE.enemyScale, enemy = XY.BALANCE.enemy;
     const o = s.opts || {};
     const anchor = o.dps != null ? o.dps : XY.enemyAnchor(id);
-    s.mobHp = Math.max(1,anchor*[0,46,58,50][wave]*scale.hp/counts(stage, 4)[wave-1]);
+    s.mobHp = Math.max(1,anchor*[0,46,58,50][wave]*scale.hp/XY.waveBudget(stage, 4)[wave-1]);
+    s.bonusKills = XY.waveBudget(stage, s.team.length)[wave-1] - s.count;
     s.bossHp = anchor*(o.bossHpFactor != null ? o.bossHpFactor : (stage.trial || stage.trait ? enemy.bossPeak : enemy.bossNorm))*scale.hp;
     s.damage = (o.damage != null ? o.damage : XY.enemyDamage(id))*scale.atk;
     if (s.env) {
@@ -255,8 +256,9 @@ XY.Battle = (function () {
   const isVanguard = kind => s.wave === 1 && kind === 'normal';
   function makeFoe(kind,x,y,hp,extra) {
     const cfg = XY.BATTLE_FOES[kind];
-    const max = Math.max(1,Math.round(hp*cfg.hp*(isVanguard(kind) ? 1.2 : 1)));
-    return { kind, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
+    const mob = kind !== 'elite' && kind !== 'boss' && kind !== 'scroll';
+    const max = Math.max(1,Math.round(hp*cfg.hp*(isVanguard(kind) ? 1.2 : 1)*(mob ? 6 : 1)));
+    return { kind, mob, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
       touchSfx:false, touchSfxAt:-9,
       next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), target:null, hitAt:-9, seq:++s.seq, ...extra };
   }
@@ -389,7 +391,14 @@ XY.Battle = (function () {
   }
   function damageFoe(e,damage) {
     if (!alive(e) || e.fake) return 0;
-    const amount = Math.min(e.hp,Math.max(1,Math.round(damage)));
+    // 同一小怪的刀阵、技能、反伤共享耐久；首击可削一格，接战五秒后可打空。
+    let floor = 0;
+    if (e.mob) {
+      e.firstHit ??= s.t;
+      floor = Math.max(0, Math.ceil(e.max*(1-(s.t-e.firstHit+1e-6)/5)*.9));
+    }
+    const amount = Math.min(e.hp-floor,Math.max(1,Math.round(damage)));
+    if (amount <= 0) return 0;
     e.hp -= amount;
     markHit(e);
     const row = tally();
@@ -398,7 +407,8 @@ XY.Battle = (function () {
       if (e.kind !== 'scroll') row.kills++;
       if (e.base) s.kills++;
       if (s.focus === e) s.focus = null;
-      const gain = XY.LEVEL.killExp ? XY.LEVEL.killExp(s.stage, e) : 0;
+      const bonus = e.base && Math.floor(s.kills*s.bonusKills/s.count) > Math.floor((s.kills-1)*s.bonusKills/s.count);
+      const gain = XY.LEVEL.killExp ? XY.LEVEL.killExp(s.stage, e) + Number(bonus || 0) : 0;
       if (gain > 0 && XY.State && XY.State.addExp) {
         const up = XY.State.addExp(gain);
         s.expGained = (s.expGained || 0) + up.gained;
@@ -735,6 +745,7 @@ XY.Battle = (function () {
     }
     // 每个技能只保留最近一次施法；轰击由实际伤害脉冲驱动画面。
     if (skill.kind !== 'bombard') s.ring.casts[skill.id] = {at:s.t};
+    s.ring.castAt=s.t;
     h.castUntil=s.t+.6;
     h.castSlot=i;
     h.attackUntil=s.t+.26;
@@ -999,11 +1010,12 @@ XY.Battle = (function () {
       const goal=flank?{x:Math.max(worldMin+3,s.offsetX+26),y:clamp(s.offsetY+(e.y<s.offsetY+50?22:80),worldMin+3,worldMax-3)}:unit;
       const d=distance(e,goal);
       if(e.kind!=='scroll' && !touch && !(e.root>0) && d>.01){
-        const k=Math.min(1,dt*cfg.speed*(e.slow>0?.45:1)/Math.max(.01,d));
+        const approach=e.mob && s.id>4 ? 1.4 : 1;
+        const k=Math.min(1,dt*cfg.speed*approach*(e.slow>0?.45:1)/Math.max(.01,d));
         e.x+=(goal.x-e.x)*k;e.y+=(goal.y-e.y)*k;
       }else if(touch && e.kind!=='boss' && e.kind!=='scroll' && s.t>=e.next){
         e.next=s.t+1.6; e.attackUntil=s.t+.3;
-        const coef = s.id<=3 ? .30 : e.kind==='normal' ? .10 : .07;
+        const coef = s.id<=3 ? .10 : e.kind==='normal' ? .032 : e.mob ? .022 : .07;
         const hit = s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1);
         // 首卷小怪对高血量主角猛攻，随着血量下降收回加伤，避免围攻秒杀。
         const press = s.id<=9 && s.wave<3 && unit.id==='tang';

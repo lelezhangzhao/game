@@ -330,8 +330,8 @@ XY.ENHANCE = {
 };
 
 /* 战斗三段的基础怪数，不含妖王、召唤物和幻影。
- * 单人 / 双人出战按人数缩怪（每波约 26~38 / 50 只），三人及以上维持原妖潮密度。 */
-XY.battleCounts = function (stage, teamSize) {
+ * 原始规模用于血量锚点和经验预算，前四关减量 25%，后续密集妖潮减半。 */
+XY.waveBudget = function (stage, teamSize) {
   if (Array.isArray(stage.counts)) return stage.counts;
   if (teamSize == null) {
     var st = XY.State && XY.State.get ? XY.State.get() : null;
@@ -346,6 +346,11 @@ XY.battleCounts = function (stage, teamSize) {
   var ratio = teamSize <= 1 ? 0.24 : 0.36;
   var floor = teamSize <= 1 ? 24 : 36;
   return base.map(function (n) { return Math.max(floor, Math.round(n * ratio)); });
+};
+
+XY.battleCounts = function (stage, teamSize) {
+  const budget = XY.waveBudget(stage, teamSize);
+  return stage.counts || stage.environment ? budget : budget.map(n => Math.round(n * (stage.id <= 4 ? .75 : .5)));
 };
 
 XY.BATTLE_FOES = {

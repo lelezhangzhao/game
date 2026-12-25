@@ -75,14 +75,14 @@ const totalExp = () => {
   for (let l = 1; l < i.level; l++) sum += XY.LEVEL.need(l);
   return sum + i.exp;
 };
-// 人数缩放：单人前 3 难、双人第 4 难缩怪，显式 counts 与三人及以上不变。
-assert.deepEqual(XY.battleCounts(XY.STAGES[0], 1), [26,26,30]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[1], 1), [28,28,34]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[2], 1), [30,34,38]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[3], 2), [50,50,50]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[4], 3), [100,150,150]);
+// 人数缩放：前四关减量 25%，后续减半，显式 counts 不变。
+assert.deepEqual(XY.battleCounts(XY.STAGES[0], 1), [20,20,23]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[1], 1), [21,21,26]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[2], 1), [23,26,29]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[3], 2), [38,38,38]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[4], 3), [50,75,75]);
 assert.deepEqual(XY.battleCounts({id:1, counts:[14,14,10]}, 1), [14,14,10]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [26,26,30]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [20,20,23]);
 const volTimes = {};
 const volMinHp = {};
 const minRatioByStage = {};
@@ -90,11 +90,11 @@ let totalDeaths = 0;
 for (const stage of XY.STAGES) {
   const teamSize = state.heroes.length;
   const counts = XY.Battle.counts(stage, teamSize);
-  if (stage.id===7) assert.deepEqual(counts,[100,150,80]);
+  if (stage.id===7) assert.deepEqual(counts,[50,75,40]);
   const total = counts.reduce((a,b)=>a+b,0);
-  if (stage.id<=3) assert.ok(teamSize===1 && total>=70 && total<=110, `第 ${stage.id} 难单人怪数应缩减`);
-  else if (stage.id===4) assert.ok(teamSize===2 && total>=120 && total<=180, '第 4 难双人怪数应适度缩减');
-  else if (!stage.environment) assert.ok(total>=300 && total<=500);
+  if (stage.id<=3) assert.ok(teamSize===1 && total>=60 && total<=80, `第 ${stage.id} 难单人怪数应缩减`);
+  else if (stage.id===4) assert.ok(teamSize===2 && total===114, '第 4 难双人怪数应适度缩减');
+  else if (!stage.environment) assert.ok(total>=150 && total<=225);
   // 成长曲线：贴合方案 B 正常养成（主线首通至 Lv88、强化约 30 级），专属槽与公共首饰统一设置强化等级。
   const lv = Math.max(0, Math.round(0.365 * (stage.id - 1) + 5 * Math.sin(Math.PI * (stage.id - 1) / 80)));
   for (const hid of XY.HERO_ORDER) {

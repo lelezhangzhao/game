@@ -712,6 +712,10 @@ XY.Field = (function () {
     }
     c.restore();
   }
+  function castShake(s,t) {
+    const age=t-s.ring?.castAt;
+    return !bladeReduced && age>=0 && age<.16 ? Math.sin(TAU*age/.16)*.03 : 0;
+  }
   let runnerView=null;
   function drawRunner(s,t) {
     const c=overCtx(), r=s.ring, radius=s.ringR*width/100;
@@ -728,10 +732,10 @@ XY.Field = (function () {
     c.drawImage(wheel,spiked?768:0,0,768,768,-half,-half,half*2,half*2);
     c.restore();
     castLayer(c,s,t,radius,angle);
-    const size=Math.min(width*.18,radius,112);
+    const size=Math.min(width*.18,XY.BALANCE.ring.r0*width/100,112);
     c.fillStyle='rgba(28,16,30,.35)';
     c.beginPath(); c.ellipse(0,size*.39,size*.19,size*.045,0,0,TAU); c.fill();
-    c.drawImage(runner,frame*160,s.runDir*160,160,160,-size/2,-size/2,size,size);
+    c.drawImage(runner,frame*160,s.runDir*160,160,160,size*(castShake(s,t)-.5),-size/2,size,size);
     c.restore();
     runnerView={dir:s.runDir,frame,spiked};
     bladeHeroInfo=idleHeroes();
@@ -1803,10 +1807,10 @@ XY.Field = (function () {
       const modelScale=u.kind==='scroll'?1:.5;
       const d0=size*factor*(ally?modelScale:1);
       const d=(!ally && u.kind!=='scroll')?Math.min(d0,FOE_D_K*rpx):d0;
-      const dir=ally?(s.facing||1):-1, wave=Math.sin(t*(ally&&s.walking?8:4)+seq*2.43);
-      const hit=clamp((u.hitUntil-t)/.18)||0, attack=clamp((u.attackUntil-t)/.24)||0;
+      const dir=ally?(s.facing||1):-1, wave=ally?0:Math.sin(t*4+seq*2.43);
+      const hit=ally?0:clamp((u.hitUntil-t)/.18)||0, attack=ally?0:clamp((u.attackUntil-t)/.24)||0;
       const lift=rawKind==='flying'?.16+.05*wave:.018*wave;
-      const swing=d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08);
+      const swing=ally?d*castShake(s,t):d*dir*(.15*Math.sin(attack*Math.PI)-hit*.08);
       units.push({u,ally,seq,rawKind,figurine,modelScale,kind:dyes[rawKind]?rawKind:'normal',x:gx,y:gy,foot:gy+d*.34,d,dir,wave,hit,attack,lift,gx,gy,rpx,lw,wx:swing,px:gx+swing,py:gy-d*lift,
         cx:gx+swing,cy:gy-d*lift});
     }
