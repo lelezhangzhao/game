@@ -1,8 +1,12 @@
 """与 server/ 路由契约一致的内存 Mock API（/xiyou/api/v1/**）。"""
+import copy
 import json
+
 import re
 import threading
 from urllib.parse import parse_qs, urlparse
+
+from .fixtures import DAY, WEEK
 
 PREFIX = "/xiyou/api/v1"
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,32}$")
@@ -22,6 +26,8 @@ class MockAPI:
         self.users = {}
         self.next_uid = 1
         self.saves = {}
+        self.wallet = None
+        self.wallet_error = None
         self.boards = {}
         self.notices = [
             {"id": 1, "title": "西行公告", "body": "一路向西，携手同行。", "published_at": "2026-01-10T00:00:00Z"}
@@ -115,6 +121,49 @@ class MockAPI:
             return None, (401, {'detail': '未登录或登录已过期'})
         return user, None
 
+    def _trade(self, username, body):
+        prices = {'peach': 50, 'revive': 200, 'attack': 150, 'guard': 150, 'xp': 300,
+                  'silver': 300, 'ticket': 300, 'silver5': 150, 'silver10': 300}
+        item, action = body.get('id'), body.get('action')
+        w = copy.deepcopy(self.wallet)
+        count = w['items'].get(item, 0)
+        save = None
+        if body.get('version') != w['version']:
+            return 409, {'detail': '版本冲突'}
+        if action == 'buy' and item in prices and prices[item] <= w['balance']:
+            w['balance'] -= prices[item]
+            used = w['used'].get(item, 0)
+            if item in ('ticket', 'silver5', 'silver10'):
+                rec = self.save_of(username)
+                if body.get('revision') != rec['revision']:
+                    return 409, {'detail': '进度冲突'}
+                state = json.loads(rec['payload'])
+                ticket = item == 'ticket'
+                period, key = ('meritWeek', WEEK) if ticket else ('marketDay', DAY)
+                g = state['meta']['gacha']
+                if g.get(period, {}).get('id') != key:
+                    g[period] = {'id': key}
+                used = max(used, g[period].get(item, 0))
+                g[period][item] = used + 1
+                if ticket:
+                    state['meta']['tickets'] += 1
+                else:
+                    state['charms'][item[6:]] += 1
+                self.set_save(username, revision=rec['revision'] + 1, payload=json.dumps(state))
+                save = self.save_of(username)
+            else:
+                w['items'][item] = count + 1
+            w['used'][item] = used + 1
+        elif action == 'use' and count:
+            w['items'][item] -= 1
+            if item in ('xp', 'silver'):
+                w['until'][item] = w['now'] + 1800000
+        else:
+            return 400, {'detail': '交易无效'}
+        w['version'] += 1
+        self.wallet = w
+        return 200, dict(w, save=save)
+
     def _route(self, method, sub, query, body, user):
         body = body if isinstance(body, dict) else {}
 
@@ -144,6 +193,15 @@ class MockAPI:
             if not found or found['refresh_token'] != token:
                 return 401, {'detail': '账号不可用'}
             return 200, self._pair(found)
+
+        if sub == '/save/ingots' and method in ('GET', 'POST'):
+            if not user or user['username'] != 'lelezhangzhao' or not self.wallet:
+                return 403, {'detail': '无元宝权限'}
+            if self.wallet_error:
+                return 503, {'detail': self.wallet_error}
+            if method == 'GET':
+                return 200, copy.deepcopy(self.wallet)
+            return self._trade(user['username'], body)
 
         if sub == '/save' and method == 'GET':
             user, err = self._require_auth(user)

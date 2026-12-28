@@ -92,7 +92,7 @@ XY.Battle = (function () {
   }
   function bindStick(ground) {
     ground.onpointerdown = e => {
-      if (e.button !== 0 || s.stick || s.paused || s.delay || s.over) return;
+      if (e.button !== 0 || s.stick || s.paused || s.delay || s.over || s.usingItem) return;
       s.dragged = false;
       s.stick = { id:e.pointerId, x:e.clientX, y:e.clientY, vx:0, vy:0 };
       ground.setPointerCapture(e.pointerId);
@@ -142,7 +142,8 @@ XY.Battle = (function () {
     }
     sound(win ? 'kill' : 'death');
     XY.Music?.battleEnd(win);
-    XY.UI.end(win, s.earned, s.stats);
+    const silver = win && !s.dungeon && XY.Cloud?.boost?.('silver') ? s.earned * 2 : s.earned;
+    XY.UI.end(win, silver, s.stats);
   }
   function pause() {
     if (!s || s.over) return;
@@ -162,7 +163,9 @@ XY.Battle = (function () {
       const hp = cp.revived ? Math.round(stats.hp*.5) : Math.min(stats.hp, saved?.hp ?? stats.hp);
       return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), uses:normalizeUses(saved?.uses, skills), next:.3+i*.19, lock:0 };
     });
-    s = { stage, id:stage.id, env:stage.id === 81, team, wave:cp.wave || 1, earned:cp.earned || 0,
+    const savedItems = (XY.Cloud?.eligible?.() ?? !!XY.Cloud?.ingots?.()) ? cp.items : null;
+    const items = { attack:savedItems?.attack === true, guard:savedItems?.guard === true, revive:savedItems?.revive === true };
+    s = { stage, id:stage.id, env:stage.id === 81, items, team, wave:cp.wave || 1, earned:cp.earned || 0,
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
       auto:auto !== false, speed:[1,2,3].includes(XY.Settings?.get?.().speed) ? XY.Settings.get().speed : 1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
       opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0, expGained:0 };
@@ -199,7 +202,7 @@ XY.Battle = (function () {
       if (!Array.isArray(h.cd) || h.cd.length !== 3) h.cd = normalizeCd(h.cd);
       if (!h.uses || typeof h.uses !== 'object') h.uses = {};
     });
-    XY.UI.checkpoint({ stageId:id, wave, team:Object.fromEntries(s.team.map(h => [h.id,{
+    XY.UI.checkpoint({ stageId:id, wave, items:{...s.items}, team:Object.fromEntries(s.team.map(h => [h.id,{
       hp:h.hp, cd:h.cd.slice(), uses:Object.assign({}, h.uses)
     }])), earned:s.earned, formation:s.form, stats:copyStats(s.stats) });
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
@@ -360,6 +363,7 @@ XY.Battle = (function () {
       dealt *= .55;
       if (h.id==='sha' && s.t - h.guardFxAt >= .18) h.guardFxAt = s.t;
     }
+    if (s.items?.guard) dealt *= .7;
     if (h.barrierUntil>s.t && h.barrier>0) {
       const absorbed = Math.min(h.barrier,dealt*(heavy ? .6 : 1));
       h.barrier -= absorbed;
@@ -411,7 +415,7 @@ XY.Battle = (function () {
       const bonus = e.base && Math.floor(s.kills*s.bonusKills/s.count) > Math.floor((s.kills-1)*s.bonusKills/s.count);
       const gain = XY.LEVEL.killExp ? XY.LEVEL.killExp(s.stage, e) + Number(bonus || 0) : 0;
       if (gain > 0 && XY.State && XY.State.addExp) {
-        const up = XY.State.addExp(gain);
+        const up = XY.State.addExp(gain * (XY.Cloud?.boost?.('xp') ? 2 : 1));
         s.expGained = (s.expGained || 0) + up.gained;
       }
     }
@@ -435,6 +439,7 @@ XY.Battle = (function () {
     if (s.form === '锥形' && h.id === 'wukong' && e === s.focus) damage *= 1.5;
     damage *= (magic ? defense.magicTaken : defense.physical) || 1;
     if (s.boost>0) damage *= 1.3;
+    if (s.items?.attack) damage *= 1.3;
     if (s.shield>0) damage *= h.id === 'bajie' && area ? .24 : .12;
     if (s.copies) damage *= .25;
     if (e.kind === 'scroll' && e === s.focus) damage *= 1.5;
@@ -910,7 +915,7 @@ XY.Battle = (function () {
     for (const h of allies()) {
       if (h.dotUntil > s.t && h.hp > 0) {
         const a2 = 150 + 10*s.stage.lv;
-        h.dotAcc = (h.dotAcc||0) + h.dotDps*dt*a2/(a2 + h.stats.def);
+        h.dotAcc = (h.dotAcc||0) + h.dotDps*dt*a2/(a2 + h.stats.def)*(s.items?.guard ? .7 : 1);
         const tick = Math.floor(h.dotAcc);
         h.dotAcc -= tick;
         if (tick > 0) {
@@ -940,7 +945,7 @@ XY.Battle = (function () {
     if (!allies().length) finish(false);
   }
   function frame(now) {
-    if (!s || s.paused || s.over) return;
+    if (!s || s.paused || s.over || s.usingItem) return;
     let dt = Math.min(.3,(now-last)/1000)*s.speed;
     if (dt>=1/30) {
       last = now;
@@ -1082,6 +1087,71 @@ XY.Battle = (function () {
       sound('ringDing', m.v, { pitch });
     }
   }
+  const itemLabels = { peach:'回血', revive:'复活', attack:'强攻', guard:'减伤' };
+  function canUseItem(id, wallet) {
+    if (!Object.hasOwn(itemLabels,id) || !(wallet?.items?.[id] > 0) || s.items[id] || s.delay || s.usingItem) return false;
+    if (id === 'peach') return s.team.some(h => alive(h) && h.hp < h.max);
+    if (id === 'revive') return s.team.some(h => !alive(h));
+    return true;
+  }
+  function renderItems(wallet = XY.Cloud?.ingots?.()) {
+    const bar = $('.battle-items');
+    if (!bar) return;
+    if (bar.hidden !== !wallet) bar.hidden = !wallet;
+    if (!wallet) return;
+    if (!bar.children.length) bar.innerHTML = Object.entries(itemLabels).map(([id,name]) =>
+      `<button data-do="battle-item" data-battle-item="${id}">${XY.Glyph.render(name)} <span data-gx-keep></span></button>`).join('');
+    for (const b of bar.children) {
+      const id = b.dataset.battleItem;
+      const label = s.usingItem === id ? '…' : s.items[id] ? (id === 'revive' ? '已用' : '生效') : '×'+(wallet.items[id] || 0);
+      if (b.dataset.count !== label) {
+        b.dataset.count = label;
+        b.querySelector('[data-gx-keep]').textContent = label;
+        b.setAttribute('aria-label', itemLabels[id]+' '+label);
+      }
+      b.disabled = !canUseItem(id,wallet);
+    }
+  }
+  async function useItem(id) {
+    if (!canUseItem(id,XY.Cloud?.ingots?.())) return;
+    const battle = s;
+    s.usingItem = id;
+    cancelAnimationFrame(raf);
+    releaseStick();
+    renderItems();
+    let wallet;
+    try {
+      wallet = await XY.Cloud.trade('use',id);
+      if (s !== battle || s.over) return;
+      if (id !== 'peach') s.items[id] = true;
+      const dead = s.team.find(h => !alive(h));
+      const point = XY.State.get().run?.point;
+      for (const h of s.team) {
+        if (id === 'revive' && h === dead) h.hp = h.max;
+        else if (id === 'peach' && alive(h) && h.hp < h.max) h.hp = Math.min(h.max,h.hp+Math.round(h.max*.5));
+        else continue;
+        effect('heal',h,10);
+        const saved = point?.team?.[h.id];
+        if (saved) saved.hp = Math.max(saved.hp,h.hp);
+      }
+      if (point) {
+        point.items = {...s.items};
+        if (!XY.State.save(s.expBase)) XY.UI.toast('检查点未保存，请检查存储空间');
+      }
+      report(itemLabels[id]+'生效');
+    } catch (err) {
+      if (s === battle) XY.UI.toast(err.message || '使用失败');
+    } finally {
+      if (s === battle && !s.over) {
+        s.usingItem = null;
+        renderItems(wallet);
+        if (!s.paused) {
+          last = performance.now();
+          raf = requestAnimationFrame(frame);
+        }
+      }
+    }
+  }
   function mount() {
     const bg = s.bg || (s.env ? 5 : (s.id-1)%9+1);
     root.innerHTML = `
@@ -1095,6 +1165,7 @@ XY.Battle = (function () {
       </div>
       <div class="bt-hud">
         <div class="bt-log" data-gx-keep></div>
+        <div class="battle-items" hidden></div>
         <div class="bt-party">${XY.HERO_ORDER.map(id => {
           const kit = s.team.find(u => u.id === id)?.skills || [];
           const slots = [0, 1, 2].map(i => `<i>${icon(kit[i])}</i>`).join('');
@@ -1160,6 +1231,7 @@ XY.Battle = (function () {
   }
   function render() {
     const { form, wave, selected, auto, focus } = s;
+    renderItems();
     if (!alive(s.lead)) s.lead = s.team.find(h => h.id === 'wukong' && alive(h)) || s.team.find(alive);
     const clash=XY.Field.draw(s);
     if(clash) sound('ringDing',clash.priority ? 1 : .85,{pitch:clash.pitch});
@@ -1253,7 +1325,7 @@ XY.Battle = (function () {
   }
   function click(event) {
     const b = event.target.closest('button[data-do]');
-    if(!s || s.over)return;
+    if(!s || s.over || s.usingItem)return;
     if (!b && !s.paused && !s.delay && event.target.closest('.bt-ground')) {
       if (s.dragged || s.stick) return;
       const e=XY.Field.pick(event,s);
@@ -1275,6 +1347,7 @@ XY.Battle = (function () {
       return;
     }
     if (action === 'pause') return pause();
+    if (action === 'battle-item') return useItem(b.dataset.battleItem);
     if (action === 'mode') { s.auto = !s.auto; s.selected = null; XY.UI.mode(s.auto); }
     if (action === 'speed') {
       s.speed = s.speed % 3 + 1;

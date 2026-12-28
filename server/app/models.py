@@ -34,6 +34,16 @@ class Save(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
+class IngotWallet(Base):
+    __tablename__ = "ingot_wallets"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    user_id: Mapped[int] = mapped_column(unique=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    balance: Mapped[int] = mapped_column(Integer, default=10000)
+    state: Mapped[str] = mapped_column(Text, default="{}")
+
+
 class Notice(Base):
     __tablename__ = "notices"
 

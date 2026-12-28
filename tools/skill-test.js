@@ -361,5 +361,74 @@ for (const r3Theme of ['dunhuang', 'glaze']) {
 console.log('[skill-r3] reduce 块=' + rmBlocks.length +
   ' · skReadyRingTheme 常规区命中且两主题 animation:none 覆写齐备');
 
-console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约');
+async function testBattleItems() {
+  const bar = { hidden:true, children:[], innerHTML:'' };
+  XY.Glyph = { render:t => t };
+  const screen = { querySelector:() => bar, removeEventListener() {} };
+  const ctx = { XY, performance, document:{ getElementById:() => screen }, cancelAnimationFrame() {}, requestAnimationFrame() {} };
+  // 仅绕过画布挂载，保留真实 start / begin / 断点和伤害链路。
+  vm.runInNewContext(battleSrc.replace("root.classList.add('battle');", 'return s;')
+    .replace('return { start, pause,', 'return { useItem, renderItems, hurt, strike, makeFoe, damageFoe, finish, start, pause,'),ctx);
+  vm.runInNewContext(read('demo/js/dungeon.js'),ctx);
+  const B = XY.Battle, stage = XY.STAGES[0];
+  const state = XY.State.reset();
+  state.heroes = ['tang','wukong','bajie'];
+  state.run = { kind:'main', id:1, mode:'farm', formation:'雁行', failed:false };
+  XY.Storage.write = data => { raw = JSON.parse(JSON.stringify(data)); return true; };
+  let error, silver, calls = 0, wallet = null;
+  XY.UI = { checkpoint:p => { state.run.point = p; }, toast:m => { error = m; }, end:(_,n) => { silver = n; } };
+  XY.Field = { stop() {} };
+  XY.Cloud = { eligible:() => !!wallet, ingots:() => wallet, boost:() => true,
+    trade:async (op,id) => { assert.equal(op,'use'); calls++; wallet.items[id]--; return wallet; } };
+  const battle = B.start(stage,{items:{attack:true}},'雁行',false);
+  assert.equal(battle.items.attack,false,'非目标账号不恢复断点道具');
+  B.renderItems();
+  assert.ok(bar.hidden);
+  wallet = { items:{peach:2,revive:2,attack:2,guard:0} };
+  const [a,b,c] = battle.team;
+  const power = XY.State.teamPower();
+  await B.useItem('peach'); await B.useItem('revive'); await B.useItem('guard');
+  assert.equal(calls,0,'无目标或无库存不得扣除');
+  a.hp = 1; b.hp = c.hp = 0;
+  B.damageFoe(B.makeFoe('elite',1,1,10),10000);
+  assert.equal(state.exp,6,'精英击杀经验翻倍');
+  const request = B.useItem('peach');
+  assert.equal(battle.usingItem,'peach');
+  await Promise.all([request,B.useItem('attack')]);
+  assert.equal(calls,1,'并发交易只执行一次');
+  assert.equal(a.hp,1+Math.round(a.max*.5));
+  assert.equal(b.hp,0);
+  assert.equal(raw.exp,0,'断点不得提前保存本段经验');
+  await B.useItem('revive'); await B.useItem('revive');
+  assert.equal(b.hp,b.max); assert.equal(c.hp,0); assert.equal(wallet.items.revive,1);
+  const trade = XY.Cloud.trade;
+  XY.Cloud.trade = async () => { throw Error('交易失败'); };
+  await B.useItem('attack');
+  assert.equal(error,'交易失败'); assert.equal(battle.items.attack,false); assert.ok(!battle.usingItem);
+  XY.Cloud.trade = trade;
+  wallet.items.guard = 2;
+  a.stats.crit = 0;
+  const foe = B.makeFoe('elite',battle.ringC.x,battle.ringC.y,100000);
+  const base = B.strike(a,foe,10);
+  await B.useItem('attack'); await B.useItem('attack'); await B.useItem('guard'); await B.useItem('guard');
+  assert.ok(base > 0 && Math.abs(B.strike(a,foe,10)-base*1.3)<1.2);
+  const hp = a.hp;
+  B.hurt(a,100,false,true);
+  assert.equal(a.hp,hp-70); assert.equal(XY.State.teamPower(),power);
+  assert.equal(wallet.items.attack,1); assert.equal(wallet.items.guard,1);
+  const resumed = B.start(stage,raw.run.point,'雁行',false);
+  assert.ok(resumed.items.attack && resumed.items.guard && resumed.items.revive);
+  resumed.earned = 300;
+  B.finish(true);
+  assert.equal(silver,600);
+  assert.ok(XY.State.reward(stage).some(line => line.startsWith('经验 +'+2*XY.LEVEL.clearExp(stage))));
+  assert.ok(XY.State.reward(stage).some(line => line.startsWith('经验 +'+2*XY.LEVEL.repeatExp(stage))));
+  const tier = XY.Dungeon.get('daily').diffs[0];
+  const rewards = XY.Dungeon.grantReward(state,0);
+  assert.ok(rewards.includes('银两 +'+2*tier.silver) && rewards.includes('经验 +'+2*tier.exp));
+  assert.equal(XY.State.addExp(10).gained,10,'普通发奖不翻倍');
+  assert.ok(!B.start(stage,null,'雁行',false).items.attack,'新一轮刷关重置道具');
+}
+testBattleItems().then(() => console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约 / 战斗道具与限时加成'))
+  .catch(err => { console.error(err); process.exitCode = 1; });
 

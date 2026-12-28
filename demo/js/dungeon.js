@@ -132,8 +132,9 @@ XY.Dungeon = (function () {
     if (i < 0) return [];
     const df = D.diffs[i];
     const out = [];
-    s.silver = (s.silver || 0) + df.silver;
-    out.push('银两 +' + df.silver);
+    const silver = df.silver * (XY.Cloud?.boost?.('silver') ? 2 : 1);
+    s.silver = (s.silver || 0) + silver;
+    out.push('银两 +' + silver);
     for (let n = 0; n < df.charms; n++) {
       const t = rollCharmTier(rng);
       s.charms[t] = (s.charms[t] || 0) + 1;
@@ -142,8 +143,9 @@ XY.Dungeon = (function () {
     s.meta.merit = (s.meta.merit || 0) + df.merit;
     out.push('功德 +' + df.merit);
     if (df.exp) {
-      if (XY.State && XY.State.addExp) XY.State.addExp(df.exp, s);
-      out.push('经验 +' + df.exp);
+      const exp = df.exp * (XY.Cloud?.boost?.('xp') ? 2 : 1);
+      if (XY.State && XY.State.addExp) XY.State.addExp(exp, s);
+      out.push('经验 +' + exp);
     }
     return out;
   }

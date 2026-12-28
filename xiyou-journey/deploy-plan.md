@@ -698,3 +698,8 @@ location ^~ /xiyou/api/ {
 - **H5 autodeploy（核验窗口内未完成，如实记录）**：`xiyou-autodeploy.timer` active、每分钟触发 service；service 识别到 `deploy-116-1-c5a59e0` 后开始拉取资产，但 **tencent→github.com 下载 20.9MB 资产多轮超时**（journal：18:59 `curl (28) ... 11211805/20869519 bytes` 超时、19:14 `18640640/20320655 bytes` 超时、19:47 再超时，tmp 断点多次重置），期间并行 run **#117** 发布后 timer 转抓 `deploy-117-1-6e418ab`（其树含 v0.4.39 全部内容与本发布记录，`XY.VERSION` 仍 `0.4.39`，属 timer「取最新 release」正常机制）；核验窗口末（20:05 CST，本_docs_提交前）`autodeploy.state` 仍 **`deploy-115-1-8879085`**、公网 `/xiyou/version.json` 仍 `8879085`；docs 提交推送后复看（20:15–20:16 CST）service 仍在报 `curl: (28) Failed to connect to github.com port 443 after 15003 ms`，state 未变。**本轮不伪造已部署**；网络恢复后 timer 将自动完成热更，需下周期复核 `autodeploy.state ∈ {deploy-116-1-c5a59e0, deploy-117-1-6e418ab}`、`/xiyou/version.json`、`/xiyou/js/data.js='0.4.39'`、`/xiyou/js/ui.js` BRAND_LOG 首条「护法突围3D」。
 - **公网探针口径（本轮实测修正）**：`makefuturable.xyz` 的 `/xiyou/` 走 SPA fallback，**缺失文件也返回 `HTTP 200`**（`Content-Type: text/html`、`Content-Length: 1587`、body 为 `index.html`，`Last-Modified` 即当前部署树时间戳），因此「`/xiyou/js/figurines.js` 或 `/xiyou/js/cast3d.js` 返回 200」**不能**作为文件存在的证据（本轮实测二者均为 1587 B 的 index.html 回退页，与本地 `figurines.js` 1,401 B / `cast3d.js` 82,861 B 不符，说明 `8879085` 旧树尚无该文件，属预期旧态、不计 FAIL）。下周期复核须按 **`Content-Type: application/javascript` + `Content-Length` 等于本地字节数（或 sha256 对比）** 判定，或直接以 `/xiyou/js/data.js` 的 `XY.VERSION` 字符串为准。
 - **未验证项**：`/xiyou/*` H5 公网版本切换（autodeploy 受 GitHub 网络阻断，见上条，待 timer 自然收敛）；真机 GPU（非 swiftshader）下 figurines 造型实际观感与帧耗、突围站位 60 级实战观感（MIUI 屏蔽 `input tap`，仅以 `pidof`+`dumpsys` 佐证运行）；应用商店上架；回滚演练。
+
+## 56. v0.4.40（versionCode 52）定向仙丹阁（待验证、待上线）
+
+- 目标账号登录后首次联网时，由服务端一次性发放 1 万元宝。定向仙丹阁提供九种商品。
+- 上线前核验：目标账号能查看九种商品，首次联网到账 1 万元宝，重连或重新登录不重复发放；非目标账号不获赠元宝。

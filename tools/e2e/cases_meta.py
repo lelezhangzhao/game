@@ -563,12 +563,60 @@ def world_rich(h):
     h.wait_title("一路向西")
 
 
+@case("market_ingots", "ingots", "仙丹阁联网、购买、计时使用、共享限购与同页返回")
+def market_ingots(h):
+    h.allow_console(r"status of 503")
+    h.wait_title("一路向西")
+    h.click("do:tab:inn")
+    h.click("do:goMarket")
+    h.wait_title("三界仙市")
+    h.click("do:ingotLoad")
+    h.expect_toast("钱包暂不可用")
+    h.mock.wallet_error = None
+    h.click("do:ingotLoad")
+    h.wait_sel('[data-do="ingotBuy-peach"]')
+    h.click_disabled("do:ingotUse-silver")
+    h.mock.wallet_error = "交易暂不可用"
+    h.click("do:ingotBuy-peach")
+    h.expect_toast("交易暂不可用")
+    h.mock.wallet_error = None
+    h.expect_eq(h.mock.wallet['balance'], 1900, '交易失败不扣款')
+    before = h.state()
+    h.click('do:buy-silver5')
+    balance = 1900
+    for item, price in [('peach', 50), ('revive', 200), ('attack', 150), ('guard', 150),
+                        ('xp', 300), ('silver', 300), ('ticket', 300), ('silver5', 150), ('silver10', 300)]:
+        h.click('do:ingotBuy-' + item)
+        balance -= price
+        h.expect_eq(h.mock.wallet['balance'], balance, item + ' 扣款')
+        h.expect('金元宝 ' + str(balance) in inner_text(h, '.ingot-shop h3'), '钱包余额刷新')
+        if item in ('xp', 'silver'):
+            h.click('do:ingotUse-' + item)
+            h.expect(h.js('id => XY.Cloud.boost(id)', item), '双倍已生效')
+            h.click_disabled('do:ingotUse-' + item)
+        elif item in ('ticket', 'silver5', 'silver10'):
+            h.click_disabled('do:ingotBuy-' + item)
+            h.click_disabled('do:buy-' + item)
+        else:
+            h.expect_eq(h.mock.wallet['items'][item], 1, item + ' 库存')
+        h.expect_eq(meta_active(h), 'tab:inn', '交易保留客栈底栏')
+        h.wait_title('三界仙市')
+    h.click_disabled('do:ingotBuy-peach')
+    after = h.state()
+    h.expect_eq(after['meta']['tickets'], before['meta']['tickets'] + 1, '寻宝令直接到账')
+    for rate, delta in [('5', 2), ('10', 1)]:
+        h.expect_eq(after['charms'][rate], before['charms'][rate] + delta, '强化符共享限购')
+    h.expect(h.js('() => XY.UI.back()'), '仙市返回')
+    h.wait_title('客栈')
+
+
 @case("market_rich", "rich", "客栈仙市入口与银两强化符购买")
 def market_rich(h):
     h.wait_title("一路向西")
     h.click("do:tab:inn", settle=0.1)
     h.click("do:goMarket", settle=0.1)
     h.wait_title("三界仙市")
+    h.expect_eq(inner_text(h, '.ingot-shop'), None, '游客不可见仙丹阁')
     before = h.state()
     for rate in (5, 10):
         h.click(f"do:buy-silver{rate}", settle=0.1)

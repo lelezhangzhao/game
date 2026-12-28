@@ -163,6 +163,123 @@ XY.Cloud = (function () {
     if (readAuth()?.username === s.auth.username) localStorage.setItem(AUTH, JSON.stringify(s.auth));
   }
 
+  const eligible = () => !session.expired && session.auth?.username === 'lelezhangzhao';
+  const elapsed = () => typeof performance === 'undefined' ? Date.now() : performance.now();
+
+  function ingots() {
+    const s = session;
+    if (!eligible() || !s.wallet) return null;
+    return { ...s.wallet, now: s.wallet.now + Math.floor(elapsed() - s.received) };
+  }
+
+  function boost(id) {
+    const w = ingots();
+    return !!w && w.until[id] > w.now;
+  }
+
+  function receive(s, data) {
+    if (session !== s) throw new Error('账号已切换');
+    const { balance, version, items, until, used, now } = data;
+    if (!Number.isSafeInteger(version) || !Number.isFinite(now) || !items || !until || !used) throw new Error('元宝数据异常');
+    if (!s.wallet || version >= s.wallet.version) {
+      s.wallet = { balance, version, items, until, used, now };
+      s.received = elapsed();
+    }
+    return ingots();
+  }
+
+  async function loadIngots() {
+    if (!eligible()) throw new Error('当前账号无法使用元宝');
+    const s = session;
+    if (!s.loading) {
+      s.loading = request('GET', '/save/ingots', undefined, s).then(data => receive(s, data))
+        .catch(e => { if (e.status === 401) s.expired = true; throw e; })
+        .finally(() => { s.loading = null; });
+    }
+    return s.loading;
+  }
+
+  function startSync() {
+    if (!eligible()) return sync();
+    return Promise.all([sync(), loadIngots().catch(() => {})]);
+  }
+
+  function mergeReward(s, id, sent, remote) {
+    if (!validRemote(remote) || remote.revision !== sent.revision + 1) throw new Error('奖励存档版本异常');
+    const before = payload(sent.payload), after = payload(remote.payload), state = XY.State.get();
+    const ticket = id === 'ticket', period = ticket ? 'meritWeek' : 'marketDay';
+    const field = ticket ? 'tickets' : id.slice(6), bag = ticket ? 'meta' : 'charms';
+    const delta = after[bag][field] - (before[bag][field] || 0);
+    const g = state.meta.gacha, limit = after.meta.gacha[period], old = before.meta.gacha[period];
+    if (delta !== 1 || !Number.isInteger(limit?.[id])) throw new Error('奖励存档异常');
+    // 请求期间可能已消耗道具、购买同类商品或写入战斗断点，只叠加本次奖励和限购。
+    const dirty = JSON.stringify(state) !== sent.payload;
+    state[bag][field] = (state[bag][field] || 0) + delta;
+    if (g[period]?.id === limit.id) {
+      const base = old?.id === limit.id ? old[id] || 0 : 0;
+      g[period][id] = limit[id] + Math.max(0, (g[period][id] || 0) - base);
+    } else if (g[period]?.id === old?.id) {
+      g[period] = { id: limit.id, [id]: limit[id] };
+    }
+    s.remote = remote;
+    if (!commit(s, { payload: JSON.stringify(state), revision: remote.revision, dirty, time: Date.now() })) {
+      throw new Error('交易已完成，本机保存失败，请检查云端进度');
+    }
+  }
+
+  async function trade(action, id) {
+    const s = session;
+    if (!eligible()) throw new Error('当前账号无法使用元宝');
+    if (s.trading) throw new Error('交易中，请勿重复操作');
+    const reward = action === 'buy' && ['ticket', 'silver5', 'silver10'].includes(id);
+    let locked = false;
+    s.trading = true;
+    try {
+      if (!s.wallet) await loadIngots();
+      if (session !== s) throw new Error('账号已切换');
+      const body = { action, id, version: s.wallet.version };
+      if (reward) {
+        if (s.busy || s.error || s.record?.conflict) throw new Error('请先完成存档同步');
+        locked = s.busy = true;
+        clearTimeout(s.timer);
+        s.timer = 0;
+        if (!write(XY.State.get())) throw new Error('本机保存失败');
+        if (s.record.dirty) await push(s, s.record.revision);
+        if (session !== s || s.error || s.record.dirty || s.record.payload !== JSON.stringify(XY.State.get())) {
+          throw new Error('进度已变化，请同步后重试');
+        }
+        body.revision = s.record.revision;
+      }
+      const sent = s.record;
+      const data = await request('POST', '/save/ingots', body, s);
+      const wallet = receive(s, data);
+      if (reward) mergeReward(s, id, sent, data.save);
+      return wallet;
+    } catch (e) {
+      if (session === s && e.status === 401) s.expired = true;
+      if (session === s && e.status === 409) {
+        if (locked && validRemote(e.detail)) conflict(s, e.detail);
+        else if (locked) {
+          locked = s.busy = false;
+          await sync();
+        }
+        // 版本冲突只刷新，不用新版本自动重放扣款。
+        if (s.loading) await s.loading.catch(() => {});
+        if (session === s) await loadIngots().catch(() => {});
+      }
+      throw e;
+    } finally {
+      s.trading = false;
+      if (locked) {
+        s.busy = false;
+        if (session === s) {
+          renderSave();
+          if (s.record?.dirty && !s.error) schedule(s, 5000);
+        }
+      }
+    }
+  }
+
   function switchAccount(pair) {
     if (battling() || session.error) return toast('请先结束战斗并保存进度');
     const auth = pair && { username: pair.user.username, access_token: pair.access_token, refresh_token: pair.refresh_token };
@@ -175,7 +292,7 @@ XY.Cloud = (function () {
     XY.State.load();
     tab = auth ? 'save' : 'account';
     render();
-    if (auth) sync();
+    if (auth) startSync();
   }
 
   async function login(action) {
@@ -409,10 +526,10 @@ XY.Cloud = (function () {
     read();
     if (session.message) toast(session.message);
     request('GET', '/notice').then(r => { notices = r.items || []; }).catch(() => { notices = []; }).then(renderNotices);
-    window.addEventListener('online', () => sync());
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
-    return sync();
+    window.addEventListener('online', startSync);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) startSync(); });
+    return startSync();
   }
 
-  return { init, open, status };
+  return { init, open, status, eligible, ingots, loadIngots, trade, boost };
 })();

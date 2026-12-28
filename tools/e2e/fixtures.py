@@ -761,6 +761,33 @@ def _cloud_login_existing():
     return {"storage": {}, "mock": setup}
 
 
+@fixture("ingots")
+def _ingots():
+    username = "lelezhangzhao"
+
+    def setup(mock):
+        mock.add_user(username)
+        mock.wallet_error = "钱包暂不可用"
+        mock.wallet = {"balance": 1900, "version": 1, "now": FIXED_MS,
+                       "items": {"xp": 1}, "until": {}, "used": {"ticket": 2}}
+
+    return {"storage": _auth_storage(rich_state(), username), "mock": setup}
+
+
+@fixture("battle_ingots")
+def _battle_ingots():
+    username = 'lelezhangzhao'
+    state = run_stage28_state()
+    state['run']['point']['team'] = {'tang': {'hp': 1}, 'wukong': {'hp': 0}}
+
+    def setup(mock):
+        mock.add_user(username)
+        mock.wallet = {'balance': 0, 'version': 1, 'now': FIXED_MS, 'until': {}, 'used': {},
+                       'items': {'peach': 1, 'revive': 2, 'attack': 2, 'guard': 2}}
+
+    return {'storage': _auth_storage(state, username), 'mock': setup}
+
+
 @fixture("cloud_synced")
 def _cloud_synced():
     def setup(mock):

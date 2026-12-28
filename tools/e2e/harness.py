@@ -89,6 +89,7 @@ INIT_JS = r"""
     }
     if (el.dataset.do !== undefined) {
       const d = el.dataset.do;
+      if (d === 'battle-item') return 'do:' + d + '@' + el.dataset.battleItem;
       if (el.dataset.id !== undefined) return 'do:' + d + '@' + el.dataset.id;
       return 'do:' + d;
     }
@@ -224,7 +225,7 @@ def flow_of(key):
         return "bag"
     if key.startswith("cloud:"):
         return "cloud"
-    if key in BATTLE_KEYS or key.startswith(("do:form@", "do:select@", "do:skill@")):
+    if key in BATTLE_KEYS or key.startswith(("do:battle-item@", "do:form@", "do:select@", "do:skill@")):
         return "battle"
     if key.startswith("raw:npc"):
         return "inn"
@@ -234,6 +235,8 @@ def flow_of(key):
         return "misc"
     if key.startswith("do:"):
         head = key[3:].split(":")[0].split("@")[0]
+        if head.startswith("ingot") or head == "goMarket":
+            return "inn"
         if head == "kit" or head.startswith("kitpick"):
             return "skills"
         if head in ("prepare", "map", "team", "bag", "hero", "enter"):

@@ -27,6 +27,8 @@
 
 **存档并发语义**：版本号 CAS。`revision=0` 依赖唯一约束 `(user_id, slot)` 裁决首写；`revision>0` 用 `UPDATE ... WHERE revision=?` 的 `rowcount` 裁决；冲突返回 409 + 当前完整存档，与前端 `cloud.js` 的冲突解决 UI 契约一致。
 
+**元宝钱包**：`GET /api/v1/save/ingots` 首次领取 10000，用户名精确匹配 `lelezhangzhao` 且永久绑定首次领取的用户 ID；其他账号或禁用账号 403。返回 `{balance,version,items,until,used,now}`，时间均为毫秒。`POST` 同路径提交 `{action:buy/use,id,version,revision?}`，以版本 CAS 防重；经验、银两增益各 30 分钟，同类不可叠加。`ticket/silver5/silver10` 购买必须提供已有 1 号云档的 revision，同事务更新奖励及 `meta.gacha` 的 `meritWeek/marketDay` 共享限购，额外返回 `save:{revision,payload}`。任一版本冲突返回 409，不扣款。日限北京时间 05:00 重置，周限周一 05:00 重置。
+
 ## 数据模型
 
 ```
@@ -34,6 +36,7 @@ users(id PK, username varchar(32) UNIQUE, password_hash varchar(128),
       disabled bool, created_at, last_login_at?)
 saves(id PK, user_id idx, slot int, payload text, revision int,
       device_id varchar(64), updated_at, UNIQUE(user_id, slot))
+ingot_wallets(id PK 固定 1, user_id UNIQUE, version int, balance int, state text)
 notices(id PK, title varchar(120), body text, active bool, published_at)
 scores(id PK, user_id idx, metric varchar(32), season varchar(16),
        value int, updated_at, UNIQUE(user_id, metric, season))
@@ -50,7 +53,7 @@ scores(id PK, user_id idx, metric varchar(32), season varchar(16),
 
 ## 迁移
 
-单一迁移 `alembic/versions/0001_init.py`；`env.py` 优先 `XIYOU_DB_MIGRATE_DSN` 否则回落 `XIYOU_DB_DSN`；`app.db` 懒加载引擎使 Alembic 导入 `Base` 不触发配置校验。
+`alembic/versions/0001_init.py` → `0002_ingot_wallets.py`（新增独立元宝钱包表）；`env.py` 优先 `XIYOU_DB_MIGRATE_DSN` 否则回落 `XIYOU_DB_DSN`；`app.db` 懒加载引擎使 Alembic 导入 `Base` 不触发配置校验。
 
 ## 安全基线（已做好）
 

@@ -1530,6 +1530,25 @@ def battle_auto_form(h):
     h.expect_eq(_form_active(h), away, "手动托管冷却结束后不自动切阵")
 
 
+@case("battle_ingots", "battle_ingots", "战斗内回血、复活、强攻与减伤，单关限制和断点")
+def battle_ingots(h):
+    h.wait_title('继续取经')
+    h.wait_js('() => !!XY.Cloud.ingots()', label='战斗道具已加载')
+    _endless_wave(h)
+    h.click('do:play')
+    wait_text(h, '.bt-title', '西梁女国 · 第1段')
+    for item in ('peach', 'revive', 'attack', 'guard'):
+        key = 'do:battle-item@' + item
+        h.click(key)
+        h.expect_eq(h.mock.wallet['items'][item], 0 if item == 'peach' else 1, item + ' 扣一次库存')
+        h.expect(btn_disabled(h, key), item + ' 使用后禁用')
+        h.expect_eq(h.js("() => document.querySelectorAll('.bt-ground').length"), 1, '未跳出战场')
+    point = h.state()['run']['point']
+    h.expect(point['team']['tang']['hp'] > 1, '蟠桃回血')
+    h.expect_eq(point['team']['wukong']['hp'], h.js("() => XY.State.heroStats('wukong').hp"), '还魂丹满血复活')
+    h.expect_eq(point['items'], {'attack': True, 'guard': True, 'revive': True}, '本关道具写入断点')
+
+
 @case("battle_3d_smoke", "battle_full", "WebGL2 低模 3D 战场挂载、骨骼角色渲染、3D 血圈外切、点选集火与 2D 回退开关", timeout=25000)
 def battle_3d_smoke(h):
     h.wait_title("一路向西")
@@ -1542,8 +1561,9 @@ def battle_3d_smoke(h):
     h.click("do:enter", settle=0.1)
     wait_text(h, ".bt-title", "西梁女国 · 第1段")
     h.wait_js(
-        "() => XY.Field.mode() === '3d' && !!XY.Field3D.info() && XY.Field3D.info().revision === '187'",
-        label="3D 战场已启用",
+        "() => { const info = XY.Field3D.info(); return XY.Field.mode() === '3d' && info?.revision === '187'"
+        " && info.units >= 1 && info.models >= 2; }",
+        label="3D 战场首帧角色与模型已就绪",
     )
     h.expect_eq(h.js("() => document.querySelectorAll('.bt-ground canvas').length"), 3, "3D 三画布叠层")
     h.expect_eq(h.js("() => XY.Field3D.info().units >= 1"), True, "3D 角色骨骼实例已生成")

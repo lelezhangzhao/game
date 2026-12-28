@@ -7,6 +7,7 @@ XY.UI = (() => {
   const SITE_URL = 'https://makefuturable.xyz/xiyou-dl/';
   const PRIVACY_URL = 'https://makefuturable.xyz/xiyou/privacy.html';
   const BRAND_LOG = [
+    { v: '0.4.40', log: '定向仙丹阁' },
     { v: '0.4.39', log: '护法突围3D' },
     { v: '0.4.38', log: '装备套装3D' },
     { v: '0.4.36', log: '令符三套' },

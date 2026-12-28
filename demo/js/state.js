@@ -667,8 +667,9 @@ XY.State = (function () {
     return S;
   }
 
-  function save() {
-    var ok = XY.Storage.write(S);
+  function save(expBase) {
+    // 段中使用道具只更新断点，不能把重打本段时还会获得的击杀经验一起存入。
+    var ok = XY.Storage.write(expBase ? Object.assign({}, S, { level: expBase.level, exp: expBase.exp }) : S);
     if (ok && XY.onSaved) XY.onSaved();
     return ok;
   }
@@ -1363,7 +1364,7 @@ XY.State = (function () {
     clearStage(stage.id, true);
     if (XY.Meta && XY.Meta.onStageClear && XY.Meta.onStageClear(S, stage)) result.push('西游图鉴 · ' + stage.boss + ' 入册');
     var exp = first ? XY.LEVEL.clearExp(stage) : XY.LEVEL.repeatExp(stage);
-    var up = addExp(exp);
+    var up = addExp(exp * (XY.Cloud?.boost?.('xp') ? 2 : 1));
     result.push('经验 +' + up.gained + (up.levels ? ' · 升至 Lv.' + S.level : ''));
     S.stage = nextStage();
     return result;
