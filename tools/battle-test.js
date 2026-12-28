@@ -87,7 +87,7 @@ const volTimes = {};
 const volMinHp = {};
 const minRatioByStage = {};
 let totalDeaths = 0;
-const species = new Set(), ranks = new Set();
+const species = new Set(), ranks = new Set(), named = new Set();
 for (const stage of XY.STAGES) {
   const seenFoes = new WeakSet(), chiefs = new Set();
   const teamSize = state.heroes.length;
@@ -150,6 +150,10 @@ for (const stage of XY.STAGES) {
       seenFoes.add(e);
       assert.strictEqual(e.tier, ({normal:1, elite:3, boss:4})[e.kind] || 2);
       ranks.add(e.tier);
+      if (XY.namedYao.includes(e.name)) {
+        assert.ok(e.yao && e.tier >= 3 && !named.has(e.name), e.name);
+        named.add(e.name);
+      }
       if (e.tier !== 4) species.add(e.yao);
       if (e.tier === 3) {
         assert.ok(e.name && !e.name.includes('undefined') && !chiefs.has(e.name), `${stage.id} 难头目名异常：${e.name}`);
@@ -236,6 +240,7 @@ for (const stage of XY.STAGES) {
   XY.Battle.stop();
   XY.State.reward(stage);
 }
+assert.strictEqual(named.size,17);
 assert.deepStrictEqual(ranks,new Set([1,2,3,4]));
 assert.deepStrictEqual(species,new Set('rat wolf tiger ox lion elephant eagle fish spider bug leopard rhino'.split(' ')));
 for (let v = 1; v <= 9; v++) {

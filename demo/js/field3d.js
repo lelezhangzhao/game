@@ -129,9 +129,11 @@ XY.Field3D = (function () {
     const ring = (c, b, x, y, z, r, tube = 0.1, rx = 0, ry = 0, rz = 0, arc = Math.PI * 2) => add(unitTorus(tube, arc), c, b, x, y, z, r, r, r, rx, ry, rz);
 
     if (kind.startsWith('yao:')) {
-      const [, species, rank] = kind.split(':'), tier = Number(rank);
-      const [fur, mark, robe] = YAO[species];
-      const armed = tier >= 2, royal = tier === 4, trim = tier >= 3 ? GOLD : '#aebcc5';
+      const [, species, rank, chief] = kind.split(':'), tier = Number(rank);
+      const [base, mark, clothColor] = YAO[species];
+      const fur = chief === '雪狮' ? '#f3fbff' : base;
+      const robe = ({虎先锋:'#bc3021',精细鬼:'#712582',伶俐虫:'#139e87',巴山虎:'#815229',倚海龙:'#126aba',云里雾:'#508bc6',雾里云:'#ccc5fa',急如火:'#e43918',快如风:'#1aafa4',兴烘掀:'#f08013',掀烘兴:'#a42b23',斑衣鳜婆:'#b03868',总钻风:'#902222',小钻风:'#427345',刁钻古怪:'#883d27',古怪刁钻:'#446590',雪狮:'#4678b1'})[chief] || clothColor;
+      const armed = tier >= 2, royal = tier === 4 && !chief, trim = tier >= 3 ? GOLD : '#aebcc5';
       const plate = royal ? '#302347' : '#38435b', cloth = armed ? robe : '#a97950';
       const heavy = ['ox','elephant','rhino','lion'].includes(species);
       const width = (heavy ? .62 : .5) + (royal ? .08 : 0);
@@ -147,9 +149,89 @@ XY.Field3D = (function () {
       } else {
         box(plate,'spine',0,1.2,.18,width * .84,.36,.14);
         box(trim,'spine',0,1.22,.26,.19,.19,.04,0,0,.785);
-        rod('#632e26',W,.39,.86,0,.04,.84,0,0,-.22);
-        box(trim,W,.465,1.19,0,.36,.07,.12,0,0,-.22);
-        blob(royal ? GOLD : '#d8ecff',W,.53,1.49,0,1,royal ? .24 : .14,.42,.08,0,0,-.22);
+        const jade = '#afffe8', copper = '#e88441', wood = '#632e26';
+        if (!chief) {
+          rod(wood,W,.39,.86,0,.04,.84,0,0,-.22);
+          box(trim,W,.465,1.19,0,.36,.07,.12,0,0,-.22);
+          blob(royal ? GOLD : '#d8ecff',W,.53,1.49,0,1,royal ? .24 : .14,.42,.08,0,0,-.22);
+        } else if (chief === '精细鬼' || chief === '伶俐虫') {
+          const gourd = chief === '精细鬼', glaze = gourd ? '#bc53ed' : jade;
+          ball(glaze,W,.48,1.05,0,gourd ? .28 : .21,1,1.12,1);
+          if (gourd) {
+            ball(glaze,W,.48,1.43,0,.19);
+            rod(GOLD,W,.48,1.29,0,.17,.07);
+            box('#da2828',W,.69,1.19,0,.08,.37,.05,0,0,.44);
+          } else {
+            cone(glaze,W,.48,1.29,0,.19,.35);
+            rod(glaze,W,.48,1.48,0,.075,.31);
+            rod('#259cb5',W,.48,1.02,0,.218,.07);
+          }
+          rod(GOLD,W,.48,1.62,0,.125,.08);
+        } else {
+          rod(wood,W,.4,.91,0,.045,1.32,0,0,-.19);
+          rod(GOLD,W,.48,1.34,0,.078,.14,0,0,-.19);
+          switch (chief) {
+            case '虎先锋':
+              box(GOLD,W,.48,1.29,0,.38,.08,.13);
+              box(copper,W,.57,1.62,0,.22,.63,.09,0,0,-.25);
+              cone(copper,W,.71,2,0,.16,.36,0,0,-.55);
+              for (let i=0;i<3;i++) ring(GOLD,W,.40+.05*i,1.5+.16*i,0,.067,.26);
+              break;
+            case '巴山虎':
+              for (const d of [-1,1]) blob(copper,W,.53+d*.17,1.57,0,.24,.72,1.32,.32,0,0,d*.45);
+              break;
+            case '倚海龙':
+              box(jade,W,.55,1.53,0,.48,.08,.09);
+              for (const d of [-1,0,1]) cone(jade,W,.55+d*.2,1.72,0,.086,d?.41:.67);
+              break;
+            case '云里雾': case '雾里云':
+              ring(GOLD,W,.55,1.68,0,.246,.23);
+              if (chief === '云里雾') {
+                for (const d of [-1,0,1]) ball(LIGHT,W,.55+d*.145,d?1.61:1.69,0,.13);
+              } else ring('#dfaaff',W,.59,1.73,0,.14,.47,0,0,.6,4.3);
+              break;
+            case '急如火': case '快如风':
+              for (let i=-2;i<=2;i++) cone(i===0?GOLD:robe,W,.55+i*.09,1.7,0,.119,.72-.13*Math.abs(i),0,0,-i*(chief==='急如火'?.18:.54));
+              break;
+            case '兴烘掀':
+              rod(copper,W,.55,1.59,0,.22,.68,0,0,1.38);
+              for (const d of [-1,1]) rod(GOLD,W,.55+d*.28,1.59-d*.054,0,.245,.08,0,0,1.38);
+              break;
+            case '掀烘兴':
+              box('#435365',W,.55,1.63,0,.51,.44,.09);
+              for (const d of [-1,1]) cone(copper,W,.55+d*.21,1.94,0,.09,.31);
+              break;
+            case '斑衣鳜婆':
+              ring(jade,W,.55,1.66,0,.23,.3);
+              ball('#fd87be',W,.55,1.66,0,.11);
+              break;
+            case '小钻风': case '总钻风': {
+              const chiefScout = chief === '总钻风';
+              box(robe,W,.73,1.65,0,.48,.42,.06,0,0,-.19);
+              box(GOLD,W,.73,1.65,.04,.2,.2,.04,0,0,.785);
+              cone(GOLD,W,.61,1.98,0,.089,.27);
+              box(GOLD,'hip',-.16,.8,.36,.26,.32,.07,0,0,-.2);
+              box(wood,'hip',-.16,.8,.4,.16,.22,.02,0,0,-.2);
+              if (chiefScout) box(GOLD,W,.73,1.45,0,.47,.06,.07);
+              break;
+            }
+            case '刁钻古怪': case '古怪刁钻':
+              if (chief === '刁钻古怪') {
+                ball('#ce9c5a',W,.52,1.47,0,.285,1,1.18,1);
+                rod(wood,W,.52,1.74,0,.14,.08);
+                cone('#ce9c5a',W,.52,1.81,0,.18,.18,Math.PI);
+              } else {
+                rod('#c08241',W,.54,1.49,0,.265,.37);
+                ring(wood,W,.54,1.69,0,.22,.18);
+                for (const y of [1.34,1.65]) rod(GOLD,W,.54,y,0,.28,.05);
+              }
+              break;
+            case '雪狮':
+              blob('#96d8ff',W,.59,1.75,0,.48,.38,1,.22,0,0,-.2);
+              box(LIGHT,W,.5,1.38,0,.5,.07,.09);
+              break;
+          }
+        }
         if (royal) {
           box('#ef3431','spine',0,1.22,.29,.1,.1,.04,0,0,.785);
           box(robe,'spine',0,.98,-.31,.86,.95,.09,.22);
@@ -175,7 +257,7 @@ XY.Field3D = (function () {
             rod(GOLD,shin,d * .15,.39,0,.135,.11);
           }
         }
-        if (tier === 3) {
+        if (tier === 3 && !chief) {
           rod(GOLD,'spine',d * .41,1.58,-.36,.028,1.04,0,0,-d * .4);
           box(robe,'spine',d * .69,1.8,-.36,.32,.39,.045,0,0,-d * .4);
           box(GOLD,'spine',d * .69,1.8,-.32,.15,.15,.04,0,0,.785);
@@ -259,7 +341,36 @@ XY.Field3D = (function () {
         blob(fur,H,0,1.567,.35,1,.274,.17,.263);
         cone(LIGHT,H,0,1.812,.499,.132,.51,.36);
       }
-      if (tier >= 3) {
+      if (chief) {
+        rod(robe,H,0,1.92,0,.30,.13);
+        if (chief.endsWith('钻风')) {
+          cone(chief==='小钻风'?'#bc8841':INK,H,0,2.1,0,.52,.35,0,0,.2);
+          ball(GOLD,H,-.04,2.28,0,.073);
+        } else if (chief==='精细鬼' || chief==='伶俐虫') {
+          ball(robe,H,0,2,0,.235,1,.84,1);
+          ball(GOLD,H,0,2.19,0,.072);
+          if (chief==='精细鬼') ball(robe,'spine',0,1.1,.09,.36,1.19,.88,1);
+          else for (const d of [-1,1]) box(robe,H,d*.39,1.65,-.15,.095,.79,.07,0,0,d*.44);
+        } else if (chief==='虎先锋' || chief==='巴山虎' || chief==='倚海龙') {
+          for (const d of [-1,1]) {
+            cone(chief==='倚海龙'?LIGHT:robe,H,d*.26,2.14,0,.105,.55,0,0,-d*.49);
+            box(robe,'spine',d*.28,1.04,-.31,.5,.97,.11,.23,0,d*.3);
+          }
+        } else if (chief==='斑衣鳜婆') {
+          for (let i=-2;i<=2;i++) ball(i%2?GOLD:robe,H,i*.13,2.15-.04*i*i,0,.11);
+          for (const d of [-1,1]) ball(LIGHT,H,d*.32,1.47,.13,.085);
+        } else if (chief==='雪狮') {
+          for (let i=-2;i<=2;i++) cone('#b1eaff',H,i*.122,2.05,0,.09,.54-.1*Math.abs(i),0,0,-i*.32);
+        } else if (chief.endsWith('古怪') || chief.endsWith('刁钻')) {
+          cone(robe,H,0,2.05,0,.39,.34,0,0,-.31);
+          rod('#be8340','spine',-.36,1.41,-.35,.26,.68,0,0,.22);
+        } else {
+          for (const d of [-1,1]) {
+            box(robe,'spine',d*.48,1.5,-.37,.17,1.19,.07,0,0,-d*.71);
+            cone(GOLD,H,d*.16,2.1,0,.078,.35,0,0,-d*.34);
+          }
+        }
+      } else if (tier >= 3) {
         rod(GOLD,H,0,1.975,0,royal ? .258 : .17,.104);
         if (royal) {
           for (let i = -1; i <= 1; i++) cone(GOLD,H,i * .164,2.105,0,.094,i ? .29 : .448,0,0,-i * .32);
@@ -776,9 +887,10 @@ XY.Field3D = (function () {
 
   function actorFor(p) {
     let a = actors.get(p.u);
-    const { yao, tier } = p.u;
+    const { yao, tier, name } = p.u;
+    const variant = yao && tier >= 3 && XY.namedYao.includes(name) ? ':' + name : '';
     const kind = p.figurine?.key || (yao && Object.prototype.hasOwnProperty.call(YAO, yao)
-      ? `yao:${yao}:${Math.min(4, Math.max(1, tier | 0))}`
+      ? `yao:${yao}:${Math.min(4, Math.max(1, tier | 0))}${variant}`
       : XY.Cast3D?.resolve ? XY.Cast3D.resolve(p) : p.kind);
     if (p.figurine && !models.has(kind)) {
       const geo = new T.PlaneGeometry(1, 1);

@@ -397,8 +397,10 @@ XY.Field = (function () {
   const yaoColumns = ['rat','wolf','tiger','ox','lion','elephant','eagle','fish','spider','bug','leopard','rhino'];
   function yaoFrame(u) {
     if (!yaoSheet?.naturalWidth) return null;
-    const x = yaoColumns.indexOf(u.yao)*tile, y = (u.tier-1)*tile;
-    const key = `yao:${u.yao}:${u.tier}`;
+    const named = u.tier >= 3 ? XY.namedYao.indexOf(u.name) : -1;
+    const x = (named < 0 ? yaoColumns.indexOf(u.yao) : named % 12)*tile;
+    const y = (named < 0 ? u.tier-1 : 4+Math.floor(named/12))*tile;
+    const key = `yao:${x}:${y}`;
     if (!frames.has(key)) {
       const f = {source:yaoSheet,x,y};
       if (renderer) {

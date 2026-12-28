@@ -403,13 +403,16 @@ XY.mainYao = (function () {
     23:[['斑衣鳜婆','fish']], 40:[['总钻风','lion']], 55:[['刁钻古怪','lion'],['古怪刁钻','leopard']],
     56:[['雪狮','lion']]
   };
+  // 顺序对应图集第 5、6 行，三维模型以角色名区分同族同阶的装备。
+  XY.namedYao = Object.values(chiefs).flat().map(([name]) => name).concat('小钻风');
   const arms = { armor:'甲卫', resist:'法卫', assassin:'刀客', ranged:'弓手', flying:'飞哨',
     healer:'药师', summoner:'招魂使', hexer:'咒师', breaker:'锤兵' };
   const posts = ['先锋','巡山使','巡哨长','护军','头领','战将','守将','护法','山将','副将'];
   return function (e, stage, wave, index) {
     if (e.kind === 'boss') {
       e.tier = 4;
-      if (kings[e.name]) e.yao = kings[e.name];
+      if (e.name === '小钻风') e.yao = 'wolf';
+      else if (kings[e.name]) e.yao = kings[e.name];
       return;
     }
     const pool = rosters[stage.name];
