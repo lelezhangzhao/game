@@ -209,6 +209,9 @@ XY.Battle = (function () {
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
+    s.front = id>=4 && !s.dungeon && !s.env ? {
+      seats:id<=6 ? 4 : id<=9 ? 6 : Math.min(10,6+2*Math.floor((id-10)/18)), next:0, interval:1.3, charge:8
+    } : null;
     s.ring = { rAdd:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
       edges:{ slow:null, root:null, bleed:null }, guard:null, guardUntil:0,
       next:XY.BALANCE.ring.tick, bursts:[], casts:{} };
@@ -280,13 +283,14 @@ XY.Battle = (function () {
     for (let i=0;i<room;i++) {
       const n = s.spawned++, lane = 10+Math.random()*80;
       const side = [0,0,1,2,0,3][(Math.floor(n/5)+s.wave-1)%6];
-      const [x,y] = [[98,lane],[lane,2],[lane,98],[2,lane]][side];
+      const [x,y] = s.front ? [98,51+(n%3-1)*15+(lane-50)*.15] : [[98,lane],[lane,2],[lane,98],[2,lane]][side];
       const kind = table[(n+s.wave*3+s.id)%table.length];
       s.foes.push(spawnInView(kind,x,y,s.mobHp,{base:true}));
     }
     s.nextSpawn = s.t+1.6;
   }
   function summonBoss() {
+    s.front = null;
     const {id, stage} = s;
     s.breakAt = stage.need && keyed(stage) && id !== 45 ? ({9:60,36:32,61:31}[id] ?? 15) : 0;
     s.counter = keyed(stage) && !s.breakAt;
@@ -974,9 +978,29 @@ XY.Battle = (function () {
     s.statusUntil = 0;
     return true;
   }
+  function frontTurn(foes){
+    const f=s.front;
+    if(s.t>=f.charge){
+      f.charge+=8;
+      const line=foes.filter(alive).sort((a,b)=>ringDist(a,s.ringC)-ringDist(b,s.ringC));
+      const moving=line.filter(e=>!ringTouch(e));
+      const rush=moving.concat(line.filter(ringTouch)).slice(0,Math.min(4,f.seats));
+      for(const e of rush)e.rushUntil=f.charge;
+    }
+    if(s.t<f.next)return null;
+    let turn=null;
+    for(const e of foes){
+      if(!alive(e)||s.t<e.next||!ringTouch(e))continue;
+      const rush=e.rushUntil>s.t, priority=turn && turn.rushUntil>s.t;
+      if(!turn || (rush && !priority) || (rush===priority && e.next<turn.next))turn=e;
+    }
+    if(turn)f.next=s.t+f.interval/f.seats;
+    return turn;
+  }
   function approach(dt,party,foes){
     const sand=party.find(h=>h.id==='sha');
     ringGeom();
+    const turn=s.front && frontTurn(foes);
     // 1) 目标（滞回）/ 技能 / 走位 / 隔圈攻
     for(let i=0;i<foes.length;i++){
       const e=foes[i];
@@ -997,19 +1021,24 @@ XY.Battle = (function () {
       }
       const touch=ringTouch(e);
       if(e.kind==='assassin' && e.x<=unit.x) e.flankDone=true;
-      const flank=e.kind==='assassin' && !e.flankDone && unit!==sand && e.x>unit.x;
+      const rush=e.rushUntil>s.t;
+      const flank=!s.front && e.kind==='assassin' && !e.flankDone && unit!==sand && e.x>unit.x;
       const goal=flank?{x:Math.max(worldMin+3,s.offsetX+26),y:clamp(s.offsetY+(e.y<s.offsetY+50?22:80),worldMin+3,worldMax-3)}:unit;
       const d=distance(e,goal);
       if(e.kind!=='scroll' && !touch && !(e.root>0) && d>.01){
-        const approach=e.mob && s.id>4 ? 1.4 : 1;
+        const approach=(e.mob && s.id>4 ? 1.4 : 1)*(rush ? 2.5 : 1);
         const k=Math.min(1,dt*cfg.speed*approach*(e.slow>0?.45:1)/Math.max(.01,d));
         e.x+=(goal.x-e.x)*k;e.y+=(goal.y-e.y)*k;
-      }else if(touch && e.kind!=='boss' && e.kind!=='scroll' && s.t>=e.next){
-        e.next=s.t+1.6; e.attackUntil=s.t+.3;
+      }else if(touch && e.kind!=='boss' && e.kind!=='scroll' && s.t>=e.next && (!s.front || e===turn)){
+        e.next=s.t+(s.front ? s.front.interval : 1.6); e.attackUntil=s.t+.3;
         const coef = s.id<=3 ? .10 : e.kind==='normal' ? .032 : e.mob ? .022 : .07;
-        const hit = s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1);
+        // 高血量时施压，受伤后逐渐收回加伤，避免连续集火击倒同一名英雄。
+        const threshold = s.id<=9 ? .55 : .45;
+        const pressure = s.front ? 1 + (s.id<=9 ? 2.2 : 1.9)*clamp((unit.hp/unit.max-threshold)/(1-threshold),0,1) : 1;
+        const hit = s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1)*pressure*(rush ? 1.6 : 1);
+        if(rush)e.rushUntil=0;
         // 首卷小怪对高血量主角猛攻，随着血量下降收回加伤，避免围攻秒杀。
-        const press = s.id<=9 && s.wave<3 && unit.id==='tang';
+        const press = !rush && s.id<=9 && s.wave<3 && unit.id==='tang';
         const extra = press ? Math.min(hit*9, Math.max(0,unit.hp-unit.max*.85)) : 0;
         hurt(unit,hit+extra,false,false,e);
         if(e.kind==='hexer')unit.healCutUntil=s.t+3;
@@ -1213,6 +1242,7 @@ XY.Battle = (function () {
   function notice() {
     if (s.delay) return s.wave === 3 ? '功成' : '整装出发';
     if (s.warning) return `${s.env ? '巨浪' : '重击'}${Math.ceil(s.heavy)}s·${s.form === '龟甲' ? '就位' : '切龟甲'}`;
+    if (s.front && s.t>=s.front.charge-.8) return '前方冲锋·注意防御';
     if (s.env) return '护经卷 · 点卷加速';
     if (!boss()) return {雁行:'密群·横扫',锋矢:'正面·攻守',锥形:'集火特殊妖',龟甲:'护住唐僧'}[s.advice];
     if (s.copies) return '点有影真身';
@@ -1243,7 +1273,7 @@ XY.Battle = (function () {
     text('.bt-percent',s.main?Math.ceil(progress*100)+'%':`击杀 ${s.kills}/${s.count}`);
     $('.bt-bar i').style.width = (progress*100)+'%';
     text('.bt-notice',notice());
-    $('.bt-notice').classList.toggle('bt-warn',s.warning && form !== '龟甲');
+    $('.bt-notice').classList.toggle('bt-warn',(s.warning && form !== '龟甲') || !!(!s.delay && s.front && s.t>=s.front.charge-.8));
     for(const b of $('.bt-forms').children){
       b.classList.toggle('active',b.dataset.id===form);
       b.classList.toggle('advised',b.dataset.id===s.advice);

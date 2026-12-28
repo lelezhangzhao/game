@@ -143,6 +143,12 @@ for (const stage of XY.STAGES) {
   for (let i=0; !result && i<6000; i++) {
     frame(clock+=300);
     steps = i+1;
+    if (stage.id >= 4 && stage.id < 81 && battle.wave < 3) {
+      const seats = battle.front.seats;
+      assert.ok(seats >= 2 && seats <= 10);
+      const attacking = battle.foes.filter(e => e.mob && e.attackUntil > 0 && e.next > battle.t + 1e-8);
+      assert.ok(attacking.length <= seats, `第 ${stage.id} 难小怪在 1.3 秒内超出攻击位`);
+    }
     trackTeam();
     if (process.env.PROBE_STAGE && stage.id === +process.env.PROBE_STAGE && i % 4 === 0 && battle) {
       const b = battle, c = b.ringC || { x: 0, y: 0 };

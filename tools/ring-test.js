@@ -2,7 +2,7 @@
  * 1) 抖动/排序（AC-1） 2) 逼近与硬墙（AC-1/AC-2/AC-6） 3) hitAt 节流
  * 4) 圈参数/固定半径/形态优先级（AC-4/AC-6） 5) scroll 圈伤 ×0.8（AC-7）
  * 6) 贴圈与 foeRings 一致性（AC-1） 7) 分离 r_p+r_q 与确定性（AC-3） 8) 附魔到期（AC-4）
- * 9) 短画布允许出画 场景 A/B/C（AC-5） 10) 隔圈攻 1.6s 节拍与 wasTouch 吸附（AC-6）
+ * 9) 短画布允许出画 场景 A/B/C（AC-5） 10) 主线隔圈攻 1.3s 节拍与 wasTouch 吸附（AC-6）
  * 11) 容量 24/30/34 与 100 怪压力（AC-8）
  * 12) 怪物视觉居中于自身碰撞圆（FOE_D_K=1.8）与 foeViews 契约
  * 13) 触圈叮噹声（上升沿 / 0.4s 冷却 / 同帧优先级 / 参数与静音安全）
@@ -354,6 +354,7 @@ function testHardWall() {
 /* ── 3) hitAt 节流 ── */
 function testHitThrottle() {
   setupNormal();
+  battle.front = null; // 单独验证同帧多次受击的特效节流，不启用主线错峰。
   const inf0 = XY.Field.info();
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + XY.foeR('normal');
@@ -946,7 +947,7 @@ function testShortCanvas() {
   }
 }
 
-/* ── 10) 隔圈攻 1.6s 节拍与 wasTouch 吸附（AC-6） ── */
+/* ── 10) 主线隔圈攻 1.3s 节拍与 wasTouch 吸附（AC-6） ── */
 function testCadence() {
   setupNormal();
   const inf0 = XY.Field.info();
@@ -962,7 +963,7 @@ function testCadence() {
     if (foe.next !== prevNext) {
       hits.push(battle.t);
       if (hits.length === 1) assert.ok(battle.team.some(h=>h.hp<h.max), '巡山小妖首次触圈攻击应实际扣血');
-      assert.ok(Math.abs(foe.next - (battle.t + 1.6)) <= 1e-9, `第 ${f} 帧隔圈攻应设 next=t+1.6（next=${foe.next}, t=${battle.t}）`);
+      assert.ok(Math.abs(foe.next - (battle.t + 1.3)) <= 1e-9, `第 ${f} 帧隔圈攻应设 next=t+1.3（next=${foe.next}, t=${battle.t}）`);
       prevNext = foe.next;
     }
   }
@@ -970,8 +971,8 @@ function testCadence() {
   let maxGapDev = 0;
   for (let i = 1; i < hits.length; i++) {
     const gap = hits[i] - hits[i - 1];
-    maxGapDev = Math.max(maxGapDev, Math.abs(gap - 1.6));
-    assert.ok(gap >= 1.55 && gap <= 1.65, `隔圈攻间隔 ${gap.toFixed(4)} 应 ∈[1.55, 1.65]`);
+    maxGapDev = Math.max(maxGapDev, Math.abs(gap - 1.3));
+    assert.ok(gap >= 1.25 && gap <= 1.35, `隔圈攻间隔 ${gap.toFixed(4)} 应 ∈[1.25, 1.35]`);
   }
   // wasTouch 吸附：2 只同点 normal 被分离推离后由 settle 拉回 lim
   setupNormal();
@@ -1635,10 +1636,10 @@ function testFormationGeometry() {
     assert.equal(rgP.r, 18);
     console.log(`  四阵固定半径：${summary.join(' ')}`);
 
-    // 影袭绕后一次性锁存（无沙僧 2 人队，原缩圈活锁场景）：flankDone 置位后不复位，最终触圈
+    // 教学关仍保留影袭绕后，锁存后应最终触圈。
     {
       state.heroes = ['tang', 'wukong'];
-      beginBattle(XY.STAGES[4], '锋矢');
+      beginBattle(XY.STAGES[2], '锋矢');
       const tang = battle.team.find(h => h.id === 'tang');
       const rg0 = XY.Field.info().ring;
       const limA = rg0.r + XY.foeR('assassin');
