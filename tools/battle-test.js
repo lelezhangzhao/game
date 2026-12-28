@@ -87,7 +87,9 @@ const volTimes = {};
 const volMinHp = {};
 const minRatioByStage = {};
 let totalDeaths = 0;
+const species = new Set(), ranks = new Set();
 for (const stage of XY.STAGES) {
+  const seenFoes = new WeakSet(), chiefs = new Set();
   const teamSize = state.heroes.length;
   const counts = XY.Battle.counts(stage, teamSize);
   if (stage.id===7) assert.deepEqual(counts,[50,75,40]);
@@ -143,6 +145,17 @@ for (const stage of XY.STAGES) {
   for (let i=0; !result && i<6000; i++) {
     frame(clock+=300);
     steps = i+1;
+    for (const e of battle.foes) {
+      if (seenFoes.has(e) || e.clone || e.fake || e.kind === 'scroll') continue;
+      seenFoes.add(e);
+      assert.strictEqual(e.tier, ({normal:1, elite:3, boss:4})[e.kind] || 2);
+      ranks.add(e.tier);
+      if (e.tier !== 4) species.add(e.yao);
+      if (e.tier === 3) {
+        assert.ok(e.name && !e.name.includes('undefined') && !chiefs.has(e.name), `${stage.id} 难头目名异常：${e.name}`);
+        chiefs.add(e.name);
+      }
+    }
     if (stage.id >= 4 && stage.id < 81 && battle.wave < 3) {
       const seats = battle.front.seats;
       assert.ok(seats >= 2 && seats <= 10);
@@ -223,6 +236,8 @@ for (const stage of XY.STAGES) {
   XY.Battle.stop();
   XY.State.reward(stage);
 }
+assert.deepStrictEqual(ranks,new Set([1,2,3,4]));
+assert.deepStrictEqual(species,new Set('rat wolf tiger ox lion elephant eagle fish spider bug leopard rhino'.split(' ')));
 for (let v = 1; v <= 9; v++) {
   const times = volTimes[v] || [];
   const avg = times.reduce((a,b)=>a+b,0) / times.length;

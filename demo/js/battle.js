@@ -207,7 +207,7 @@ XY.Battle = (function () {
     }])), earned:s.earned, formation:s.form, stats:copyStats(s.stats) });
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
-      main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, formCd:0, shift:null, nextAttack:1.5,
+      main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, eliteIndex:0, formCd:0, shift:null, nextAttack:1.5,
       count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
     s.front = id>=4 && !s.dungeon && !s.env ? {
       seats:id<=6 ? 4 : id<=9 ? 6 : Math.min(10,6+2*Math.floor((id-10)/18)), next:0, interval:1.3, charge:8
@@ -265,9 +265,13 @@ XY.Battle = (function () {
     const cfg = XY.BATTLE_FOES[kind];
     const mob = kind !== 'elite' && kind !== 'boss' && kind !== 'scroll';
     const max = Math.max(1,Math.round(hp*cfg.hp*(isVanguard(kind) ? 1.2 : 1)*(mob ? 6 : 1)));
-    return { kind, mob, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
+    const e = { kind, mob, name:cfg.name, x,y, hp:max, max, bleed:0, slow:0, root:0, flankDone:false, hitUntil:0, attackUntil:0,
       touchSfx:false, touchSfxAt:-9,
       next:s.t+.65+Math.random()*1.1, ability:s.t+3, hate:new Map(), target:null, hitAt:-9, seq:++s.seq, ...extra };
+    if (!s.dungeon && kind !== 'scroll' && !e.clone && !e.fake) {
+      XY.mainYao(e, s.stage, s.wave, kind === 'elite' ? s.eliteIndex++ : e.seq-1);
+    }
+    return e;
   }
   function spawnInView(kind,x,y,hp,extra) {
     return makeFoe(kind,s.camera.x+x,s.camera.y+y,hp,extra);

@@ -19,6 +19,15 @@ XY.Field3D = (function () {
     elite:['#ed513d','#5f193b','#b93a44'], boss:['#bb2154','#361243','#78254b'],
     bone:['#ede2ff','#663485','#fff4db'], scroll:['#ffbb53','#9e3624','#fff1bc']
   };
+  // 毛皮或鳞甲、花纹、战袍与背旗。
+  const YAO = {
+    rat: ['#9484ae','#f99b90','#6b4689'], wolf: ['#829cb7','#e6f3ff','#37658b'],
+    tiger: ['#ff922f','#50212a','#bd3722'], ox: ['#ac5940','#502b34','#98332c'],
+    lion: ['#ffbc50','#b53420','#bb292f'], elephant: ['#8297bb','#b5ceea','#3255a3'],
+    eagle: ['#f3e8c8','#654239','#84322e'], fish: ['#36c9c0','#ff7644','#167d86'],
+    spider: ['#51395f','#ff4157','#a62058'], bug: ['#53b985','#213f48','#226454'],
+    leopard: ['#f1c361','#492a38','#82522c'], rhino: ['#647c8d','#344055','#315563']
+  };
   const INK = '#33203a', GOLD = '#ffc75a', LIGHT = '#fff3bb';
   const MODEL_H = 1.85;
   const BOB = 0.018;
@@ -118,6 +127,147 @@ XY.Field3D = (function () {
     const rod = (c, b, x, y, z, r, h, rx, ry, rz) => add(unitCyl6(), c, b, x, y, z, r, h, r, rx, ry, rz);
     const cone = (c, b, x, y, z, r, h, rx = 0, ry = 0, rz = 0) => add(unitCone(), c, b, x, y, z, r, h, r, rx, ry, rz);
     const ring = (c, b, x, y, z, r, tube = 0.1, rx = 0, ry = 0, rz = 0, arc = Math.PI * 2) => add(unitTorus(tube, arc), c, b, x, y, z, r, r, r, rx, ry, rz);
+
+    if (kind.startsWith('yao:')) {
+      const [, species, rank] = kind.split(':'), tier = Number(rank);
+      const [fur, mark, robe] = YAO[species];
+      const armed = tier >= 2, royal = tier === 4, trim = tier >= 3 ? GOLD : '#aebcc5';
+      const plate = royal ? '#302347' : '#38435b', cloth = armed ? robe : '#a97950';
+      const heavy = ['ox','elephant','rhino','lion'].includes(species);
+      const width = (heavy ? .62 : .5) + (royal ? .08 : 0);
+      const H = 'head', W = 'weapon';
+      // 交领短褐、束腰与札甲；兵器握点与 weapon 骨原点重合。
+      box(cloth,'spine',0,1.2,0,width,.48,.38);
+      limb(armed ? plate : '#674239','hip',0,.79,0,width * .56,.36);
+      box(armed ? trim : '#e6c38a','hip',0,.97,0,width + .04,.09,.43);
+      if (!armed) {
+        box('#edcf96','spine',0,1.2,.2,.095,.5,.04,0,0,-.69);
+        box('#674239','spine',-.09,1.32,.2,.09,.28,.04,0,0,.69);
+        box(cloth,'hip',.09,.72,.29,.15,.34,.04,0,0,.2);
+      } else {
+        box(plate,'spine',0,1.2,.18,width * .84,.36,.14);
+        box(trim,'spine',0,1.22,.26,.19,.19,.04,0,0,.785);
+        rod('#632e26',W,.39,.86,0,.04,.84,0,0,-.22);
+        box(trim,W,.465,1.19,0,.36,.07,.12,0,0,-.22);
+        blob(royal ? GOLD : '#d8ecff',W,.53,1.49,0,1,royal ? .24 : .14,.42,.08,0,0,-.22);
+        if (royal) {
+          box('#ef3431','spine',0,1.22,.29,.1,.1,.04,0,0,.785);
+          box(robe,'spine',0,.98,-.31,.86,.95,.09,.22);
+        }
+      }
+      ball(fur,H,0,1.7,.03,.31,heavy ? 1.22 : 1.05,1,1);
+      for (const d of [-1,1]) {
+        const side = d < 0 ? 'L' : 'R', arm = 'arm' + side, fore = 'fore' + side;
+        const shin = 'shin' + side, wing = 'wing' + side;
+        limb(cloth,arm,d * .34,1.22,0,heavy ? .15 : .12,.35);
+        rod(armed ? plate : fur,fore,d * .34,.96,0,.105,.3);
+        blob(fur,fore,d * .34,.82,0,.135);
+        rod(robe,'leg' + side,d * .15,.61,0,.13,.41);
+        rod(INK,shin,d * .15,.26,0,.11,.38);
+        box(INK,shin,d * .15,.085,.06,.235,.16,.33);
+        if (armed) {
+          blob(plate,arm,d * .36,1.36,0,royal ? .27 : .2,1.15,.8,1);
+          box(trim,arm,d * .37,1.31,.12,royal ? .42 : .3,.07,.13,0,0,-d * .28);
+          box(robe,'hip',d * .14,.74,.3,.21,.32,.055,0,0,d * .12);
+          if (royal) {
+            cone(GOLD,arm,d * .52,1.48,0,.105,.31,0,0,-d * .87);
+            box(GOLD,'hip',d * .14,.6,.335,.21,.06,.04);
+            rod(GOLD,shin,d * .15,.39,0,.135,.11);
+          }
+        }
+        if (tier === 3) {
+          rod(GOLD,'spine',d * .41,1.58,-.36,.028,1.04,0,0,-d * .4);
+          box(robe,'spine',d * .69,1.8,-.36,.32,.39,.045,0,0,-d * .4);
+          box(GOLD,'spine',d * .69,1.8,-.32,.15,.15,.04,0,0,.785);
+        }
+        // 眉眼朝前，侧面仍保留长吻、牙和角的轮廓。
+        const eyeX = d * (heavy ? .155 : .132);
+        if (species !== 'bug') {
+          box(species === 'spider' ? mark : LIGHT,H,eyeX,1.735,.306,.136,.085,.06,0,d * .35,d * .25);
+          box(INK,H,eyeX,1.74,.343,.046,.08,.035);
+        }
+        if (species === 'rat') {
+          blob(fur,H,d * .265,1.91,0,.205,1,1,.55);
+          blob(mark,H,d * .265,1.91,.065,.142,1,1,.55);
+          box(LIGHT,H,d * .04,1.49,.4,.068,.14,.055);
+        } else if (species === 'wolf') {
+          cone(fur,H,d * .21,1.96,0,.15,.43,0,0,-d * .23);
+          cone(mark,H,d * .27,1.57,.04,.15,.36,0,0,d * -2.22);
+        } else if (species === 'tiger' || species === 'leopard') {
+          const tiger = species === 'tiger';
+          blob(mark,H,d * .236,1.91,0,tiger ? .126 : .095);
+          blob(fur,H,d * .236,1.91,.055,.077);
+          for (let i = 0; i < 3; i++) {
+            if (tiger) box(mark,H,d * .277,1.62 + i * .1,.136,.073,.048,.216,0,d * .42,d * .23);
+            else blob(mark,H,d * .264,1.61 + i * .095,.15 - (i % 2) * .12,.065);
+          }
+        } else if (species === 'ox') {
+          rod(INK,H,d * .382,1.81,0,.105,.29,0,0,-d * 1.18);
+          cone(LIGHT,H,d * .51,1.99,0,.105,.33,0,0,d * .18);
+        } else if (species === 'elephant') {
+          blob(mark,H,d * .382,1.67,-.055,.36,.85,1,.37);
+          cone(LIGHT,H,d * .145,1.51,.421,.083,.45,1.89,0,-d * .24);
+        } else if (species === 'eagle') {
+          for (let i = 0; i < 3; i++) blob(i === 2 ? fur : mark,wing,d * (.7 - i * .105),1.47 - i * .128,-.26,1,.56,.134,.09,0,0,d * (.62 - i * .19));
+          cone(mark,H,d * .16,1.85,.28,.074,.34,0,0,-d * 1.22);
+        } else if (species === 'fish') {
+          for (let i = 0; i < 3; i++) cone(mark,H,d * .365,1.78 - i * .11,0,.1,.36,-.46,0,-d * (.9 + i * .47));
+        } else if (species === 'spider') {
+          for (let i = 0; i < 3; i++) {
+            const y = 1.65 - i * .36;
+            rod(fur,wing,d * .45,y - .14,-.25,.062,.67,0,0,-d * 1.06);
+            cone(mark,wing,d * .81,y - .18,-.25,.088,.49,0,0,-d * 2.7);
+            blob(mark,H,d * (.07 + i * .065),1.85,.285 - i * .029,.047);
+          }
+          cone(LIGHT,H,d * .095,1.5,.32,.079,.29,2.82);
+        } else if (species === 'bug') {
+          blob('#fa5e36',H,d * .181,1.73,.249,.142,.87,1.24,.7,0,0,-d * .31);
+          rod(mark,H,d * .235,2,.02,.036,.49,0,0,-d * .59);
+          blob(fur,wing,d * .36,1.15,-.32,.46,.56,1,.55,0,0,d * .36);
+          cone(mark,H,d * .106,1.53,.365,.087,.29,1.68,0,d * .55);
+        } else if (species === 'rhino') {
+          cone(mark,H,d * .28,1.91,0,.1,.28,0,0,-d * .57);
+        }
+      }
+      if (species === 'lion') {
+        for (let i = 0; i < 10; i++) {
+          const a = i * Math.PI / 5;
+          blob(mark,H,.354 * Math.sin(a),1.71 + .34 * Math.cos(a),-.052,.211,1,1.17,1,0,0,-a);
+        }
+      }
+      if (['rat','wolf','tiger','lion','leopard'].includes(species)) {
+        const long = species === 'wolf' || species === 'rat';
+        blob('#ffe4bb',H,0,1.59,.302,1,long ? .146 : .22,.146,long ? .264 : .157);
+        blob(species === 'rat' ? mark : INK,H,0,1.64,long ? .5 : .43,.082);
+        if (species === 'tiger') box(mark,H,0,1.895,.254,.067,.182,.05,-.49);
+        if (species === 'rat' || species === 'leopard') {
+          rod(species === 'rat' ? mark : fur,'hip',0,.7,-.57,.046,.76,1.78);
+          rod(species === 'rat' ? mark : INK,'hip',0,.79,-1,.046,.42,-.36);
+        }
+      } else if (species === 'ox') {
+        blob(mark,H,0,1.55,.314,1,.29,.17,.17);
+        ring(GOLD,H,0,1.47,.473,.092,.27);
+      } else if (species === 'elephant') {
+        rod(fur,H,0,1.394,.36,.11,.56,-.26);
+        rod(mark,H,0,1.15,.535,.089,.29,1.3);
+      } else if (species === 'eagle') {
+        cone(GOLD,H,0,1.608,.425,.149,.406,1.93);
+      } else if (species === 'fish') {
+        blob(mark,H,0,1.987,-.091,1,.092,.245,.38,-.42);
+        ring(mark,H,0,1.583,.334,.111,.42);
+      } else if (species === 'rhino') {
+        blob(fur,H,0,1.567,.35,1,.274,.17,.263);
+        cone(LIGHT,H,0,1.812,.499,.132,.51,.36);
+      }
+      if (tier >= 3) {
+        rod(GOLD,H,0,1.975,0,royal ? .258 : .17,.104);
+        if (royal) {
+          for (let i = -1; i <= 1; i++) cone(GOLD,H,i * .164,2.105,0,.094,i ? .29 : .448,0,0,-i * .32);
+          blob('#fd3437',H,0,2.02,.24,.089);
+        } else blob(robe,H,0,2.078,0,.112);
+      }
+      return parts;
+    }
 
     if (kind === 'scroll') {
       // 经卷：横置卷轴 + 朱漆轴头 + 系带与飘带，整体悬浮。
@@ -572,6 +722,10 @@ XY.Field3D = (function () {
     if (u.combo > 0) {
       B.weapon.rotation.z = t * 10;
       B.spine.rotation.y += 0.2 * Math.sin(t * 10);
+    } else if (u.yao === 'eagle' || u.yao === 'bug' || u.yao === 'spider') {
+      const flap = Math.sin(t * 7 + a.seed) * (u.yao === 'spider' ? .09 : .36);
+      B.wingL.rotation.z = flap;
+      B.wingR.rotation.z = -flap;
     } else if (p.kind === 'flying') {
       const flap = Math.sin(t * 7 + a.seed);
       B.wingL.rotation.z = 0.25 + 0.65 * flap;
@@ -622,7 +776,10 @@ XY.Field3D = (function () {
 
   function actorFor(p) {
     let a = actors.get(p.u);
-    const kind = p.figurine?.key || (XY.Cast3D?.resolve ? XY.Cast3D.resolve(p) : p.kind);
+    const { yao, tier } = p.u;
+    const kind = p.figurine?.key || (yao && Object.prototype.hasOwnProperty.call(YAO, yao)
+      ? `yao:${yao}:${Math.min(4, Math.max(1, tier | 0))}`
+      : XY.Cast3D?.resolve ? XY.Cast3D.resolve(p) : p.kind);
     if (p.figurine && !models.has(kind)) {
       const geo = new T.PlaneGeometry(1, 1);
       const map = new T.CanvasTexture(p.figurine.source);
@@ -639,7 +796,7 @@ XY.Field3D = (function () {
 
   function animate(a, p, s, scale) {
       const dir = p.dir > 0 ? 1 : -1;
-      a.root.rotation.y = dir * (1.04 + 0.04 * Math.sin(s.t * 1.7 + a.seed));
+      a.root.rotation.y = dir * ((p.u.yao ? .58 : 1.04) + 0.04 * Math.sin(s.t * 1.7 + a.seed));
       if (a.play) {
         const moving = p.ally ? s.walking : a.x !== p.u.x || a.y !== p.u.y;
         a.x = p.u.x; a.y = p.u.y;
@@ -652,10 +809,10 @@ XY.Field3D = (function () {
   }
 
   function stop() {
-    for (const a of actors.values()) { a.root.skeleton?.dispose(); a.fillMat.dispose(); scene?.remove(a.root); }
+    for (const a of actors.values()) { (a.root.skeleton || a.skeleton)?.dispose(); a.fillMat.dispose(); scene?.remove(a.root); }
     actors.clear();
     for (const list of pools.values()) {
-      for (const a of list) { a.root.skeleton?.dispose(); a.fillMat.dispose(); scene?.remove(a.root); }
+      for (const a of list) { (a.root.skeleton || a.skeleton)?.dispose(); a.fillMat.dispose(); scene?.remove(a.root); }
     }
     pools.clear();
     for (const m of models.values()) { m.geo.dispose(); m.hull?.dispose(); m.map?.dispose(); }

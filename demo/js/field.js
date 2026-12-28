@@ -393,6 +393,23 @@ XY.Field = (function () {
   // FIG_CAP 与 Figurines.image() 的 24 源 LRU 同量级，防止长局内皮肤/妖王轮换时无界增长（每条目 = 1 张 192² 画布 + 1 个 GPU 纹理）。
   const FIG_CAP = 32;
   const figures = new Map();
+  const yaoSheet = typeof Image === 'function' ? new Image() : null;
+  const yaoColumns = ['rat','wolf','tiger','ox','lion','elephant','eagle','fish','spider','bug','leopard','rhino'];
+  function yaoFrame(u) {
+    if (!yaoSheet?.naturalWidth) return null;
+    const x = yaoColumns.indexOf(u.yao)*tile, y = (u.tier-1)*tile;
+    const key = `yao:${u.yao}:${u.tier}`;
+    if (!frames.has(key)) {
+      const f = {source:yaoSheet,x,y};
+      if (renderer) {
+        yaoBase ||= new window.PIXI.BaseTexture(yaoSheet);
+        f.tex = new window.PIXI.Texture(yaoBase,new window.PIXI.Rectangle(x,y,tile,tile));
+      }
+      frames.set(key,f);
+    }
+    return frames.get(key);
+  }
+  let yaoBase;
   function figure(name) {
     if (!name) return null;
     let skin;
@@ -432,6 +449,7 @@ XY.Field = (function () {
       if (XY.Field3D.mount(host)) { use3d=true; mode3d=true; }
       else { under.remove(); under=uctx=null; }
     }
+    if (!use3d && yaoSheet && !yaoSheet.src) yaoSheet.src='assets/yao.webp';
     if (!use3d && P) {
       try {
         renderer=new P.Renderer({width:1,height:1,resolution:ratio,backgroundAlpha:0});
@@ -468,6 +486,7 @@ XY.Field = (function () {
     wbase?.destroy();
     for (const f of figures.values()) f.tex?.destroy(true);
     figures.clear();
+    yaoBase?.destroy(); yaoBase=null;
     base?.destroy(); renderer?.destroy(true);
     stage=base=renderer=null; wbase=null; wstage=null; wframes=null; wpool=[]; wused=0; wLeft=0; wOn=false;
   }
@@ -1809,12 +1828,13 @@ XY.Field = (function () {
       const rawKind=ally?u.id:copy?'bone':u.portrait||u.kind;
       // 造型立绘取键：复制体用本体名、妖王用 u.name（未命中则回退 figure('boss')）、其他取 kind/portrait；经卷不用立绘。
       const name=copy?s.main.name:rawKind==='boss'?u.name:rawKind;
-      const figurine=rawKind==='scroll'?null:figure(name) || (u.kind==='boss'?figure('boss'):null);
+      const figurine=rawKind==='scroll'||(mode3d && u.yao)?null:
+        (u.yao && yaoFrame(u)) || figure(name) || (u.kind==='boss'?figure('boss'):null);
       const scale=Math.min(.76,3.8/Math.sqrt(s.foes.length));
       const factor=ally?1:copy||rawKind==='boss'?1.32:rawKind==='elite'?scale*1.4:rawKind==='scroll'?1:scale;
       const seq=Number.isFinite(u.seq)?u.seq:(ally?-4+i:1000+i);
       // modelScale：全身立绘/低模的造型基准缩放（经卷例外），同时是 field3d 贴圈适配的入参。
-      const modelScale=u.kind==='scroll'?1:.5;
+      const modelScale=u.yao ? .72+.06*u.tier : u.kind==='scroll'?1:.5;
       const d0=size*factor*(ally?modelScale:1);
       const d=(!ally && u.kind!=='scroll')?Math.min(d0,FOE_D_K*rpx):d0;
       const dir=ally?(s.facing||1):-1, wave=ally?0:Math.sin(t*4+seq*2.43);
@@ -1905,7 +1925,7 @@ XY.Field = (function () {
       if(p.figurine) {
         // 造型人物：侧宽/贴地起伏/前倾都按行走相位走，3D 下由 Field3D 以同一组参数做 billboard。
         const step=ally && s.walking?wave:0;
-        p.side=ally?d*.84:Math.min(d,p.rpx*1.45);
+        p.side=ally?d*.84:u.yao?p.rpx*1.38*p.modelScale:Math.min(d,p.rpx*1.45);
         p.artY=cy-p.side*.045*Math.abs(step);
         p.tilt=dir*(attack*.14-hit*.24+step*.075);
         p.tint=hit>.35?0xff8976:0xffffff;

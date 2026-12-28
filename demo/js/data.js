@@ -369,6 +369,63 @@ XY.BATTLE_FOES = {
   scroll:   { name: '经卷', hp: 1, speed: 0, atk: 0, range: 0, r: 3.6 }
 };
 
+/* 主线外观独立于战斗 kind。按地界轮换，不消耗战斗随机数。 */
+XY.mainYao = (function () {
+  const species = { rat:'鼠', wolf:'狼', tiger:'虎', ox:'牛', lion:'狮', elephant:'象', eagle:'鹰',
+    fish:'鱼', spider:'蛛', bug:'虫', leopard:'豹', rhino:'犀' };
+  const rosters = {};
+  function region(sites, ...pool) {
+    sites.split(' ').forEach(site => { rosters[site] = pool; });
+  }
+  region('双叉岭 两界山 五行山 白虎岭', 'tiger','wolf','ox');
+  region('高老庄 黄风岭', 'rat','tiger','wolf');
+  region('流沙河 蛇盘山 黑水河 通天河 子母河 落胎泉 凌云渡 通天河畔 河心 河底 晒经石', 'fish','rat','eagle');
+  region('波月洞 宝象国 平顶山 莲花洞', 'wolf','rat','bug');
+  region('乌鸡国 比丘国 灭法国 铜台府', 'lion','rat','leopard');
+  region('翠云山 号山 火云洞 金兜山 解阳山', 'ox','wolf','tiger');
+  region('车迟国 花果山', 'tiger','leopard','eagle');
+  region('毒敌山 琵琶洞 西梁女国 盘丝洞 黄花观', 'spider','bug','rat');
+  region('落伽山 小雷音前 小雷音寺 灵山脚下 雷音寺 藏经阁 大雷音 灵山 燃灯佛塔', 'elephant','lion','eagle');
+  region('狮驼岭 狮驼国', 'lion','elephant','eagle');
+  region('无底洞 天竺国', 'rat','spider','bug');
+  region('隐雾山 凤仙郡', 'leopard','wolf','eagle');
+  region('玉华县', 'lion','tiger','leopard');
+  region('金平府 青龙山', 'rhino','ox','elephant');
+  const kings = {
+    寅将军:'tiger', 黄风怪:'rat', 黄袍怪:'wolf', 青毛狮子:'lion', 虎力大仙:'tiger', 灵感大王:'fish',
+    独角兕大王:'ox', 独角青牛:'ox', 蜘蛛精:'spider', 百眼魔君:'bug', 蜈蚣精:'bug', 青狮:'lion', 白象:'elephant',
+    大鹏:'eagle', 金翅雕:'eagle', 金鼻白毛老鼠精:'rat', 豹子精:'leopard', 黄狮精:'lion', 辟寒大王:'rhino',
+    辟暑大王:'rhino', 辟尘大王:'rhino', 地涌夫人:'rat', 金毛狮:'lion'
+  };
+  const chiefs = {
+    6:[['虎先锋','tiger']], 11:[['精细鬼','rat'],['伶俐虫','bug']], 12:[['巴山虎','tiger'],['倚海龙','wolf']],
+    17:[['云里雾','wolf'],['雾里云','tiger'],['急如火','ox']], 18:[['快如风','wolf'],['兴烘掀','ox'],['掀烘兴','tiger']],
+    23:[['斑衣鳜婆','fish']], 40:[['总钻风','lion']], 55:[['刁钻古怪','lion'],['古怪刁钻','leopard']],
+    56:[['雪狮','lion']]
+  };
+  const arms = { armor:'甲卫', resist:'法卫', assassin:'刀客', ranged:'弓手', flying:'飞哨',
+    healer:'药师', summoner:'招魂使', hexer:'咒师', breaker:'锤兵' };
+  const posts = ['先锋','巡山使','巡哨长','护军','头领','战将','守将','护法','山将','副将'];
+  return function (e, stage, wave, index) {
+    if (e.kind === 'boss') {
+      e.tier = 4;
+      if (kings[e.name]) e.yao = kings[e.name];
+      return;
+    }
+    const pool = rosters[stage.name];
+    e.yao = pool[(index + wave - 1) % pool.length];
+    if (e.kind === 'elite') {
+      e.tier = 3;
+      const chief = index === 0 && chiefs[stage.id]?.[wave-1];
+      if (chief) [e.name, e.yao] = chief;
+      else e.name = stage.name + ['前军','中军','后军'][wave-1] + posts[index];
+    } else {
+      e.tier = e.kind === 'normal' ? 1 : 2;
+      e.name = stage.name + species[e.yao] + (arms[e.kind] || '妖');
+    }
+  };
+})();
+
 /* 怪物碰撞圆半径（屏宽 %W，唯一真源 BATTLE_FOES[kind].r）；缺字段/非有限/非正回退分档。 */
 XY.foeR = function (kind) {
   var f = XY.BATTLE_FOES && XY.BATTLE_FOES[kind];
