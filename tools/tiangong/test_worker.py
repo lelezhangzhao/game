@@ -219,7 +219,8 @@ class DevRouteTests(unittest.TestCase):
         def rpc(method, params):
             if method == 'session/prompt':
                 prompts.append(params['prompt'][0]['text'])
-                return {'stopReason': 'end_turn'}, json.dumps(next(turns))
+                prefix = 'Warning: Code Mode is unavailable because code-mode host is disabled.\n\n' if len(prompts) == 1 else ''
+                return {'stopReason': 'end_turn'}, prefix + json.dumps(next(turns))
             return {'sessionId': 'fake'}, ''
 
         def reply(_):

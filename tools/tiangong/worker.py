@@ -248,6 +248,9 @@ class ACP:
             result, text = self.rpc('session/prompt', {'sessionId': session['sessionId'], 'prompt': prompt})
             if result['stopReason'] != 'end_turn':
                 raise RuntimeError('ACP incomplete')
+            # 沙箱没有 Code Mode，CLI 会在首轮消息前插入一行警告。
+            if text.startswith('Warning: Code Mode is unavailable because '):
+                text = text.partition('\n')[2]
             action = json.loads(text.strip().removeprefix('```json').removesuffix('```'))
             kind = action['kind']
             if kind == 'done':
