@@ -565,7 +565,7 @@ XY.MetaUI = (function () {
 
   function market(back) {
     // 本次逛市的选择和滚动锚点只留在闭包中，退出后从精选重新开始。
-    let tab = 'all', filter = false, selected = null, top = 0, busy = false, activeRoot;
+    let tab = 'all', selected = null, top = 0, busy = false, activeRoot;
     const panel = () => document.getElementById('screen').querySelector('.panel');
     const gx = XY.Glyph.render;
     function close() {
@@ -614,8 +614,7 @@ XY.MetaUI = (function () {
         };
         return `<button data-do="mh-tab-${k}" aria-pressed="${k === tab}">${gx(MARKET_UNITS[k])}</button>`;
       }).join('');
-      actions['mh-filter'] = () => { filter = !filter; selected = null; render(); };
-      const shelf = goods.filter(e => (tab === 'all' || tab === e.currency) && (!filter || !reason(e)));
+      const shelf = goods.filter(e => tab === 'all' || tab === e.currency);
       const pick = tab === 'all' && (shelf.find(e => e.fit && !reason(e)) || shelf.find(e => !reason(e)) || shelf[0]);
       function icon(e) {
         const fit = e.fit;
@@ -671,11 +670,11 @@ XY.MetaUI = (function () {
         load = `<div class="mh-actions"><span data-gx-keep>请联网加载金元宝余额</span><button data-do="ingotLoad">${gx('加载金元宝')}</button></div>`;
       }
       const body = `<div class="mh"><div class="mh-wallet">${funds}</div>${pick ? card(pick) : ''}
-        <div class="mh-tabs">${tabs}</div><button data-do="mh-filter" aria-pressed="${filter}">${gx('只看可购')}</button>
+        <div class="mh-tabs">${tabs}</div>
         ${load}${current ? detail(current) : ''}
         ${tab === 'silver' ? '<small data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</small>' : ''}
         <div class="mh-grid">${shelf.filter(e => e !== pick).map(card).join('')}</div>
-        ${shelf.length || load ? '' : '<p data-gx-keep>暂无可购商品，可关闭筛选查看全部。</p>'}</div>`;
+        ${shelf.length || load ? '' : '<p data-gx-keep>暂无可购商品。</p>'}</div>`;
       metaPage('商城', body, actions, { seal: '商城', scene: 'market', keepScroll: true,
         back: current ? close : back || XY.UI.home, tab: back === inn ? 'inn' : 'home',
         headerBack: btn('back', '返回') });

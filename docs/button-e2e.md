@@ -234,10 +234,10 @@ S9（K7）接入每步可见 CJK 扫描与 `fresh_nav` 的 `?gx=0` 降级断言�
 
 ### 融合商城与战场道具定向验证
 
-`python3 tools/button-e2e.py --case market_` 专项基线：3/3 用例、146 步、319 断言。商城相关 63 个唯一键全部点击：入口 `do:goMarket`，5 个 `do:mh-tab-*`，`do:mh-filter`、`do:mh-close`，26 个 `do:mh-view-<原交易键>`，26 个详情确认键，`do:ingotLoad` 和 2 个 `do:ingotUse-*`。`mh-*` 归 `inn` 流，原 `buy-*`、`redeem-*` 仍归 `gacha`。子集另点击 `do:tab:inn`，其余未点击项为首页、客栈与底栏的非商城入口；全量覆盖仍以无 `--case` 的门禁为准。
+`python3 tools/button-e2e.py --case market_` 专项基线：3/3 用例、145 步、321 断言。商城相关 62 个唯一键全部点击：入口 `do:goMarket`，5 个 `do:mh-tab-*`，`do:mh-close`，26 个 `do:mh-view-<原交易键>`，26 个详情确认键，`do:ingotLoad` 和 2 个 `do:ingotUse-*`。`mh-*` 归 `inn` 流，原 `buy-*`、`redeem-*` 仍归 `gacha`。子集另点击 `do:tab:inn`，其余未点击项为首页、客栈与底栏的非商城入口；全量覆盖仍以无 `--case` 的门禁为准。
 
 - `market_rich`（`rich`）：客栈进入默认精选，游客无金元宝入口；打开推荐、取消不扣款，逐件确认 2 档银两与 5 项功德商品，核对扣款、到账及返回客栈。
-- `market_preview`（`market_mixed`）：西行进入，银两、功德为零，灵蕴 400；筛选空货架与唯一可购外观，逐件预览 10 件外观，已拥有或余额不足禁用，取消前后比对内存进度与本地存档。确认兑换弼马温仅解锁一次；`XY.UI.navInfo()` 层级不变，返回依次关闭详情、回西行。
+- `market_preview`（`market_mixed`）：西行进入，银两、功德为零，灵蕴 400；确认商城不再提供只看可购筛选，逐件预览 10 件外观，已拥有或余额不足禁用，取消前后比对内存进度与本地存档。确认兑换弼马温仅解锁一次；`XY.UI.navInfo()` 层级不变，返回依次关闭详情、回西行。
 - `market_ingots`（`ingots`）：通过内存 `/save/ingots` 与真实云端客户端验证加载、失败重试、取消不发交易、在途再次点击防重、九项扣款、两种计时使用及生效禁用、余额不足、直接到账与跨货架共享限购，保留客栈底栏。
 
 相关回归：`python3 tools/button-e2e.py --case gacha_ --case battle_ingots --case battle_3d_smoke`，寻宝页保留原交易断言。

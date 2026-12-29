@@ -30,9 +30,10 @@ XY.UI.home();
 assert.match(screen.innerHTML, /data-do="goMarket"[^>]*aria-label="商城"/);
 click('goMarket');
 assert.match(ungx(screen.innerHTML), /商城/);
-for (const key of ['mh-tab-all', 'mh-tab-silver', 'mh-tab-merit', 'mh-tab-essence', 'mh-filter']) {
+for (const key of ['mh-tab-all', 'mh-tab-silver', 'mh-tab-merit', 'mh-tab-essence']) {
   assert.ok(screen.innerHTML.includes(`data-do="${key}"`), '商城控件 ' + key);
 }
+assert.ok(!screen.innerHTML.includes('mh-filter') && !ungx(screen.innerHTML).includes('只看可购'), '商城已移除只看可购筛选');
 assert.doesNotMatch(screen.innerHTML, /data-do="(?:mh-tab-ingot|ingotLoad|buy-silver5)"/);
 click('mh-tab-silver');
 assert.match(screen.innerHTML, /data-do="mh-view-buy-silver5"/);

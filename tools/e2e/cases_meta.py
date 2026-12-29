@@ -719,7 +719,7 @@ def market_rich(h):
     h.wait_title('客栈')
 
 
-@case('market_preview', 'market_mixed', '首页商城余额不足、筛选、已拥有、预览不写档与逐层返回')
+@case('market_preview', 'market_mixed', '首页商城余额不足、已拥有、预览不写档与逐层返回')
 def market_preview(h):
     h.wait_title('一路向西')
     h.click('do:goMarket')
@@ -731,17 +731,10 @@ def market_preview(h):
         _market_view(h, key)
         h.click_disabled('do:' + key)
         h.click('do:mh-close')
-    h.click('do:mh-filter')
-    h.expect_eq(_market_cards(h), [], '功德不足时无可购商品')
-    h.expect_in('暂无可购商品', inner_text(h, '.mh'), '空货架提示')
-    h.click('do:mh-filter')
+    h.expect(not has_key(h, 'do:mh-filter') and '只看可购' not in inner_text(h, '.mh'), '商城不再提供只看可购筛选')
     h.click('do:mh-tab-essence')
     cards = _market_cards(h)
     h.expect_eq(len(cards), 10, '外观货架含全部已拥有与未拥有外观')
-    h.click('do:mh-filter')
-    h.expect_eq(_market_cards(h), ['redeem-wukong_bimawen'], '只保留未拥有且买得起的外观')
-    h.click('do:mh-filter')
-    h.expect_eq(_market_cards(h), cards, '取消筛选恢复全货架')
     owned = before['meta']['wardrobe']['owned']
     for key in cards:
         _market_view(h, key)
