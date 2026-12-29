@@ -129,7 +129,7 @@ XY.Tiangong = (() => {
     const hint = {
       queued:'排队中，等待工坊接手', running:latest || 'TRAE 正在开发',
       building:latest || '正在打包测试版', testing:'正在运行测试',
-      waiting:task.question?.kind === 'permission' ? '等待你确认操作授权' : '等待你答复下方问题',
+      waiting:task.question?.kind === 'permission' ? '等待你确认操作授权' : '请在下方回复',
       ready:'开发完成，等待验收', approved:'已申请发布',
       failed:'任务失败，可补充说明后继续修改', cancelled:'任务已取消'
     }[task.status] || status(task);
