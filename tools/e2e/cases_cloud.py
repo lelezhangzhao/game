@@ -19,6 +19,12 @@ def tiangong(h):
     h.expect_eq(h.js("() => document.querySelectorAll('.tg-log button,.tg-card img').length"), 0, '对话及问题不可注入 HTML')
     h.expect(not has_key(h, 'do:tg-voice'), '授权不能通过语音提交')
     history = h.page.locator('#tg-history')
+    history.select_option('running')
+    wait_text(h, '#tg-thread .tg-progress', '正在查看 demo/js/ui.js')
+    h.click('do:tg-cancel')
+    wait_text(h, '#tg-interact', '已取消')
+    wait_text(h, '#tg-thread .tg-progress', '任务已取消')
+    wait_text(h, '#tg-thread .tg-step', '正在查看 demo/js/ui.js')
     for key, action, allow in [('permission', 'allow', True), ('deny', 'deny', False)]:
         history.select_option(key)
         h.click('do:tg-' + action)

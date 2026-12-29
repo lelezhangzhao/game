@@ -28,7 +28,9 @@
 
 **元宝钱包**：`GET /api/v1/save/ingots` 首次领取 10000，用户名精确匹配 `lelezhangzhao` 且永久绑定首次领取的用户 ID；其他账号或禁用账号 403。返回 `{balance,version,items,until,used,now}`，时间均为毫秒。`POST` 同路径提交 `{action:buy/use,id,version,revision?}`，以版本 CAS 防重；经验、银两增益各 30 分钟，同类不可叠加。`ticket/silver5/silver10` 购买必须提供已有 1 号云档的 revision，同事务更新奖励及 `meta.gacha` 的 `meritWeek/marketDay` 共享限购，额外返回 `save:{revision,payload}`。任一版本冲突返回 409，不扣款。日限北京时间 05:00 重置，周限周一 05:00 重置。
 
-## 天工坊（待部署验证）
+## 天工坊
+
+Worker 复用事件接口写入 `[进展] ` 开头的 assistant 消息，记录实际操作阶段，不转发推理流或原始 ACP 数据；继续任务时从模型上下文排除这些摘要。
 
 以下路径相对 `/api/v1/dev`。未配置 `TIANGONG_OWNER_ID` 时关闭；必须绑定未禁用且用户名精确为 `lelezhangzhao` 的账号。用户端还须持该 ID 的 access JWT，worker 使用独立 Bearer `TIANGONG_WORKER_TOKEN`，两者不可互换。
 

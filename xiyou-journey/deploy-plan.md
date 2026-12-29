@@ -71,7 +71,9 @@ Web 试玩 https://makefuturable.xyz/xiyou/（nginx 静态）        │
 - 存档模型：`user_id + slot（1–3）+ payload(JSON) + revision + device_id + updated_at`；客户端离线优先，联网后双向合并。
 - 支付 / 内购等 V3 拍板后再设计，服务端只预留票据校验位。
 
-### 4.1 天工坊（可选，待部署与端到端验收）
+### 4.1 天工坊（已部署，待真机端到端验收）
+
+操作进展沿用现有任务消息，无需新迁移。更新开发机 Worker 前检查无执行中或待确认任务；重启后核对领取请求及手机端进展。
 
 1. 备份数据库，在 `server/` 的部署环境执行 `alembic upgrade head`，核对 `0003_dev_tasks`。按 `server/.env.example` 在服务器私有环境（文件权限 600）配置 `TIANGONG_OWNER_ID` 为已核验的 `lelezhangzhao` 数字 ID；生成独立高熵 `TIANGONG_WORKER_TOKEN`。`TIANGONG_APK_DIR` 使用服务账号可读写的持久目录（700），不得位于 Web 根或公开 APK 目录。未配置 owner 时保持关闭。
 2. 可选腾讯云实时语音识别：仅 API 服务端设置 `XIYOU_ASR_APP_ID`（数字）、`XIYOU_ASR_SECRET_ID`、`XIYOU_ASR_SECRET_KEY`，使用最小权限凭证并校准服务器时间。重启 API。客户端用 60 秒签名 URL 直连腾讯云，禁止记录完整 URL；缺配置时 Android 可调用系统识别，Web 使用文字。

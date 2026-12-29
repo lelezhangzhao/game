@@ -71,10 +71,22 @@ class WorkerTests(unittest.TestCase):
         action = {'kind': 'edit', 'path': 'demo/index.html', 'old': 'before', 'new': 'after'}
         with patch.object(self.job, 'ask', return_value=False):
             self.acp.file_action(action)
+        self.api.post.assert_not_called()
         self.api.post.side_effect = [{'status': 'waiting'}, {'status': 'cancelled'}]
         with self.assertRaises(w.LostLease):
             self.acp.file_action(action)
         self.assertEqual(self.file.read_text(), 'before')
+
+    def test_read_progress_is_bounded_and_deduplicated(self):
+        self.api.post.return_value = {'status': 'running'}
+        for i in range(8):
+            path = f'demo/js/file{i}.js'
+            self.files[path] = self.file
+            for start in (0, 2):
+                result = self.acp.file_action({'kind': 'read', 'path': path, 'start': start})
+                self.assertEqual(result['content'], 'before'[start:])
+        self.assertEqual([c.args[1]['text'] for c in self.api.post.call_args_list],
+                         [f'[进展] 已读取 demo/js/file{i}.js' for i in range(5)])
 
     def test_multiturn_image_and_history(self):
         turns = [{'kind': k, 'text': '颜色？', 'options': ['红', '蓝']} for k in ('single', 'multi', 'text')]
@@ -84,11 +96,17 @@ class WorkerTests(unittest.TestCase):
         self.acp.rpc = Mock(side_effect=[({}, ''), ({'sessionId': 'session'}, '')] + [
             ({'stopReason': 'end_turn'}, json.dumps(turn)) for turn in turns])
         self.job.ask = Mock(side_effect=['红', '红、蓝', '紫', True])
-        task = {'messages': [{'role': 'user', 'text': '改色'}], 'image': 'data:image/png;base64,YWJj'}
+        self.api.post.return_value = {'status': 'running'}
+        task = {'messages': [{'role': 'assistant', 'text': '[进展] 旧进度'},
+                             {'role': 'assistant', 'text': '上轮总结'},
+                             {'role': 'user', 'text': '[进展] 改色'}], 'image': 'data:image/png;base64,YWJj'}
         self.assertEqual(self.acp.run(task), '完成')
         calls = self.acp.rpc.call_args_list[2:]
         self.assertTrue(all(c.args[1]['sessionId'] == 'session' for c in calls))
-        self.assertIn('改色', calls[0].args[1]['prompt'][0]['text'])
+        prompt = calls[0].args[1]['prompt'][0]['text']
+        self.assertNotIn('旧进度', prompt)
+        self.assertIn('上轮总结', prompt)
+        self.assertIn('[进展] 改色', prompt)
         self.assertEqual(calls[0].args[1]['prompt'][1]['mimeType'], 'image/png')
         self.assertIn('红、蓝', calls[2].args[1]['prompt'][0]['text'])
         self.assertEqual(self.file.read_text(), 'after')
@@ -212,6 +230,7 @@ class DevRouteTests(unittest.TestCase):
     def test_real_questions_upload_and_review(self):
         sample = b'PK\x03\x04' + bytes(300000)
         turns = iter([{'kind': 'single', 'text': '颜色？', 'options': ['红', '蓝']},
+                      {'kind': 'read', 'path': 'demo/index.html', 'reason': 'private-reason'},
                       {'kind': 'edit', 'path': 'demo/index.html', 'old': 'before', 'new': 'after'},
                       {'kind': 'done', 'text': '完成'}])
         prompts = []
@@ -244,7 +263,14 @@ class DevRouteTests(unittest.TestCase):
                 patch.object(w, 'time', Mock(monotonic=time.monotonic, sleep=reply)):
             w.poll(self.api)
         self.assertIn('蓝', prompts[1])
-        self.assertIn('已替换', prompts[2])
+        self.assertIn('已替换', prompts[3])
+        messages = self.owner.get('/tasks').json()['tasks'][0]['messages']
+        self.assertEqual([m['text'] for m in messages if m['text'].startswith('[进展] ') or m['text'] == '完成'], [
+            '[进展] 正在准备临时副本。', '[进展] 初始化完成，正在分析需求。',
+            '[进展] 已读取 demo/index.html', '[进展] 已修改 demo/index.html', '完成',
+            '[进展] 开始检查并打包试用版。', '[进展] 打包完成，准备上传试用版。'])
+        for private in ('private-reason', 'Warning: Code Mode', self.token):
+            self.assertNotIn(private, json.dumps(messages))
         lease, build = self.api.pending[self.task]
         with patch.object(self.api, 'connection', side_effect=TimeoutError()):
             self.api.check_reviews()

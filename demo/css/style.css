@@ -71,6 +71,8 @@ h1,h2,h3,p{margin:0}h2{font-size:21px}small,.note{color:var(--muted);font-size:1
 #tiangong .tg-log p,#tiangong .tg-card{padding:12px;border-radius:12px;background:#fffaf0}
 #tiangong .tg-log p{margin-right:8%;user-select:text}
 #tiangong .tg-log .tg-mine{margin:0 0 8px 8%;background:#dfebdd}
+#tiangong .tg-log .tg-step{margin:0 0 4px;padding:3px 8px;border-radius:0;border-left:2px solid var(--jade);background:transparent;color:var(--jade);font-size:14px;line-height:1.45}
+#tiangong .tg-progress{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:var(--jade);color:white;font-weight:600;line-height:1.5;user-select:text}
 #tiangong .tg-card{margin:10px 0;border-left:3px solid var(--gold)}
 #tiangong label{display:flex;align-items:center;gap:8px;min-height:44px}
 #tiangong input{accent-color:var(--jade);flex-shrink:0}

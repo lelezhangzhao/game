@@ -51,7 +51,9 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（单副本「说书人 · 历练」12 档 3 段同页分段 `tier-seg-0/1/2`（第1至4档/第5至8档/第9至12档，`aria-pressed` 标记当前段）+ 单卡 `.dw-card[data-dungeon="daily"]` + 当前段 4 行 `.diff-row[data-tier="i"]`（`第N档 · Lv.10N`）+ 挑战 `fight-i` / 扫荡 `sweep-i` + 副本说明折叠 + 奖励图标×数量 + 装备掉率 chip（未首通「装备 100%」/ 已首通「装备 50%」/ 第 12 档「装备 100%」，与 `grantGear` 同口径）+ 未解锁总入口同页锁卡（`通关第9难解锁 · 十二档挑战：Lv.10 - Lv.120`），胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）/套装图鉴（`equipCodex()` 万象同页分段：`XY.Equip3D` 3D 台 + 四行 chip（切套 9 / 视图「展示·穿戴」2 / 件数「2·4·6 件」3 / 特写 7）+ `setInfo().rows` 数值卡，chip 点击原地局部更新不重建面板保 canvas 常驻；拖拽旋转与滚轮缩放由 UI 侧在 canvas 内自持调 `setOrbit`、不建 `data-do`；无 WebGL 或 `mount()` 失败时隐藏 视图/件数/特写 三行并渲染 `fallbackHTML()` 六宫格）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex）；历练扫荡原地结果条（`lastSweep {index,rewards}`、`sweepText(index,rewards,left)` 同名奖励聚合、`patchSweepCard(idx,r)` 单卡内 `.dw-result` 唯一结果条与徽章图字化）+ 返回顺序 `tierBack()`（非默认段 → 默认段 → 首页）+ `tab('dungeon')` 重置段 / `recoveryDungeon` 保留段 + `metaPage` 同视图保滚动/折叠记忆 + `claimAll` 空态禁用 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含旧档自动施法一次性恢复、skillTheme 字段迁移）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程（State.load → SkillIcon.setTheme → UI.home） | `XY.Settings`、`XY.Native` |
 
-## 天工坊（私有功能，待部署验证）
+## 天工坊（私有功能）
+
+- 对话内按时间顺序展示 TRAE 操作摘要，当前进展优先显示等待确认、构建结果等任务状态；继续任务不沿用上一轮的进度提示。
 
 - 「我的 → 天工坊」仅对 `XY.Cloud.eligible()` 匹配的登录账号显示，服务端另验账号 ID。`cloud.js` 切换账号时重置任务和录音；`tiangong.js` 在页面可见时轮询（工坊内 4 秒、外 15 秒），显示在线状态、历史和待确认提醒。
 - 新建任务要有文字，可选一张 PNG/JPEG/WebP（原文件 ≤10 MB），本地缩至长边 ≤1440 px 并转 JPEG，可预览移除。提交时含 Base64 的整个请求 ≤2 MiB，服务端解码后图片 ≤1 MiB。支持单选、多选、文本答复、逐次允许或拒绝修改，以及取消、继续修改。

@@ -20,6 +20,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / 'tools/tiangong/build-trial.sh'
 HEARTBEAT = 5
+PROGRESS = '[进展] '
 EDITABLE = re.compile(r'demo/(?:index\.html|js/[\w-]+\.js|css/[\w-]+\.css)')
 INSTRUCTIONS = '''你在全新临时副本中制作西游游戏试用版。按历史需求及最新反馈重做完整修改，历史授权无效。
 只能读写已有 demo/index.html、demo/js/*.js、demo/css/*.css。不得执行命令、联网、读其他路径或部署。
@@ -174,6 +175,7 @@ class ACP:
         self.sequence = 0
         self.buffer = bytearray()
         self.calls = {}
+        self.reported_reads = set()
 
     def send(self, **data):
         self.proc.stdin.write(json.dumps({'jsonrpc': '2.0', **data}, ensure_ascii=False).encode() + b'\n')
@@ -237,8 +239,10 @@ class ACP:
     def run(self, task):
         self.rpc('initialize', {'protocolVersion': 1, 'clientCapabilities': {}})
         session, _ = self.rpc('session/new', {'cwd': '/work', 'mcpServers': []})
+        self.job.event(text=PROGRESS + '初始化完成，正在分析需求。')
+        history = [m for m in task['messages'] if not (m['role'] == 'assistant' and m['text'].startswith(PROGRESS))]
         prompt = [{'type': 'text', 'text': INSTRUCTIONS + json.dumps({
-            'files': sorted(self.files), 'history': task['messages']}, ensure_ascii=False)}]
+            'files': sorted(self.files), 'history': history}, ensure_ascii=False)}]
         if task.get('image'):
             mime, data = task['image'].split(';base64,', 1)
             if mime not in ('data:image/png', 'data:image/jpeg', 'data:image/webp') or len(base64.b64decode(data, validate=True)) > 1 << 20:
@@ -270,6 +274,9 @@ class ACP:
         source = file.read_text(encoding='utf-8')
         if action['kind'] == 'read':
             start = max(0, int(action.get('start', 0)))
+            if path not in self.reported_reads and len(self.reported_reads) < 5:
+                self.job.event(text=PROGRESS + '已读取 ' + path)
+                self.reported_reads.add(path)
             return {'length': len(source), 'content': source[start:start + 16000]}
         old, new = action['old'], action['new']
         if not old or source.count(old) != 1 or old == new:
@@ -280,6 +287,7 @@ class ACP:
         if not self.job.ask('permission', question):
             return '用户拒绝本次修改'
         file.write_text(source.replace(old, new, 1), encoding='utf-8')
+        self.job.event(text=PROGRESS + '已修改 ' + path)
         return '已替换'
 
 
@@ -307,7 +315,7 @@ def snapshot(work):
 
 
 def process(job, task):
-    job.event(status='running')
+    job.event(status='running', text=PROGRESS + '正在准备临时副本。')
     with tempfile.TemporaryDirectory(prefix='tiangong-') as tmp:
         work, apk = Path(tmp) / 'trial', Path(tmp) / 'trial.apk'
         files = snapshot(work)
@@ -317,7 +325,7 @@ def process(job, task):
         job.event(status='testing', text=summary)
         if all(hashlib.sha256(p.read_bytes()).digest() == before[k] for k, p in files.items()):
             raise ValueError('no changes')
-        job.event(status='building')
+        job.event(status='building', text=PROGRESS + '开始检查并打包试用版。')
         env = {k: os.environ[k] for k in ('PATH', 'HOME', 'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'LANG') if k in os.environ}
         with child(['/bin/bash', BUILD, work, apk], ROOT, env) as proc:
             deadline = time.monotonic() + 3600
@@ -328,7 +336,7 @@ def process(job, task):
                 job.beat()
             if proc.returncode or apk.is_symlink() or not apk.is_file():
                 raise RuntimeError('build')
-        job.event()
+        job.event(text=PROGRESS + '打包完成，准备上传试用版。')
         with apk.open('rb') as stream:
             uploaded = job.api.post(job.task_id + '/apk', stream, job.lease, job.beat)
         if uploaded['status'] != 'ready' or uploaded['id'] != job.task_id:

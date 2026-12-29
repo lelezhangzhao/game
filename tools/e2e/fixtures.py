@@ -775,6 +775,10 @@ def _tiangong():
                                        messages=[dict(role='assistant', text='<button>注入</button>')],
                                        question=None if key == 'ready' else question,
                                        builds=[dict(id='apk', sha256='a' * 64)] if key == 'ready' else []))
+        mock.dev_tasks.append(dict(id='running', status='running', question=None, builds=[], messages=[
+            dict(role='user', text='查看界面代码'),
+            dict(role='assistant', text='[进展] 正在查看 demo/js/ui.js'),
+        ]))
     return {'storage': _auth_storage(rich_state(), username), 'mock': setup}
 
 

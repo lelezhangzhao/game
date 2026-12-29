@@ -96,6 +96,47 @@ XY.Tiangong = (() => {
     return el;
   }
 
+  function renderThread(thread, task) {
+    if (thread.taskId !== task?.id) {
+      thread.replaceChildren();
+      thread.taskId = task?.id;
+      if (task) {
+        add(thread, 'div', '', 'tg-log');
+        add(thread, 'div', '', 'tg-progress').setAttribute('role', 'status');
+      }
+    }
+    if (!task) return;
+    const [log, progress] = thread.children;
+    const follow = log.scrollHeight - log.clientHeight - log.scrollTop <= 8;
+    const prefix = '[进展] ';
+    let latest = '';
+    task.messages.forEach((msg, i) => {
+      const mine = msg.role === 'user';
+      const step = msg.role === 'assistant' && msg.text.startsWith(prefix);
+      if (mine) latest = '';
+      if (step) latest = msg.text.slice(prefix.length).trim();
+      const text = step ? 'TRAE · ' + latest : (mine ? '我 · ' : '天工 · ') + msg.text;
+      const cls = step ? 'tg-step' : mine ? 'tg-mine' : '';
+      const row = log.children[i];
+      if (!row) add(log, 'p', text, cls);
+      else if (row.textContent !== text || row.className !== cls) {
+        row.textContent = text;
+        row.className = cls;
+      }
+    });
+    while (log.childElementCount > task.messages.length) log.lastElementChild.remove();
+    if (follow) log.scrollTop = log.scrollHeight;
+    const hint = {
+      queued:'排队中，等待工坊接手', running:latest || 'TRAE 正在开发',
+      building:latest || '正在打包测试版', testing:'正在运行测试',
+      waiting:task.question?.kind === 'permission' ? '等待你确认操作授权' : '等待你答复下方问题',
+      ready:'开发完成，等待验收', approved:'已申请发布',
+      failed:'任务失败，可补充说明后继续修改', cancelled:'任务已取消'
+    }[task.status] || status(task);
+    const text = '当前进展 · ' + hint;
+    if (progress.textContent !== text) progress.textContent = text;
+  }
+
   function render(force = false) {
     if (!current() && selected !== null) selected = (tasks.find(t => t.status === 'waiting') || tasks[0])?.id;
     const task = current(), history = $('history'), thread = $('thread'), panel = $('interact');
@@ -105,19 +146,7 @@ XY.Tiangong = (() => {
     tasks.forEach(t => history.add(new Option(`${status(t)} · ${t.messages[0]?.text.slice(0, 32) || t.id}`, t.id)));
     history.value = task?.id || '';
     const key = JSON.stringify([task?.id, task?.status, task?.question, task?.builds]);
-    const messages = JSON.stringify(task?.messages || []);
-    if (force || thread.lastMessages !== messages) {
-      thread.replaceChildren();
-      thread.lastMessages = messages;
-      if (task) {
-        const log = add(thread, 'div', '', 'tg-log');
-        for (const msg of task.messages) {
-          const mine = msg.role === 'user';
-          add(log, 'p', (mine ? '我 · ' : '天工 · ') + msg.text, mine ? 'tg-mine' : '');
-        }
-        log.scrollTop = log.scrollHeight;
-      }
-    }
+    renderThread(thread, task);
     if (!force && panel.dataset.key === key) return;
     leave();
     panel.dataset.key = key;
