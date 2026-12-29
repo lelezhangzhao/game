@@ -354,7 +354,7 @@ class DevRouteTests(unittest.TestCase):
         self.assertEqual([m['text'] for m in messages if m['text'].startswith('[进展] ') or m['text'] == '完成'], [
             '[进展] 正在准备临时副本。', '[进展] 初始化完成，正在分析需求。',
             '[进展] 已读取 demo/index.html', '[进展] 已修改 demo/index.html', '完成',
-            '[进展] 开始检查并打包试用版。', '[进展] 打包完成，准备上传试用版。'])
+            '[进展] 开始检查并打包安装包。', '[进展] 打包完成，准备上传安装包。'])
         for private in ('private-reason', 'Warning: Code Mode', self.token):
             self.assertNotIn(private, json.dumps(messages))
         lease, build = self.api.pending[self.task]

@@ -43,11 +43,11 @@ for dst in [Path('demo'), *Path('demo').rglob('*')]:
         if subprocess.run(['node', '--check', '-'], input=data, stderr=subprocess.DEVNULL).returncode:
             sys.exit('JS 语法错误')
     if dst.name in ('cloud.js', 'tiangong.js', 'voice.js'):
-        sys.exit('试玩版不支持改动在线服务')
+        sys.exit('测试版不支持改动在线服务')
     dst.write_bytes(data)
     changed = True
 if not changed:
-    sys.exit('无试玩变更')
+    sys.exit('无测试版变更')
 
 index = Path('demo/index.html').read_text()
 if not all(tag in index for tag in ('id="screen"', 'src="js/cloud.js"', 'src="js/main.js"')):
@@ -73,10 +73,10 @@ XY.Storage = (() => {
   };
 })();
 XY.Cloud = {
-  init() {}, status: () => '试玩版 · 仅本机存档', eligible: () => false,
+  init() {}, status: () => '测试版 · 仅本机存档', eligible: () => false,
   boost: () => false, ingots: () => null, loadIngots: async () => null,
-  trade: async () => null, dev: async () => { throw new Error('试玩版不支持联网功能'); },
-  installBuild: async () => { throw new Error('试玩版不支持安装测试包'); },
+  trade: async () => null, dev: async () => { throw new Error('测试版不支持联网功能'); },
+  installBuild: async () => { throw new Error('测试版不支持安装测试包'); },
   open(back) { back(); XY.UI.toast(this.status()); }
 };
 ''')
@@ -85,7 +85,7 @@ for name in ('voice.js', 'tiangong.js'):
         (js / name).write_text('')
 config = Path('app/capacitor.config.json')
 app = json.loads(config.read_text())
-app.update(appId='xyz.makefuturable.xiyou.trial', appName='一路向西·试玩')
+app.update(appId='xyz.makefuturable.xiyou.trial', appName='一路向西')
 config.write_text(json.dumps(app, ensure_ascii=False))
 PY
 
@@ -99,7 +99,7 @@ touch www/index.html
 cd android
 "${clean[@]}" python3 -I - <<'PY'
 from pathlib import Path
-import time
+import re, time
 
 main = Path('app/src/main')
 manifest = main / 'AndroidManifest.xml'
@@ -125,12 +125,13 @@ public class MainActivity extends BridgeActivity {
 ''')
 # 秒级版本号（从 2025 年起算），同一 worker 复用本机稳定的 Android debug 签名。
 version = int(time.time()) - 1735689600
+release = re.search(r"XY\.VERSION\s*=\s*'([^']+)'", Path('../../demo/js/data.js').read_text()).group(1)
 gradle = Path('app/build.gradle')
 text = gradle.read_text().replace('versionCode 1', f'versionCode {version}')
-gradle.write_text(text.replace('versionName "1.0"', f'versionName "trial.{version}"'))
+gradle.write_text(text.replace('versionName "1.0"', f'versionName "{release}"'))
 PY
 cp -R ../../demo/. app/src/main/assets/public/
-# 试玩版使用专用的持久调试签名，不读取正式应用的签名文件。
+# 测试版沿用正式应用名与下载命名，仅以独立包名安装共存；使用专用的持久调试签名。
 clean+=("ANDROID_USER_HOME=$HOME/.android-tiangong")
 "${clean[@]}" ./gradlew --offline --no-daemon --max-workers=3 --quiet assembleDebug
 apk=app/build/outputs/apk/debug/app-debug.apk

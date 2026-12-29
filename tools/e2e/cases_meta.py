@@ -589,6 +589,8 @@ def market_ingots(h):
     h.click("do:tab:inn")
     h.click("do:goMarket")
     h.wait_title("商城")
+    h.expect_eq(label_of(h, 'do:back'), '返回', '商城页头返回按钮文案')
+    h.expect(h.js("() => { const b = document.querySelector('.mast-lead button[data-do=\"back\"]'); const m = document.querySelector('.mast'); if (!b || !m) return false; const r = b.getBoundingClientRect(), mr = m.getBoundingClientRect(); return r.left - mr.left < 30 && r.top - mr.top < 30 && r.width >= 40 && r.height >= 40; }"), '商城返回按钮位于页头左上角')
     h.click('do:mh-tab-ingot')
     h.click('do:ingotLoad')
     h.expect_toast('钱包暂不可用')
@@ -713,7 +715,7 @@ def market_rich(h):
         h.expect_eq(after['charms'][rate], before['charms'][rate] + 1, '功德强化符到账')
     h.click('do:mh-tab-all')
     h.wait_sel('.mh-banner')
-    h.expect(h.js('() => XY.UI.back()'), '商城返回客栈')
+    h.click('do:back', settle=0.1)
     h.wait_title('客栈')
 
 
@@ -762,11 +764,11 @@ def market_preview(h):
     h.expect_eq(meta['wardrobe']['owned'].count('wukong_bimawen'), 1, '仅解锁一次')
     _market_close(h)
     _market_view(h, 'redeem-wukong_bimawen')
-    h.expect(h.js('() => XY.UI.back()'), '返回先关闭详情')
-    h.expect_eq(h.text('.mh-sheet'), None, '已关闭详情')
+    h.click('do:back', settle=0.1)
+    h.expect_eq(h.text('.mh-sheet'), None, '页头返回先关闭详情')
     h.expect_eq(_market_cards(h), cards, '仍在外观货架')
     h.expect_eq(meta_active(h), 'tab:home', '保留西行底栏')
-    h.expect(h.js('() => XY.UI.back()'), '再返回来源首页')
+    h.click('do:back', settle=0.1)
     h.wait_title('一路向西')
 
 

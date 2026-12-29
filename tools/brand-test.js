@@ -186,7 +186,7 @@ test('B5', 'openExternal / about 静态特征', () => {
 });
 
 test('B6', 'page() brand=false 与 mast-brand 模板片段', () => {
-  ok(/function page\([^)]*brand=false\)/.test(uiSrc), 'page() 签名应含 brand=false');
+  ok(/function page\([^)]*brand=false(?:,[^)]*)?\)/.test(uiSrc), 'page() 签名应含 brand=false');
   for (const frag of [
     '<h2 class="mast-brand" data-gx-keep>',
     'data-do="about"',

@@ -126,16 +126,16 @@ XY.Voice = (function () {
     const base = new URL(XY.apiBase(), location.href);
     if (path.origin !== base.origin || path.username || path.password || path.search || path.hash ||
         !/^\/(xiyou\/)?api\/v1\/dev\/builds\/[A-Za-z0-9_-]+\/download$/.test(path.pathname) ||
-        !token || !/^[a-f0-9]{64}$/i.test(sha256)) throw new Error('试玩包参数无效');
+        !token || !/^[a-f0-9]{64}$/i.test(sha256)) throw new Error('安装包参数无效');
     if (native()) return native().install({url:path.href, token, sha256});
     const response = await fetch(path.href, {headers:{Authorization:'Bearer ' + token}, redirect:'error', cache:'no-store'});
-    if (!response.ok) throw new Error('试玩包下载失败');
+    if (!response.ok) throw new Error('安装包下载失败');
     const blob = await response.blob();
     const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
     const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-    if (hex !== sha256.toLowerCase()) throw new Error('试玩包校验失败');
+    if (hex !== sha256.toLowerCase()) throw new Error('安装包校验失败');
     const a = document.createElement('a');
-    a.download = 'xiyou-trial.apk';
+    a.download = XY.VERSION ? `xiyou-${XY.VERSION}.apk` : 'xiyou.apk';
     a.href = URL.createObjectURL(blob);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);

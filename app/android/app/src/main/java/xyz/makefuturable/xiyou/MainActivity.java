@@ -159,13 +159,13 @@ public class MainActivity extends BridgeActivity {
       connection.setReadTimeout(30000);
       connection.setRequestProperty("Authorization", "Bearer " + token);
       File cache = getContext().getCacheDir();
-      File[] stale = cache.listFiles((dir, name) -> name.startsWith("trial-") && name.endsWith(".apk"));
+      File[] stale = cache.listFiles((dir, name) -> name.startsWith("xiyou-") && name.endsWith(".apk"));
       if (stale != null) {
         for (File file : stale) {
           if (file.lastModified() < System.currentTimeMillis() - 3600000L) file.delete();
         }
       }
-      File apk = File.createTempFile("trial-", ".apk", cache);
+      File apk = File.createTempFile("xiyou-", ".apk", cache);
       try {
         if (connection.getResponseCode() != 200) throw new IOException();
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -195,7 +195,7 @@ public class MainActivity extends BridgeActivity {
       String url = call.getString("url", ""), token = call.getString("token", ""), sha = call.getString("sha256", "");
       if (!url.matches("https://makefuturable[.]xyz/(xiyou/)?api/v1/dev/builds/[A-Za-z0-9_-]+/download")
           || !token.matches("[A-Za-z0-9._-]+") || !sha.matches("[0-9a-fA-F]{64}")) {
-        call.reject("试玩包参数无效");
+        call.reject("安装包参数无效");
         return;
       }
       new Thread(() -> {
@@ -214,7 +214,7 @@ public class MainActivity extends BridgeActivity {
               call.reject("无法打开系统安装确认页");
             }
           });
-        } catch (Exception e) { call.reject("试玩包下载或校验失败"); }
+        } catch (Exception e) { call.reject("安装包下载或校验失败"); }
       }).start();
     }
   }

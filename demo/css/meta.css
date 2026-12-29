@@ -31,6 +31,11 @@
 #screen.camp .hub.hub3 .hub-plaque:active .hub-ico img{transform:scale(.94)}
 #screen.camp .hub.hub3 .hub-plaque:focus-visible{outline:2px solid #e4b35f;outline-offset:2px}
 #screen.meta .mast{flex:none}
+.mast-lead{display:flex;align-items:center;gap:8px;min-width:0}
+.mast-lead h2{min-width:0}
+.mast-lead>button.has-ico{flex:none;display:inline-flex;align-items:center;gap:3px;min-height:40px;padding:4px 9px;font-size:13px;line-height:1;letter-spacing:0;background:#ece3cd}
+.mast-lead>button .btn-ico{width:18px;height:18px}
+@media(max-width:360px){.mast-lead{gap:5px}.mast-lead>button.has-ico{padding:3px 7px;font-size:12px}.mast-lead>button .btn-ico{width:16px;height:16px}}
 #screen.meta .actions{flex:none}
 .meta-panel{padding-bottom:24px}
 .meta-strip{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;background:#efe5cd;border-radius:9px;padding:8px 12px;margin-bottom:12px;font-size:12.5px;color:var(--muted)}

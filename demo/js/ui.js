@@ -89,12 +89,12 @@ XY.UI = (() => {
     screen.replaceChildren();
     screen.scrollTop = 0;
   }
-  function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null,brand=false) {
+  function page(title,body,footer,actions,back=home,type='story',right='<span class="seal">西行</span>',tab=null,brand=false,headerBack='') {
     enter(type,back);
     const head = brand
       ? `<h2 class="mast-brand" data-gx-keep><button type="button" class="mast-logo" data-do="about" aria-label="一路向西 · 打开"><img class="mast-logo-img" src="assets/brand/logo.webp" alt="一路向西" width="40" height="40" draggable="false" onerror="this.parentNode.classList.add('is-fallback');this.remove()"><span class="sr-only" aria-hidden="true">一路向西</span></button></h2>`
       : `<h2>${XY.Glyph.render(title)}</h2>`;
-    screen.innerHTML = `<header class="mast">${head}${seal(right)}</header>` +
+    screen.innerHTML = `<header class="mast">${headerBack ? `<div class="mast-lead">${headerBack}${head}</div>` : head}${seal(right)}</header>` +
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
       (tab ? tabs(tab) : '');

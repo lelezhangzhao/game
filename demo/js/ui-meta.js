@@ -67,7 +67,7 @@ XY.MetaUI = (function () {
     }
     const seal = opts.seal || '客栈';
     page(title, `<div class="panel meta-panel" data-view="${seal}">${body}</div>`, opts.footer || '', actions || {},
-      opts.back || XY.UI.home, 'meta', `<span class="seal">${seal}</span>`, opts.tab || null);
+      opts.back || XY.UI.home, 'meta', `<span class="seal">${seal}</span>`, opts.tab || null, false, opts.headerBack || '');
 
     if (!canQuery) return; // node 桩等无查询能力环境：模板默认渲染
     const nextPanel = root.querySelector('.panel');
@@ -677,7 +677,8 @@ XY.MetaUI = (function () {
         <div class="mh-grid">${shelf.filter(e => e !== pick).map(card).join('')}</div>
         ${shelf.length || load ? '' : '<p data-gx-keep>暂无可购商品，可关闭筛选查看全部。</p>'}</div>`;
       metaPage('商城', body, actions, { seal: '商城', scene: 'market', keepScroll: true,
-        back: current ? close : back || XY.UI.home, tab: back === inn ? 'inn' : 'home' });
+        back: current ? close : back || XY.UI.home, tab: back === inn ? 'inn' : 'home',
+        headerBack: btn('back', '返回') });
       XY.Music?.duck?.(!!current);
       activeRoot = document.getElementById('screen').querySelector('.mh');
       if (busy) lockButtons();

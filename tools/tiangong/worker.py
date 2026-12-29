@@ -24,7 +24,7 @@ PROGRESS = '[进展] '
 EDITABLE = re.compile(r'demo/(?:index\.html|js/[\w-]+\.js|css/[\w-]+\.css)')
 READONLY = frozenset(('demo/js/cloud.js', 'demo/js/tiangong.js', 'demo/js/voice.js'))
 INSTRUCTIONS = '''你在全新临时副本中制作西游游戏试用版。按历史需求及最新反馈重做完整修改，历史授权无效。
-只能读已有 demo/index.html、demo/js/*.js、demo/css/*.css；其中 demo/js/cloud.js、demo/js/tiangong.js、demo/js/voice.js 只读不可改（试玩版会替换为离线桩，通常无需读取）。不得执行命令、联网、读其他路径或部署。
+只能读已有 demo/index.html、demo/js/*.js、demo/css/*.css；其中 demo/js/cloud.js、demo/js/tiangong.js、demo/js/voice.js 只读不可改（测试版会替换为离线桩，通常无需读取）。不得执行命令、联网、读其他路径或部署。
 每轮只返回一个 JSON 对象，不用 Markdown。需要澄清时返回 {"kind":"single|multi|text","text":"问题","options":["选项"]}，kind 三选一。
 优先使用下面的受控文件接口，不能调用 shell。可分段读取（按字符，从 0 开始）：
 {"kind":"read","path":"demo/js/ui.js","start":0}；精确替换唯一一处：
@@ -338,7 +338,7 @@ class ACP:
         if kind not in ('read', 'edit') or not isinstance(path, str) or path not in self.files:
             return {'invalid': f'不支持的操作或文件。只能对以下文件使用 read/edit：{files}'}
         if kind == 'edit' and path in READONLY:
-            return {'invalid': f'{path} 为只读文件（试玩版会替换为离线桩），不能修改；请改其他文件或返回 done 说明限制。'}
+            return {'invalid': f'{path} 为只读文件（测试版会替换为离线桩），不能修改；请改其他文件或返回 done 说明限制。'}
         file = self.files[path]
         source = file.read_text(encoding='utf-8')
         if kind == 'read':
@@ -406,8 +406,8 @@ def process(job, task):
             return
         job.event(status='testing', text=summary)
         if all(hashlib.sha256(p.read_bytes()).digest() == before[k] for k, p in files.items()):
-            raise TaskError('没有产生代码改动，未生成试玩包。请补充具体改动，或发送「链路自检」。')
-        job.event(status='building', text=PROGRESS + '开始检查并打包试用版。')
+            raise TaskError('没有产生代码改动，未生成测试安装包。请补充具体改动，或发送「链路自检」。')
+        job.event(status='building', text=PROGRESS + '开始检查并打包安装包。')
         env = {k: os.environ[k] for k in ('PATH', 'HOME', 'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'LANG') if k in os.environ}
         with child(['/bin/bash', BUILD, work, apk], ROOT, env) as proc:
             deadline = time.monotonic() + 3600
@@ -418,7 +418,7 @@ def process(job, task):
                 job.beat()
             if proc.returncode or apk.is_symlink() or not apk.is_file():
                 raise RuntimeError('build')
-        job.event(text=PROGRESS + '打包完成，准备上传试用版。')
+        job.event(text=PROGRESS + '打包完成，准备上传安装包。')
         with apk.open('rb') as stream:
             uploaded = job.api.post(job.task_id + '/apk', stream, job.lease, job.beat)
         if uploaded['status'] != 'ready' or uploaded['id'] != job.task_id:
