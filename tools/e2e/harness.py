@@ -235,7 +235,7 @@ def flow_of(key):
         return "misc"
     if key.startswith("do:"):
         head = key[3:].split(":")[0].split("@")[0]
-        if head.startswith("ingot") or head == "goMarket":
+        if head.startswith(("ingot", "mh-")) or head == "goMarket":
             return "inn"
         if head == "kit" or head.startswith("kitpick"):
             return "skills"

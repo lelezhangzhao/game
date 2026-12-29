@@ -231,11 +231,15 @@ S9（K7）接入每步可见 CJK 扫描与 `fresh_nav` 的 `?gx=0` 降级断言�
 
 本轮新增 4 个用例实测：`verify_play_core_loop` 14 步 / 60 断言（3774ms；K4 起 59→60），`verify_play_corrupt_save` 4 步 / 49 断言（1832ms），`verify_3d_quality` 2 步 / 44 断言（2422ms），`verify_visual_elements` 15 步 / 101 断言（5286ms；10 屏合计可见按钮 118 / 交互元素 128 / 图片 162 / 致命问题 0 / 对比度 warning 11；10 屏差异 home/atlas/world/gacha/wardrobe/dungeon 0/329160（0.000%）、profile/inn/codex 1/329160（0.000%）、bag 2968/329160（0.902%））；`fresh_nav` 25 步 / 65 断言（4442ms，含 `?gx=0` 新增 6 条）；`battle_controls` 47 步 / 133 断言（15270ms）。全量报告：`.artifacts/button-e2e/report.json`。
 
-### 仙丹阁与战场道具定向验证
+### 融合商城与战场道具定向验证
 
-`python3 tools/button-e2e.py --case market_ --case battle_ingots --case battle_3d_smoke`：
+`python3 tools/button-e2e.py --case market_` 专项基线：3/3 用例、146 步、319 断言。商城相关 63 个唯一键全部点击：入口 `do:goMarket`，5 个 `do:mh-tab-*`，`do:mh-filter`、`do:mh-close`，26 个 `do:mh-view-<原交易键>`，26 个详情确认键，`do:ingotLoad` 和 2 个 `do:ingotUse-*`。`mh-*` 归 `inn` 流，原 `buy-*`、`redeem-*` 仍归 `gacha`。子集另点击 `do:tab:inn`，其余未点击项为首页、客栈与底栏的非商城入口；全量覆盖仍以无 `--case` 的门禁为准。
 
-- `market_rich` 校验游客不展示仙丹阁；`market_ingots` 通过内存 `/save/ingots` 与真实云端客户端，点击 `do:ingotLoad`、九个 `do:ingotBuy-<id>`、两个 `do:ingotUse-<id>`，校验错误重试、金元宝扣款、计时生效禁用、余额不足、直接到账及共享限购。每次交易仍为三界仙市、客栈底栏选中，返回一次回客栈。
+- `market_rich`（`rich`）：客栈进入默认精选，游客无金元宝入口；打开推荐、取消不扣款，逐件确认 2 档银两与 5 项功德商品，核对扣款、到账及返回客栈。
+- `market_preview`（`market_mixed`）：西行进入，银两、功德为零，灵蕴 400；筛选空货架与唯一可购外观，逐件预览 10 件外观，已拥有或余额不足禁用，取消前后比对内存进度与本地存档。确认兑换弼马温仅解锁一次；`XY.UI.navInfo()` 层级不变，返回依次关闭详情、回西行。
+- `market_ingots`（`ingots`）：通过内存 `/save/ingots` 与真实云端客户端验证加载、失败重试、取消不发交易、在途再次点击防重、九项扣款、两种计时使用及生效禁用、余额不足、直接到账与跨货架共享限购，保留客栈底栏。
+
+相关回归：`python3 tools/button-e2e.py --case gacha_ --case battle_ingots --case battle_3d_smoke`，寻宝页保留原交易断言。
 - `battle_ingots` 使用带伤和阵亡的续行存档，按 `data-battle-item` 区分四个 `do:battle-item@<id>`，验证真实点击扣库存、回血、复活、单关标记及战场未跳转。
 - `battle_3d_smoke` 在 3D 模式与版本就绪之外等待首帧 `units >= 1 && models >= 2`，再分别断言角色骨骼、模型缓存和画布。
 

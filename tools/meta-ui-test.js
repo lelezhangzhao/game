@@ -30,7 +30,17 @@ XY.UI.home();
 assert.match(screen.innerHTML, /data-do="goMarket"[^>]*aria-label="商城"/);
 click('goMarket');
 assert.match(ungx(screen.innerHTML), /商城/);
+for (const key of ['mh-tab-all', 'mh-tab-silver', 'mh-tab-merit', 'mh-tab-essence', 'mh-filter']) {
+  assert.ok(screen.innerHTML.includes(`data-do="${key}"`), '商城控件 ' + key);
+}
+assert.doesNotMatch(screen.innerHTML, /data-do="(?:mh-tab-ingot|ingotLoad|buy-silver5)"/);
+click('mh-tab-silver');
+assert.match(screen.innerHTML, /data-do="mh-view-buy-silver5"/);
+click('mh-view-buy-silver5');
 assert.match(screen.innerHTML, /data-do="buy-silver5"/);
+assert.ok(XY.UI.back());
+assert.doesNotMatch(screen.innerHTML, /data-do="buy-silver5"/);
+assert.match(screen.innerHTML, /data-do="mh-view-buy-silver5"/);
 assert.ok(XY.Gacha.offers(s).every(e => e.price > 0));
 assert.equal(XY.Meta.unlocked(s, 'gacha'), false);
 click('back');
@@ -75,7 +85,18 @@ assert.equal((screen.innerHTML.match(/class="npc[ "]/g) || []).length, 6, '客�
 
 click('goMarket');
 assert.match(ungx(screen.innerHTML), /商城/);
-for (const key of ['buy-silver5', 'buy-charm5', 'redeem-']) assert.ok(screen.innerHTML.includes('data-do="' + key));
+const marketBefore = JSON.stringify(s);
+for (const [tab, key] of [['silver', 'buy-silver5'], ['merit', 'buy-charm5'], ['essence', 'redeem-tang_changan']]) {
+  click('mh-tab-' + tab);
+  assert.ok(screen.innerHTML.includes(`data-do="mh-view-${key}"`));
+  assert.ok(!screen.innerHTML.includes(`data-do="${key}"`));
+  click('mh-view-' + key);
+  assert.ok(screen.innerHTML.includes(`data-do="${key}"`));
+  if (tab === 'essence') assert.match(screen.innerHTML, /mh-preview/);
+  click('mh-close');
+  assert.doesNotMatch(screen.innerHTML, /mh-sheet/);
+  assert.equal(JSON.stringify(s), marketBefore, '查看及取消不改变存档');
+}
 click('tab:inn');
 
 // 签到。

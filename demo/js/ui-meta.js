@@ -473,9 +473,17 @@ XY.MetaUI = (function () {
   }
 
   /* ---------- 寻宝 ---------- */
-  function shopRows(s, actions, refresh) {
-    const offers = XY.Gacha.offers(s);
-    const wallet = XY.Cloud?.eligible?.() && XY.Cloud.ingots();
+  // 寻宝与仙市沿用同一份限购口径，云端已用次数与本地取大，不重复扣减。
+  function marketOffers(s, wallet) {
+    return XY.Gacha.offers(s).map(e => {
+      const used = Math.max(e.used, wallet?.used?.[e.id] || 0);
+      const remaining = e.remaining === null ? null : Math.max(0, e.remaining - (used - e.used));
+      return { ...e, used, remaining, canBuy: e.canBuy && remaining !== 0 };
+    });
+  }
+
+  function gachaRows(s, actions, refresh) {
+    const offers = marketOffers(s, XY.Cloud?.eligible?.() && XY.Cloud.ingots());
     function row(key, name, detail, label, enabled, buy) {
       if (!buy) return `<div class="shop-row"><span><b>${XY.Glyph.render(name)}</b><small>${XY.Glyph.render(detail)}</small></span><small class="owned-tag">${XY.Glyph.render(label)}</small></div>`;
       actions[key] = () => {
@@ -487,19 +495,16 @@ XY.MetaUI = (function () {
       return `<div class="shop-row"><span><b>${XY.Glyph.render(name)}</b><small>${XY.Glyph.render(detail)}</small></span>
         <button class="has-ico" data-do="${key}" ${enabled ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render(label)}</span></button></div>`;
     }
-    function goods(currency, unit) {
-      return offers.filter(e => e.currency === currency).map(e => {
-        const remaining = e.remaining === null ? null : Math.max(0, e.remaining - Math.max(0, (wallet?.used?.[e.id] || 0) - e.used));
-        const left = remaining === null ? '' : ` · ${e.daily ? '今日' : '本周'}余 ${remaining}`;
-        return row('buy-' + e.id, e.name, `${unit} ${e.price}${left}`, remaining === 0 ? '售罄' : '兑换', e.canBuy && remaining !== 0, () => XY.Gacha.shopBuy(s, e.id));
-      }).join('');
-    }
+    const meritShop = offers.filter(e => e.currency === 'merit').map(e => {
+      const left = e.remaining === null ? '' : ` · 本周余 ${e.remaining}`;
+      return row('buy-' + e.id, e.name, `功德 ${e.price}${left}`, e.remaining === 0 ? '售罄' : '兑换', e.canBuy, () => XY.Gacha.shopBuy(s, e.id));
+    }).join('');
     const fashionShop = XY.Fashion.collectibles().map(it => {
       const owned = XY.Fashion.isOwned(s, it.id), cost = it.essence || 300;
       return row('redeem-' + it.id, it.name, `${it.rarity}品 · ${XY.Fashion.HERO_NAMES[it.hero] || it.hero} · 风华 ${it.glamour}`,
         owned ? '已拥有' : `灵蕴 ${cost}`, s.meta.essence >= cost, owned ? null : () => XY.Gacha.redeem(s, it.id));
     }).join('');
-    return { fashionShop, meritShop: goods('merit', '功德'), silverShop: goods('silver', '银两') };
+    return { fashionShop, meritShop };
   }
 
   const INGOT_GOODS = [
@@ -514,59 +519,154 @@ XY.MetaUI = (function () {
     ['silver10', '强化符 10%', 300, 1]
   ];
 
-  function ingotShop(s, actions, refresh) {
-    if (!XY.Cloud?.eligible?.()) return '';
-    const wallet = XY.Cloud.ingots();
-    const title = XY.Glyph.render('仙丹阁 · 金元宝');
-    function control(key, label, enabled, request, message) {
-      actions[key] = async () => {
-        const panel = document.querySelector('#screen .ingot-shop');
-        if (!panel || panel.ariaBusy === 'true') return;
-        panel.ariaBusy = 'true';
-        panel.querySelectorAll('button').forEach(b => b.disabled = true);
-        try {
-          await request();
-        } catch (err) {
-          message = err.message;
-        }
-        if (!panel.isConnected) return;
-        refresh();
-        toast(message);
-      };
-      return `<button data-do="${key}" ${enabled ? '' : 'disabled'}>${XY.Glyph.render(label)}</button>`;
+  const MARKET_UNITS = { all: '精选', silver: '银两', merit: '功德', essence: '灵蕴', ingot: '金元宝' };
+
+  function marketGoods(s, wallet) {
+    const offers = marketOffers(s, wallet);
+    const goods = offers.map(e => {
+      const rate = Object.keys(e.reward.charms || {})[0];
+      const count = rate ? s.charms[rate] : e.reward.tickets ? s.meta.tickets : s.silver;
+      return { ...e, key: 'buy-' + e.id, count: count || 0, limit: e.daily || e.limit,
+        icon: rate ? 'charm' : e.reward.tickets ? 'gacha' : 'exchange',
+        effect: rate ? '强化时使用 · 提高成功率' : e.reward.tickets ? '可在万象寻宝时使用' : '可用于强化与寻宝',
+        delivery: rewardText(e.reward), shared: !!wallet && e.remaining !== null };
+    });
+    for (const fit of XY.Fashion.collectibles()) {
+      const owned = XY.Fashion.isOwned(s, fit.id);
+      goods.push({ key: 'redeem-' + fit.id, id: fit.id, name: fit.name, fit, owned,
+        currency: 'essence', price: fit.essence || 300, count: owned ? 1 : 0,
+        effect: `${XY.Fashion.HERO_NAMES[fit.hero]} · ${fit.rarity}品 · 永久外观 · 风华 +${fit.glamour} · 不加战力` });
     }
-    if (!wallet) {
-      return `<section class="card ingot-shop"><h3>${title}</h3><div class="shop-row"><span data-gx-keep>请联网加载金元宝余额</span>${control('ingotLoad', '加载金元宝', true, () => XY.Cloud.loadIngots(), '金元宝已加载')}</div></section>`;
-    }
-    const offers = XY.Gacha.offers(s);
-    const rows = INGOT_GOODS.map(([id, name, price, limit, effect]) => {
-      const shared = offers.find(e => e.id === id);
+    if (wallet) for (const [id, name, price, limit, effect] of INGOT_GOODS) {
+      const shared = goods.find(e => e.id === id);
       const used = Math.max(wallet.used[id] || 0, shared?.used || 0);
-      const left = Math.max(0, limit - used), count = wallet.items[id] || 0;
       const timed = id === 'xp' || id === 'silver';
-      const active = timed && XY.Cloud.boost(id) ? ` · 生效至 ${fmtTime(wallet.until[id])}` : '';
-      const buy = control('ingotBuy-' + id, !left ? '售罄' : wallet.balance < price ? '金元宝不足' : '购买',
-        left && wallet.balance >= price, () => XY.Cloud.trade('buy', id), '已购买 · ' + name);
-      const use = timed ? control('ingotUse-' + id, active ? '生效中' : '使用', count > 0 && !active, () => XY.Cloud.trade('use', id), '已使用 · ' + name) : '';
-      return `<div class="shop-row"><span data-gx-keep><b>${name}${effect ? ' ×' + count : ''}</b>
-        <small>${effect || '直接到账 · 与兑换共享限购'}${active}</small>
-        <small>${price} 金元宝 · ${id === 'ticket' ? '本周' : '今日'}余 ${left}/${limit}</small></span><div>${use} ${buy}</div></div>`;
-    }).join('');
-    return `<section class="card ingot-shop"><h3>${title} ${wallet.balance}</h3>${rows}</section>`;
+      const active = timed && XY.Cloud.boost(id);
+      const icon = { peach: 'fate', revive: 'revive', attack: 'fight', guard: 'shell', xp: 'artifact', silver: 'exchange' };
+      goods.push({ key: 'ingotBuy-' + id, id, name, price, currency: 'ingot', limit,
+        remaining: Math.max(0, limit - used), daily: id !== 'ticket', shared: !!shared,
+        icon: shared?.icon || icon[id], count: shared?.count ?? (wallet.items[id] || 0), timed, active,
+        delivery: shared?.delivery || `${name} ×1`,
+        effect: shared ? shared.effect : effect + (timed ? ' · 在此使用' : ' · 战场使用') +
+          (active ? ` · 生效至 ${fmtTime(wallet.until[id])}` : '') });
+    }
+    return goods;
   }
 
   function market(back) {
-    const s = state(), actions = {};
-    const refresh = () => market(back);
-    const { silverShop, meritShop, fashionShop } = shopRows(s, actions, refresh);
-    const body = `<div class="meta-strip"><span>${XY.Glyph.render('银两')} <b>${s.silver}</b></span><span>${XY.Glyph.render('功德')} <b>${s.meta.merit}</b></span><span>${XY.Glyph.render('灵蕴')} <b>${s.meta.essence}</b></span></div>
-      ${ingotShop(s, actions, refresh)}
-      <section class="card"><h3>${XY.Glyph.render('兜率宫 · 强化符')}</h3><p data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</p>${silverShop}</section>
-      <section class="card"><h3>${XY.Glyph.render('灵山宝阁 · 功德兑换')}</h3>${meritShop}</section>
-      <details class="fold"><summary>${XY.Glyph.render('天衣阁 · 灵蕴兑换永久外观')}</summary>${fashionShop}</details>`;
-    const marketOpts = { seal: '商城', scene: 'inn', keepScroll: true };
-    if (back === inn) metaPage('商城', body, actions, { ...marketOpts, back: inn, tab: 'inn' });
-    else metaPage('商城', body, actions, { ...marketOpts, back: XY.UI.home, tab: 'home' });
+    // 本次逛市的选择和滚动锚点只留在闭包中，退出后从精选重新开始。
+    let tab = 'all', filter = false, selected = null, top = 0, busy = false, activeRoot;
+    const panel = () => document.getElementById('screen').querySelector('.panel');
+    const gx = XY.Glyph.render;
+    function close() {
+      selected = null;
+      render();
+      const el = panel();
+      if (el) el.scrollTop = top;
+    }
+    function lockButtons() {
+      activeRoot.setAttribute('aria-busy', 'true');
+      activeRoot.querySelectorAll('button').forEach(b => b.disabled = true);
+    }
+    async function transact(request, message) {
+      if (busy || !activeRoot?.isConnected) return;
+      busy = true;
+      lockButtons();
+      try {
+        await request();
+      } catch (err) {
+        message = err.message;
+      } finally {
+        busy = false;
+      }
+      if (!activeRoot?.isConnected) return;
+      render();
+      toast(message);
+    }
+    function render() {
+      const s = state(), actions = {};
+      const eligible = XY.Cloud?.eligible?.(), wallet = eligible ? XY.Cloud.ingots() : null;
+      const balance = { silver: s.silver, merit: s.meta.merit, essence: s.meta.essence };
+      if (eligible) balance.ingot = wallet?.balance ?? '—';
+      if (tab === 'ingot' && !eligible) tab = 'all';
+      const goods = marketGoods(s, wallet);
+      const reason = e => e.owned ? '已拥有' : e.remaining === 0 ? '售罄' :
+        balance[e.currency] < e.price ? MARKET_UNITS[e.currency] + '不足' : '';
+      const price = e => `${MARKET_UNITS[e.currency]} ${e.price}`;
+      const limit = e => e.fit ? '限购 1 件' : e.limit ? `${e.daily ? '今日' : '本周'}余 ${e.remaining}/${e.limit}` : '不限购';
+      const current = goods.find(e => e.key === selected);
+      const funds = Object.keys(balance).map(k => `<span>${gx(MARKET_UNITS[k])} <b>${balance[k]}</b></span>`).join('');
+      const tabs = ['all', ...Object.keys(balance)].map(k => {
+        actions['mh-tab-' + k] = () => { tab = k; selected = null; render(); };
+        return `<button data-do="mh-tab-${k}" aria-pressed="${k === tab}">${gx(MARKET_UNITS[k])}</button>`;
+      }).join('');
+      actions['mh-filter'] = () => { filter = !filter; selected = null; render(); };
+      const shelf = goods.filter(e => (tab === 'all' || tab === e.currency) && (!filter || !reason(e)));
+      const pick = tab === 'all' && (shelf.find(e => e.fit && !reason(e)) || shelf.find(e => !reason(e)) || shelf[0]);
+      function icon(e) {
+        const fit = e.fit;
+        return fit ? `<span class="mh-icon">${img(fit.hero, fit.skin)}</span>` : icoTag(e.icon, e.name[0], 'mh-icon');
+      }
+      function card(e) {
+        const action = 'mh-view-' + e.key;
+        actions[action] = () => {
+          if (!selected) top = panel()?.scrollTop || 0;
+          selected = e.key;
+          render();
+          document.getElementById('screen').querySelector('.mh-sheet')?.scrollIntoView({ block: 'nearest' });
+        };
+        const status = reason(e) || (e.fit ? e.fit.rarity + '品 · 永久' : limit(e));
+        const text = `<b>${gx(e.name)}</b><small class="mh-tag">${gx(status)}</small><span class="mh-price">${gx(price(e))}</span>`;
+        return e === pick ? `<section class="mh-banner"><b>${gx('推荐 · ' + e.name)}</b>
+          <small>${gx(status)} · ${gx(price(e))}</small><button data-do="${action}">${gx(e.fit ? '预览外观' : '查看商品')}</button></section>` :
+          `<button class="mh-item" data-do="${action}" aria-pressed="${e === current}">${icon(e)}${text}</button>`;
+      }
+      function detail(e) {
+        const cloud = e.currency === 'ingot', fit = e.fit, blocked = reason(e);
+        const funds = balance[e.currency], after = funds >= e.price && !blocked ? funds - e.price : '—';
+        actions['mh-close'] = close;
+        if (!blocked) actions[e.key] = () => {
+          if (cloud) return transact(() => XY.Cloud.trade('buy', e.id), '已购买 · ' + e.name);
+          const fresh = marketGoods(s, XY.Cloud?.eligible?.() && XY.Cloud.ingots()).find(x => x.key === e.key);
+          if (!fresh || reason(fresh) || fresh.price !== e.price) {
+            render();
+            return toast('商品已变化，请重新确认');
+          }
+          const r = fit ? XY.Gacha.redeem(s, e.id) : XY.Gacha.shopBuy(s, e.id);
+          render();
+          toast(!r.ok ? r.msg : r.item ? '已兑换 · ' + r.item.name : '兑换成功 · ' + r.rewards.join('、'));
+        };
+        let use = '';
+        if (e.timed) {
+          const key = 'ingotUse-' + e.id, enabled = e.count > 0 && !e.active;
+          if (enabled) actions[key] = () => transact(() => XY.Cloud.trade('use', e.id), '已使用 · ' + e.name);
+          use = `<button data-do="${key}" ${enabled ? '' : 'disabled'}>${gx(e.active ? '生效中' : '使用')}</button>`;
+        }
+        const preview = fit ? `<div class="mh-preview">${icon(e)}${gx(XY.Fashion.SLOTS.includes(fit.hero) ? '试穿预览' : '收藏预览')}</div>` : '';
+        return `<section class="mh-sheet" role="region" aria-label="商品详情"><h3>${gx(e.name)}</h3>${preview}
+          <p data-gx-keep>${e.effect}</p><p data-gx-keep>直接到账 ${fit ? '永久外观 ×1' : e.delivery} · 库存 ${e.count}</p>
+          <p data-gx-keep>${limit(e)}${e.shared ? ' · 共享限购' : ''}</p>
+          <p data-gx-keep><b class="mh-price">价格 ${price(e)}</b> · 余额 ${funds} · 购后余额 ${after}</p>
+          <div class="mh-actions"><button data-do="mh-close">${gx('关闭')}</button>${use}
+          <button class="primary" data-do="${e.key}" ${blocked ? 'disabled' : ''}>${gx(blocked || (cloud ? '确认购买' : '确认兑换'))}</button></div></section>`;
+      }
+      let load = '';
+      if (eligible && !wallet && (tab === 'all' || tab === 'ingot')) {
+        actions.ingotLoad = () => transact(() => XY.Cloud.loadIngots(), '金元宝已加载');
+        load = `<div class="mh-actions"><span data-gx-keep>请联网加载金元宝余额</span><button data-do="ingotLoad">${gx('加载金元宝')}</button></div>`;
+      }
+      const body = `<div class="mh"><div class="mh-wallet">${funds}</div>${pick ? card(pick) : ''}
+        <div class="mh-tabs">${tabs}</div><button data-do="mh-filter" aria-pressed="${filter}">${gx('只看可购')}</button>
+        ${load}${current ? detail(current) : ''}
+        ${tab === 'silver' ? '<small data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</small>' : ''}
+        <div class="mh-grid">${shelf.filter(e => e !== pick).map(card).join('')}</div>
+        ${shelf.length || load ? '' : '<p data-gx-keep>暂无可购商品，可关闭筛选查看全部。</p>'}</div>`;
+      metaPage('商城', body, actions, { seal: '商城', scene: 'inn', keepScroll: true,
+        back: current ? close : back || XY.UI.home, tab: back === inn ? 'inn' : 'home' });
+      activeRoot = document.getElementById('screen').querySelector('.mh');
+      if (busy) lockButtons();
+    }
+    render();
   }
 
   function gacha() {
@@ -589,7 +689,7 @@ XY.MetaUI = (function () {
     const canS1 = G.canAfford(s, 1, 'silver'), canS10 = G.canAfford(s, 10, 'silver');
     const rates = N.table.map(r => `<tr><td>${XY.Glyph.mark(r[0])}</td><td>${r[1]}</td><td data-gx-keep>${r[2]}</td></tr>`).join('');
     const actions = {};
-    const { fashionShop, meritShop } = shopRows(s, actions, gacha);
+    const { fashionShop, meritShop } = gachaRows(s, actions, gacha);
     const logs = G.history(s, 12).map(h => `<div class="log-row"><span class="tier-tag tier-${h.tier}">${XY.Glyph.mark(h.tierName)}</span><span>${XY.Glyph.render(h.name)}</span><small>${fmtTime(h.t)}</small></div>`).join('') || '<p>' + XY.Glyph.render('尚无寻宝记录。') + '</p>';
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('寻宝令')} <b>${m.tickets || 0}</b></span><span>${XY.Glyph.render('银两')} <b>${s.silver}</b></span><span>${XY.Glyph.render('保底')} <b>${XY.Glyph.render(`${left} 抽`)}</b></span></div>
       ${pulls}
