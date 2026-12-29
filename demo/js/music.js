@@ -1,12 +1,11 @@
 /*
  * 背景音乐：与 XY.Sound 共享 AudioContext 与压缩器。
  * 主路径：按 XY.MusicManifest 台账播放各页面独立古风预渲染曲（assets/music/<scene>.mp3），
- *   HTMLAudio 解码为 AudioBuffer 后循环播放，双 deck 交叉淡化，已解码缓冲做 LRU 缓存与邻接预取。
+ *   WebAudio 解码为 AudioBuffer 后循环播放，双 deck 交叉淡化，已解码缓冲做 LRU 缓存与邻接预取。
  * 兜底：无解码能力、资源缺失或 ?music=synth 时回退到实时合成五声曲（camp/inn/battle/boss），
  *   逻辑场景名仍保持当前页面 id，界面与测试口径一致。
- * 场景：见 demo/js/music-manifest.js（营地/取经图/战前/队伍/装备/我的/云存档/续关/胜利结算/失败结算/
- *   客栈/签到/活跃/离线/历练/历练告捷/副本中断/万象/寻宝/时装/图鉴/战斗/妖王）。
- * 用法：XY.Music.scene(name) / battleStart(boss) / battleVariant('boss') / battleEnd(win)
+ * 资源和合成共用音频时钟；叠加同调环境、战斗声部和可跳过的事件短句。
+ * 用法：XY.Music.scene(name) / battleStart(stage, wave) / battleVariant('boss') / battleEnd(win, handledByUI)
  * 静音：?music=0 或 XY.Music.setOn(false)；强制合成：?music=synth；首次手势后 unlock()
  */
 XY.Music = (function () {
@@ -21,7 +20,6 @@ XY.Music = (function () {
   var desired = null;      // 目标场景（逻辑页面 id）
   var current = null;      // 当前实际播放场景或 cue 名
   var engine = null;       // 'asset' | 'synth' | null
-  var cueName = null;
   var cueTimer = null;
   var playing = false;
   var ducked = false;
@@ -37,8 +35,12 @@ XY.Music = (function () {
   var cacheOrder = [];
   var assetPending = null;
   var BASE_GAIN = 0.55, DUCK = 0.35;
-  var LOOKAHEAD = 0.16, TICK_MS = 25, STEP_FADE = 0.28, CUE_MS = 1550;
-  var XFADE = 0.45, CACHE_MAX = 6;
+  var LOOKAHEAD = 0.16, TICK_MS = 25;
+  var XFADE = 1, CACHE_MAX = 6;
+  var settings = { masterVolume:100, musicVolume:100, ambientVolume:100, battleVolume:100, uiVolume:100,
+    dynamicMusic:true, bossIntro:true, lowPerf:false };
+  var ambientBus, scoreBus, fight = null, scale, tempo, environment, arrangement, party = 1;
+  var overlay = null;
 
   function log(ev, value) {
     events.push({ ev: ev, value: value });
@@ -111,11 +113,14 @@ XY.Music = (function () {
   };
 
   var CUE_NOTES = {
-    settleWin: [[0, 62], [0.12, 64], [0.24, 66], [0.36, 69], [0.48, 71], [0.64, 74], [0.86, 74]],
-    settleFail: [[0, 69], [0.22, 66], [0.44, 64], [0.66, 62], [0.9, 50]]
+    settleWin:'012345.5', settleFail:'3.2.1.0', login:'0.23.5', start:'032.45', sign:'2425', claim:'0135',
+    offline:'3.1023', sweep:'432.05', dungeonFirst:'023.545', dungeonWin:'20345', dungeonFail:'54.210',
+    silver:'313', merit:'02.4', essence:'4143', ingot:'3525', buy:'2013', wear:'3.24', codex:'412.5',
+    gacha1:'102', gacha2:'0213', gacha3:'10324', gacha4:'024.35', gacha5:'0234255', gacha6:'01235435',
+    equip:'3023', forgeWin:'00.235', forgeFail:'33.10', forgeAll:'0022445', unlock:'12.35', level:'2345',
+    recruit3:'0.3253', recruit4:'13.425', recruit5:'032.105', win:'023.455', lose:'42.310', revive:'0.1254',
+    finaleShort:'52.310.5', bossIntro:'00.430', counter:'524.05', phase2:'0230', phase3:'030430'
   };
-  // 非战斗页面切换优先级低；战斗中最高，可抢占过场短句。
-  var PRIORITY = { battle: 40, boss: 40 };
   // 无资源时的程序化兜底映射（全部场景都有对应兜底，保证任意页面都有声音）。
   var SYNTH_FALLBACK = {
     camp: 'camp', atlas: 'camp', prep: 'camp', team: 'camp', bag: 'camp',
@@ -129,14 +134,34 @@ XY.Music = (function () {
     if (SCENES[sn] && SCENES[sn].synth && TRACKS[SCENES[sn].synth]) SYNTH_FALLBACK[sn] = SCENES[sn].synth;
   }
 
-  function isScene(name) { return !!(SCENES[name] || TRACKS[name]); }
+  function isScene(name) {
+    return Object.hasOwn(SCENES, name) || Object.hasOwn(SYNTH_FALLBACK, name) ||
+      /^(title|start|login|market|setCodex|forge|hero[1-4]|rescue|dry|repair|finale|boss[1-9]|tier([1-9]|1[0-2])|dungeonBoss)$/.test(name);
+  }
 
   function isPaused() {
     for (var k in paused) if (paused[k]) return true;
     return false;
   }
-  function baseGain() { return BASE_GAIN * (ducked ? DUCK : 1); }
-  function canLoop() { return !!(ON && unlocked && desired && !isPaused() && !cueName); }
+  function baseGain() { return BASE_GAIN * (ducked ? DUCK : 1) * settings.musicVolume / 100; }
+  function mix() {
+    if (!ctx) return;
+    var pressure = settings.dynamicMusic && fight && (fight.low || fight.warning);
+    rampBus(playing ? baseGain() * (overlay ? .48 : pressure ? .72 : 1) : 0, .12);
+    rampParam(ambientBus.gain, playing && !settings.lowPerf ? settings.ambientVolume / 100 * (ducked || overlay || pressure ? .25 : 1) : 0, .15);
+    rampParam(cueBus.gain, overlay ? (ducked ? DUCK : 1) * settings[overlay && overlay.battle ? 'battleVolume' : 'uiVolume'] / 100 : 0, .03);
+  }
+  function configure(values) {
+    Object.keys(settings).forEach(function (key) {
+      var v = values[key];
+      if (typeof settings[key] === 'boolean') {
+        if (typeof v === 'boolean') settings[key] = v;
+      } else if (Number.isFinite(v)) settings[key] = Math.max(0, Math.min(100, v));
+    });
+    XY.Sound?.configure?.(settings);
+    mix();
+  }
+  function canLoop() { return !!(ON && unlocked && desired && !isPaused()); }
 
   function ensureNodes() {
     var c = XY.Sound && XY.Sound.ensureCtx ? XY.Sound.ensureCtx() : null;
@@ -148,6 +173,8 @@ XY.Music = (function () {
       bus.gain.value = 0;
       cueBus = ctx.createGain();
       cueBus.gain.value = 0;
+      ambientBus = ctx.createGain();
+      ambientBus.connect(target);
       bus.connect(target);
       cueBus.connect(target);
     }
@@ -250,9 +277,9 @@ XY.Music = (function () {
   }
 
   function prefetch(names) {
-    if (!ctx || SYNTH_ONLY || typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') return;
+    if (!ctx || SYNTH_ONLY || !ON || isPaused() || settings.lowPerf || typeof fetch !== 'function' || typeof ctx.decodeAudioData !== 'function') return;
     if (!names || !names.length) return;
-    for (var i = 0; i < names.length; i++) {
+    for (var i = 0; i < Math.min(names.length, CACHE_MAX); i++) {
       (function (n) {
         if (!SCENES[n]) return;
         var rec = assets[n];
@@ -314,6 +341,7 @@ XY.Music = (function () {
       } catch (e) {}
     }
     decks = [{ src: src, gain: g, scene: name }];
+    startGrid(name, now);
     log('play', name);
   }
 
@@ -324,7 +352,7 @@ XY.Music = (function () {
     assetPending = name;
     current = name;
     playing = true;
-    rampBus(baseGain(), 0.2);
+    mix();
     log('assetLoad', name);
     loadAsset(name, function (buf) {
       if (assetPending !== name || !playing || current !== name || engine !== 'asset') return;
@@ -344,7 +372,7 @@ XY.Music = (function () {
 
   function synthNote(t, L, idx, t0) {
     if (!ctx || !bus) return;
-    var midi = t.scale[idx] + (L.oct || 0) * 12;
+    var midi = scale[idx] + (L.oct || 0) * 12;
     var o = ctx.createOscillator(), g = ctx.createGain();
     o.type = L.wave || 'sine';
     o.frequency.setValueAtTime(midiHz(midi), t0);
@@ -354,7 +382,7 @@ XY.Music = (function () {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(vol, t0 + att);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + att + dur);
-    o.connect(g); g.connect(bus);
+    o.connect(g); g.connect(scoreBus);
     o.start(t0); o.stop(t0 + att + dur + 0.04);
   }
 
@@ -370,7 +398,7 @@ XY.Music = (function () {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(vol, t0 + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
-    src.connect(f); f.connect(g); g.connect(bus);
+    src.connect(f); f.connect(g); g.connect(scoreBus);
     src.start(t0); src.stop(t0 + 0.15);
   }
 
@@ -383,8 +411,116 @@ XY.Music = (function () {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(vol * 1.6, t0 + 0.005);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
-    o.connect(g); g.connect(bus);
+    o.connect(g); g.connect(scoreBus);
     o.start(t0); o.stop(t0 + 0.2);
+  }
+
+  // 数字是调内音级，点为休止。每种机关的节奏和走向独立，破招后撤掉对应声部。
+  var MECHANISMS = {
+    6:'4..3.1..', 7:'2.42.42.', 8:'0.12.430', 9:'0..5..30', 16:'5.43..2.', 18:'032.032.',
+    23:'5...4.1.', 27:'..31..20', 33:'024..420', 36:'5..2.0..', 42:'13.24.31', 45:'0240245.',
+    51:'..0..32.', 52:'...4..10', 61:['5.4.1.0.', '0.234.50', '3..1..2.'], 63:'02.30.2.',
+    72:'5.25.30.', 80:'420.024.'
+  };
+  // 环境谱：带通风噪中心、共振、音级点缀和每次呼吸的间隔。
+  var AIR = {
+    pine:[810,1,'..4...3.',4], ridge:[440,.6,'5......3',2], sand:[1500,.45,'..1.....',2],
+    cave:[235,3,'0....3..',4], fire:[2350,.7,'.2..3.1.',2], river:[680,.6,'..3..2.4',2],
+    deep:[155,2,'1...0...',2], ice:[3200,4,'5..4..5.',4], temple:[510,5,'0...3...',8],
+    town:[920,1,'2...4.3.',4], market:[1100,.9,'3.20..1.',4], inn:[730,2,'..1.3.2.',4],
+    rain:[3900,.3,'.4.3.1..',2], grove:[1760,2,'..45.3..',4], fog:[335,1,'..1....0',2],
+    tower:[1230,6,'3...5...',8], frost:[2780,2,'..5..4..',4], shore:[480,.4,'1..2...0',2],
+    forge:[1870,5,'0..3.0..',4], sky:[1270,.5,'..3....5',4]
+  };
+  function habitat(name) {
+    if (!fight) return ({camp:'pine',inn:'inn',market:'market',forge:'forge',title:'temple',cloud:'sky',
+      atlas:'ridge',login:'town',dungeon:'cave',codex:'tower',finale:'temple'})[name] || 'grove';
+    var id = fight.id, place = fight.place;
+    if (id === 61) return ['frost','fire','sand'][fight.weather];
+    if (id === 81) return ['river','shore','temple'][fight.wave - 1];
+    if (fight.tier) return ['cave','rain','ice','fire','tower','sky'][Math.floor((fight.tier-1)/2)];
+    if (id === 6) return 'sand';
+    if (id === 23) return 'ice';
+    if (id === 18) return 'fire';
+    if (/隐雾/.test(place)) return 'fog';
+    if (/河底/.test(place)) return 'deep';
+    if (/河|泉|渡/.test(place)) return 'river';
+    if (/寺|观|灵山/.test(place)) return 'temple';
+    if (/塔|阁/.test(place)) return 'tower';
+    if (/洞/.test(place)) return 'cave';
+    if (/国|府|县|郡/.test(place)) return 'town';
+    return /岭/.test(place) ? 'ridge' : 'pine';
+  }
+
+  function startGrid(name, now) {
+    var entry = SCENES[name] || {}, base = track || TRACKS[entry.synth] || TRACKS.camp;
+    var root = entry.root || base.scale[0];
+    var minor = entry.mode ? /羽/.test(entry.mode) : base === TRACKS.boss || base === TRACKS.battle;
+    scale = (minor ? [0,3,5,7,10,12] : [0,2,4,7,9,12]).map(function (n) { return root + n; });
+    tempo = entry.bpm || base.bpm;
+    // 以资源实际循环长度校正台账四舍五入，长时间播放不漂移。
+    if (!track && entry.loopSec) tempo = 30 * Math.round(entry.loopSec * tempo / 30) / entry.loopSec;
+    if (scoreBus) rampParam(scoreBus.gain, 0, XFADE);
+    scoreBus = ctx.createGain();
+    scoreBus.gain.value = .0001;
+    scoreBus.connect(bus);
+    rampParam(scoreBus.gain, 1, XFADE);
+    nextTime = now;
+    step = 0;
+    startTicker();
+    tick();
+  }
+
+  function ornament(pattern, index, time, volume, octave, target) {
+    var n = pattern[index % pattern.length];
+    if (n === '.') return;
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = octave < 0 ? 'triangle' : 'sine';
+    o.frequency.setValueAtTime(midiHz(scale[+n] + 12 * octave), time);
+    g.gain.setValueAtTime(.0001, time);
+    g.gain.linearRampToValueAtTime(volume, time + .012);
+    g.gain.exponentialRampToValueAtTime(.0001, time + .56);
+    o.connect(g); g.connect(target || scoreBus);
+    o.start(time); o.stop(time + .58);
+  }
+
+  function ambience(i, t) {
+    var voice = AIR[environment], noise = XY.Sound.noise?.();
+    if (!voice || !noise || settings.lowPerf || !settings.ambientVolume) return;
+    if (i % 4 === 0) ornament(voice[2], i / 4, t, .018, 1, ambientBus);
+    if (i % voice[3]) return;
+    var src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+    src.buffer = noise; src.loop = true;
+    filter.type = 'bandpass'; filter.Q.value = voice[1];
+    var duration = voice[3] * 30 / tempo;
+    filter.frequency.setValueAtTime(voice[0], t);
+    filter.frequency.exponentialRampToValueAtTime(voice[0] * (i % 8 ? .6 : 1.45), t + duration);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(.036, t + duration * .4);
+    gain.gain.linearRampToValueAtTime(0, t + duration);
+    src.connect(filter); filter.connect(gain); gain.connect(ambientBus);
+    src.start(t); src.stop(t + duration + .01);
+  }
+
+  function layers(i, t) {
+    ambience(i, t);
+    if (!settings.dynamicMusic || settings.lowPerf) return;
+    if (current === 'camp') {
+      if (party >= 2) ornament('0...3..2', i, t, .046, -1);
+      if (party >= 3) ornament('..2..43.', i, t, .04, 0);
+      if (party >= 4) ornament('....5..4..3.....', i, t, .024, 1);
+    }
+    if (!fight || fight.rest) return;
+    var f = fight, intensity = f.boss ? f.phase : f.wave;
+    if (i % 2 === 0) ornament(arrangement, i / 2, t, .06, -1);
+    if (intensity >= 2 && i % 4 === 0) kickHit(t, .055);
+    if (intensity >= 3 && i % 2) tickHit(t, .052, 1680);
+    if (f.warning) ornament('5.55', i, t, .065, 0);
+    else if (f.low && i % 4 < 2) kickHit(t, .085);
+    if (f.boss && !f.counter && f.active && MECHANISMS[f.id]) {
+      var motif = MECHANISMS[f.id];
+      ornament(Array.isArray(motif) ? motif[f.weather] : motif, i, t, .066, 0);
+    }
   }
 
   function scheduleStep(t, idx, time) {
@@ -400,14 +536,16 @@ XY.Music = (function () {
   }
 
   function tick() {
-    if (!ctx || !track || !playing || cueName) return;
-    var now = ctx.currentTime;
-    if (nextTime < now - 0.5) nextTime = now + 0.03;
-    var stepDur = 60 / track.bpm / 2;
-    var guard = 0;
-    while (nextTime < now + LOOKAHEAD && guard++ < 16) {
-      scheduleStep(track, step, nextTime);
-      step = (step + 1) % track.steps;
+    if (!ctx || !tempo || !playing) return;
+    var now = ctx.currentTime, stepDur = 30 / tempo;
+    // 音频时钟是唯一节拍源；掉帧跳过已过期的拍，不追赶、不改变音高。
+    var missed = Math.max(0, Math.ceil((now - nextTime - .02) / stepDur));
+    step = (step + missed) % 32;
+    nextTime += missed * stepDur;
+    while (nextTime < now + LOOKAHEAD) {
+      if (track) scheduleStep(track, step, nextTime);
+      layers(step, nextTime);
+      step = (step + 1) % 32;
       nextTime += stepDur;
     }
   }
@@ -420,15 +558,13 @@ XY.Music = (function () {
     if (!c) return;
     var key = SYNTH_FALLBACK[name] || (TRACKS[name] ? name : 'camp');
     if (!TRACKS[key]) key = 'camp';
-    stopDecks(0.12);
+    stopDecks(XFADE);
     track = TRACKS[key];
-    step = 0;
     engine = 'synth';
     current = name;
     playing = true;
-    nextTime = ctx.currentTime + 0.06;
-    rampBus(baseGain(), STEP_FADE);
-    startTicker();
+    startGrid(name, ctx.currentTime + .04);
+    mix();
     log('start', name);
   }
 
@@ -448,7 +584,8 @@ XY.Music = (function () {
     engine = null;
     playing = false;
     current = null;
-    if (ctx && bus) rampBus(0, sec);
+    if (ctx && bus) { rampBus(0, sec); rampParam(ambientBus.gain, 0, sec); }
+    if (scoreBus) rampParam(scoreBus.gain, 0, sec);
   }
 
   /* ---------------- 过场短句（保留 API，可手动播放） ---------------- */
@@ -461,84 +598,108 @@ XY.Music = (function () {
     g.gain.setValueAtTime(0.0001, t0);
     g.gain.linearRampToValueAtTime(0.14, t0 + 0.015);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.55);
-    o.connect(g); g.connect(cueBus);
+    o.connect(g); g.connect(overlay.gain);
     o.start(t0); o.stop(t0 + 0.62);
   }
 
   function clearCue() {
     if (cueTimer != null) { clearTimeout(cueTimer); cueTimer = null; }
-    if (cueBus && ctx) rampParam(cueBus.gain, 0, 0.08);
-    cueName = null;
+    if (!overlay) return;
+    rampParam(overlay.gain.gain, 0, .025);
+    overlay = null;
+    mix();
   }
 
-  function finishCue(kind) {
-    if (cueName !== kind) return;
-    cueTimer = null;
-    cueName = null;
-    if (ctx) rampParam(cueBus.gain, 0, 0.12);
-    current = null;
-    if (canLoop()) {
-      transitions++;
-      startPlayback(desired);
-    } else {
-      playing = false;
-    }
+  function phrase(kind) {
+    if (Object.hasOwn(CUE_NOTES, kind)) return CUE_NOTES[kind];
+    var seed = 0;
+    for (var i = 0; i < kind.length; i++) seed = (Math.imul(seed, 31) + kind.charCodeAt(i)) >>> 0;
+    return seed.toString(6).padStart(6, '0').slice(-8);
   }
 
-  function cue(kind) {
-    if (!CUE_NOTES[kind]) return;
-    if (cueTimer != null) { clearTimeout(cueTimer); cueTimer = null; }
-    if (cueBus && ctx) rampParam(cueBus.gain, 0, 0.08);
-    stopTicker();
-    track = null;
-    stopDecks(0.1);
-    desired = desired || 'camp';
-    cueName = kind;
-    current = kind;
-    playing = false;
+  function cue(kind, battle) {
+    if (!kind || !ON || !unlocked || isPaused() || !ensureNodes()) return;
+    clearCue();
+    if (!settings[battle ? 'battleVolume' : 'uiVolume']) return;
+    overlay = { name:kind, battle:!!battle, gain:ctx.createGain() };
+    overlay.gain.connect(cueBus);
+    mix();
     log('cue', kind);
-    if (!ON || !unlocked || isPaused()) {
-      cueName = null;
-      current = null;
-      return;
+    var notes = phrase(kind), entry = SCENES[desired] || {};
+    var unit = Math.min(.125, 12 / (entry.bpm || tempo || 96));
+    var base = TRACKS[entry.synth] || TRACKS.camp;
+    var intervals = /羽/.test(entry.mode) ? [0,3,5,7,10,12] : [0,2,4,7,9,12];
+    var root = (entry.root || base.scale[0]) - (battle ? 12 : 0);
+    for (var i = 0; i < notes.length; i++) {
+      if (notes[i] !== '.') cueNote(ctx.currentTime + .025 + i * unit, root + intervals[+notes[i]]);
     }
-    var c = ensureNodes();
-    if (!c) { cueName = null; current = null; return; }
-    transitions++;
-    playing = true;
-    rampBus(0, 0.1);
-    rampParam(cueBus.gain, 1, 0.02);
-    var t0 = ctx.currentTime + 0.04;
-    var notes = CUE_NOTES[kind];
-    for (var i = 0; i < notes.length; i++) cueNote(t0 + notes[i][0], notes[i][1]);
-    cueTimer = setTimeout(function () { finishCue(kind); }, CUE_MS);
+    cueTimer = setTimeout(clearCue, (notes.length - 1) * unit * 1000 + 650);
   }
 
-  function scene(name) {
+  function scene(name, inBattle) {
     if (!isScene(name)) return;
-    if (desired === name && (cueName || (current === name && playing))) return;
+    if (!inBattle && fight) battleEnd(false, true);
+    if (name === 'camp') party = XY.State?.get?.()?.heroes?.length || 1;
+    environment = habitat(name);
+    if (desired === name && current === name && playing) return;
     desired = name;
     log('scene', name);
-    if (!ON || !unlocked || isPaused()) return;
-    if (cueName) {
-      if ((PRIORITY[name] || 0) <= 30) return;
-      clearCue();
-      transitions++;
-      startPlayback(name);
-      return;
-    }
-    if (current === name && playing) return;
+    if (!canLoop()) return;
     transitions++;
     startPlayback(name);
   }
 
-  function battleStart(boss) { scene(boss ? 'boss' : 'battle'); }
-  function battleVariant(name) { scene(name === 'boss' || name === true ? 'boss' : 'battle'); }
-  function battleEnd(win) {
+  var TASKS = ['rescue','dry','repair'];
+  function battleStart(stage, wave) {
+    if (!stage || typeof stage !== 'object') return scene(stage ? 'boss' : 'battle');
+    clearCue();
+    var id = stage.id, tier = stage.dungeon ? stage.diff + 1 : 0;
+    var map = tier ? 'tier' + tier : MF?.maps?.[id];
+    var boss = tier ? 'dungeonBoss' : 'boss' + stage.volume;
+    fight = { id:id, tier:tier, place:SCENES[map]?.page || stage.name, wave:wave || 1, phase:1,
+      boss:false, weather:0, active:true, low:false, warning:false, counter:false, rest:false,
+      map:SCENES[map] ? map : 'battle', bossTrack:SCENES[boss] ? boss : 'boss' };
+    // 三个变奏音位用五进制分配，同地图的不同难也有独立的低音回答。
+    var digits = (tier || id).toString(5).padStart(3, '0');
+    arrangement = '0.' + digits[2] + '3.' + digits[1] + '.' + digits[0];
+    scene(id === 81 ? TASKS[fight.wave - 1] : fight.map, true);
+    prefetch(id === 81 ? TASKS : [fight.bossTrack, tier ? 'tier' + (tier + 1) : MF?.maps?.[id + 1]]);
+    mix();
+  }
+
+  function battleVariant(name, counter) {
+    var boss = name === 'boss' || name === true;
+    if (!fight) return scene(boss ? 'boss' : 'battle');
+    if (fight.id === 81 || fight.boss === boss) return;
+    fight.boss = boss;
+    fight.phase = 1;
+    fight.counter = !!counter;
+    scene(boss ? fight.bossTrack : fight.map, true);
+    if (boss && settings.bossIntro) cue('bossIntro', true);
+  }
+
+  function battleUpdate(wave, phase, warning, low, counter, weather, rest, active) {
+    var f = fight;
+    if (!f) return;
+    var changed = f.wave !== wave || f.weather !== (weather || 0);
+    var pressure = f.warning !== !!warning || f.low !== !!low;
+    if (f.boss && settings.dynamicMusic && !rest) {
+      if (counter && !f.counter) cue('counter', true);
+      else if (phase > f.phase) cue('phase' + phase, true);
+    }
+    f.wave = wave; f.phase = phase || 1; f.weather = weather || 0;
+    f.warning = !!warning; f.low = !!low; f.counter = !!counter; f.rest = !!rest; f.active = active !== false;
+    if (changed && f.id === 81) scene(TASKS[wave - 1], true);
+    else if (changed) environment = habitat(desired);
+    if (pressure) mix();
+  }
+
+  function battleEnd(win, handledByUI) {
+    fight = null;
     ducked = false;
-    if (ctx && bus) rampBus(baseGain(), 0.12);
-    // 结算/续关页面各有独立曲目：胜利进 settleWin，失败进 recovery（副本随后切 dungeonFail）。
-    scene(win ? 'settleWin' : 'recovery');
+    if (overlay?.battle) clearCue();
+    mix();
+    if (!handledByUI) scene(win ? 'settleWin' : 'recovery');
   }
 
   function unlock() {
@@ -558,7 +719,7 @@ XY.Music = (function () {
       startPlayback(desired);
     }
     if (typeof setTimeout === 'function') {
-      setTimeout(function () { prefetch(['camp', 'prep', 'battle', 'boss', 'inn', 'atlas']); }, 1200);
+      setTimeout(function () { if (!fight) prefetch(['camp', 'prep', 'battle', 'boss', 'inn', 'atlas']); }, 1200);
     }
   }
 
@@ -589,7 +750,7 @@ XY.Music = (function () {
     reason = reason || 'default';
     delete paused[reason];
     log('resume', reason);
-    if (isPaused() || !canLoop()) return;
+    if (isPaused() || !canLoop() || playing) return;
     transitions++;
     startPlayback(desired);
   }
@@ -599,7 +760,7 @@ XY.Music = (function () {
     if (ducked === on) return;
     ducked = on;
     log('duck', on);
-    if (ctx && playing && !cueName && !isPaused()) rampBus(baseGain(), 0.12);
+    mix();
   }
 
   function status() {
@@ -609,7 +770,10 @@ XY.Music = (function () {
       desired: desired,
       current: current,
       playing: playing,
-      cue: cueName,
+      cue: overlay?.name || null,
+      fight: fight && { ...fight, arrangement:arrangement },
+      environment: environment, party: party, cacheSize: cacheOrder.length,
+      settings: { ...settings },
       engine: engine,
       paused: Object.keys(paused).filter(function (k) { return paused[k]; }),
       ducked: ducked,
@@ -624,6 +788,7 @@ XY.Music = (function () {
   return {
     scene: scene, cue: cue, unlock: unlock, setOn: setOn, isOn: function () { return ON; },
     suspend: suspend, resume: resume, duck: duck,
+    skipCue: clearCue, configure: configure, battleUpdate: battleUpdate,
     battleStart: battleStart, battleVariant: battleVariant, battleEnd: battleEnd,
     prefetch: prefetch, status: status, log: function () { return events.slice(); }
   };

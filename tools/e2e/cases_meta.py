@@ -672,6 +672,7 @@ def market_rich(h):
     h.wait_sel('.mh .mh-banner')
     h.expect_eq(h.attr('[data-do="mh-tab-all"]', 'aria-pressed'), 'true', '默认精选')
     h.expect_eq(len(_market_cards(h)), 17, '游客精选为 17 件不同商品')
+    h.expect_eq(h.js('() => XY.Music.status().desired'), 'market', '商城独立配乐')
     _market_view(h, 'redeem-wukong_bimawen')
     h.wait_sel('.mh-preview')
     h.click('do:mh-close')
@@ -679,9 +680,12 @@ def market_rich(h):
     h.expect('金元宝' not in inner_text(h, '.mh-wallet'), '游客钱包无金元宝')
     h.click('do:mh-tab-silver')
     h.expect_eq(_market_cards(h), ['buy-silver10', 'buy-silver5'], '银两货架')
+    h.expect_eq(h.js('() => XY.Music.status().cue'), 'silver', '切银两分类短句')
     before = h.state()
     _market_view(h, 'buy-silver5')
+    h.expect_eq(h.js('() => XY.Music.status().ducked'), True, '详情压低背景曲')
     h.click('do:mh-close')
+    h.expect_eq(h.js('() => XY.Music.status().ducked'), False, '关闭详情恢复音量')
     h.expect_eq(h.state(), before, '取消购买不扣费、不发货、不占限额')
     for rate in (5, 10):
         key = f'buy-silver{rate}'
@@ -689,6 +693,7 @@ def market_rich(h):
         _market_view(h, key)
         h.click('do:' + key)
         after = h.state()
+        h.expect_eq(h.js('() => XY.Music.status().cue'), 'buy', '成功交易短句')
         h.expect_eq(after['charms'][str(rate)], before['charms'][str(rate)] + 1, '强化符到账')
         h.expect_eq(after['silver'], before['silver'] - price, '按进度扣银两')
         before = after
@@ -789,8 +794,14 @@ def gacha_rich(h):
     h.expect_eq(m["activity"]["counts"]["gacha"], 1, "单抽活跃计数")
     h.expect_eq(m["week"]["tasks"]["gacha10"], 3, "单抽周常计数")
 
+    pulls = "() => XY.Music.log().filter(e => e.ev === 'cue' && e.value.startsWith('gacha')).map(e => e.value)"
+    previous = h.js(pulls)
     h.click("do:pullT10", settle=0.1)
+    h.expect_eq(h.js(pulls), previous + ['gacha3'], '十连仅增加一次最高品阶乐句')
     h.expect_toast("寻宝完成 10 抽 · 最高灵品")
+    h.expect_eq(h.js("() => XY.Music.status().cue"), "gacha3", "十连仅奏最高灵品")
+    h.click("do:skipPull")
+    h.expect_eq(h.js("() => XY.Music.status().cue"), None, "跳过寻宝乐句")
     h.expect_eq(h.text(".gacha-result h3"), "本次寻宝 · 消耗寻宝令 9", "十连消耗")
     h.expect_in("神品保底进度：49/60 抽", h.text(".gacha-result p"), "十连保底")
     s = h.state()

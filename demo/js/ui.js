@@ -35,6 +35,7 @@ XY.UI = (() => {
     if (/^(redeem|buy)-/.test(action)) return 'exchange';
     if (/^wear-/.test(action)) return 'wardrobe';
     if (/^codex-/.test(action)) return 'claim';
+    if (/^toggle:(dynamicMusic|bossIntro|lowPerf)$/.test(action) || action === 'resetAudio') return 'sound';
     const t = /^toggle:(auto|music|sound|vibrate)$/.exec(action);
     if (t) return t[1] === 'music' ? 'sound' : t[1];
     return '';
@@ -82,6 +83,8 @@ XY.UI = (() => {
     XY.Tiangong?.leave();
     goBack = back;
     screen.onclick = null;
+    screen.oninput = null;
+    XY.Music?.duck?.(back === home && type === 'camp');
     screen.className = type;
     screen.replaceChildren();
     screen.scrollTop = 0;
@@ -149,7 +152,7 @@ XY.UI = (() => {
       ${crew()}${btn('prepare','整备出发',true)}</section>
       <nav class="hub hub3" aria-label="营地功能">${HUB_ITEMS.map(plaque).join('')}</nav>`;
     page('一路向西',body,'',{
-      goMarket:()=>XY.MetaUI.market(home),prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team,about:about
+      goMarket:()=>XY.MetaUI.market(home),prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang',false),hero:team,about:about
     },null,'camp','<span class="seal">西行</span>','home',true);
   }
   const positions = [[9,31],[21,54],[32,30],[48,34],[60,56],[69,29],[48,74],[79,66],[93,50]];
@@ -215,8 +218,9 @@ XY.UI = (() => {
       bag:()=>bag(again),enter:()=>start(st,mode)
     },back);
   }
-  function team(id) {
-    XY.Music?.scene('team');
+  function team(id,preview=true) {
+    if (preview) XY.Music?.scene('hero'+(XY.HERO_ORDER.indexOf(id)+1));
+    else XY.Music?.scene('team');
     const h=XY.HEROES[id], active=state().heroes.includes(id), stats=XY.State.heroStats(id);
     const lv = XY.State.expInfo ? XY.State.expInfo() : { level:1, exp:0, need:1, pct:0, maxed:false, mult:1 };
     const bonus = Math.round((lv.mult - 1) * 100);
@@ -231,13 +235,15 @@ XY.UI = (() => {
       return `<section class="card skill-card"><h3>${XY.Glyph.render(name)}<span class="skill-cd">${sk.cd}s</span>${sk.mult ? `<em class="skill-mult">×${sk.mult}</em>` : ''}</h3><p class="skill-brief" data-gx-keep>${sk.brief}</p><details class="fold"><summary>${XY.Glyph.render('细则')}</summary><p data-gx-keep>${sk.desc}${note}</p></details></section>`;
     };
     page('西行队伍',summary+details+lvInfo+crew(id)+skillCard(h.skill)+skillCard(h.third)+skillCard(h.ult)+
-      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id),id)});
+      row('全队战力',XY.State.teamPower())+row('携带异宝',XY.STAGES.filter(st=>st.key && state().keys.includes(st.key)).map(st=>st.key).join('、')||'尚未获得'),btn('back','回营地')+btn('bag','查看装备',true),{hero:team,bag:()=>bag(()=>team(id,preview),id)});
   }
   function bag(back,heroId) { XY.Music?.scene('bag'); enter('gear',back); XY.Bag.open(back,heroId); }
   function profile() {
     XY.Music?.scene('profile');
     const prefs = settings(), s = state(), m = s.meta || {};
     const toggle = (k,on='开',off='关') => btn('toggle:'+k,prefs[k]?on:off);
+    const volumes = [['masterVolume','总音量'],['musicVolume','音乐音量'],['battleVolume','战斗音量'],['ambientVolume','环境音量'],['uiVolume','界面音量']];
+    const sliders = volumes.map(([k,label])=>row(label,`<span class="volume"><input type="range" min="0" max="100" data-volume="${k}" aria-label="${label}" value="${prefs[k]??100}"><output>${prefs[k]??100}</output></span>`)).join('');
     const SKIN_THEMES=[['ink','立体原版'],['dunhuang','敦煌金身'],['glaze','琉璃珐琅']];
     const themeRow=prefs=>SKIN_THEMES.map(([k,n])=>{const on=prefs.skillTheme===k;return '<button class="sk-theme'+(on?' is-on':'')+'" data-do="theme:'+k+'" aria-pressed="'+on+'"><img class="sk-theme-thumb" src="assets/skills'+(k==='ink'?'':'-'+k)+'/ganlu.webp" alt="" draggable="false">'+XY.Glyph.render(n)+'</button>'}).join('');
     const version = XY.VERSION || '0.4.0';
@@ -247,16 +253,30 @@ XY.UI = (() => {
     const lvText = lv ? XY.Glyph.render(`　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}`) : '';
     page('我的 · 行者',card('西行手记',XY.Glyph.render(`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}`)+lvText+'<br>'+XY.Glyph.render(`银两 ${s.silver}　·　香火 ${s.incense}`)+met+glam,true)+
       row('技能与阵形',toggle('auto','自动','手动'))+row('技能风格',themeRow(prefs))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
+      sliders+row('动态音乐',toggle('dynamicMusic'))+row('首领前奏',toggle('bossIntro'))+row('低性能模式',toggle('lowPerf'))+row('分轨设置',btn('resetAudio','恢复默认'))+
       (XY.Cloud?.eligible?.() ? '<div data-gx-keep>'+row('天工坊',btn('seg:tiangong','开发对话　›'))+'</div>' : '')+
       row('云端与存档',btn('cloud','存档 · 同步　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
-        toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
+        resetAudio:()=>{XY.Settings.resetAudio(); refresh();},
+        toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); refresh();},
         theme:t=>{if(!(XY.SkillIcon&&XY.SkillIcon.setTheme)){toast('技能风格暂不可用');return;}if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();},
         seg:key=>{if(key==='tiangong') XY.Tiangong.open();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
         copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
       },home,'story','<span class="seal">我的</span>','profile');
+    function refresh() {
+      const top = screen.querySelector('.panel')?.scrollTop;
+      profile();
+      if (top) screen.querySelector('.panel').scrollTop = top;
+    }
+    screen.oninput = e => {
+      const input=e.target, k=input.dataset.volume;
+      if (!volumes.some(([id])=>id===k)) return;
+      prefs[k]=input.valueAsNumber;
+      input.nextElementSibling.value=input.value;
+      XY.Settings.save();
+    };
     const cardEl = screen.querySelector('.card p');
     if (cardEl && XY.Cloud) {
       const st = document.createElement('span');
@@ -270,6 +290,7 @@ XY.UI = (() => {
     state().run = { kind:'main', id:st.id, formation:settings().formation, point:null, failed:false, freeUsed:false };
     if (mode === 'farm') state().run.mode = 'farm';
     play();
+    if (st.id === 1 && !state().cleared[1]) XY.Music?.cue?.('start');
   }
   function startDungeon(id, diff) {
     if (state().run) { toast('当前有未完成的行程'); return; }
@@ -315,6 +336,7 @@ XY.UI = (() => {
     if (win) return settle(true);
     run.failed = true;
     XY.State.save(); recovery();
+    XY.Music?.cue?.('lose');
   }
   const refund = run => Math.floor(run.earned * XY.BALANCE.econ.failBack);
   function recovery() {
@@ -330,6 +352,7 @@ XY.UI = (() => {
       leave:()=>{
         if(failed) return settle(false);
         page('放弃本场？',card(st.name,'放弃后会清除本场检查点，已通关的进度不受影响。'),btn('back','保留进度')+btn('discard','放弃并回营',true),{discard:()=>{s.run=null;XY.State.save();home();}},recovery);
+        XY.Music?.duck?.(true);
       },
       play:()=>{
         if (failed) {
@@ -349,6 +372,7 @@ XY.UI = (() => {
           }
         }
         play();
+        if (failed) XY.Music?.cue?.('revive');
       }
     },null);
   }
@@ -397,8 +421,12 @@ XY.UI = (() => {
     const mode=run.mode==='farm'?'farm':'main';
     const st=stageAt(run.id), silver=win?run.earned:refund(run);
     const lvBefore=s.level||1;
+    const first=win&&!s.cleared[st.id], finale=first&&st.id===81&&mode==='main';
+    const recruit=first&&st.unlock&&!s.heroes.includes(st.unlock);
     const gains=win?XY.State.reward(st):[];
     const leveled=(s.level||1)>lvBefore;
+    const unlocked=first&&Object.values(XY.Meta?.FEATURES||{}).includes(st.id);
+    const cue=!win?'settleFail':st.id===81?'finaleShort':recruit?'recruit'+st.id:unlocked?'unlock':leveled?'level':'win';
     s.silver+=silver;
     const complete=XY.STAGES.every(x=>s.cleared[x.id]);
     // 选关/重玩模式（farm）：通关后始终自动重打同一关，直到失败或手动撤退。
@@ -407,6 +435,7 @@ XY.UI = (() => {
       const saved=XY.State.save();
       XY.Native.keepAwake(true);
       play();
+      XY.Music?.cue?.(cue);
       toast(`${number(st)} 已渡${leveled?' · 升至 Lv.'+s.level:''} · 自动重打 ${number(st)} ${st.name}`+(saved?'':' · 存档失败'));
       return;
     }
@@ -417,6 +446,7 @@ XY.UI = (() => {
       const saved=XY.State.save();
       XY.Native.keepAwake(true);
       play();
+      XY.Music?.cue?.(cue);
       toast(`${number(st)} 已渡${leveled?' · 升至 Lv.'+s.level:''} · 自动前往 ${number(next)} ${next.name}`+(saved?'':' · 存档失败'));
       return;
     }
@@ -428,10 +458,15 @@ XY.UI = (() => {
     const gainsHTML=gains.length?`<div class="settle-gains">${gains.map((g,i)=>row('收获 '+(i+1),g)).join('')}</div>`:'';
     const next=(win && mode==='main' && st.id < 81)?stageAt(st.id + 1):null;
     const body=scene(st,`<strong>${XY.Glyph.render(`${win?'已渡':'已撤回'} · ${st.name}`)}</strong>`)+center(win?(complete?'九九归真':'照妖路上又一程'):'整备后再战',saved?'进度已保存到本机':'写入失败，请检查存储空间')+
-      tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gainsHTML+row('等级',lvLine)+row('现有银两',s.silver)+
+      (finale?btn('skipFinale','跳过终章'):'')+tactics(run.stats)+row(win?'本场银两':'返还银两','+'+silver)+gainsHTML+row('等级',lvLine)+row('现有银两',s.silver)+
       (win?`<div class="settle-links">${btn('back','回营地')}${btn('map','自选关卡',false,false,'map')}</div>`:btn('back','回营地'));
-    XY.Music?.scene(win ? 'settleWin' : 'settleFail');
+    if (finale) XY.Music?.scene('finale');
+    else {
+      XY.Music?.scene(win ? 'settleWin' : 'settleFail');
+      XY.Music?.cue?.(cue);
+    }
     page(`${number(st)} · ${win?'已渡':'回营'}`,body,btn('bag','查看装备')+btn('next','再次挑战',true,false,'retry'),{
+      skipFinale:()=>{XY.Music?.scene('settleWin');screen.querySelector('[data-do="skipFinale"]')?.remove();},
       bag:()=>bag(home),map:()=>atlas(next?next.id:st.id),next:()=>scout(st,home,mode)
     });
     if (leveled) toast('等级提升 · Lv.'+s.level);

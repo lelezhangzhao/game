@@ -6,16 +6,38 @@ XY.Sound = (function () {
   var ctx = null, master = null, noise = null;
   var ON = true;
   try { if (/[?&]sound=0/.test(location.search)) ON = false; } catch (e) {}
-  var last = {};
+  var last = {}, battleBus, uiBus, output;
+  var levels = { masterVolume: 100, battleVolume: 100, uiVolume: 100 };
+
+  function configure(settings) {
+    Object.keys(levels).forEach(function (key) {
+      if (Number.isFinite(settings[key])) levels[key] = Math.max(0, Math.min(100, settings[key]));
+    });
+    if (!ctx) return;
+    function adjust(node, value) {
+      var p = node.gain;
+      if (p.setTargetAtTime) p.setTargetAtTime(value, ctx.currentTime, 0.02);
+      else p.value = value;
+    }
+    adjust(master, levels.masterVolume / 200);
+    adjust(battleBus, levels.battleVolume / 100);
+    adjust(uiBus, levels.uiVolume / 100);
+  }
 
   // 只负责建/恢复共享 AudioContext，不受音效开关影响（背景音乐复用同一上下文与压缩器）。
   function ensureCtx() {
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      ctx = new AC();
+      try { ctx = new AC(); } catch (e) { return null; }
       master = ctx.createGain();
-      master.gain.value = 0.5;
+      battleBus = ctx.createGain();
+      uiBus = ctx.createGain();
+      battleBus.connect(master);
+      uiBus.connect(master);
+      master.gain.value = levels.masterVolume / 200;
+      battleBus.gain.value = levels.battleVolume / 100;
+      uiBus.gain.value = levels.uiVolume / 100;
       var comp = ctx.createDynamicsCompressor();   // 防叠加爆音
       master.connect(comp);
       comp.connect(ctx.destination);
@@ -53,7 +75,7 @@ XY.Sound = (function () {
     o.frequency.setValueAtTime(Math.max(20, f0), t0);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
     env(g, t0, 0.006, dur, vol || 0.15);
-    o.connect(g); g.connect(master);
+    o.connect(g); g.connect(output === 'ui' ? uiBus : battleBus);
     o.start(t0); o.stop(t0 + dur + 0.06);
   }
 
@@ -67,7 +89,7 @@ XY.Sound = (function () {
     bp.Q.value = q || 1.2;
     var g = c.createGain();
     env(g, t0, 0.004, dur, vol || 0.12);
-    src.connect(bp); bp.connect(g); g.connect(master);
+    src.connect(bp); bp.connect(g); g.connect(output === 'ui' ? uiBus : battleBus);
     src.start(t0); src.stop(t0 + dur + 0.06);
   }
 
@@ -80,6 +102,7 @@ XY.Sound = (function () {
 
   function play(name, v, o) {
     if (!ON) return;
+    output = name === 'upgrade' || name === 'upgradeBig' ? 'ui' : 'battle';
     var vol = v != null ? v : 1;
     if (name === 'hit') {
       if (!throttle('hit', 35)) return;
@@ -137,7 +160,7 @@ XY.Sound = (function () {
   function unlock() { if (ON) ensureCtx(); }
 
   return {
-    play: play, unlock: unlock, ensureCtx: ensureCtx,
+    play: play, unlock: unlock, ensureCtx: ensureCtx, configure: configure,
     context: function () { return ctx; },
     master: function () { return master; },
     noise: function () { return noise; },

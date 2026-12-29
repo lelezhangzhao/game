@@ -432,6 +432,8 @@ XY.Bag = (() => {
       else if (page === 'enhance') foot = btn('up','强化一次','primary',upDisabled(),'enhance');
       else if (page === 'pool') foot = btn('poolbest','一键最优','primary',!canPoolBest()) + btn('back','返回装备','',false,'back');
       else if (page === 'presets' || page === 'sets') foot = btn('back','返回装备','',false,'back');
+      XY.Music?.scene?.(page === 'enhance' ? 'forge' : page === 'sets' ? 'setCodex' : 'bag');
+      XY.Music?.duck?.(!!confirmMode);
       root.dataset.page = page;
       root.innerHTML = `<header class="eq-top"><button type="button" class="eq-back has-ico" data-bag="back">${ico('back','返')}<span class="btn-tx">${XY.Glyph.render(isGear ? '返回' : '装备')}</span></button><strong>${XY.Glyph.render(title[page])}</strong><span>${XY.Glyph.render('银两 ' + s.silver)}</span></header><div class="bag-scroll eq-scroll">${content[page]()}</div>${foot ? `<footer class="bag-actions eq-actions">${foot}</footer>` : ''}`;
     }
@@ -474,6 +476,7 @@ XY.Bag = (() => {
             state.equip(slot.id, choice, hero);
             message = '';
           }
+          if (!message) XY.Music?.cue?.('equip');
           page = 'gear';
           break;
         }
@@ -483,6 +486,7 @@ XY.Bag = (() => {
           const moved = state.preset(+arg, false, hero) || 0;
           page = 'gear';
           message = moved ? '首饰已调配' : '';
+          XY.Music?.cue?.('equip');
           XY.UI.toast('已换套，空位保留原穿戴' + (moved ? ' · 首饰已调配' : ''));
           break;
         }
@@ -494,6 +498,7 @@ XY.Bag = (() => {
           if (w && w.hero === hero) {
             if (state.setWear(hero, w.slot, null)) {
               message = '已卸下';
+              XY.Music?.cue?.('equip');
               XY.UI.toast(message);
             }
           } else {
@@ -501,6 +506,7 @@ XY.Bag = (() => {
             const targetSlot = group === 'neck' ? 'neck' : ringTargetSlot();
             if (state.setWear(hero, targetSlot, uid)) {
               message = (w && w.hero !== hero) ? '已调配' : '已戴上';
+              XY.Music?.cue?.('equip');
               XY.UI.toast(message);
             } else message = '无法佩戴';
           }
@@ -509,6 +515,7 @@ XY.Bag = (() => {
         case 'poolbest': {
           message = '';
           const r = state.autoBestAccessories(hero);
+          if (r.changed) XY.Music?.cue?.('equip');
           message = r.changed ? `一键最优：战力 ${r.powerBefore} → ${r.powerAfter}` : '当前佩戴已是最优';
           XY.UI.toast(message);
           break;
@@ -548,6 +555,7 @@ XY.Bag = (() => {
       const nextScroller = root.querySelector('.bag-scroll');
       if (page === oldPage && nextScroller) nextScroller.scrollTop = scroll;
       if (action === 'item') { const st2 = root.querySelector('.bag-stock'); if (st2) st2.scrollTop = stockScroll; }
+      if (play && fx?.tries) XY.Music?.cue?.(!fx.ups ? 'forgeFail' : fx.mode === 'all' ? 'forgeAll' : 'forgeWin');
       if (play) playFx();
     };
     render();

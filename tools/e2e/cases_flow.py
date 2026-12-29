@@ -185,6 +185,9 @@ def settle_win(h):
     h.wait_title("第八十一难 · 已渡")
     h.expect_toast("等级提升 · Lv.21")
     h.expect_eq(inner_text(h, ".center h2"), "九九归真", "通关副标题")
+    h.expect_eq(h.js("() => XY.Music.status().desired"), "finale", "首通进入终章")
+    h.click("do:skipFinale")
+    h.expect_eq(h.js("() => XY.Music.status().desired"), "settleWin", "跳过终章恢复胜利曲")
 
     h.expect_eq(row_text(h, "本场银两"), "+500", "本场银两")
     h.expect_eq(row_text(h, "收获 1"), "获得 无相佛", "首通异宝")
@@ -331,7 +334,7 @@ def settle_fresh_auto(h):
     h.expect(not has_key(h, "do:toggle:autoNext"), "我的页不应再有 toggle:autoNext")
     h.expect("autoNext" not in h.settings(), "设置不应再有 autoNext")
     toggles = sorted(k for k in h.scan(strict_labels=False) if k.startswith("do:toggle:"))
-    h.expect_eq(toggles, ["do:toggle:auto", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"], "我的页开关数量应为 4")
+    h.expect_eq(toggles, ["do:toggle:auto", "do:toggle:bossIntro", "do:toggle:dynamicMusic", "do:toggle:lowPerf", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"], "我的页开关数量应为 7")
 
 
 @case("settle_replay_repeat", "stage28_replay", "选关重游第二十八难通关后自动重打同关（farm）：升级经验与 toast")

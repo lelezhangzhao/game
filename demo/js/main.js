@@ -1,5 +1,7 @@
 (() => {
-  const settings = {v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1, skillTheme:'ink'};
+  const audioDefaults = {masterVolume:100, musicVolume:100, battleVolume:100, ambientVolume:100, uiVolume:100,
+    dynamicMusic:true, bossIntro:true, lowPerf:false};
+  const settings = {...audioDefaults, v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1, skillTheme:'ink'};
   const key = 'xy_settings_v1';
   let restoredAuto = false;
   const urlSoundOff = /[?&]sound=0(?:&|$)/.test(location.search);
@@ -8,6 +10,11 @@
     const old = JSON.parse(localStorage.getItem(key));
     const legacy = !!old && Number(old.v) !== 2;
     for (const k of ['sound','vibrate','auto']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
+    for (const [k, value] of Object.entries(audioDefaults)) {
+      const v = old?.[k];
+      if (typeof value === 'boolean' && typeof v === 'boolean') settings[k] = v;
+      if (typeof value === 'number' && Number.isFinite(v)) settings[k] = Math.max(0, Math.min(100, Math.round(v)));
+    }
     if (typeof old?.music === 'boolean') settings.music = old.music;
     else if (old && old.sound === false) settings.music = false;
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
@@ -24,7 +31,9 @@
   if (urlMusicOff) settings.music = false;
   XY.Settings = {
     get: () => settings,
+    resetAudio() { Object.assign(settings, audioDefaults); this.save(); },
     save() {
+      XY.Music?.configure?.(settings);
       XY.Sound.setOn(settings.sound);
       XY.Music?.setOn(settings.music);
       try { localStorage.setItem(key, JSON.stringify(settings)); }
@@ -66,12 +75,18 @@
   document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
   window.addEventListener('pagehide', pause);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') XY.Native.onBack(); });
-  document.addEventListener('pointerdown', () => { XY.Sound.unlock(); XY.Music?.unlock(); }, {once:true});
+  document.addEventListener('pointerdown', () => {
+    XY.Sound.unlock(); XY.Music?.unlock();
+    if (XY.Music?.status?.().desired === 'title') {
+      setTimeout(() => { if (XY.Music.status().desired === 'title') XY.Music.scene('start'); }, 3000);
+    }
+  }, {once:true});
   document.addEventListener('click', e => {
     if (settings.vibrate && e.target.closest('button')) navigator.vibrate?.(10);
   }, true);
   window.addEventListener('error', e => { XY.LAST_ERROR = e.message; XY.UI.toast('运行异常：' + e.message); });
   window.addEventListener('unhandledrejection', e => XY.UI.toast('操作未完成：' + (e.reason?.message || '请重试')));
+  XY.Music?.configure?.(settings);
   XY.Sound.setOn(settings.sound);
   XY.Music?.setOn(settings.music);
   XY.State.load();
@@ -81,6 +96,7 @@
   }
   if (XY.SkillIcon && XY.SkillIcon.setTheme) XY.SkillIcon.setTheme(settings.skillTheme);
   XY.UI.home();
+  if (!XY.State.get?.()?.run) XY.Music?.scene?.('title');
   if (restoredAuto) XY.UI.toast('已恢复自动施法 · 可在「我的」切换');
   XY.Cloud.init();
   XY.Balance.check();

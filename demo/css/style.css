@@ -13,6 +13,7 @@ h1,h2,h3,p{margin:0}h2{font-size:21px}small,.note{color:var(--muted);font-size:1
 .panel{overflow:auto;flex:1;padding:18px;min-height:0;overscroll-behavior:contain}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--rule);padding:14px 0}
 .row b{color:var(--jade);text-align:right}
+.volume{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}.volume input{width:min(38vw,180px);height:32px;accent-color:var(--jade)}.volume output{width:3ch}
 .card{background:#fffaf0;border-radius:11px;padding:16px;margin:0 0 12px}
 .tactics table{width:100%;margin-top:12px;border-collapse:collapse;text-align:right;font-size:clamp(12px,3.6vw,15px);font-variant-numeric:tabular-nums}
 .tactics th,.tactics td{padding:6px 0;border-top:1px solid var(--rule)}.tactics th:first-child{text-align:left;color:var(--jade)}

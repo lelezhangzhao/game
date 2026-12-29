@@ -125,7 +125,7 @@ XY.Battle = (function () {
       if (st) { st.level = s.expBase.level; st.exp = s.expBase.exp; }
     }
     sound(win ? 'kill' : 'death');
-    XY.Music?.battleEnd(win);
+    XY.Music?.battleEnd(win, true); // 结算曲由 UI 按主线、历练或终章选择。
     const silver = win && !s.dungeon && XY.Cloud?.boost?.('silver') ? s.earned * 2 : s.earned;
     XY.UI.end(win, silver, s.stats);
   }
@@ -153,7 +153,7 @@ XY.Battle = (function () {
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
       auto:auto !== false, speed:[1,2,3].includes(XY.Settings?.get?.().speed) ? XY.Settings.get().speed : 1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
       opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0, expGained:0 };
-    XY.Music?.battleStart(!!(s.dungeon || s.env || stage.trial || stage.trait));
+    XY.Music?.battleStart(stage, s.wave);
     root = document.getElementById('screen');
     begin();
     root.classList.add('battle');
@@ -294,7 +294,7 @@ XY.Battle = (function () {
     s.initial = s.foes.reduce((sum,e) => sum+e.max,0);
     Object.assign(s,{heavy:10, heavyN:0, nextAttack:1.5, pulse:1, bossAt:s.t, phase:1, round:0, focus:null});
     sound('roar');
-    XY.Music?.battleVariant('boss');
+    XY.Music?.battleVariant('boss', s.counter);
     if (id === 7 && !s.counter) illusions();
     if ((id === 33 || id === 80) && !s.counter) {
       const heroes = allies().sort((a,b) => XY.power(b.stats)-XY.power(a.stats));
@@ -1274,6 +1274,9 @@ XY.Battle = (function () {
     s.advice=recommend();
     text('.bt-title',s.stage.name+' · 第'+s.wave+'段');
     s.warning = !s.delay && (boss() || s.env) && s.heavy<=6;
+    if (!s.over) XY.Music?.battleUpdate?.(wave, s.phase, s.warning,
+      s.team.some(h => alive(h) && rate(h) < .3), s.counter, s.weather, s.delay > 0,
+      s.id === 6 ? s.fog > 0 : s.id === 8 ? s.form !== '龟甲' : s.id !== 51 || s.form !== '雁行');
     const progress = s.env ? 1-remaining() : remaining();
     text('.bt-name',(s.env ? tasks[wave-1] : boss() ? s.stage.boss : (s.opts && s.opts.waveNames ? s.opts.waveNames[wave-1] : (wave === 1 ? '山道伏兵' : '巡山精英')))+' · '+s.stage.elem);
     text('.bt-percent',s.main?Math.ceil(progress*100)+'%':`击杀 ${s.kills}/${s.count}`);

@@ -208,10 +208,10 @@ def scan_literals(src, emit):
 
 
 def extract_chars(root=ROOT):
-    """扫描 demo/index.html + demo/js/*.js（排除 glyphs.js）字面量，返回按码点排序的字符列表。"""
+    """扫描界面字面量，不将生成的字形数据和非界面曲目元数据纳入字库。"""
     files = [os.path.join(root, 'demo', 'index.html')]
     for p in sorted(glob.glob(os.path.join(root, 'demo', 'js', '*.js'))):
-        if os.path.basename(p) == 'glyphs.js':
+        if os.path.basename(p) in ('glyphs.js', 'music-manifest.js'):
             continue
         files.append(p)
     found = set()
@@ -231,7 +231,7 @@ def extract_chars(root=ROOT):
 
 def render_chars_txt(chars):
     lines = [
-        '# 来源: demo/index.html, demo/js/*.js（不含 glyphs.js）',
+        '# 来源: demo/index.html, demo/js/*.js（不含 glyphs.js、music-manifest.js）',
         '# 字体: Noto Serif CJK Bold（SC, TTC index 2）· SIL OFL 1.1',
         '# 计数: %d 字 + %d 数字 + %d 符号' % (len(chars), len(DIGITS), len(SYM)),
     ]

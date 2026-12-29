@@ -158,6 +158,7 @@ XY.MetaUI = (function () {
         const r = XY.Meta.sign(s);
         if (!r.ok) return toast(r.msg);
         signPage();
+        XY.Music?.cue?.('sign');
         toast('签到成功 · ' + r.rewards.join('、'));
       }
     }, {
@@ -197,12 +198,14 @@ XY.MetaUI = (function () {
         const r = XY.Meta.claimAll(s);
         if (!r.claimed) return toast('暂无可领取奖励');
         activityPage();
+        XY.Music?.cue?.('claim');
         toast('已领取 ' + r.claimed + ' 项：' + r.rewards.join('、'));
       },
       weekChest: () => {
         const r = XY.Meta.claimWeekChest(s);
         if (!r.ok) return toast(r.msg || '无法领取');
         activityPage();
+        XY.Music?.cue?.('claim');
         toast('已领取：' + r.rewards.join('、'));
       }
     };
@@ -211,6 +214,7 @@ XY.MetaUI = (function () {
         const r = XY.Meta.claimChest(s, c.id);
         if (!r.ok) return toast(r.msg || '无法领取');
         activityPage();
+        XY.Music?.cue?.('claim');
         toast('已领取：' + r.rewards.join('、'));
       };
     });
@@ -219,6 +223,7 @@ XY.MetaUI = (function () {
         const r = XY.Meta.claimTask(s, t.id);
         if (!r.ok) return toast(r.msg || '无法领取');
         activityPage();
+        XY.Music?.cue?.('claim');
         toast('周活跃 +' + r.pts + '：' + r.rewards.join('、'));
       };
     });
@@ -252,6 +257,7 @@ XY.MetaUI = (function () {
         const r = XY.Meta.claimOffline(s);
         if (!r.ok) return toast(r.msg);
         offlinePage();
+        XY.Music?.cue?.('offline');
         toast('领取成功 · ' + r.rewards.join('、'));
       }
     }, {
@@ -369,6 +375,7 @@ XY.MetaUI = (function () {
       actions['sweep-' + i] = () => {
         const r = XY.Dungeon.sweep(s, 'daily', i);
         if (!r.ok) return toast(r.msg);
+        XY.Music?.cue?.('sweep');
         lastSweep = { index: i, rewards: r.rewards };
         let patched = false;
         try { patched = patchSweepCard(i, r); } catch (e) { patched = false; }
@@ -411,6 +418,7 @@ XY.MetaUI = (function () {
       ${row('当前等级', 'Lv.' + (s.level || 1) + ((s.level || 1) > lvBefore ? ' · 升级！' : ''))}
       ${row('今日剩余次数', left + ' 次')}
       ${row('通关标记', res.ok && res.first ? '首次通关' : '已通')}`;
+    if (res.ok) XY.Music?.cue?.(res.first ? 'dungeonFirst' : 'dungeonWin');
     metaPage('历练告捷', body, {
       again: () => {
         s.run = null;
@@ -436,6 +444,7 @@ XY.MetaUI = (function () {
     XY.State.save();
     const body = `<div class="center"><h2>${XY.Glyph.render(title)}</h2><p data-gx-keep>挑战失败，次数未扣除。</p></div>
       <section class="card"><h3>${XY.Glyph.render('无惩罚重来')}</h3><p data-gx-keep>副本只在通关时消耗次数。可重新挑战，或返回历练页换一档。</p></section>`;
+    XY.Music?.cue?.('dungeonFail');
     metaPage('副本中断', body, {
       retry: () => {
         if (idx >= 0) XY.UI.startDungeon('daily', idx);
@@ -490,6 +499,7 @@ XY.MetaUI = (function () {
         const r = buy();
         if (!r.ok) return toast(r.msg);
         refresh();
+        XY.Music?.cue?.('buy');
         toast(r.item ? '已兑换 · ' + r.item.name : '兑换成功 · ' + r.rewards.join('、'));
       };
       return `<div class="shop-row"><span><b>${XY.Glyph.render(name)}</b><small>${XY.Glyph.render(detail)}</small></span>
@@ -568,12 +578,13 @@ XY.MetaUI = (function () {
       activeRoot.setAttribute('aria-busy', 'true');
       activeRoot.querySelectorAll('button').forEach(b => b.disabled = true);
     }
-    async function transact(request, message) {
+    async function transact(request, message, cue) {
       if (busy || !activeRoot?.isConnected) return;
       busy = true;
       lockButtons();
       try {
         await request();
+        if (cue && activeRoot?.isConnected) XY.Music?.cue?.(cue);
       } catch (err) {
         message = err.message;
       } finally {
@@ -597,7 +608,10 @@ XY.MetaUI = (function () {
       const current = goods.find(e => e.key === selected);
       const funds = Object.keys(balance).map(k => `<span>${gx(MARKET_UNITS[k])} <b>${balance[k]}</b></span>`).join('');
       const tabs = ['all', ...Object.keys(balance)].map(k => {
-        actions['mh-tab-' + k] = () => { tab = k; selected = null; render(); };
+        actions['mh-tab-' + k] = () => {
+          if (tab !== k && k !== 'all') XY.Music?.cue?.(k);
+          tab = k; selected = null; render();
+        };
         return `<button data-do="mh-tab-${k}" aria-pressed="${k === tab}">${gx(MARKET_UNITS[k])}</button>`;
       }).join('');
       actions['mh-filter'] = () => { filter = !filter; selected = null; render(); };
@@ -626,7 +640,7 @@ XY.MetaUI = (function () {
         const funds = balance[e.currency], after = funds >= e.price && !blocked ? funds - e.price : '—';
         actions['mh-close'] = close;
         if (!blocked) actions[e.key] = () => {
-          if (cloud) return transact(() => XY.Cloud.trade('buy', e.id), '已购买 · ' + e.name);
+          if (cloud) return transact(() => XY.Cloud.trade('buy', e.id), '已购买 · ' + e.name, 'buy');
           const fresh = marketGoods(s, XY.Cloud?.eligible?.() && XY.Cloud.ingots()).find(x => x.key === e.key);
           if (!fresh || reason(fresh) || fresh.price !== e.price) {
             render();
@@ -634,6 +648,7 @@ XY.MetaUI = (function () {
           }
           const r = fit ? XY.Gacha.redeem(s, e.id) : XY.Gacha.shopBuy(s, e.id);
           render();
+          if (r.ok) XY.Music?.cue?.('buy');
           toast(!r.ok ? r.msg : r.item ? '已兑换 · ' + r.item.name : '兑换成功 · ' + r.rewards.join('、'));
         };
         let use = '';
@@ -661,15 +676,16 @@ XY.MetaUI = (function () {
         ${tab === 'silver' ? '<small data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</small>' : ''}
         <div class="mh-grid">${shelf.filter(e => e !== pick).map(card).join('')}</div>
         ${shelf.length || load ? '' : '<p data-gx-keep>暂无可购商品，可关闭筛选查看全部。</p>'}</div>`;
-      metaPage('商城', body, actions, { seal: '商城', scene: 'inn', keepScroll: true,
+      metaPage('商城', body, actions, { seal: '商城', scene: 'market', keepScroll: true,
         back: current ? close : back || XY.UI.home, tab: back === inn ? 'inn' : 'home' });
+      XY.Music?.duck?.(!!current);
       activeRoot = document.getElementById('screen').querySelector('.mh');
       if (busy) lockButtons();
     }
     render();
   }
 
-  function gacha() {
+  function gacha(showSkip = false) {
     const s = state();
     const N = XY.Gacha.NORMAL;
     const G = XY.Gacha;
@@ -683,6 +699,7 @@ XY.MetaUI = (function () {
     const g = m.gacha;
     const left = N.pityMax - g.normalPity;
     const pulls = lastPull ? `<section class="card gacha-result"><h3>${XY.Glyph.render(`本次寻宝 · ${lastPull.pay === 'ticket' ? '消耗寻宝令 ' + lastPull.cost : '消耗银两 ' + lastPull.cost}`)}</h3>
+      ${showSkip === true ? btn('skipPull','跳过乐句') : ''}
       <div class="pulls">${lastPull.results.map(r => `<div class="pull tier-${r.tier}"><b>${XY.Glyph.mark(r.tierName)}</b><span>${XY.Glyph.render(r.name)}</span></div>`).join('')}</div>
       <p data-gx-keep>神品保底进度：${left}/60 抽 · 十连必出灵品以上</p></section>` : '';
     const canT1 = G.canAfford(s, 1, 'ticket'), canT10 = G.canAfford(s, 10, 'ticket');
@@ -715,10 +732,14 @@ XY.MetaUI = (function () {
       if (!r.ok) return toast(r.msg);
       lastPull = r;
       const best = r.results.reduce((mx, x) => Math.max(mx, x.tier), 0);
-      gacha();
+      gacha(true);
+      XY.Music?.cue?.('gacha' + (best + 1));
+      const skip = document.getElementById('screen')?.querySelector?.('[data-do="skipPull"]');
+      if (skip) setTimeout(() => skip.remove(), 1500);
       toast(`寻宝完成 ${count} 抽 · 最高${XY.Gacha.tierName(best)}品`);
     }
     Object.assign(actions, {
+      skipPull: () => { XY.Music?.skipCue?.(); gacha(); },
       pullT1: () => doPull(1, 'ticket'),
       pullT10: () => doPull(10, 'ticket'),
       pullS1: () => doPull(1, 'silver'),
@@ -748,6 +769,7 @@ XY.MetaUI = (function () {
           const r = F.equip(s, it.id);
           if (!r.ok) return toast(r.msg);
           wardrobe();
+          XY.Music?.cue?.('wear');
           toast('已换上 · ' + r.item.name);
         };
         return `<div class="fit${owned ? ' owned' : ' locked'}${on ? ' on' : ''}">
@@ -818,6 +840,7 @@ XY.MetaUI = (function () {
         const r = XY.Meta.codexClaim(s, m.n);
         if (!r.ok) return toast(r.msg || '无法领取');
         codex();
+        XY.Music?.cue?.('codex');
         toast('里程碑奖励：' + r.rewards.join('、'));
       };
     });
@@ -1019,7 +1042,7 @@ XY.MetaUI = (function () {
     const s = state();
     if (!XY.Meta.unlocked(s, 'codex')) {
       metaPage('套装图鉴', `<div class="card locked-panel"><h3>${XY.Glyph.render('套装图鉴还未展开')}</h3><p data-gx-keep>通关第${XY.Meta.FEATURES.codex}难后解锁套装图鉴，可逐卷查看九卷主题套外观。</p></div>`, {}, {
-        back: world, tab: 'world', seal: '套装', scene: 'codex'
+        back: world, tab: 'world', seal: '套装', scene: 'setCodex'
       });
       return;
     }
@@ -1027,7 +1050,7 @@ XY.MetaUI = (function () {
     if (!list.some(x => x.id === equipSel.setId)) equipSel.setId = list.length ? list[0].id : null;
     if (!list.length || !eqHasEngine()) {
       metaPage('套装图鉴', strip(s) + `<div class="card locked-panel"><h3>${XY.Glyph.render('套装图鉴还未展开')}</h3><p data-gx-keep>外观图未加载，本次无法展示九卷主题套。</p></div>`, {}, {
-        back: world, tab: 'world', seal: '套装', scene: 'codex'
+        back: world, tab: 'world', seal: '套装', scene: 'setCodex'
       });
       return;
     }
@@ -1077,7 +1100,7 @@ XY.MetaUI = (function () {
         eqSyncChips();
       };
     });
-    metaPage('套装图鉴', body, actions, { back: world, tab: 'world', seal: '套装', scene: 'codex', keepScroll: true });
+    metaPage('套装图鉴', body, actions, { back: world, tab: 'world', seal: '套装', scene: 'setCodex', keepScroll: true });
     eqStageMount();
   }
 

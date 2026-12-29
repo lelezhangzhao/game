@@ -182,15 +182,15 @@ def profile_prefs(h):
     for needle in ["已渡 0 难", "战力", "Lv.1", "经验 0/50", "银两 320", "香火 3", "功德 0", "灵蕴 0", "寻宝令 0", "限定券 0", "风华值 0", "本机存档"]:
         h.expect_in(needle, card, "手记")
 
-    # 自动续关开关已移除：设置对象无 autoNext，我的页仅 4 个开关（自动/音乐/音效/振动）。
+    # 自动续关开关已移除：设置对象无 autoNext，我的页含 7 个开关。
     h.expect("autoNext" not in h.settings(), "设置不应再有 autoNext")
     keys = h.scan(strict_labels=False)
     h.expect(not any(k == "do:toggle:autoNext" for k in keys), "我的页不应再有 toggle:autoNext")
     toggles = sorted(k for k in keys if k.startswith("do:toggle:"))
     h.expect_eq(
         toggles,
-        ["do:toggle:auto", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"],
-        "我的页开关数量应为 4",
+        ["do:toggle:auto", "do:toggle:bossIntro", "do:toggle:dynamicMusic", "do:toggle:lowPerf", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"],
+        "我的页开关数量应为 7",
     )
 
     for key, on, off, field in [
@@ -198,6 +198,8 @@ def profile_prefs(h):
         ("do:toggle:music", "开", "关", "music"),
         ("do:toggle:sound", "开", "关", "sound"),
         ("do:toggle:vibrate", "开", "关", "vibrate"),
+        ("do:toggle:dynamicMusic", "开", "关", "dynamicMusic"),
+        ("do:toggle:bossIntro", "开", "关", "bossIntro"),
     ]:
         h.click(key, settle=0.05)
         h.expect_eq(label_of(h, key), off, key + " 第一次标签")
@@ -206,6 +208,17 @@ def profile_prefs(h):
         h.expect_eq(label_of(h, key), on, key + " 第二次标签")
         _settings_persisted(h, field, True, key)
     h.expect(h.js("() => window.__vibrations.length") > 0, "开启振动时点击按钮应触发 navigator.vibrate")
+
+    h.click("do:toggle:lowPerf")
+    _settings_persisted(h, "lowPerf", True, "低性能模式")
+    fields = ["masterVolume", "musicVolume", "battleVolume", "ambientVolume", "uiVolume"]
+    for field in fields:
+        h.page.locator('[data-volume="%s"]' % field).press("ArrowLeft")
+        _settings_persisted(h, field, 99, field)
+    h.click("do:resetAudio")
+    _settings_persisted(h, "lowPerf", False, "重置低性能模式")
+    for field in fields:
+        _settings_persisted(h, field, 100, field)
 
     # ── S4 三主题切换入口（AC-4 / AC-5 / AC-7 / AC-9）──────────────────────────
     # 「我的」页技能风格行的三枚 do:theme:* 按钮：非 toggle: 前缀，切换即写
@@ -231,12 +244,12 @@ def profile_prefs(h):
             want + " 唯一 .sk-theme.is-on 命中该钮",
         )
         h.expect_eq(h.attr('[data-do="theme:%s"]' % want, "aria-pressed"), "true", want + " aria-pressed=true")
-        # 主题切换是独立维度：不得改变 4 个 toggle 的集合（AC-5 与主题非 toggle: 前缀）
+        # 主题切换是独立维度：不得改变 7 个 toggle 的集合（AC-5 与主题非 toggle: 前缀）
         after = sorted(k for k in h.scan(strict_labels=False) if k.startswith("do:toggle:"))
         h.expect_eq(
             after,
-            ["do:toggle:auto", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"],
-            want + " 切换后 toggle 集合仍恰为 4",
+            ["do:toggle:auto", "do:toggle:bossIntro", "do:toggle:dynamicMusic", "do:toggle:lowPerf", "do:toggle:music", "do:toggle:sound", "do:toggle:vibrate"],
+            want + " 切换后 toggle 集合仍恰为 7",
         )
     # setTheme 值域校验：非法值落回 ink 且仅写 body.dataset（不影响其余字段）
     h.js("() => XY.SkillIcon.setTheme('x')")

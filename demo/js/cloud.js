@@ -293,7 +293,7 @@ XY.Cloud = (function () {
     XY.State.load();
     tab = auth ? 'save' : 'account';
     render();
-    if (auth) startSync();
+    if (auth) { XY.Music?.cue?.('login'); startSync(); }
   }
 
   async function login(action) {
@@ -485,6 +485,8 @@ XY.Cloud = (function () {
     if (!body) return;
     document.querySelectorAll('#cloud-tabs button').forEach(b => b.classList.toggle('primary', b.dataset.tab === tab));
     const s = session;
+    if (tab === 'account' && !s.auth) XY.Music?.scene('login');
+    else XY.Music?.scene('cloud');
     if (tab === 'save') {
       body.innerHTML = '<div id="cloud-save"></div>';
       renderSave();
@@ -503,7 +505,6 @@ XY.Cloud = (function () {
   }
 
   function open(onBack) {
-    XY.Music?.scene('cloud');
     back = onBack || XY.UI.home;
     tab = session.auth ? 'save' : 'account';
     $('screen').innerHTML = '<style>#screen.sync header.mast{flex:none}#cloud-body input{display:block;width:100%;box-sizing:border-box;margin:0 0 12px;padding:12px;border:1px solid #c9b798;border-radius:8px;background:#fffaf0;color:#173934;font:inherit}#cloud-body{overflow-wrap:anywhere}#cloud-body p{line-height:1.6;font-size:14px}#cloud-body .card{margin-bottom:12px}#cloud-tabs{display:flex;gap:8px;margin:12px 17px 0}#cloud-tabs button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:14px;min-width:0}#cloud-tabs .btn-ico{width:20px;height:20px}@media(max-width:360px){#cloud-tabs button{font-size:12.5px;gap:2px;padding-inline:4px}#cloud-tabs .btn-ico{width:17px;height:17px}}</style>' +

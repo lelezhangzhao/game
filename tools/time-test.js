@@ -389,16 +389,17 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
     },
   });
 
-  // 6.1 我的页不再有自动续关开关：仅 4 个开关（auto/music/sound/vibrate）可翻转并保存
+  // 6.1 我的页不再有自动续关开关：7 个开关可翻转并保存
   XY.UI.profile();
   const profHtml = ungx(screenStub.innerHTML);
   ok(!profHtml.includes('自动续关'), '我的页不应再展示自动续关开关');
   ok(!profHtml.includes('data-do="toggle:autoNext"'), '我的页不应再有 toggle:autoNext 按钮');
   ok(!('autoNext' in prefs2), '设置对象不应再有 autoNext');
   ok(profHtml.includes('>自动<'), 'auto 默认开，按钮文案应为“自动”');
-  const toggles = ['auto', 'music', 'sound', 'vibrate'];
+  const toggles = ['auto', 'music', 'sound', 'vibrate', 'dynamicMusic', 'bossIntro', 'lowPerf'];
+  eq((profHtml.match(/data-volume=/g) || []).length, 5, '我的页应有五个分轨滑条');
   for (const k of toggles) ok(profHtml.includes('data-do="toggle:' + k + '"'), '我的页应有 toggle:' + k + ' 按钮');
-  eq((profHtml.match(/data-do="toggle:/g) || []).length, 4, '我的页应恰有 4 个开关（data-do="toggle:..."）');
+  eq((profHtml.match(/data-do="toggle:/g) || []).length, toggles.length, '我的页应恰有 7 个开关（data-do="toggle:..."）');
   let savedCount = 0;
   for (const k of toggles) {
     const before = prefs2[k];
