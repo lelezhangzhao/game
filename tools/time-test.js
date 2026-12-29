@@ -50,7 +50,7 @@ XY.UI = {
   end(win, earned, stats) { result = { win, earned, stats }; },
   mode() {},
 };
-const prefs = { speed: 1 };
+const prefs = { speed: 2 };
 const settings = { get: () => prefs, saved: 0, save() { settings.saved++; } };
 XY.Settings = settings;
 let seed = 15;
@@ -250,35 +250,35 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
 {
   newState(); // fresh：第 1 难、Lv.1、单唐僧
   result = null; checkpoint = null;
-  prefs.speed = 1; settings.saved = 0;
+  prefs.speed = 2; settings.saved = 0;
   XY.Battle.start(XY.STAGES[0], null, '锋矢', true);
-  eq(battle.speed, 1, '初始倍速应取设置 ×1');
+  eq(battle.speed, 2, '初始倍速应取设置 ×2');
   frame(100);
-  ok(Math.abs(battle.t - 0.1) < 1e-9, 'frame(100) 应推进 0.1s（实得 ' + battle.t + '）');
+  ok(Math.abs(battle.t - 0.2) < 1e-9, 'frame(100) 应推进 0.2s（×2，实得 ' + battle.t + '）');
   frame(5100);
-  ok(Math.abs(battle.t - 0.4) < 1e-9, 'Δ5s 应被 clamp min(.3,Δ) 到 0.3s（实得 ' + battle.t + '）');
-  frame(5120);
-  ok(Math.abs(battle.t - 0.4) < 1e-9, 'Δt<1/30 帧不推进且不更新 last（实得 ' + battle.t + '）');
+  ok(Math.abs(battle.t - 0.8) < 1e-9, 'Δ5s 应被 clamp min(.3,Δ)*2 到 0.6s（实得 ' + battle.t + '）');
+  frame(5110);
+  ok(Math.abs(battle.t - 0.8) < 1e-9, 'Δt<1/30 帧不推进且不更新 last（实得 ' + battle.t + '）');
 
   press({ do: 'speed' });
-  eq(battle.speed, 2, '倍速 ×1→×2');
-  eq(prefs.speed, 2, '切换倍速应写回设置');
+  eq(battle.speed, 4, '倍速 ×2→×4');
+  eq(prefs.speed, 4, '切换倍速应写回设置');
   eq(settings.saved, 1, '切换倍速应保存设置');
   frame(5320);
-  ok(Math.abs(battle.t - 0.84) < 1e-9, '×2 倍速 0.22s → +0.44（实得 ' + battle.t + '）');
+  ok(Math.abs(battle.t - 1.68) < 1e-9, '×4 倍速 0.22s → +0.88（实得 ' + battle.t + '）');
 
   press({ do: 'speed' });
-  eq(battle.speed, 3, '倍速 ×2→×3');
-  eq(prefs.speed, 3);
+  eq(battle.speed, 6, '倍速 ×4→×6');
+  eq(prefs.speed, 6);
   frame(5420);
-  ok(Math.abs(battle.t - 1.14) < 1e-9, '×3 倍速 0.1s → +0.3（实得 ' + battle.t + '）');
+  ok(Math.abs(battle.t - 2.28) < 1e-9, '×6 倍速 0.1s → +0.6（实得 ' + battle.t + '）');
 
   press({ do: 'speed' });
-  eq(battle.speed, 1, '倍速 ×3→×1 循环');
-  eq(prefs.speed, 1);
+  eq(battle.speed, 2, '倍速 ×6→×2 循环');
+  eq(prefs.speed, 2);
   eq(settings.saved, 3, '每次切换倍速都应保存设置');
   frame(6420);
-  ok(Math.abs(battle.t - 1.44) < 1e-9, 'Δ1s 应被 clamp 到 0.3s（实得 ' + battle.t + '）');
+  ok(Math.abs(battle.t - 2.88) < 1e-9, 'Δ1s 应被 clamp 到 0.3*2=0.6（实得 ' + battle.t + '）');
 
   // 暂停期间不推进；resume 将 last 重置为 performance.now()（桩为 0）
   const frameFn = frame;
@@ -293,30 +293,35 @@ eq(XY.Meta.weekKey(dayStart(kEdge + 7)), 'W' + (Number(weekAt.slice(1)) + 1), '7
   frame(10);
   ok(Math.abs(battle.t - tPaused) < 1e-9, 'resume 后 last 重置为 now=0，frame(10) 不推进');
   frame(60);
-  ok(Math.abs(battle.t - (tPaused + 0.06)) < 1e-9, 'resume 后从 0 起算，frame(60) 推进 0.06s（实得 ' + (battle.t - tPaused) + '）');
+  ok(Math.abs(battle.t - (tPaused + 0.12)) < 1e-9, 'resume 后从 0 起算，frame(60) 推进 0.06*2=0.12s（实得 ' + (battle.t - tPaused) + '）');
   XY.Battle.stop();
   eq(XY.Battle.isBattling(), false, 'stop 后 isBattling 为 false');
 
   // 倍速跨战斗持久化 + 非法设置回退
-  prefs.speed = 3;
+  prefs.speed = 6;
   result = null; checkpoint = null;
   XY.Battle.start(XY.STAGES[0], null, '锋矢', false);
-  eq(battle.speed, 3, '新战斗应沿用设置中的 ×3 倍速');
+  eq(battle.speed, 6, '新战斗应沿用设置中的 ×6 倍速');
   press({ do: 'speed' });
-  eq(battle.speed, 1, '×3 再切应回到 ×1');
-  eq(prefs.speed, 1);
+  eq(battle.speed, 2, '×6 再切应回到 ×2');
+  eq(prefs.speed, 2);
   XY.Battle.stop();
   prefs.speed = 9;
   result = null; checkpoint = null;
   XY.Battle.start(XY.STAGES[0], null, '锋矢', false);
-  eq(battle.speed, 1, '非法倍速设置应回退 ×1');
+  eq(battle.speed, 2, '非法倍速设置应回退 ×2');
+  XY.Battle.stop();
+  prefs.speed = 3;
+  result = null; checkpoint = null;
+  XY.Battle.start(XY.STAGES[0], null, '锋矢', false);
+  eq(battle.speed, 2, '旧档倍速 3 未经迁移时也应回退 ×2');
   XY.Battle.stop();
 }
 
 // ============ 5) checkpoint 恢复不重置进度 ============
 {
   newState();
-  result = null; checkpoint = null; prefs.speed = 1;
+  result = null; checkpoint = null; prefs.speed = 2;
   XY.Battle.start(XY.STAGES[0], null, '锋矢', true);
   let clock = 0;
   for (let i = 0; !result && i < 4000 && !(checkpoint && checkpoint.wave === 2); i++) frame(clock += 300);

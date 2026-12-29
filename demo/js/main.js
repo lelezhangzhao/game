@@ -1,14 +1,16 @@
 (() => {
   const audioDefaults = {masterVolume:100, musicVolume:100, battleVolume:100, ambientVolume:100, uiVolume:100,
     dynamicMusic:true, bossIntro:true, lowPerf:false};
-  const settings = {...audioDefaults, v:2, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:1, skillTheme:'ink'};
+  const settings = {...audioDefaults, v:3, sound:true, music:true, vibrate:true, auto:true, formation:'锋矢', speed:2, skillTheme:'ink'};
   const key = 'xy_settings_v1';
   let restoredAuto = false;
   const urlSoundOff = /[?&]sound=0(?:&|$)/.test(location.search);
   const urlMusicOff = /[?&]music=0(?:&|$)/.test(location.search);
   try {
     const old = JSON.parse(localStorage.getItem(key));
-    const legacy = !!old && Number(old.v) !== 2;
+    const oldV = Number(old?.v) || 0;
+    const legacyAuto = !!old && oldV < 2;
+    const legacySpeed = !!old && oldV < 3;
     for (const k of ['sound','vibrate','auto']) if (typeof old?.[k] === 'boolean') settings[k] = old[k];
     for (const [k, value] of Object.entries(audioDefaults)) {
       const v = old?.[k];
@@ -18,11 +20,14 @@
     if (typeof old?.music === 'boolean') settings.music = old.music;
     else if (old && old.sound === false) settings.music = false;
     if (['锋矢','雁行','龟甲','锥形'].includes(old?.formation)) settings.formation = old.formation;
-    if ([1,2,3].includes(old?.speed)) settings.speed = old.speed;
+    if (legacySpeed) {
+      const mapped = {1:2, 2:4, 3:6}[old?.speed];
+      if (mapped) settings.speed = mapped;
+    } else if ([2,4,6].includes(old?.speed)) settings.speed = old.speed;
     if (!['ink','dunhuang','glaze'].includes(old?.skillTheme)) settings.skillTheme = 'ink'; else settings.skillTheme = old.skillTheme;
     // v1 版本点选头像会误把「自动托管」持久化关闭：首次迁移一次性恢复自动施法。
-    if (legacy && old.auto === false) { settings.auto = true; restoredAuto = true; }
-    if (legacy) {
+    if (legacyAuto && old.auto === false) { settings.auto = true; restoredAuto = true; }
+    if (!!old && oldV < 3) {
       try { localStorage.setItem(key, JSON.stringify(settings)); } catch {}
     }
   } catch {}

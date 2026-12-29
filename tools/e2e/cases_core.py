@@ -290,17 +290,19 @@ def profile_prefs(h):
     h.wait_title("一路向西")
 
 
-@case("legacy_settings_migrate", "legacy_auto_off", "旧版点选头像误关自动托管一次性迁移：恢复自动施法、写入 v2、设置无 autoNext 且手动关闭后不再重置")
+@case("legacy_settings_migrate", "legacy_auto_off", "旧版点选头像误关自动托管一次性迁移：恢复自动施法、写入 v3、设置无 autoNext 且手动关闭后不再重置")
 def legacy_settings_migrate(h):
     h.wait_title("一路向西")
     h.expect_toast("已恢复自动施法 · 可在「我的」切换")
     st = h.settings()
     h.expect_eq(st["auto"], True, "旧档恢复自动托管")
     h.expect("autoNext" not in st, "设置不应再有 autoNext")
-    h.expect_eq(st["v"], 2, "设置迁移版本")
+    h.expect_eq(st["v"], 3, "设置迁移版本")
+    h.expect_eq(st["speed"], 2, "旧档 speed=1 映射为 ×2")
     stored = h.stored_settings()
     h.expect_eq(stored["auto"], True, "迁移恢复自动托管持久化")
-    h.expect_eq(stored["v"], 2, "迁移版本持久化")
+    h.expect_eq(stored["v"], 3, "迁移版本持久化")
+    h.expect_eq(stored["speed"], 2, "旧档 speed=1 映射为 ×2 持久化")
     h.expect("autoNext" not in stored, "迁移后设置不应写入 autoNext")
 
     h.click("do:tab:profile", settle=0.08)
@@ -310,18 +312,18 @@ def legacy_settings_migrate(h):
     h.click("do:toggle:auto", settle=0.05)
     h.expect_eq(label_of(h, "do:toggle:auto"), "手动", "手动切换生效")
     h.expect_eq(h.stored_settings()["auto"], False, "手动关闭持久化")
-    h.expect_eq(h.stored_settings()["v"], 2, "手动关闭仍为 v2")
+    h.expect_eq(h.stored_settings()["v"], 3, "手动关闭仍为 v3")
 
     h.page.reload()
     h.wait_title("一路向西")
-    h.expect_eq(h.settings()["auto"], False, "v2 设置不再重复迁移")
+    h.expect_eq(h.settings()["auto"], False, "v3 设置不再重复迁移")
     h.expect("autoNext" not in h.settings(), "重载后设置仍无 autoNext")
-    h.expect_eq(h.stored_settings()["auto"], False, "v2 手动关闭持久化保持")
-    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "v2 设置启动不再提示恢复")
+    h.expect_eq(h.stored_settings()["auto"], False, "v3 手动关闭持久化保持")
+    h.expect_eq(h.js("() => document.getElementById('toast').hidden"), True, "v3 设置启动不再提示恢复")
 
     # ── AC-6 旧档无 skillTheme 键的迁移幂等 ──────────────────────────────────
     # 写入不含 skillTheme 的旧 settings JSON（v1）→ 恢复后 skillTheme=ink，
-    # 且 sound/music/vibrate/auto/formation/speed 逐字段保持不变。
+    # 且 sound/music/vibrate/auto/formation 逐字段保持不变，speed 按 1→2/2→4/3→6 翻倍。
     h.js("""() => {
       localStorage.setItem('xy_settings_v1', JSON.stringify({
         v: 1, sound: false, music: false, vibrate: false,
@@ -337,7 +339,7 @@ def legacy_settings_migrate(h):
     h.expect_eq(st2["vibrate"], False, "迁移 vibrate 不变")
     h.expect_eq(st2["auto"], True, "迁移 auto 不变")
     h.expect_eq(st2["formation"], "雁行", "迁移 formation 不变")
-    h.expect_eq(st2["speed"], 3, "迁移 speed 不变")
+    h.expect_eq(st2["speed"], 6, "旧档 speed=3 映射为 ×6")
     h.expect_eq(h.stored_settings()["skillTheme"], "ink", "迁移后 skillTheme=ink 持久化")
     h.expect_eq(h.js("() => XY.SkillIcon.getTheme()"), "ink", "迁移后 getTheme=ink")
     # 设 glaze → save → reload 仍 glaze（新维度随存档往返）
@@ -353,7 +355,7 @@ def legacy_settings_migrate(h):
     h.expect_eq(h.js("() => document.body.dataset.skillTheme"), "glaze", "reload 后 body.dataset=glaze")
 
 
-@case("legacy_auto_next_ignored", "run_stage28_auto_next_off", "旧 v2 设置残留 autoNext:false 被忽略：设置不含 autoNext，第二十八难通关仍自动前往第二十九难")
+@case("legacy_auto_next_ignored", "run_stage28_auto_next_off", "旧设置残留 autoNext:false 被忽略：设置不含 autoNext，第二十八难通关仍自动前往第二十九难")
 def legacy_auto_next_ignored(h):
     h.expect("autoNext" not in h.settings(), "旧档残留 autoNext 不应进入设置对象")
     h.wait_title("继续取经")

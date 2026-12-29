@@ -72,14 +72,14 @@ def verify_play_core_loop(h):
     wait_text(h, ".bt-title", "双叉岭 · 第1段")
     h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "进入战斗")
 
-    # 倍速 1 → 2 → 3，label 与设置同步持久化
-    h.expect_eq(label_of(h, "do:speed"), "× 1", "初始倍速 label")
+    # 倍速 2 → 4 → 6，label 与设置同步持久化
+    h.expect_eq(label_of(h, "do:speed"), "× 2", "初始倍速 label")
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 2", "倍速 ×2 label")
+    h.expect_eq(label_of(h, "do:speed"), "× 4", "倍速 ×4 label")
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 3", "倍速 ×3 label")
-    h.expect_eq(h.settings()["speed"], 3, "倍速写入内存设置")
-    h.expect_eq(h.stored_settings()["speed"], 3, "倍速持久化")
+    h.expect_eq(label_of(h, "do:speed"), "× 6", "倍速 ×6 label")
+    h.expect_eq(h.settings()["speed"], 6, "倍速写入内存设置")
+    h.expect_eq(h.stored_settings()["speed"], 6, "倍速持久化")
 
     # 托管/手动切换：label 翻转且设置持久化
     mode_before = label_of(h, "do:mode")
@@ -98,7 +98,7 @@ def verify_play_core_loop(h):
     h.expect_eq(h.js("() => XY.Battle.isBattling()"), True, "点地面后战斗仍在进行")
 
     # 暂停 → 撤退 → 结算回营
-    # 倍速 ×3 下 CI 动作耗时更长，暂停前战斗可能已推进到第 2/3 段：
+    # 倍速 ×6 下 CI 动作耗时更长，暂停前战斗可能已推进到第 2/3 段：
     # 暂停后（战斗冻结）读取当前段标题，撤退结算页段标题须与之保持一致。
     h.click("do:pause", settle=0.08)
     h.wait_js("() => { const p = document.querySelector('.bt-pause'); return !!p && p.hidden === false; }", label="暂停面板打开")

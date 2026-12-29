@@ -127,7 +127,7 @@ XY.UI = {
   end(win, earned, stats) { result = { win, earned, stats }; },
   mode() {}
 };
-const prefs = { speed: 1 };
+const prefs = { speed: 2 };
 XY.Settings = { get: () => prefs, save() {} };
 let seed = 15;
 Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -142,10 +142,11 @@ XY.Field = Object.assign({}, realField, {
   draw(s) { if (s) battle = s; return realField.draw(s); }
 });
 
-// 驱动时钟：严格累加 1000/30 时，约 27% 的调用 (now-last)/1000 = 0.03333333333333331 < 1/30，
+// 驱动时钟：×2 倍速下每帧游戏步长需恰为 1/30 秒。
+// 严格累加 500/30 时，约 27% 的调用 (now-last)/1000*2 < 1/30，
 // 被 frame() 的 dt>=1/30 门限吞掉（不更新 last），下一次调用变成 0.05+0.0167 双步，逐帧断言失真。
-// 加 0.02ms 偏移（dt≈0.0333533 < 0.05）保证每次调用恰好推进一帧、恰走一次 advance()。
-const FRAME_MS = 1000 / 30 + 0.02;
+// 加 0.02ms 偏移（游戏步长≈0.0333533 < 0.05）保证每次调用恰好推进一帧、恰走一次 advance()。
+const FRAME_MS = 500 / 30 + 0.02;
 let clock = 0;
 const step = (n = 1) => { for (let i = 0; i < n; i++) frame(clock += FRAME_MS); };
 const press = dataset => click({ target: { closest: () => ({ dataset }) } });
@@ -2102,7 +2103,7 @@ function testBladeBuffs() {
           if (fx !== shots[shots.length-1]) shots.push(fx);
         }
         assert.deepEqual(shots.map(fx=>fx.shot), [1,2,3,4]);
-        shots.forEach((fx,i)=>assert.ok(Math.abs(fx.at-first.at-i*.8)<=FRAME_MS/1000, '轰击特效应与每次脉冲同步'));
+        shots.forEach((fx,i)=>assert.ok(Math.abs(fx.at-first.at-i*.8)<=FRAME_MS/1000*2, '轰击特效应与每次脉冲同步'));
       }
       seen.add(wantBuff);
       hitCount[wantBuff] = (hitCount[wantBuff] || 0) + 1;

@@ -151,7 +151,7 @@ XY.Battle = (function () {
     const items = { attack:savedItems?.attack === true, guard:savedItems?.guard === true, revive:savedItems?.revive === true };
     s = { stage, id:stage.id, env:stage.id === 81, items, team, wave:cp.wave || 1, earned:cp.earned || 0,
       total:Math.round(ec.clearBase + stage.lv * ec.clearLv), form:formNames.includes(cp.formation) ? cp.formation : formNames.includes(formation) ? formation : '锋矢',
-      auto:auto !== false, speed:[1,2,3].includes(XY.Settings?.get?.().speed) ? XY.Settings.get().speed : 1, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
+      auto:auto !== false, speed:[2,4,6].includes(XY.Settings?.get?.().speed) ? XY.Settings.get().speed : 2, formCd:0, selected:null, counter:keyed(stage), stats:copyStats(cp.stats), formations,
       opts:opts || null, dungeon:!!(opts && opts.dungeon), bg:opts && opts.bg || 0, expGained:0 };
     XY.Music?.battleStart(stage, s.wave);
     root = document.getElementById('screen');
@@ -1386,7 +1386,7 @@ XY.Battle = (function () {
     if (action === 'battle-item') return useItem(b.dataset.battleItem);
     if (action === 'mode') { s.auto = !s.auto; s.selected = null; XY.UI.mode(s.auto); }
     if (action === 'speed') {
-      s.speed = s.speed % 3 + 1;
+      s.speed = [2,4,6][([2,4,6].indexOf(s.speed) + 1) % 3];
       if (XY.Settings?.get) { XY.Settings.get().speed = s.speed; XY.Settings.save(); }
     }
     if (action === 'form' && !s.formCd && !s.delay) switchForm(id);

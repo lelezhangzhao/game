@@ -28,7 +28,7 @@ XY.UI = {
   checkpoint(point) { checkpoint = structuredClone(point); },
   end(win,earned,stats) { result = {win,earned,stats}; }
 };
-const prefs = {speed:1};
+const prefs = {speed:2};
 const settings = {get:()=>prefs, saved:0, save(){settings.saved++;}};
 XY.Settings = settings;
 const requestedSeed = +process.env.SEED || 15;
@@ -137,7 +137,7 @@ for (const stage of XY.STAGES) {
   let clock = performance.now(), resumed = false, steps = 0, fxBuddha = 0, light = false, fogWing = false;
   const waves = new Set();
   for (let i=0; !result && i<6000; i++) {
-    frame(clock+=300);
+    frame(clock+=150);
     steps = i+1;
     if (!battle.main) {
       const mobs = battle.foes.filter(e => e.hp > 0);
@@ -189,8 +189,8 @@ for (const stage of XY.STAGES) {
     }
     if (stage.id===1 && i===3) {
       const cycle = () => { press({do:'speed'}); return battle.speed; };
-      assert.deepEqual([cycle(),cycle(),cycle()], [2,3,1], '速度应 ×1 → ×2 → ×3 循环');
-      assert.equal(prefs.speed, 1, '切换倍速应写回设置');
+      assert.deepEqual([cycle(),cycle(),cycle()], [4,6,2], '速度应 ×2 → ×4 → ×6 → ×2 循环');
+      assert.equal(prefs.speed, 2, '切换倍速应写回设置');
       assert.equal(settings.saved, 3, '每次切换倍速都应保存设置');
     }
     if (stage.id!==7 || result) continue;
@@ -261,12 +261,12 @@ assert.ok(totalDeaths <= 1, `全通阵亡 ${totalDeaths} 人次过多（单 seed
 assert.ok(state.level > 1, '通关发奖应累计经验升级');
 assert.ok(state.level <= XY.LEVEL.max, '等级不应超过上限');
 // 倍速跨战斗持久化：新战斗沿用已保存速度，切换后写回设置。
-prefs.speed = 3;
+prefs.speed = 6;
 XY.Battle.start(XY.STAGES[0],null,'锋矢',true);
-assert.equal(battle.speed, 3, '新战斗应沿用已保存倍速');
+assert.equal(battle.speed, 6, '新战斗应沿用已保存倍速');
 press({do:'speed'});
-assert.equal(battle.speed, 1);
-assert.equal(prefs.speed, 1, '切换倍速应写回设置');
+assert.equal(battle.speed, 2);
+assert.equal(prefs.speed, 2, '切换倍速应写回设置');
 XY.Battle.stop();
 // 击杀小怪即时得经验；失败/撤退回滚本段未结算的击杀经验，防复活与重试刷取。
 assert.ok(state.level < XY.LEVEL.max, '测试存档不应已满级');
@@ -275,7 +275,7 @@ result = null;
 XY.Battle.start(XY.STAGES[0], null, '锋矢', false);
 let clock3 = performance.now();
 for (let i=0; i<600 && result===null; i++) {
-  frame(clock3+=300);
+  frame(clock3+=150);
   if (battle.kills > 0 && battle.expGained > 0) break;
 }
 assert.ok(battle.kills > 0 && battle.expGained > 0, '击杀小怪应即时获得经验');
@@ -291,7 +291,7 @@ XY.Battle.stop();
 let clock2 = performance.now();
 XY.Battle.start(XY.STAGES[6], null, '锋矢', false);
 assert.equal(battle.auto, false, '手动托管状态');
-for (let i=0; i<20 && !battle.over; i++) frame(clock2+=300);
+for (let i=0; i<20 && !battle.over; i++) frame(clock2+=150);
 assert.equal(battle.stats.switches, 0, '手动托管不应自动切阵');
 assert.equal(battle.form, '锋矢', '手动托管保持所选阵形');
 select('雁行'); select('龟甲');
@@ -302,7 +302,7 @@ clock2 = performance.now();
 XY.Battle.start(XY.STAGES[6], null, '锋矢', true);
 let autoSwitched = false;
 for (let i=0; i<40 && !battle.over; i++) {
-  frame(clock2+=300);
+  frame(clock2+=150);
   if (battle.stats.switches > 0) { autoSwitched = true; assert.ok(battle.formCd>0, '自动切阵后进入冷却'); break; }
 }
 assert.ok(autoSwitched, '自动托管应按推荐自动切阵');

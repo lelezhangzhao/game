@@ -35,7 +35,7 @@ XY.UI = {
   checkpoint(point) { checkpoint = structuredClone(point); },
   end(win, earned, stats) { result = { win, earned, stats }; },
 };
-const prefs = { speed: 1 };
+const prefs = { speed: 2 };
 const settings = { get: () => prefs, saved: 0, save() { settings.saved++; } };
 XY.Settings = settings;
 let seed = 0;
@@ -88,7 +88,7 @@ function simulate(stageId, profile, seed0) {
   seed = seed0;
   result = null;
   checkpoint = null;
-  prefs.speed = 1;
+  prefs.speed = 2;
   XY.Battle.start(XY.STAGES[stageId - 1], null, '锋矢', true);
   XY.State.heroStats = originalStats;
   return runBattle(teamPower);
@@ -129,7 +129,7 @@ function runBattle(teamPower) {
   trackTeam();
   let clock = performance.now(), steps = 0;
   for (let i = 0; !result && i < 6000; i++) {
-    frame(clock += 300);
+    frame(clock += 150);
     steps = i + 1;
     trackTeam();
   }

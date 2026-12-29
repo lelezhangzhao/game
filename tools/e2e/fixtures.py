@@ -18,8 +18,8 @@ HERO_IDS = ["tang", "wukong", "bajie", "sha"]
 DEFAULT_SETTINGS = {
     "masterVolume": 100, "musicVolume": 100, "battleVolume": 100, "ambientVolume": 100, "uiVolume": 100,
     "dynamicMusic": True, "bossIntro": True, "lowPerf": False,
-    "v": 2, "sound": True, "music": True, "vibrate": True, "auto": True,
-    "formation": "锋矢", "speed": 1,
+    "v": 3, "sound": True, "music": True, "vibrate": True, "auto": True,
+    "formation": "锋矢", "speed": 2,
 }
 
 

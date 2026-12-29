@@ -1061,7 +1061,7 @@ def battle_controls(h):
         True,
         "阵形按钮初始均可点",
     )
-    h.expect_eq(label_of(h, "do:speed"), "× 1", "初始倍速")
+    h.expect_eq(label_of(h, "do:speed"), "× 2", "初始倍速")
     h.expect_eq(label_of(h, "do:mode"), "手动", "初始托管文案")
     for key, text in [
         ("do:select@tang", "唐僧 Lv.15"),
@@ -1136,15 +1136,15 @@ def battle_controls(h):
     _skills_hidden(h)
     h.expect_eq(h.js("() => document.querySelectorAll('#screen .bt-picked').length"), 0, "无态取证收尾：已取消头像选中")
 
-    # 倍速：×1 -> ×2 -> ×3（后续阵形冷却按 3 倍速等待）
+    # 倍速：×2 -> ×4 -> ×6（后续阵形冷却按 6 倍速等待）
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 2", "二倍速文案")
-    h.expect_eq(h.settings()["speed"], 2, "二倍速设置")
-    h.expect_eq(h.stored_settings()["speed"], 2, "二倍速持久化")
+    h.expect_eq(label_of(h, "do:speed"), "× 4", "四倍速文案")
+    h.expect_eq(h.settings()["speed"], 4, "四倍速设置")
+    h.expect_eq(h.stored_settings()["speed"], 4, "四倍速持久化")
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 3", "三倍速文案")
-    h.expect_eq(h.settings()["speed"], 3, "三倍速设置")
-    h.expect_eq(h.stored_settings()["speed"], 3, "三倍速持久化")
+    h.expect_eq(label_of(h, "do:speed"), "× 6", "六倍速文案")
+    h.expect_eq(h.settings()["speed"], 6, "六倍速设置")
+    h.expect_eq(h.stored_settings()["speed"], 6, "六倍速持久化")
 
     # 战中阵形切换：每次切换 3 秒冷却（3 倍速约 1 秒）
     switches = [
@@ -1317,11 +1317,11 @@ def battle_controls(h):
         h.click("do:skill@%d" % idx, settle=0.08)
         h.expect_in(skill_name, inner_text(h, ".bt-legend"), skill_name + " 施放提示")
 
-    # 倍速回到 ×1
+    # 倍速回到 ×2
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 1", "倍速回到一倍")
-    h.expect_eq(h.settings()["speed"], 1, "一倍速设置")
-    h.expect_eq(h.stored_settings()["speed"], 1, "一倍速持久化")
+    h.expect_eq(label_of(h, "do:speed"), "× 2", "倍速回到二倍")
+    h.expect_eq(h.settings()["speed"], 2, "二倍速设置")
+    h.expect_eq(h.stored_settings()["speed"], 2, "二倍速持久化")
 
     # 自动/手动托管切换；自动状态下点选头像只接管该英雄，不切回手动
     h.expect_eq(label_of(h, "do:mode"), "手动", "当前手动托管")
@@ -1570,7 +1570,7 @@ def battle_3d_smoke(h):
     h.expect_eq(h.js("() => XY.Field3D.info().width > 0 && XY.Field3D.info().height > 0"), True, "3D 层随战场尺寸初始化")
     # 托管与倍速仍由 2D 上层 HUD 正常驱动
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 2", "3D 下倍速按钮可用")
+    h.expect_eq(label_of(h, "do:speed"), "× 4", "3D 下倍速按钮可用")
     # 3D 下血圈=碰撞圆外切（AC-1/AC-10）：用 XY.Field.info() 的 foeRings，条件等待至稳定贴圈帧
     _wait_ring_tangent(h, "__ringSnap3d", "3D ", timeout=12000)
     # 圈沿刀轮在 3D 侧同样成立（同一次 info() 同帧取快照）；刀族不得新增画布
@@ -1646,9 +1646,9 @@ def battle_ring(h):
     h.expect_eq(info["canvas"], expected_canvas, "画布叠层数与模式一致")
 
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 2", "二倍速")
+    h.expect_eq(label_of(h, "do:speed"), "× 4", "四倍速")
     h.click("do:speed", settle=0.05)
-    h.expect_eq(label_of(h, "do:speed"), "× 3", "三倍速")
+    h.expect_eq(label_of(h, "do:speed"), "× 6", "六倍速")
 
     # 血圈=碰撞圆外切（AC-1）：条件等待至稳定贴圈帧（全部外切 + 至少 1 只贴圈）
     _wait_ring_tangent(h, "__ringSnap", "", timeout=10000)
