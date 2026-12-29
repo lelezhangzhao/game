@@ -75,14 +75,10 @@ const totalExp = () => {
   for (let l = 1; l < i.level; l++) sum += XY.LEVEL.need(l);
   return sum + i.exp;
 };
-// 人数缩放：前四关减量 25%，后续减半，显式 counts 不变。
-assert.deepEqual(XY.battleCounts(XY.STAGES[0], 1), [20,20,23]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[1], 1), [21,21,26]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[2], 1), [23,26,29]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[3], 2), [38,38,38]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[4], 3), [50,75,75]);
+assert.deepEqual(XY.waveBudget(XY.STAGES[0], 1), [26,26,30]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[9], 3), [6,9,6]);
 assert.deepEqual(XY.battleCounts({id:1, counts:[14,14,10]}, 1), [14,14,10]);
-assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [20,20,23]);
+assert.deepEqual(XY.battleCounts(XY.STAGES[0]), [4,6,4]);
 const volTimes = {};
 const volMinHp = {};
 const minRatioByStage = {};
@@ -92,11 +88,9 @@ for (const stage of XY.STAGES) {
   const seenFoes = new WeakSet(), chiefs = new Set();
   const teamSize = state.heroes.length;
   const counts = XY.Battle.counts(stage, teamSize);
-  if (stage.id===7) assert.deepEqual(counts,[50,75,40]);
+  const limit = 1 + Math.ceil(stage.id/9);
   const total = counts.reduce((a,b)=>a+b,0);
-  if (stage.id<=3) assert.ok(teamSize===1 && total>=60 && total<=80, `第 ${stage.id} 难单人怪数应缩减`);
-  else if (stage.id===4) assert.ok(teamSize===2 && total===114, '第 4 难双人怪数应适度缩减');
-  else if (!stage.environment) assert.ok(total>=150 && total<=225);
+  if (!stage.environment) assert.ok(counts.every(n => n >= 2*limit && n <= 3*limit));
   // 全通回归使用足额强化，低战力卡关由独立的通关率模拟覆盖。
   // 经卷关仍用原 +29 节奏样本，避免高强化秒收经卷掩盖机制问题。
   const lv = stage.environment ? 29 : XY.State.stageTarget(stage.id).enhance;
@@ -145,6 +139,13 @@ for (const stage of XY.STAGES) {
   for (let i=0; !result && i<6000; i++) {
     frame(clock+=300);
     steps = i+1;
+    if (!battle.main) {
+      const mobs = battle.foes.filter(e => e.hp > 0);
+      assert.ok(mobs.length + battle.refills.length <= limit, `第${stage.id}难超出补位容量`);
+      assert.ok(mobs.filter(e => e.rushUntil > battle.t).length <= 2);
+      const c = battle.ringC;
+      assert.ok(mobs.filter(e => Math.hypot(e.x-c.x,(e.y-c.y)*(battle.aspect || XY.BALANCE.ring.aspect)) <= battle.ringR+XY.foeR(e.kind)+1e-6).length <= 4);
+    }
     for (const e of battle.foes) {
       if (seenFoes.has(e) || e.clone || e.fake || e.kind === 'scroll') continue;
       seenFoes.add(e);

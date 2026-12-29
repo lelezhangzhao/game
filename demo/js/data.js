@@ -330,7 +330,7 @@ XY.ENHANCE = {
 };
 
 /* 战斗三段的基础怪数，不含妖王、召唤物和幻影。
- * 原始规模用于血量锚点和经验预算，前四关减量 25%，后续密集妖潮减半。 */
+ * 原始规模用于血量锚点和经验预算，实际出场数按同屏容量分批计算。 */
 XY.waveBudget = function (stage, teamSize) {
   if (Array.isArray(stage.counts)) return stage.counts;
   if (teamSize == null) {
@@ -348,9 +348,11 @@ XY.waveBudget = function (stage, teamSize) {
   return base.map(function (n) { return Math.max(floor, Math.round(n * ratio)); });
 };
 
+XY.mobLimit = id => Math.min(10, 2 + Math.floor((id - 1) / 9));
 XY.battleCounts = function (stage, teamSize) {
-  const budget = XY.waveBudget(stage, teamSize);
-  return stage.counts || stage.environment ? budget : budget.map(n => Math.round(n * (stage.id <= 4 ? .75 : .5)));
+  if (stage.counts || stage.environment) return XY.waveBudget(stage, teamSize);
+  const limit = XY.mobLimit(stage.id);
+  return [2 * limit, Math.min(3 * limit, 20), 2 * limit];
 };
 
 XY.BATTLE_FOES = {

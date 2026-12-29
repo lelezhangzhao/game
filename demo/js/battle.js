@@ -21,7 +21,7 @@ XY.Battle = (function () {
   const tasks = ['打捞经卷','晒干湿经','修补残页'];
   const formNames = Object.keys(formations);
   const counts = (stage, size) => XY.battleCounts(typeof stage === 'number' ? XY.STAGES[stage-1] : stage, size);
-  const cap = 100;
+  const dungeonCap = 100;
   const worldMin = -50, worldMax = 150;
   const clamp = (value, min=0, max=100) => Math.max(min,Math.min(max,value));
   const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
@@ -191,9 +191,13 @@ XY.Battle = (function () {
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
       main:null, breakAt:0, counter:keyed(stage), effects:[], foes:[], seq:0, eliteIndex:0, formCd:0, shift:null, nextAttack:1.5,
-      count:counts(stage, s.team.length)[wave-1], spawned:0, kills:0, nextSpawn:.25 });
+      count:counts(stage, s.team.length)[wave-1], contactAt:-1, spawned:0, kills:0, nextSpawn:.25 });
+    s.limit = s.dungeon ? dungeonCap : XY.mobLimit(id);
+    s.refills = [];
+    // 同屏人数减少后，按每卷接敌频率补偿普通波次输出，不影响妖王。
+    s.mobPressure = s.dungeon ? 1 : id<=3 ? 18 : [11, 8.8, 7.6, 8, 6.9, 5, 5, 4.24, 3.5][s.limit-2];
     s.front = id>=4 && !s.dungeon && !s.env ? {
-      seats:id<=6 ? 4 : id<=9 ? 6 : Math.min(10,6+2*Math.floor((id-10)/18)), next:0, interval:1.3, charge:8
+      seats:Math.min(4,s.limit), next:0, interval:1.3, charge:8
     } : null;
     s.ring = { rAdd:0, rUntil:0, form:null, formMult:1, formUntil:0, tickMul:1, tickUntil:0,
       edges:{ slow:null, root:null, bleed:null }, guard:null, guardUntil:0,
@@ -260,9 +264,10 @@ XY.Battle = (function () {
     return makeFoe(kind,s.camera.x+x,s.camera.y+y,hp,extra);
   }
   function spawn() {
+    while (s.refills.length && s.refills[0] <= s.t) s.refills.shift();
     if (s.spawned >= s.count || s.t < s.nextSpawn) return;
-    const room = Math.min(14,cap-s.foes.length,s.count-s.spawned);
-    if (!room) return;
+    const room = Math.min(s.dungeon ? 14 : s.limit, s.limit-s.foes.length-s.refills.length, s.count-s.spawned);
+    if (room <= 0) return;
     const advanced = ['normal','armor','ranged','normal','resist','flying','healer','assassin','normal','summoner','elite','normal'];
     const advancedHex = ['normal','armor','ranged','hexer','normal','resist','flying','breaker','healer','hexer','assassin','summoner','breaker','elite'];
     const early = ['normal','normal','normal','ranged','normal','normal','flying','normal'];
@@ -271,10 +276,11 @@ XY.Battle = (function () {
       const n = s.spawned++, lane = 10+Math.random()*80;
       const side = [0,0,1,2,0,3][(Math.floor(n/5)+s.wave-1)%6];
       const [x,y] = s.front ? [98,51+(n%3-1)*15+(lane-50)*.15] : [[98,lane],[lane,2],[lane,98],[2,lane]][side];
-      const kind = table[(n+s.wave*3+s.id)%table.length];
-      s.foes.push(spawnInView(kind,x,y,s.mobHp,{base:true}));
+      const kind = !s.dungeon && n===s.count-1 && !s.eliteIndex && table.includes('elite')
+        ? 'elite' : table[(n+s.wave*3+s.id)%table.length];
+      s.foes.push(spawnInView(kind,x,y,s.mobHp,{base:true,waiting:!s.dungeon && s.foes.length>=4}));
     }
-    s.nextSpawn = s.t+1.6;
+    if (s.dungeon) s.nextSpawn = s.t+1.6;
   }
   function summonBoss() {
     s.front = null;
@@ -403,7 +409,8 @@ XY.Battle = (function () {
       if (e.kind !== 'scroll') row.kills++;
       if (e.base) s.kills++;
       if (s.focus === e) s.focus = null;
-      const bonus = e.base && Math.floor(s.kills*s.bonusKills/s.count) > Math.floor((s.kills-1)*s.bonusKills/s.count);
+      if (!s.dungeon && !s.main) s.refills.push(s.t + .5);
+      const bonus = e.base && Math.floor(s.kills*s.bonusKills/s.count) - Math.floor((s.kills-1)*s.bonusKills/s.count);
       const gain = XY.LEVEL.killExp ? XY.LEVEL.killExp(s.stage, e) + Number(bonus || 0) : 0;
       if (gain > 0 && XY.State && XY.State.addExp) {
         const up = XY.State.addExp(gain * (XY.Cloud?.boost?.('xp') ? 2 : 1));
@@ -531,7 +538,7 @@ XY.Battle = (function () {
   function ringTouch(e) {
     if (!s.ringC || s.ringR == null) ringGeom();
     if (!s.ringC || s.ringR == null) return false;
-    return ringDist(e, s.ringC) <= foeLim(e) + RING_EPS;
+    return !e.waiting && ringDist(e, s.ringC) <= foeLim(e) + RING_EPS;
   }
   function ringSetForm(name, mult, dur) {
     const r = s.ring; if (!r) return;
@@ -925,6 +932,9 @@ XY.Battle = (function () {
     if (!alive(s.focus)) s.focus = null;
     if (!allies().length) return finish(false);
     s.foes=enemies();
+    if (!s.main && !s.dungeon) {
+      for (let i=0; i<Math.min(4,s.foes.length); i++) s.foes[i].waiting=false;
+    }
     if(!s.main && !s.foes.length){
       if(s.spawned<s.count)return;
       if(s.wave===3){summonBoss();return;}
@@ -975,9 +985,9 @@ XY.Battle = (function () {
     const f=s.front;
     if(s.t>=f.charge){
       f.charge+=8;
-      const line=foes.filter(alive).sort((a,b)=>ringDist(a,s.ringC)-ringDist(b,s.ringC));
+      const line=foes.filter(e=>alive(e) && !e.waiting).sort((a,b)=>ringDist(a,s.ringC)-ringDist(b,s.ringC));
       const moving=line.filter(e=>!ringTouch(e));
-      const rush=moving.concat(line.filter(ringTouch)).slice(0,Math.min(4,f.seats));
+      const rush=moving.concat(line.filter(ringTouch)).slice(0,2);
       for(const e of rush)e.rushUntil=f.charge;
     }
     if(s.t<f.next)return null;
@@ -1010,7 +1020,10 @@ XY.Battle = (function () {
       if(s.t>=e.ability){
         e.ability=s.t+5;
         if(e.kind==='healer') for(const u of foes)if(alive(u)&&distance(e,u)<16)u.hp=Math.min(u.max,u.hp+u.max*.09);
-        if(e.kind==='summoner'&&!e.called&&s.foes.length<cap){e.called=true;s.foes.push(makeFoe('normal',e.x,e.y,s.mobHp));}
+        if(e.kind==='summoner'&&!e.called&&s.foes.length+s.refills.length<s.limit){
+          e.called=true;
+          s.foes.push(s.dungeon ? makeFoe('normal',e.x,e.y,s.mobHp) : spawnInView('normal',98,51,s.mobHp,{waiting:s.foes.length>=4}));
+        }
       }
       const touch=ringTouch(e);
       if(e.kind==='assassin' && e.x<=unit.x) e.flankDone=true;
@@ -1028,7 +1041,7 @@ XY.Battle = (function () {
         // 高血量时施压，受伤后逐渐收回加伤，避免连续集火击倒同一名英雄。
         const threshold = s.id<=9 ? .55 : .45;
         const pressure = s.front ? 1 + (s.id<=9 ? 2.2 : 1.9)*clamp((unit.hp/unit.max-threshold)/(1-threshold),0,1) : 1;
-        const hit = s.damage*cfg.atk*coef*(isVanguard(e.kind) ? 1.3 : 1)*pressure*(rush ? 1.6 : 1);
+        const hit = s.damage*cfg.atk*coef*(s.main ? 1 : s.mobPressure)*(isVanguard(e.kind) ? 1.3 : 1)*pressure*(rush ? 1.6 : 1);
         if(rush)e.rushUntil=0;
         // 首卷小怪对高血量主角猛攻，随着血量下降收回加伤，避免围攻秒杀。
         const press = !rush && s.id<=9 && s.wave<3 && unit.id==='tang';
@@ -1065,7 +1078,7 @@ XY.Battle = (function () {
       const c=s.ringC, lo=worldMin+3, hi=worldMax-3;
       const x=clamp(e.x,lo,hi), y=clamp(e.y,lo,hi);
       if(!c||s.ringR==null){ e.x=x; e.y=y; return; }
-      const lim=foeLim(e), a=ringAspect();
+      const lim=foeLim(e)+(e.waiting ? 12 : 0), a=ringAspect();
       const dx=x-c.x, dy=(y-c.y)*a, d=Math.hypot(dx,dy);
       if(d>=lim-RING_EPS && !wasTouch.has(e)){ e.x=x; e.y=y; return; }
       let tx, ty;
@@ -1089,8 +1102,7 @@ XY.Battle = (function () {
       if(!alive(e)||e.kind==='scroll')continue;
       settle(e);
     }
-    // 刀轮加载后由画面中的刀尖交击触发音效，避免触圈时重复播放。
-    if (XY.Field.bladeAudio?.()) return;
+    // 少量敌人可能长时间错开刀尖，首次接触仍需反馈。
     let sfxFoe=null, sfxPri=-1;
     for(const e of foes){
       if(!alive(e)||e.kind==='scroll')continue;
@@ -1107,6 +1119,7 @@ XY.Battle = (function () {
       const m=sfxFoe.kind==='boss'?{v:1.1,p:.74}:sfxFoe.kind==='elite'?{v:1.0,p:.88}:{v:.85,p:1};
       const pitch=m.p*(1+((sfxFoe.seq%5)-2)*0.012);
       sound('ringDing', m.v, { pitch });
+      s.contactAt = s.t;
     }
   }
   const itemLabels = { peach:'回血', revive:'复活', attack:'强攻', guard:'减伤' };
@@ -1257,7 +1270,7 @@ XY.Battle = (function () {
     renderItems();
     if (!alive(s.lead)) s.lead = s.team.find(h => h.id === 'wukong' && alive(h)) || s.team.find(alive);
     const clash=XY.Field.draw(s);
-    if(clash) sound('ringDing',clash.priority ? 1 : .85,{pitch:clash.pitch});
+    if(clash && s.t-s.contactAt>=.08) sound('ringDing',clash.priority ? 1 : .85,{pitch:clash.pitch});
     s.advice=recommend();
     text('.bt-title',s.stage.name+' · 第'+s.wave+'段');
     s.warning = !s.delay && (boss() || s.env) && s.heavy<=6;

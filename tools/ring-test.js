@@ -281,6 +281,27 @@ function testJitter() {
 }
 
 /* ── 2) 逼近与硬墙（AC-1/AC-2） ── */
+function testDeathRefill() {
+  beginBattle();
+  battle.nextSpawn = 0;
+  step();
+  assert.equal(battle.foes.length, 2);
+  const [target, other] = battle.foes;
+  Object.assign(target, { x:battle.ringC.x, y:battle.ringC.y, hp:1, firstHit:-6, bleed:1 });
+  Object.assign(other, { kind:'summoner', ability:0 });
+  step();
+  assert.equal(battle.kills, 1);
+  assert.equal(battle.refills[0], battle.t + .5);
+  for (let i=0; i<14; i++) {
+    other.ability = 0;
+    step();
+    assert.deepEqual(battle.foes, [other], '补位冷却期间召唤不能占位');
+  }
+  step();
+  assert.equal(battle.spawned, 3);
+  assert.equal(battle.foes.length, 2);
+}
+
 function testHardWall() {
   setupNormal();
   const inf0 = XY.Field.info();
@@ -331,8 +352,9 @@ function testHardWall() {
       assert.ok(Math.abs(battle.t-foes[0].firstHit-5)<.1, '连续贴圈的小怪应扛住约五秒伤害');
       assert.equal(battle.kills, 1, '击杀应计入 s.kills');
       assert.equal(battle.stats.forms[battle.form].kills, 1, '击杀应计入 tally().kills');
-      assert.equal(battle.expGained, 2, '减半出怪后基础击杀经验应翻倍');
-      assert.equal(totalExp() - exp0, 2, '击杀经验应即时入账');
+      const gain = Math.floor(XY.waveBudget(battle.stage, battle.team.length)[0] / battle.count);
+      assert.equal(battle.expGained, gain, '按本波经验预算分配击杀经验');
+      assert.equal(totalExp() - exp0, gain, '击杀经验应即时入账');
       assert.ok(!battle.foes.includes(foes[0]), '死亡怪应从 s.foes 移除');
     }
     if (ticks >= 5 && killed) break;
@@ -355,6 +377,7 @@ function testHardWall() {
 function testHitThrottle() {
   setupNormal();
   battle.front = null; // 单独验证同帧多次受击的特效节流，不启用主线错峰。
+  battle.mobPressure = 1; // 强制每帧三次攻击，排除主线低频攻击的伤害补偿。
   const inf0 = XY.Field.info();
   const c = { x: inf0.ring.x, y: inf0.ring.y };
   const aspect = battle.aspect, B = XY.BALANCE.ring, lim = inf0.ring.r + XY.foeR('normal');
@@ -3156,6 +3179,7 @@ for (const [name, fn] of bladeSegs) {
     if (process.env.RING_VERBOSE) console.log(e.message);
   }
 }
+testDeathRefill();
 XY.Battle.stop();
 if (bladeFails.length) {
   console.log('ring-test FAILED: 既有 14 段全通过；刀轮新增 7 段 ' + (7 - bladeFails.length) + '/7 通过、' +
