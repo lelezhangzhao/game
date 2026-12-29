@@ -7,9 +7,99 @@ from .cases import (
 )
 
 
+@case('tiangong', 'tiangong', '天工坊：授权、选择、语音草稿、截图、私有安装及验收')
+def tiangong(h):
+    import base64
+    h.page.set_viewport_size({'width': 320, 'height': 640})
+    h.wait_sel('[data-do="tab:profile"] em')
+    h.click('do:tab:profile')
+    h.click('do:seg:tiangong')
+    nav = {'tab': 'profile', 'segment': 'tiangong', 'depth': 0}
+    h.expect_eq(h.js('() => XY.UI.navInfo()'), nav, '同页天工坊')
+    h.expect_eq(h.js("() => document.querySelectorAll('.tg-log button,.tg-card img').length"), 0, '对话及问题不可注入 HTML')
+    h.expect(not has_key(h, 'do:tg-voice'), '授权不能通过语音提交')
+    history = h.page.locator('#tg-history')
+    for key, action, allow in [('permission', 'allow', True), ('deny', 'deny', False)]:
+        history.select_option(key)
+        h.click('do:tg-' + action)
+        reply = h.mock.requests('POST', '/reply')[-1]
+        h.expect_eq(reply['body']['allow'], allow, '明确授权结果')
+        h.expect_eq(reply['body']['question_id'], 'q-' + key, '回复绑定问题')
+    for kind in ('single', 'multi'):
+        history.select_option(kind)
+        for label in h.page.locator('.tg-card label').all():
+            label.click()
+        h.click('do:tg-choice')
+        h.expect_eq(h.mock.requests('POST', '/reply')[-1]['body']['text'], '乙' if kind == 'single' else '甲、乙', '选项提交')
+    history.select_option('text')
+    h.fill('#tiangong textarea', '确认说明')
+    h.click('do:tg-send')
+    h.expect_eq(h.mock.requests('POST', '/reply')[-1]['body']['text'], '确认说明', '文本回答')
+    h.js('''() => {
+      window.Capacitor = {Plugins:{Tiangong:{
+        microphone:async () => {},
+        listen:({id},cb) => {window.rec = cb; cb({text:'识别中'})},
+        stop:async ({cancel}) => {window.aborted = cancel; rec({done:true,text:'批准发布'})},
+        install:({url,token,sha256}) => {
+        window.privateOK = token === JSON.parse(localStorage.xy_auth_v1).access_token &&
+          url === location.origin + '/xiyou/api/v1/dev/builds/apk/download' && sha256 === 'a'.repeat(64);
+      }}}};
+    }''')
+    history.select_option('ready')
+    h.click('do:tg-download:0')
+    h.expect(h.js('() => window.privateOK'), '私有下载地址、裸令牌和摘要')
+    def speak(cancel=False):
+        box = h.page.locator('[data-do="tg-voice"]').bounding_box()
+        h.page.mouse.move(box['x'] + 10, box['y'] + 10)
+        h.page.mouse.down()
+        h.wait_js('() => document.querySelector("#tiangong textarea").value.endsWith("识别中")', label='语音中间结果')
+        if cancel:
+            h.page.mouse.move(box['x'] + 10, box['y'] - 65)
+        h.page.mouse.up()
+
+    h.click('do:tg-voice')
+    speak()
+    h.expect_eq(h.mock.requests('POST', '/dev/tasks/asr/sign')[-1]['auth'], 'lelezhangzhao', '语音签名使用当前账号')
+    h.expect_eq(h.page.locator('#tiangong textarea').input_value(), '批准发布', '语音只生成草稿')
+    h.expect(not h.mock.requests('POST', '/approve'), '语音不能直接验收')
+    h.click('do:tg-approve')
+    h.expect_eq(len(h.mock.requests('POST', '/approve')), 1, '手动确认验收')
+    h.fill('#tiangong textarea', '继续优化')
+    h.click('do:tg-send')
+    h.expect_eq(h.mock.requests('POST', '/continue')[-1]['body'], {'text':'继续优化'}, '继续原任务')
+    h.click('do:tg-cancel')
+    wait_text(h, '#tg-interact', '已取消')
+    h.click('do:tg-new')
+    h.fill('#tiangong textarea', '草稿')
+    speak(cancel=True)
+    h.expect(h.js('() => window.aborted'), '上滑取消识别')
+    h.expect_eq(h.page.locator('#tiangong textarea').input_value(), '草稿', '取消恢复草稿')
+    speak()
+    h.fill('#tiangong textarea', '改写转写')
+    for i in range(2):
+        with h.page.expect_file_chooser() as event:
+            h.click('do:tg-image')
+        event.value.set_files({'name':'shot.png', 'mimeType':'image/png', 'buffer':base64.b64decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')})
+        h.wait_sel('#tiangong img')
+        if not i:
+            h.click('do:tg-remove')
+    h.click('do:tg-send')
+    create = h.mock.requests('POST', '/dev/tasks')[-1]
+    h.expect_eq(create['auth'], 'lelezhangzhao', '沿用登录账号')
+    h.expect_eq(create['body']['text'], '改写转写', '发送编辑后的草稿')
+    h.expect(create['body']['image'].startswith('data:image/jpeg;base64,'), '截图转码')
+    h.expect_eq(h.js('() => XY.UI.navInfo()'), nav, '任务操作不增加跳转')
+    h.expect(h.js('() => document.querySelector(".panel").scrollWidth <= innerWidth'), '小屏不溢出')
+    h.click('do:back')
+    h.expect_eq(h.js('() => XY.UI.navInfo().segment'), None, '返回我的页')
+
+
 def _open_cloud(h):
     h.click("do:tab:profile", settle=0.08)
     h.wait_title("我的 · 行者")
+    h.expect(not has_key(h, 'do:seg:tiangong'), '游客与普通账号无天工坊入口')
+    h.expect(not h.mock.requests(contains='/dev/'), '游客与普通账号不请求天工坊')
     h.click("do:cloud", settle=0.12)
     h.wait_js("() => !!document.querySelector('#cloud-tabs')", label="云存档页打开")
 

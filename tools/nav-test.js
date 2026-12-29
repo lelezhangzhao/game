@@ -232,6 +232,15 @@ test('AC-6 back 链：段→万象(world)→home（最多跳一次，可回到�
   A(() => assert.ok(/tab:\s*'world'/.test(eqOpts) && /tab:\s*'world'/.test(worldOpts), '两者同处 world 主页面（同页分段，非整页跳转）'));
 });
 
+test('天工坊为我的页分段，历史、确认和下载不打开二级页面', () => {
+  const tg = fs.readFileSync(path.join(ROOT, 'demo/js/tiangong.js'), 'utf8');
+  A(() => assert.ok(uiSrc.includes("btn('seg:tiangong'")));
+  A(() => assert.equal((tg.match(/XY\.UI\.page\(/g) || []).length, 1));
+  const args = parseArgs(tg, tg.indexOf('(', tg.indexOf('XY.UI.page(')));
+  A(() => assert.equal(args[4].trim(), 'XY.UI.profile'));
+  A(() => assert.equal(args[7].trim(), "'profile'"));
+});
+
 console.log('');
 console.log('nav-test: ' + passed + '/' + groups + ' 组通过，' + asserts + ' 条断言，exit=' + (process.exitCode || 0));
 process.exit(process.exitCode || 0);

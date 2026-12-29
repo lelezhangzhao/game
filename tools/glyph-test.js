@@ -118,7 +118,8 @@ test(2, '字符覆盖', () => {
   for (const ch of Object.keys(D.chars)) assert.equal(G.has(ch), true, 'has(' + ch + ') 应为 true');
   for (const s of G.SYM) assert.equal(G.has(s), true, 'has(' + s + ') 应为 true');
   for (const d of '0123456789') assert.equal(G.has(d), true, 'has(' + d + ') 应为 true');
-  for (const ch of ['A', 'z', ' ', '·', '龘', '测']) assert.equal(G.has(ch), false, 'has(' + ch + ') 应为 false');
+  for (const ch of '天工坊测试') assert.equal(G.has(ch), true, '天工坊应覆盖 ' + ch);
+  for (const ch of ['A', 'z', ' ', '·', '龘', '靐']) assert.equal(G.has(ch), false, 'has(' + ch + ') 应为 false');
   // 源码字符提取漂移门禁：子进程跑 `python3 tools/glyphs-build.py --check`（无字体、零第三方依赖）
   const res = spawnSync(process.env.PYTHON || 'python3', ['tools/glyphs-build.py', '--check'], {
     cwd: ROOT, encoding: 'utf8', timeout: 30000
@@ -133,7 +134,7 @@ test(2, '字符覆盖', () => {
   assert.ok(res.stdout.includes('[glyph-check] OK'), 'glyphs-build.py --check 输出应含 [glyph-check] OK：' + brief(res.stdout));
   assert.ok(res.stdout.includes('chars=' + chars.size), '--check 输出 chars 应等于 glyphs-chars.txt 去重 ' + chars.size + '：' + brief(res.stdout));
   const okLine = (res.stdout.match(/\[glyph-check\] OK[^\n]*/) || [''])[0].trim();
-  return 'txt 去重 ' + chars.size + ' 字全部命中 chars；digits 0-9 齐；has() 全量一致（负例 A/z/空格/·/龘/测 = false）；build --check OK（' + okLine + '）';
+  return 'txt 去重 ' + chars.size + ' 字全部命中 chars；digits 0-9 齐；has() 全量一致（负例 A/z/空格/·/龘/靐 = false）；build --check OK（' + okLine + '）';
 });
 
 /* ── 3) .gx 结构 ── */
@@ -393,10 +394,9 @@ test(13, 'index 顺序', () => {
   const srcs = [...indexSrc.matchAll(/<script\s+src="([^"]+)"/g)].map(m => m[1]);
   const jsScripts = (indexSrc.match(/<script\s+src="js\//g) || []).length;
   const totalScripts = (indexSrc.match(/<script\b/g) || []).length;
-  // 口径：基线 22 + glyphs + armory（兵典 100 式）+ equip3d（万象套装图鉴 3D 引擎）+ cast3d + figurines（v0.4.37 造型层）= 27 js（总 29 = 27 js + pixi + three）；
-  // 并行音乐提交 16a4068 的 music-manifest.js 已计入基线 22，不是本单新增。
-  assert.equal(jsScripts, 27, 'index.html <script src="js/ 应为 27（基线 22 + glyphs + armory + equip3d + cast3d + figurines），实测 ' + jsScripts);
-  assert.equal(totalScripts, 29, 'index.html 总 <script> 应为 29（27 js + pixi + three），实测 ' + totalScripts);
+  assert.equal(jsScripts, 29, 'index.html 应有 29 个业务脚本（原 27 + voice + tiangong），实测 ' + jsScripts);
+  assert.equal(totalScripts, 31, 'index.html 总 <script> 应为 31（29 js + pixi + three），实测 ' + totalScripts);
+  assert.deepEqual(srcs.slice(-3), ['js/voice.js', 'js/tiangong.js', 'js/main.js'], '天工坊脚本加载顺序');
   const at = f => indexSrc.indexOf('js/' + f + '"');
   assert.ok(at('icons.js') > -1 && at('glyphs.js') > -1 && at('field.js') > -1, '缺 icons/glyphs/field 脚本');
   assert.ok(at('icons.js') < at('glyphs.js'), 'icons.js 应在 glyphs.js 之前（' + at('icons.js') + ' < ' + at('glyphs.js') + '）');

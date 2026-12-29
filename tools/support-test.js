@@ -84,7 +84,7 @@ for (const skill of battle.team.flatMap(h => h.skills)) {
   assert.match(XY.skillIcon(skill), /^<svg /, skill.name);
 }
 assert.notEqual(XY.skillIcon(tang.skills[0]), XY.skillIcon(tang.skills[1]));
-assert.equal(XY.skillIcon({kind:'unknown', short:' 测'}), '<b>测</b>');
+assert.equal(XY.skillIcon({kind:'unknown', short:' 龘'}), '<b>龘</b>');
 assert.equal(XY.skillIcon(null), '');
 
 let clock = performance.now();

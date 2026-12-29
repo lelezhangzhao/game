@@ -289,6 +289,7 @@ XY.Cloud = (function () {
     } catch (_) { return toast('无法保存账号状态'); }
     clearTimeout(session.timer);
     session = createSession(auth);
+    XY.Tiangong?.reset();
     XY.State.load();
     tab = auth ? 'save' : 'account';
     render();
@@ -523,6 +524,7 @@ XY.Cloud = (function () {
   function init() {
     if (initialized) return;
     initialized = true;
+    XY.Tiangong?.reset();
     read();
     if (session.message) toast(session.message);
     request('GET', '/notice').then(r => { notices = r.items || []; }).catch(() => { notices = []; }).then(renderNotices);
@@ -531,5 +533,16 @@ XY.Cloud = (function () {
     return startSync();
   }
 
-  return { init, open, status, eligible, ingots, loadIngots, trade, boost };
+  function dev(path, body) {
+    if (!eligible()) throw new Error('请重新登录');
+    return request(body ? 'POST' : 'GET', '/dev/tasks' + path, body, session);
+  }
+
+  async function installBuild({ id, sha256 }) {
+    if (!eligible() || !/^[a-f0-9]{64}$/i.test(sha256)) throw new Error('安装包不可用');
+    const url = new URL(XY.apiBase() + '/dev/builds/' + encodeURIComponent(id) + '/download', location.href);
+    await XY.Voice.install(url.href, session.auth.access_token, sha256);
+  }
+
+  return { init, open, status, eligible, ingots, loadIngots, trade, boost, dev, installBuild };
 })();

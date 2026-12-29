@@ -26,6 +26,7 @@ class MockAPI:
         self.users = {}
         self.next_uid = 1
         self.saves = {}
+        self.dev_tasks = []
         self.wallet = None
         self.wallet_error = None
         self.boards = {}
@@ -193,6 +194,26 @@ class MockAPI:
             if not found or found['refresh_token'] != token:
                 return 401, {'detail': '账号不可用'}
             return 200, self._pair(found)
+
+        if sub.startswith('/dev/tasks'):
+            if not user or user['username'] != 'lelezhangzhao':
+                return 403, {'detail': '无权限'}
+            if sub == '/dev/tasks/asr/sign' and method == 'POST':
+                return 200, {'configured': False}
+            if method == 'GET':
+                return 200, {'online': True, 'tasks': self.dev_tasks}
+            if sub == '/dev/tasks':
+                task = dict(id='new', status='queued', messages=[], question=None, builds=[])
+                self.dev_tasks.insert(0, task)
+            else:
+                task_id, op = sub.split('/')[-2:]
+                task = next(t for t in self.dev_tasks if t['id'] == task_id)
+                task['status'] = {'reply': 'running', 'cancel': 'cancelled', 'continue': 'queued',
+                                  'approve': 'approved'}[op]
+                task['question'] = None
+            if 'text' in body:
+                task['messages'].append(dict(role='user', text=body['text']))
+            return 200, task
 
         if sub == '/save/ingots' and method in ('GET', 'POST'):
             if not user or user['username'] != 'lelezhangzhao' or not self.wallet:

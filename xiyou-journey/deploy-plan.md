@@ -71,6 +71,14 @@ Web 试玩 https://makefuturable.xyz/xiyou/（nginx 静态）        │
 - 存档模型：`user_id + slot（1–3）+ payload(JSON) + revision + device_id + updated_at`；客户端离线优先，联网后双向合并。
 - 支付 / 内购等 V3 拍板后再设计，服务端只预留票据校验位。
 
+### 4.1 天工坊（可选，待部署与端到端验收）
+
+1. 备份数据库，在 `server/` 的部署环境执行 `alembic upgrade head`，核对 `0003_dev_tasks`。按 `server/.env.example` 在服务器私有环境（文件权限 600）配置 `TIANGONG_OWNER_ID` 为已核验的 `lelezhangzhao` 数字 ID；生成独立高熵 `TIANGONG_WORKER_TOKEN`。`TIANGONG_APK_DIR` 使用服务账号可读写的持久目录（700），不得位于 Web 根或公开 APK 目录。未配置 owner 时保持关闭。
+2. 可选腾讯云实时语音识别：仅 API 服务端设置 `XIYOU_ASR_APP_ID`（数字）、`XIYOU_ASR_SECRET_ID`、`XIYOU_ASR_SECRET_KEY`，使用最小权限凭证并校准服务器时间。重启 API。客户端用 60 秒签名 URL 直连腾讯云，禁止记录完整 URL；缺配置时 Android 可调用系统识别，Web 使用文字。
+3. 备份并更新 §5 的完整 Nginx 模板，`nginx -t` 成功后再 reload。仅私有 `/xiyou/api/v1/dev/worker/{32 位小写十六进制任务 ID}/apk` 允许 160 MiB 原始包流；其他 API 保持 2 MiB，包括携截图的新建请求（图片解码后 ≤1 MiB）。不要为试包增加静态下载映射。
+4. 在独立 Linux 开发账号准备 Git、Python 3、`/usr/bin/bwrap`、已登录的 `~/.local/bin/traecli`、Node、JDK 和 Android SDK。确认本地 HEAD 是可信试改基线，且 `tools/tiangong/build-trial.sh` 已就绪，否则不要启用试包。通过独立受限环境注入 `TIANGONG_API_BASE=https://makefuturable.xyz/xiyou/api/v1/dev` 和同一 worker token，在仓库根运行 `python3 tools/tiangong/worker.py`（仅回环允许 HTTP）。不复制服务器 `.env`；worker 不持有数据库、JWT、ASR 或正式发布凭据，token 不进源码、客户端、模型、构建子进程或日志。
+5. 核验非授权账号不可访问，授权账号从「我的 → 天工坊」创建带图任务，检查语音与文字回退、问答和逐次授权、取消、试包下载摘要与系统安装确认。worker 取 `git archive HEAD demo` 临时副本，继续修改需重新授权。验收只申请发布，不自动合入或上线。停用时停止 worker，撤销 token、移除 owner 配置并重启 API，另行清理私有历史和包。
+
 ## 5. Nginx（独立 location 文件 + 一行 include）
 
 域名 443 server 已由 `stock-website.conf` 定义，nginx 不允许重复 server_name，游戏路由用独立 location 文件挂进去：
@@ -100,6 +108,7 @@ location ^~ /xiyou/api/ {
     limit_req zone=stock_website burst=20 nodelay;
     limit_req_status 429;
     client_max_body_size 2m;
+    # 天工坊私有上传例外见仓库完整模板，部署不能只复制此节选。
 }
 ```
 

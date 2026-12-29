@@ -54,7 +54,7 @@ FIELD_CALL_RES = [
 
 GLYPH_RANGE_RE = re.compile('[\u3001-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF01-\uFF5E]')
 SYM_SET = set(SYM)
-D_RE = re.compile(r'^[mlcqzMLCQZ0-9.\- ]+$')
+D_RE = re.compile(r'^[mlhvcqzMLCQZ0-9.\- ]+$')
 
 RAW_LIMIT = 640 * 1024
 GZIP_LIMIT = 260 * 1024
@@ -250,7 +250,7 @@ def load_fonttools():
 
 
 def serialize_rel(ops):
-    """绝对 256 单位轮廓 ops -> 纯相对命令紧凑字符串（m/l/c/q/z）。"""
+    """绝对 256 单位轮廓 ops -> 纯相对命令紧凑字符串（m/l/h/v/c/q/z）。"""
     out = []
     cur = [0, 0]
     start = [0, 0]
@@ -285,10 +285,14 @@ def serialize_rel(ops):
             dx, dy = p[0] - cur[0], p[1] - cur[1]
             if dx == 0 and dy == 0:
                 continue
-            if last_cmd != 'l':
-                cmd('l')
-            num(dx)
-            num(dy)
+            line = 'h' if dy == 0 else 'v' if dx == 0 else 'l'
+            # SVG 中 m 后续坐标对为隐式 l，水平/垂直线不必编码零分量。
+            if line != last_cmd and not (last_cmd == 'm' and line == 'l'):
+                cmd(line)
+            if line != 'v':
+                num(dx)
+            if line != 'h':
+                num(dy)
             cur = [p[0], p[1]]
         elif c == 'c':
             a, b, p = pts

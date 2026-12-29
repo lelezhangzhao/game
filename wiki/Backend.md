@@ -2,12 +2,11 @@
 
 ## 技术栈与部署形态
 
-- FastAPI 0.115.6（Starlette 0.41.3 / Uvicorn 0.32.1），同步 `def` 路由，前缀 `/api/v1`。
+- FastAPI 0.115.6（Starlette 0.41.3 / Uvicorn 0.32.1），以同步 `def` 路由为主，私有 APK 上传采用异步流式读取，前缀 `/api/v1`。
 - SQLAlchemy 2.0.36 + PyMySQL 1.1.1 + Alembic 1.14.0，MySQL 8 `utf8mb4_unicode_ci`。
 - 鉴权：PyJWT 2.10.1（HS256，限定算法）+ bcrypt 4.2.1（`sha256 → base64 → bcrypt(cost=12)` 预哈希，规避 72 字节截断）。
 - 运行：Uvicorn 单 worker 仅监听 `127.0.0.1:8010`，Nginx 反代 `/xiyou/api/`；`docs/openapi/redoc` 关闭。
 - 配置（`app/config.py`，环境变量 + `lru_cache`）：`XIYOU_DB_DSN`、`XIYOU_JWT_SECRET`（必填，缺失启动失败）；`XIYOU_ACCESS_TTL=1800`、`XIYOU_REFRESH_TTL=2592000`、`XIYOU_MAX_SAVE_BYTES=262144`。
-- 代码量约 450 行 Python。
 
 ## 接口清单
 
@@ -29,6 +28,14 @@
 
 **元宝钱包**：`GET /api/v1/save/ingots` 首次领取 10000，用户名精确匹配 `lelezhangzhao` 且永久绑定首次领取的用户 ID；其他账号或禁用账号 403。返回 `{balance,version,items,until,used,now}`，时间均为毫秒。`POST` 同路径提交 `{action:buy/use,id,version,revision?}`，以版本 CAS 防重；经验、银两增益各 30 分钟，同类不可叠加。`ticket/silver5/silver10` 购买必须提供已有 1 号云档的 revision，同事务更新奖励及 `meta.gacha` 的 `meritWeek/marketDay` 共享限购，额外返回 `save:{revision,payload}`。任一版本冲突返回 409，不扣款。日限北京时间 05:00 重置，周限周一 05:00 重置。
 
+## 天工坊（待部署验证）
+
+以下路径相对 `/api/v1/dev`。未配置 `TIANGONG_OWNER_ID` 时关闭；必须绑定未禁用且用户名精确为 `lelezhangzhao` 的账号。用户端还须持该 ID 的 access JWT，worker 使用独立 Bearer `TIANGONG_WORKER_TOKEN`，两者不可互换。
+
+- `GET /tasks` 返回在线状态、历史、问题及构建摘要；`POST /tasks` 创建，文字 1–8192 字符，可附一张 PNG/JPEG/WebP（解码 ≤1 MiB，整个 JSON ≤2 MiB）。`POST /tasks/{id}/reply|cancel|continue|approve` 分别答复、取消、继续和申请发布。失效问题或状态冲突返回 409；`approved` 不表示已部署。
+- `POST /tasks/asr/sign` 单独注册，缺配置返回 `configured:false`，否则签发腾讯云实时识别 WSS 地址（60 秒有效，16k_zh），不向客户端下发 SecretKey。`GET /builds/{id}/download` 校验归属后读取私有 APK。
+- `POST /worker/claim` 领取排队或活动租约过期任务，`POST /worker/{id}/event` 携租约续期、上报进度或问题并取回答。租约 120 秒，库中只存摘要。`POST /worker/{id}/apk` 以 `X-Lease` 和原始二进制流上传（≤160 MiB），发布前复核租约，记录 SHA-256 后进入 `ready`。除创建和上传外，`dev.py` 中 POST 请求体 ≤128 KiB。
+
 ## 数据模型
 
 ```
@@ -48,12 +55,12 @@ scores(id PK, user_id idx, metric varchar(32), season varchar(16),
 ## 鉴权与限流
 
 - JWT payload `{sub, typ(access|refresh), iat, exp, jti}`，access 30min / refresh 30d；校验限定 `HS256` 且 `typ` 匹配。
-- 限流：进程内滑动窗口 60s/10 次，key = `scene:username:client_ip`，`threading.Lock` 保护；仅覆盖 register/login，单 worker 有效。客户端 IP 取 Uvicorn 默认信任链最右侧非信任地址，Nginx 追加 XFF，攻击者伪造左侧 XFF 不能绕过。
+- 限流：进程内滑动窗口 60s/10 次，key = `scene:username:client_ip`，`threading.Lock` 保护；覆盖 register/login 及已配置的 ASR 签名，单 worker 有效。客户端 IP 取 Uvicorn 默认信任链最右侧非信任地址，Nginx 追加 XFF，攻击者伪造左侧 XFF 不能绕过。
 - 数据库账号分离：`xiyou_app` 仅 DML，`xiyou_migrator` 拥有 DDL；发布先 `alembic upgrade head` 再重启。
 
 ## 迁移
 
-`alembic/versions/0001_init.py` → `0002_ingot_wallets.py`（新增独立元宝钱包表）；`env.py` 优先 `XIYOU_DB_MIGRATE_DSN` 否则回落 `XIYOU_DB_DSN`；`app.db` 懒加载引擎使 Alembic 导入 `Base` 不触发配置校验。
+`alembic/versions/0001_init.py` → `0002_ingot_wallets.py`（新增独立元宝钱包表）→ `0003_dev_tasks.py`（`dev_tasks` 存对话、截图、问答与租约，`dev_builds` 存构建元数据）；`env.py` 优先 `XIYOU_DB_MIGRATE_DSN` 否则回落 `XIYOU_DB_DSN`；`app.db` 懒加载引擎使 Alembic 导入 `Base` 不触发配置校验。
 
 ## 安全基线（已做好）
 

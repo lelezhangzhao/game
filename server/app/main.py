@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .routers import auth, health, ingots, leaderboard, manifest, notice, save
+from .routers import asr, auth, dev, health, ingots, leaderboard, manifest, notice, save
 
 app = FastAPI(
     title="Xiyou API",
@@ -24,5 +24,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-for module in (health, auth, save, ingots, manifest, notice, leaderboard):
+app.include_router(asr.router)
+
+for module in (health, auth, save, ingots, manifest, notice, leaderboard, dev):
     app.include_router(module.router, prefix="/api/v1")

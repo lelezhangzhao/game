@@ -761,6 +761,23 @@ def _cloud_login_existing():
     return {"storage": {}, "mock": setup}
 
 
+@fixture('tiangong')
+def _tiangong():
+    username = 'lelezhangzhao'
+
+    def setup(mock):
+        mock.add_user(username)
+        mock.wallet = {'balance': 0, 'version': 1, 'now': FIXED_MS, 'items': {}, 'until': {}, 'used': {}}
+        for key in ('permission', 'deny', 'single', 'multi', 'text', 'ready'):
+            kind = 'permission' if key == 'deny' else key
+            question = dict(id='q-' + key, kind=kind, text='<img src=x onerror=alert(1)>', options=['甲', '乙'])
+            mock.dev_tasks.append(dict(id=key, status='ready' if key == 'ready' else 'waiting',
+                                       messages=[dict(role='assistant', text='<button>注入</button>')],
+                                       question=None if key == 'ready' else question,
+                                       builds=[dict(id='apk', sha256='a' * 64)] if key == 'ready' else []))
+    return {'storage': _auth_storage(rich_state(), username), 'mock': setup}
+
+
 @fixture("ingots")
 def _ingots():
     username = "lelezhangzhao"

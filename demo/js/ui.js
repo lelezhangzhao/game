@@ -79,6 +79,7 @@ XY.UI = (() => {
     clearTimeout(timer); timer = setTimeout(() => el.hidden = true, 2600);
   }
   function enter(type,back) {
+    XY.Tiangong?.leave();
     goBack = back;
     screen.onclick = null;
     screen.className = type;
@@ -94,6 +95,7 @@ XY.UI = (() => {
       (type === 'story' ? `<div class="panel">${body}</div>` : body) +
       (footer ? `<div class="actions">${footer}</div>` : '') +
       (tab ? tabs(tab) : '');
+    if (XY.Cloud?.eligible?.()) XY.Tiangong?.notify();
     screen.onclick = e => {
       const b = e.target.closest('[data-do]');
       if (!b) return;
@@ -245,10 +247,12 @@ XY.UI = (() => {
     const lvText = lv ? XY.Glyph.render(`　·　等级 Lv.${lv.level}${lv.maxed ? '（已满级）' : '（经验 '+lv.exp+'/'+lv.need+'）'}`) : '';
     page('我的 · 行者',card('西行手记',XY.Glyph.render(`已渡 ${Object.keys(s.cleared).length} 难　·　战力 ${XY.State.teamPower()}`)+lvText+'<br>'+XY.Glyph.render(`银两 ${s.silver}　·　香火 ${s.incense}`)+met+glam,true)+
       row('技能与阵形',toggle('auto','自动','手动'))+row('技能风格',themeRow(prefs))+row('音乐',toggle('music'))+row('音效',toggle('sound'))+row(' 振动',navigator.vibrate?toggle('vibrate'):'设备不支持')+
+      (XY.Cloud?.eligible?.() ? '<div data-gx-keep>'+row('天工坊',btn('seg:tiangong','开发对话　›'))+'</div>' : '')+
       row('云端与存档',btn('cloud','存档 · 同步　›'))+row('问题反馈',btn('feedback','发送邮件　›'))+row('版本 '+version,btn('copy','复制诊断信息')),
       btn('back','返回营地'),{
         toggle:k=>{prefs[k]=!prefs[k]; XY.Settings.save(); profile();},
         theme:t=>{if(!(XY.SkillIcon&&XY.SkillIcon.setTheme)){toast('技能风格暂不可用');return;}if(!['ink','dunhuang','glaze'].includes(t))t='ink';prefs.skillTheme=t;XY.Settings.save();XY.SkillIcon.setTheme(t);profile();},
+        seg:key=>{if(key==='tiangong') XY.Tiangong.open();},
         cloud:()=>{enter('sync',profile);XY.Cloud.open(profile);},
         feedback:()=>location.href='mailto:feedback@makefuturable.xyz?subject='+encodeURIComponent('一路向西 · 反馈'),
         copy:async()=>{try {await navigator.clipboard.writeText(`一路向西 ${version} · 第${s.stage}难 · ${innerWidth}×${innerHeight} · ${navigator.userAgent} · ${XY.Cloud.status()} · ${XY.LAST_ERROR||''}`);toast('诊断信息已复制');}catch{toast('无法访问剪贴板');}}
@@ -433,5 +437,9 @@ XY.UI = (() => {
     if (leveled) toast('等级提升 · Lv.'+s.level);
   }
   return {home,toast,checkpoint,end,mode(auto){settings().auto=auto;XY.Settings.save();},back(){if(!goBack)return false;goBack();return true;},
+    navInfo(){
+      const tab = screen.querySelector('.tabbar .on')?.dataset.do.split(':')[1];
+      return {tab, segment:screen.querySelector('#tiangong') ? 'tiangong' : null, depth:tab ? 0 : 1};
+    },
     page,enter,btn,row,card,img,scene,center,cn,number,crew,tabs,startDungeon,play,profile};
 })();

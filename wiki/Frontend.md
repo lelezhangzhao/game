@@ -7,10 +7,10 @@
 ```
 data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js → music-manifest.js → music.js
 → portraits.js → icons.js → glyphs.js → fashion.js → meta.js → gacha.js → dungeon.js
-→ armory.js → (vendor/pixi) → (vendor/three) → field3d.js → field.js → battle.js
-→ equip-icons.js → bag.js → equip3d.js → ui.js → ui-meta.js → main.js
+→ armory.js → (vendor/pixi) → (vendor/three) → cast3d.js → figurines.js → field3d.js → field.js → battle.js
+→ equip-icons.js → bag.js → equip3d.js → ui.js → ui-meta.js → voice.js → tiangong.js → main.js
 ```
-（`demo/index.html` 共 27 个 `<script>` = 25 个 `js/` 业务脚本 + 2 个 `vendor/`（`vendor/pixi/pixi.min.js`、`vendor/three/three.min.js`）；run `20261223-1004-equip-3d-land` 新增 `js/equip3d.js`（`XY.Equip3D` 套装 3D 预览引擎，位于 `bag.js` 之后、`ui.js` 之前，供 `ui-meta.js` 的「套装图鉴」分段消费）；此前 `js/armory.js`（兵典 100 式纯数据 / 纯函数注册表，位于 `dungeon.js` 之后）；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
+（`demo/index.html` 共 31 个 `<script>` = 29 个 `js/` 业务脚本 + 2 个 `vendor/`（`vendor/pixi/pixi.min.js`、`vendor/three/three.min.js`）；run `20261223-1004-equip-3d-land` 新增 `js/equip3d.js`（`XY.Equip3D` 套装 3D 预览引擎，位于 `bag.js` 之后、`ui.js` 之前，供 `ui-meta.js` 的「套装图鉴」分段消费）；此前 `js/armory.js`（兵典 100 式纯数据 / 纯函数注册表，位于 `dungeon.js` 之后）；旧 `js/skills.js` 与 28 枚十式书旧 webp 已删，保留 12 枚在用技能图标 `assets/skills/*.webp`。）
 
 顺序约束：
 
@@ -50,6 +50,13 @@ data.js → skill-icons.js → balance.js → cloud.js → state.js → audio.js
 | `ui.js` | 界面 | 页面框架（`page/enter/back/toast/row/card`）、营地首页、取经图（已渡关卡「已渡 · 可重游」/「重温此难」）、侦察、队伍（三槽三卡：本命/战技/绝技，主显 `brief` ≤12 字 + 倍率角标 + 「细则」折叠完整 `desc` + 唐僧单人佛光圈说明；阵形短注解；五行色条）、我的（技能与阵形、技能风格三选一、音乐/音效/振动）、战斗入口、检查点/结算（双模式：主线逐关自动续关、选关重玩自动重打同关；停结算页再次挑战/自选关卡）/续行、失败恢复、战术评级；首页 mast LOGO 与「关于 · 一路向西」页内面板（brand）；各页面函数显式调用 `XY.Music?.scene()`（camp/atlas/prep/team/bag/profile/recovery/dungeonFail/settleWin/settleFail） | `XY.UI.*` |
 | `ui-meta.js` | 界面 | 客栈（无导语卡）/签到（7 列奖励条）/活跃/离线（大数字 + 上限 `上限 8h` + 产出公式 `?` 折叠）/历练（单副本「说书人 · 历练」12 档 3 段同页分段 `tier-seg-0/1/2`（第1至4档/第5至8档/第9至12档，`aria-pressed` 标记当前段）+ 单卡 `.dw-card[data-dungeon="daily"]` + 当前段 4 行 `.diff-row[data-tier="i"]`（`第N档 · Lv.10N`）+ 挑战 `fight-i` / 扫荡 `sweep-i` + 副本说明折叠 + 奖励图标×数量 + 装备掉率 chip（未首通「装备 100%」/ 已首通「装备 50%」/ 第 12 档「装备 100%」，与 `grantGear` 同口径）+ 未解锁总入口同页锁卡（`通关第9难解锁 · 十二档挑战：Lv.10 - Lv.120`），胜利页无扫荡教学卡）/万象/寻宝（规则收进「概率公示」折叠）/时装（无零战力承诺卡）/图鉴（9×9 点阵 + `aria-label`/`title` 保留读屏文字）/套装图鉴（`equipCodex()` 万象同页分段：`XY.Equip3D` 3D 台 + 四行 chip（切套 9 / 视图「展示·穿戴」2 / 件数「2·4·6 件」3 / 特写 7）+ `setInfo().rows` 数值卡，chip 点击原地局部更新不重建面板保 canvas 常驻；拖拽旋转与滚轮缩放由 UI 侧在 canvas 内自持调 `setOrbit`、不建 `data-do`；无 WebGL 或 `mount()` 失败时隐藏 视图/件数/特写 三行并渲染 `fallbackHTML()` 六宫格）；可领红点脉冲、结算奖励飞入、稀有度呼吸辉光、重击倒计时条；`.codex-vol` 等小字对比度 ≥4.5；阶段 flavor 压为 `boss · 土·怕木`；`metaPage` 支持 `opts.scene` 透传 11 个子页专属配乐场景（inn/sign/activity/offline/dungeon/dungeonWin/dungeonFail/world/gacha/wardrobe/codex）；历练扫荡原地结果条（`lastSweep {index,rewards}`、`sweepText(index,rewards,left)` 同名奖励聚合、`patchSweepCard(idx,r)` 单卡内 `.dw-result` 唯一结果条与徽章图字化）+ 返回顺序 `tierBack()`（非默认段 → 默认段 → 首页）+ `tab('dungeon')` 重置段 / `recoveryDungeon` 保留段 + `metaPage` 同视图保滚动/折叠记忆 + `claimAll` 空态禁用 | `XY.MetaUI.*` |
 | `main.js` | 入口 | 设置 `xy_settings_v1`（v2，含旧档自动施法一次性恢复、skillTheme 字段迁移）、`XY.Native`（keepAwake/onBack/前后台）、生命周期、全局错误兜底、启动串流程（State.load → SkillIcon.setTheme → UI.home） | `XY.Settings`、`XY.Native` |
+
+## 天工坊（私有功能，待部署验证）
+
+- 「我的 → 天工坊」仅对 `XY.Cloud.eligible()` 匹配的登录账号显示，服务端另验账号 ID。`cloud.js` 切换账号时重置任务和录音；`tiangong.js` 在页面可见时轮询（工坊内 4 秒、外 15 秒），显示在线状态、历史和待确认提醒。
+- 新建任务要有文字，可选一张 PNG/JPEG/WebP（原文件 ≤10 MB），本地缩至长边 ≤1440 px 并转 JPEG，可预览移除。提交时含 Base64 的整个请求 ≤2 MiB，服务端解码后图片 ≤1 MiB。支持单选、多选、文本答复、逐次允许或拒绝修改，以及取消、继续修改。
+- `voice.js`：按住说话、上滑松开取消，转写可改，点击发送才提交文字。60 秒超时；切后台中断。签名接口明确返回未配置时，Android 可用系统识别，Web 改用文字；拒绝麦克风权限仍可打字。
+- 试包走鉴权下载并核对 SHA-256；Web 保存 APK，Android 经 `MainActivity` 插件唤起系统安装器，由用户授权确认。「确认验收并申请发布」不是自动上线。
 
 ## 页面层级（最多跳一次）
 
