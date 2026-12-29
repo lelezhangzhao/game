@@ -8,6 +8,7 @@ from datetime import timedelta
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -152,6 +153,26 @@ class WorkerTests(unittest.TestCase):
                     with self.assertRaises(w.TaskError):
                         self.acp.run(task)
         self.assertEqual(self.file.read_text(), 'before')
+
+    def test_trial_stub_keeps_local_storage(self):
+        script = w.BUILD.read_text()
+        start = script.index("(js / 'cloud.js').write_text('''") + len("(js / 'cloud.js').write_text('''")
+        stub = script[start:script.index("''')", start)]
+        self.assertIn('XY.Storage', stub)
+        for name in ('init', 'open', 'status', 'eligible', 'ingots', 'loadIngots', 'trade', 'boost', 'dev', 'installBuild'):
+            self.assertIn(name, stub)
+        result = subprocess.run(['node', '--check', '-'], input=stub, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        probe = '''const store = {};
+const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+XY = { UI: { toast() {} } };
+''' + stub + '''
+XY.Storage.write({ stage: 2 });
+if (!XY.Storage.read() || XY.Storage.read().stage !== 2) process.exit(1);
+store.xy_demo_v1 = 'bad';
+if (XY.Storage.read() !== null) process.exit(2);
+'''
+        self.assertEqual(subprocess.run(['node', '-e', probe], text=True, capture_output=True).returncode, 0)
 
     def test_fixed_build_and_stream_upload(self):
         stages = []

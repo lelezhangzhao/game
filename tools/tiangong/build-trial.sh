@@ -56,9 +56,27 @@ js = Path('demo/js')
 data = js / 'data.js'
 data.write_text(data.read_text().replace('https://makefuturable.xyz/xiyou/api/v1', '/offline'))
 (js / 'cloud.js').write_text('''XY.apiBase = () => '/offline';
+XY.Storage = (() => {
+  const KEY = 'xy_demo_v1';
+  return {
+    read() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) return null;
+        const state = JSON.parse(raw);
+        return state && typeof state === 'object' && !Array.isArray(state) ? state : null;
+      } catch (_) { return null; }
+    },
+    write(state) {
+      try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (_) { return false; }
+    }
+  };
+})();
 XY.Cloud = {
   init() {}, status: () => '试玩版 · 仅本机存档', eligible: () => false,
-  boost: () => false, ingots: () => null,
+  boost: () => false, ingots: () => null, loadIngots: async () => null,
+  trade: async () => null, dev: async () => { throw new Error('试玩版不支持联网功能'); },
+  installBuild: async () => { throw new Error('试玩版不支持安装测试包'); },
   open(back) { back(); XY.UI.toast(this.status()); }
 };
 ''')
