@@ -563,6 +563,25 @@ def world_rich(h):
     h.wait_title("一路向西")
 
 
+def _market_cards(h):
+    prefix = 'do:mh-view-'
+    return sorted(key[len(prefix):] for key in h.scan() if key.startswith(prefix))
+
+
+def _market_view(h, key):
+    nav = h.js('() => XY.UI.navInfo()')
+    h.expect_eq(nav['depth'], 0, '商城保留主页面壳')
+    h.expect(not has_key(h, 'do:' + key), '查看前不可直接交易')
+    h.click('do:mh-view-' + key, settle=0)
+    h.wait_sel('.mh-sheet .mh-actions')
+    h.expect_eq(h.js('() => XY.UI.navInfo()'), nav, '详情不增加页面层级')
+
+
+def _market_close(h):
+    h.click('do:mh-close', settle=0)
+    h.expect_eq(h.text('.mh-sheet'), None, '关闭后回到货架')
+
+
 @case("market_ingots", "ingots", "仙丹阁联网、购买、计时使用、共享限购与同页返回")
 def market_ingots(h):
     h.allow_console(r"status of 503")
@@ -570,39 +589,72 @@ def market_ingots(h):
     h.click("do:tab:inn")
     h.click("do:goMarket")
     h.wait_title("商城")
-    h.click("do:ingotLoad")
-    h.expect_toast("钱包暂不可用")
+    h.click('do:mh-tab-ingot')
+    h.click('do:ingotLoad')
+    h.expect_toast('钱包暂不可用')
     h.mock.wallet_error = None
-    h.click("do:ingotLoad")
-    h.wait_sel('[data-do="ingotBuy-peach"]')
-    h.click_disabled("do:ingotUse-silver")
-    h.mock.wallet_error = "交易暂不可用"
-    h.click("do:ingotBuy-peach")
-    h.expect_toast("交易暂不可用")
+    h.click('do:ingotLoad')
+    h.wait_sel('[data-do="mh-view-ingotBuy-peach"]')
+    _market_view(h, 'ingotBuy-silver')
+    h.click_disabled('do:ingotUse-silver')
+    h.click('do:mh-close')
+    h.expect_eq(h.mock.requests('POST', '/save/ingots'), [], '取消不发起交易')
+    _market_view(h, 'ingotBuy-peach')
+    h.mock.wallet_error = '交易暂不可用'
+    h.click('do:ingotBuy-peach')
+    h.expect_toast('交易暂不可用')
     h.mock.wallet_error = None
     h.expect_eq(h.mock.wallet['balance'], 1900, '交易失败不扣款')
+    _market_close(h)
     before = h.state()
+    h.click('do:mh-tab-silver')
+    _market_view(h, 'buy-silver5')
     h.click('do:buy-silver5')
+    _market_close(h)
+    h.click('do:mh-tab-ingot')
     balance = 1900
     for item, price in [('peach', 50), ('revive', 200), ('attack', 150), ('guard', 150),
                         ('xp', 300), ('silver', 300), ('ticket', 300), ('silver5', 150), ('silver10', 300)]:
-        h.click('do:ingotBuy-' + item)
+        key = 'ingotBuy-' + item
+        _market_view(h, key)
+        if item == 'peach':
+            # 暂留首笔请求，真实再点一次，确保在途期间不能重发。
+            pending = []
+            h.page.route('**/save/ingots', lambda route: pending.append(route), times=1)
+            with h.page.expect_request('**/save/ingots'):
+                h.click('do:' + key)
+            h.click_disabled('do:' + key)
+            pending[0].continue_()
+        else:
+            h.click('do:' + key)
         balance -= price
-        h.wait_text('.ingot-shop h3', '金元宝 ' + str(balance))
+        h.wait_js('() => XY.Cloud.ingots().balance === ' + str(balance), label='云钱包刷新')
         h.expect_eq(h.mock.wallet['balance'], balance, item + ' 扣款')
-        h.expect('金元宝 ' + str(balance) in inner_text(h, '.ingot-shop h3'), '钱包余额刷新')
+        h.expect_in('金元宝 ' + str(balance), inner_text(h, '.mh-wallet'), '钱包余额刷新')
         if item in ('xp', 'silver'):
             h.click('do:ingotUse-' + item)
             h.expect(h.js('id => XY.Cloud.boost(id)', item), '双倍已生效')
             h.click_disabled('do:ingotUse-' + item)
         elif item in ('ticket', 'silver5', 'silver10'):
-            h.click_disabled('do:ingotBuy-' + item)
+            h.expect_eq(label_of(h, 'do:' + key), '售罄', '共享限购已耗尽')
+            h.click_disabled('do:' + key)
+            _market_close(h)
+            h.click('do:mh-tab-merit' if item == 'ticket' else 'do:mh-tab-silver')
+            _market_view(h, 'buy-' + item)
             h.click_disabled('do:buy-' + item)
+            _market_close(h)
+            h.click('do:mh-tab-ingot')
         else:
             h.expect_eq(h.mock.wallet['items'][item], 1, item + ' 库存')
+        if item not in ('ticket', 'silver5', 'silver10'):
+            _market_close(h)
         h.expect_eq(meta_active(h), 'tab:inn', '交易保留客栈底栏')
         h.wait_title('商城')
+    _market_view(h, 'ingotBuy-peach')
+    h.expect_eq(label_of(h, 'do:ingotBuy-peach'), '金元宝不足', '余额耗尽后无法购买')
     h.click_disabled('do:ingotBuy-peach')
+    h.click('do:mh-close')
+    h.expect_eq(len(h.mock.requests('POST', '/save/ingots')), 12, '失败一次、购买九次、使用两次，无重复提交')
     after = h.state()
     h.expect_eq(after['meta']['tickets'], before['meta']['tickets'] + 1, '寻宝令直接到账')
     for rate, delta in [('5', 2), ('10', 1)]:
@@ -611,20 +663,106 @@ def market_ingots(h):
     h.wait_title('客栈')
 
 
-@case("market_rich", "rich", "客栈仙市入口与银两强化符购买")
+@case('market_rich', 'rich', '客栈商城分类、取消、银两与功德交易')
 def market_rich(h):
-    h.wait_title("一路向西")
-    h.click("do:tab:inn", settle=0.1)
-    h.click("do:goMarket", settle=0.1)
-    h.wait_title("商城")
-    h.expect_eq(inner_text(h, '.ingot-shop'), None, '游客不可见仙丹阁')
+    h.wait_title('一路向西')
+    h.click('do:tab:inn')
+    h.click('do:goMarket')
+    h.wait_title('商城')
+    h.wait_sel('.mh .mh-banner')
+    h.expect_eq(h.attr('[data-do="mh-tab-all"]', 'aria-pressed'), 'true', '默认精选')
+    h.expect_eq(len(_market_cards(h)), 17, '游客精选为 17 件不同商品')
+    _market_view(h, 'redeem-wukong_bimawen')
+    h.wait_sel('.mh-preview')
+    h.click('do:mh-close')
+    h.expect(not has_key(h, 'do:mh-tab-ingot') and not has_key(h, 'do:ingotLoad'), '游客不可见金元宝入口')
+    h.expect('金元宝' not in inner_text(h, '.mh-wallet'), '游客钱包无金元宝')
+    h.click('do:mh-tab-silver')
+    h.expect_eq(_market_cards(h), ['buy-silver10', 'buy-silver5'], '银两货架')
     before = h.state()
+    _market_view(h, 'buy-silver5')
+    h.click('do:mh-close')
+    h.expect_eq(h.state(), before, '取消购买不扣费、不发货、不占限额')
     for rate in (5, 10):
-        h.click(f"do:buy-silver{rate}", settle=0.1)
+        key = f'buy-silver{rate}'
+        price = h.js('id => XY.Gacha.offers(XY.State.get()).find(x => x.id === id).price', f'silver{rate}')
+        _market_view(h, key)
+        h.click('do:' + key)
         after = h.state()
-        h.expect_eq(after["charms"][str(rate)], before["charms"][str(rate)] + 1, "强化符到账")
-        assert after["silver"] < before["silver"]
+        h.expect_eq(after['charms'][str(rate)], before['charms'][str(rate)] + 1, '强化符到账')
+        h.expect_eq(after['silver'], before['silver'] - price, '按进度扣银两')
         before = after
+        _market_close(h)
+    h.click('do:mh-tab-merit')
+    for item in ('charm5', 'charm10', 'charm20', 'silverBag', 'ticket'):
+        key = 'buy-' + item
+        _market_view(h, key)
+        h.click('do:' + key)
+        h.expect_toast_contains('兑换成功')
+        _market_close(h)
+    after = h.state()
+    h.expect_eq(after['meta']['merit'], 0, '五件功德商品扣款')
+    h.expect_eq(after['meta']['tickets'], before['meta']['tickets'] + 1, '寻宝令到账')
+    h.expect_eq(after['silver'], before['silver'] + 5000, '银两袋到账')
+    for rate in ('5', '10', '20'):
+        h.expect_eq(after['charms'][rate], before['charms'][rate] + 1, '功德强化符到账')
+    h.click('do:mh-tab-all')
+    h.wait_sel('.mh-banner')
+    h.expect(h.js('() => XY.UI.back()'), '商城返回客栈')
+    h.wait_title('客栈')
+
+
+@case('market_preview', 'market_mixed', '首页商城余额不足、筛选、已拥有、预览不写档与逐层返回')
+def market_preview(h):
+    h.wait_title('一路向西')
+    h.click('do:goMarket')
+    h.wait_title('商城')
+    before = h.state()
+    stored = h.js("() => localStorage.getItem('xy_demo_v2:guest')")
+    for tab, key in [('silver', 'buy-silver5'), ('merit', 'buy-ticket')]:
+        h.click('do:mh-tab-' + tab)
+        _market_view(h, key)
+        h.click_disabled('do:' + key)
+        h.click('do:mh-close')
+    h.click('do:mh-filter')
+    h.expect_eq(_market_cards(h), [], '功德不足时无可购商品')
+    h.expect_in('暂无可购商品', inner_text(h, '.mh'), '空货架提示')
+    h.click('do:mh-filter')
+    h.click('do:mh-tab-essence')
+    cards = _market_cards(h)
+    h.expect_eq(len(cards), 10, '外观货架含全部已拥有与未拥有外观')
+    h.click('do:mh-filter')
+    h.expect_eq(_market_cards(h), ['redeem-wukong_bimawen'], '只保留未拥有且买得起的外观')
+    h.click('do:mh-filter')
+    h.expect_eq(_market_cards(h), cards, '取消筛选恢复全货架')
+    owned = before['meta']['wardrobe']['owned']
+    for key in cards:
+        _market_view(h, key)
+        h.wait_sel('.mh-sheet .mh-preview img')
+        h.expect_in('收藏预览' if key.startswith(('redeem-pet_', 'redeem-mount_')) else '试穿预览',
+                    inner_text(h, '.mh-preview'), '外观预览类型')
+        if key[len('redeem-'):] in owned:
+            h.expect_in('已拥有', inner_text(h, '.mh-sheet'), '已拥有不可重复购买')
+            h.click_disabled('do:' + key)
+        elif key != 'redeem-wukong_bimawen':
+            h.click_disabled('do:' + key)
+        h.click('do:mh-close')
+    h.expect_eq(h.state(), before, '查看、预览和取消不改变进度或穿戴')
+    h.expect_eq(h.js("() => localStorage.getItem('xy_demo_v2:guest')"), stored, '预览不改本机存档')
+    _market_view(h, 'redeem-wukong_bimawen')
+    h.click('do:redeem-wukong_bimawen')
+    h.expect_toast('已兑换 · 弼马温')
+    meta = h.state()['meta']
+    h.expect_eq(meta['essence'], 100, '仅确认时扣灵蕴')
+    h.expect_eq(meta['wardrobe']['owned'].count('wukong_bimawen'), 1, '仅解锁一次')
+    _market_close(h)
+    _market_view(h, 'redeem-wukong_bimawen')
+    h.expect(h.js('() => XY.UI.back()'), '返回先关闭详情')
+    h.expect_eq(h.text('.mh-sheet'), None, '已关闭详情')
+    h.expect_eq(_market_cards(h), cards, '仍在外观货架')
+    h.expect_eq(meta_active(h), 'tab:home', '保留西行底栏')
+    h.expect(h.js('() => XY.UI.back()'), '再返回来源首页')
+    h.wait_title('一路向西')
 
 
 @case("gacha_rich", "rich", "寻宝单抽/十连、保底进度、灵蕴兑换与功德商店", timeout=20000)

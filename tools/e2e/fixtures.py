@@ -797,6 +797,14 @@ def _tiangong():
     return {'storage': _auth_storage(rich_state(), username), 'mock': setup}
 
 
+@fixture("market_mixed")
+def _market_mixed():
+    # 银两、功德不足；灵蕴 400 只够兑换未拥有的弼马温。
+    state = rich_state()
+    state['silver'] = state['meta']['merit'] = 0
+    return {"storage": _state_storage(state), "mock": None}
+
+
 @fixture("ingots")
 def _ingots():
     username = "lelezhangzhao"

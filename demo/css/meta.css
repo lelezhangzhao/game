@@ -362,3 +362,60 @@ canvas.eq3d-canvas{display:block;width:100%;height:100%;touch-action:none}
 @media(max-height:640px){
   .eq3d-stage{height:40vw;min-height:150px}
 }
+
+/* 三界仙市 · 宣纸金笺与层峦飞檐 */
+.mh{
+  --fiber:repeating-linear-gradient(113deg,#87571f08 0 1px,transparent 1px 5px),repeating-linear-gradient(4deg,#fff9e859 0 1px,transparent 1px 4px);
+  --ridge:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 120'%3E%3Ccircle fill='%23cc5435' cx='154' cy='37' r='21'/%3E%3Cpath fill='%23a3b4a5' d='M0 109L38 77 46 79 73 53 84 59 107 28 116 42 123 40 144 63 157 53 187 72 228 28 240 44V120H0Z'/%3E%3Cpath fill='%23f5ecd5' opacity='.77' d='M12 63Q103 66 170 48L128 61 224 57 135 77 64 84Z'/%3E%3Cpath fill='%23537b72' d='M24 120L63 83 72 84 85 73 116 99 131 90 148 92 177 73 192 80 228 56 240 64V120Z'/%3E%3Cpath fill='%23fff9e4' opacity='.72' d='M35 96L132 85 105 94 214 83 118 109 76 110Z'/%3E%3Cg fill='%2320413b'%3E%3Cpath d='M197 4L199 17Q224 40 231 31Q227 40 215 41V53Q229 62 239 55Q236 65 218 67V86L240 74V120H75L114 113 136 104 148 106 172 92 178 92V67Q162 65 157 55Q170 62 181 53V41Q167 39 165 31Q175 40 195 17Z'/%3E%3Cpath d='M101 15Q110 13 113 18Q119 11 127 13Q118 14 113 22Q108 16 101 15M77 31Q84 29 88 33Q91 27 98 27L88 36Z'/%3E%3C/g%3E%3Cpath stroke='%23e4b66d' stroke-width='4' d='M187 43v9m10-9v9m11-9v9m-24 18v15m9-15v15m9-15v15m9-15v15'/%3E%3Cpath fill='none' stroke='%23f2cd86' d='M170 36q25 6 55 0M162 60q34 9 71 0'/%3E%3C/svg%3E");
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;color:var(--ink);font-size:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+.mh button{min-width:0;font-size:13px;line-height:1.4;white-space:normal;letter-spacing:normal}
+.mh button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mh .gx-svg{max-width:100%}
+.mh-wallet{display:flex;align-items:center;justify-content:space-around;flex-wrap:wrap;gap:4px 10px;padding:7px 8px;color:#ffefcb;background:linear-gradient(110deg,#163b36,#27574b);border:1px solid #a88045;border-radius:9px;box-shadow:inset 0 0 0 2px #122e29,inset 0 0 0 3px #d6b37766;font-size:12px}
+.mh-wallet b{color:#ffda8c;font-size:14px}
+.mh-banner,.mh-sheet,.mh-grid .mh-item{position:relative;border:1px solid #bd995c;border-radius:11px;box-shadow:inset 0 1px 0 #fff9,0 2px 4px #6540161c}
+.mh-banner{padding:14px 31% 14px 15px;min-height:112px;background:linear-gradient(90deg,#faf1dc 12%,#faf1dcee 42%,#faf1dc00 76%),var(--ridge) right bottom/auto 100% no-repeat,var(--fiber),linear-gradient(#f5d8ac,#fff7e6 60%,#caceb3)}
+.mh-banner::after,.mh-sheet::after,.mh-grid .mh-item::after{content:'';position:absolute;inset:3px;border:1px solid #bf985956;border-radius:8px;pointer-events:none}
+.mh-banner b,.mh-banner h3,.mh-sheet h3{font-size:17px;line-height:1.4;color:var(--ink)}
+.mh-banner small,.mh-sheet small{display:block;font-size:12px;line-height:1.5;color:#51594d}
+.mh-banner button{padding:6px 10px;min-height:38px;margin-top:6px;color:#fff5dc;background:linear-gradient(#ba4b2e,#92311c);border:1px solid #b38841;box-shadow:inset 0 0 0 2px #f2cc7e4d}
+.mh-tabs{display:flex;gap:3px;padding:3px;border-radius:9px;background:#e4d6b8}
+.mh-tabs button{flex:1;min-height:39px;padding:4px 1px;background:transparent;border:1px solid transparent;border-radius:6px}
+.mh-tabs button:is(.on,[aria-pressed=true]),.mh [data-do=mh-filter]:is(.on,[aria-pressed=true]){color:#fff3cd;border-color:#c59548;background:linear-gradient(#286052,#153832);box-shadow:inset 0 0 0 2px #f3ce861f,0 1px 3px #41261145}
+.mh-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.mh-grid .mh-item{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 8px;color:var(--ink);background:var(--fiber),radial-gradient(ellipse at top,#f7dfb1,transparent 53%),linear-gradient(#fffaf0,#faf1dd);text-align:center}
+.mh-grid .mh-item:is(.on,[aria-pressed=true]){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),inset 0 0 16px #d7783f36}
+.mh-item small{font-size:11.5px;line-height:1.4;font-weight:400}
+.mh .mh-icon{position:relative;display:inline-grid;place-items:center;flex:none;width:clamp(46px,14vw,64px);aspect-ratio:1;border:1px solid #c39c54;border-radius:50%;background:radial-gradient(circle at 42% 30%,#fffce6,#f0d9a3 65%,#cd994d);box-shadow:0 0 0 3px #fff9e485,inset 0 0 0 3px #fff6d1a8,0 4px 6px #68401d30;font-style:normal;font-size:22px;color:#783b23}
+.mh .mh-icon img{position:absolute;inset:-5%;width:110%;height:110%;max-width:none;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 2px #4f2f1359)}
+.mh-preview{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px;margin-block:8px;min-width:0;background:radial-gradient(ellipse at center,#fff8df 8%,#fff6e2a6 50%,transparent),var(--ridge) right bottom/auto 100% no-repeat,#d2ddcb;border:1px solid #c4a667;border-radius:7px}
+.mh-preview .mh-icon{width:72px}
+.mh-preview img,.mh-preview svg:not(.gx-svg){max-width:100%;max-height:120px;object-fit:contain}
+.mh-price{font-weight:700;color:#96341c}
+.mh-item .mh-price{margin-top:auto;padding:4px 6px;width:100%;border-radius:5px;background:#edd9ad96;border-block:1px solid #cfac706b}
+.mh-tag{display:inline-block;padding:2px 6px;font-size:11px;font-weight:700;line-height:1.4;color:#fff3d3;background:var(--accent);border-radius:4px}
+.mh-sheet{padding:14px;background:var(--fiber),linear-gradient(135deg,#fffbed,#f3e4c4);scroll-margin-block:8px}
+.mh-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.mh-actions button{flex:1 1 auto;padding:6px 9px;border:1px solid #c7aa77}
+.mh-actions button.primary,.mh [data-do=ingotLoad]{background:linear-gradient(#c65331,#98331e);border:1px solid #ae612e;color:#fff5da;box-shadow:inset 0 0 0 2px #ffe09936,0 2px 3px #60331425}
+.mh [data-do=mh-filter],.mh [data-do=mh-close]{border:1px solid #bc9e6c;padding:5px 10px;min-height:38px;font-size:12px}
+@media(max-width:380px){
+  .mh{gap:8px;margin-inline:-5px}
+  .mh-wallet{gap:3px 7px}
+  .mh-banner{padding:10px 28% 10px 11px}
+  .mh-tabs button{font-size:12px}
+  .mh-grid{gap:6px}
+  .mh-grid .mh-item{padding:9px 6px;gap:4px}
+  .mh-sheet{padding:10px}
+  .mh-actions button{padding-inline:6px;font-size:12px}
+}
+@media(orientation:landscape) and (max-height:540px){
+  .mh{gap:6px}
+  .mh-banner{min-height:80px;padding-block:8px}
+  .mh-grid .mh-item{padding-block:8px;gap:3px}
+  .mh .mh-icon{width:40px;font-size:18px}
+  .mh-preview{padding:6px;margin-block:4px}
+  .mh-preview img,.mh-preview svg:not(.gx-svg){max-height:76px}
+  .mh-actions{margin-top:6px}
+}

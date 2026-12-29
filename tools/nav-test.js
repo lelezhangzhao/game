@@ -86,7 +86,9 @@ function optsText(callArgs) {
   if (m && META_PAGE[m[0]]) return META_PAGE[m[0]];
   return a;
 }
-function hasMainTab(t) { return MAIN_TABS.some(x => new RegExp("tab:\\s*'" + x + "'").test(t)); }
+// 商城详情的 close 只收起同页面板，保留来源页的底栏。
+const marketNav = /back:\s*current\s*\?\s*close\s*:\s*back\s*\|\|\s*XY\.UI\.home,\s*tab:\s*back === inn \? 'inn' : 'home'/;
+function hasMainTab(t) { return marketNav.test(t) || MAIN_TABS.some(x => new RegExp("tab:\\s*'" + x + "'").test(t)); }
 function hasWhitelistBack(t) { return BACK_WHITELIST.some(x => new RegExp('back:\\s*' + x.replace(/\./g, '\\.') + '(\\s*[,}]|\\s*\\|\\|)').test(t)); }
 
 // ---------- S5 返工(M6)：段函数自动反查 + 字面量剥离 ----------
@@ -125,7 +127,7 @@ for (const oi of callSites(uiMetaSrc, 'metaPage')) {
   const t = optsText(parseArgs(uiMetaSrc, oi));
   const bm = t.match(/back:\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)/);
   if (!META_CALLERS[fn]) META_CALLERS[fn] = [];
-  META_CALLERS[fn].push(bm ? bm[1] : null);
+  META_CALLERS[fn].push(fn === 'market' && marketNav.test(t) ? 'inn' : bm ? bm[1] : null);
 }
 const CALLER_NAMES = Object.keys(META_CALLERS);
 const SUBS = [];
@@ -148,12 +150,14 @@ test('AC-6 metaPage 每个调用点 opts 必含主 tab 或白名单 back', () =>
   }
 });
 
-test('AC-6 仙丹阁仅为商城行内交易，按入口保留底栏与返回', () => {
+test('AC-6 商城详情与交易不离开商城，关闭后按入口返回', () => {
   const market = fnBody('market');
-  A(() => assert.ok(market.includes('ingotShop(s, actions, refresh)')));
-  A(() => assert.ok(market.includes("back: inn, tab: 'inn'")));
-  A(() => assert.ok(market.includes("back: XY.UI.home, tab: 'home'")));
-  A(() => assert.ok(!/\b(?:metaPage|page|open|play)\s*\(/.test(stripLiterals(fnBody('ingotShop')))));
+  A(() => assert.match(uiSrc, /goMarket:\s*\(\)\s*=>\s*XY\.MetaUI\.market\(home\)/));
+  A(() => assert.match(uiMetaSrc, /goMarket:\s*\(\)\s*=>\s*market\(inn\)/));
+  A(() => assert.match(market, marketNav));
+  A(() => assert.match(market, /function close\(\)\s*\{\s*selected = null;\s*render\(\)/));
+  A(() => assert.equal(callSites(market, 'metaPage').length, 1));
+  A(() => assert.doesNotMatch(stripLiterals(market), /\b(?:page|open|play)\s*\(/));
 });
 
 test('AC-6 world 万象：tab:world 且 back:XY.UI.home', () => {
