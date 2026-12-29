@@ -15,35 +15,35 @@
     },
     "codex": {
       "file": "codex.png",
-      "sha256": "1c53f60fd6ab0fbf8deb28d4fbba9f3732352677b3382c62b22b958b0b65b291"
+      "sha256": "1eb0b84523e2dc8e7d028af0e1bd962d519b63d990c0fe3d853acc77dade6652"
     },
     "dungeon": {
       "file": "dungeon.png",
-      "sha256": "93d9dd1ee1b6b10380480554ba81a9628959f92991303944af8e86245dfe4a25"
+      "sha256": "b0e447f0e4e09699a18b0c29a282d4202d99e812addea9e85b614d9917d885b5"
     },
     "gacha": {
       "file": "gacha.png",
-      "sha256": "9d5fa4ba72381d74bc9f4cb7b4655f6c4672fd511c198886552aae64a783346b"
+      "sha256": "940050ba9f7fa26f088c34fe6ba4dd4fcb9e9520000b0a6f77562721ae919c56"
     },
     "home": {
       "file": "home.png",
-      "sha256": "39fc4fb8b92dd89e38b1a5fdffbf08b2f1093aacaedecce2247fba7ed446787d"
+      "sha256": "0ec1aca2c3fdc58144a8197ec3d107d632ad01c560dd2445b5abf1edcbe8fe54"
     },
     "inn": {
       "file": "inn.png",
-      "sha256": "ea8b6f1ac7b9ebc5d6b7e284d7bdef3de412c9ee184a5eebe97be3a947b897e8"
+      "sha256": "3c1e3c47a00f1b5dff0fc098c1be241da51982a6c7ecf6aaeb9085de46597f6b"
     },
     "profile": {
       "file": "profile.png",
-      "sha256": "b57d91bed661b97674cd101128a3a85eb88016bde14d71ef9a216ff72c5327ac"
+      "sha256": "32a42c3c037abbe0c49fd6d9aab3d7f19e9444094ba6794e1f3a79f761dadad9"
     },
     "wardrobe": {
       "file": "wardrobe.png",
-      "sha256": "7260379fde30ed1e84b7bf99c9c3b1e0aed07ef6392ea5cafea305d8f6363a75"
+      "sha256": "bef80d6d1567b262e6fe490403df2a3d7aacaba4b3a6c7b111f120637d877c49"
     },
     "world": {
       "file": "world.png",
-      "sha256": "aa35f7b0d2e66f0a6471581f7525baaf818bfd537bfd1ee60f8fded6f4977d5e"
+      "sha256": "6010611e0436f753d658f675cc7b8fac0df5b25a2c4f45b24f8a94c16f928b61"
     }
   },
   "env": {
