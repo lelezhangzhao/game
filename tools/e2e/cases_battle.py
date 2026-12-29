@@ -1729,6 +1729,7 @@ def battle_skill_themes(h):
         h.js("() => XY.Battle.start(XY.STAGES[27], null, '锋矢', false)")
         h.click("do:select@tang", settle=0.06)
         _skills_visible(h)
+        h.wait_js("() => { const icons = document.querySelectorAll('.bt-skills .sk3d-face'); return icons.length === 3 && [...icons].every(i => i.complete); }", label=tname + ' 三槽图标加载结束')
         rows = _skill_rows(h)
         want = SKILL_BAR_ICONS["tang"]
         h.expect_eq([r["src"] for r in rows], [theme_dir[tname] + i + ".webp" for i in want], "%s 三槽 .sk3d-face src 命中主题目录" % tname)

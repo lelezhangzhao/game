@@ -588,6 +588,7 @@ def market_ingots(h):
                         ('xp', 300), ('silver', 300), ('ticket', 300), ('silver5', 150), ('silver10', 300)]:
         h.click('do:ingotBuy-' + item)
         balance -= price
+        h.wait_text('.ingot-shop h3', '金元宝 ' + str(balance))
         h.expect_eq(h.mock.wallet['balance'], balance, item + ' 扣款')
         h.expect('金元宝 ' + str(balance) in inner_text(h, '.ingot-shop h3'), '钱包余额刷新')
         if item in ('xp', 'silver'):
