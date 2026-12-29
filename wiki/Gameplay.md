@@ -50,7 +50,7 @@
 
 ## 三槽冷却与四阵型
 
-- 每英雄三槽固定 `[skill, third, ult]` = `[本命, 战技, 绝技]`，冷却在 `h.cd[3]` 倒计时，部分技能限次 `h.uses`（`ganlu 6 / hushen 3 / chongxiao 3 / xingyu 2 / hengsao 2`）；异宝仅提供属性、不提供技能；旧档 5 槽冷却经 `normalizeCd` / `normalizeUses` 兼容。
+- 每英雄三槽固定 `[skill, third, ult]` = `[本命, 战技, 绝技]`，冷却在 `h.cd[3]` 倒计时，手动与自动施法均不限次数，仍受冷却、受制与目标条件约束；异宝仅提供属性、不提供技能；旧档 5 槽冷却经 `normalizeCd` 兼容，忽略已用次数。
 - 四阵型：锋矢 / 雁行 / 龟甲 / 锥形，切阵冷却 3s（`s.formCd`）；自动托管下阵形持续按 `recommend()` 自动跟随切换（自动切换与手动切阵共用冷却）；结算页按推荐阵型占比给 S/A/B/C 评级。
 - 四阵坐标（`formations.<阵>.pos = [tang, wukong, bajie, sha]`，屏宽 %）与几何下限（4 人队、`aspect=1.78`、`pad=4`；`far`/`基准 R` 已计入 v0.4.37 `home()` 质心内收 0.5）：
 

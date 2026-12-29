@@ -58,7 +58,7 @@ def _endless_wave(h):
     h.js("() => { const es = XY.BALANCE.enemyScale; es.hp = 60; es.atk = 0; XY.battleCounts = () => [4, 4, 4]; }")
 
 
-# ── S8 技能栏水墨令符断言（四态指纹 / 图标枚举 / DOM churn 守门）─────────────────
+# ── S8 技能栏水墨令符断言（三态指纹 / 图标枚举 / DOM churn 守门）─────────────────
 # 12 枚水墨令符按「角色 × 槽位（本命/战技/绝技）」固定归类（02-architecture §2.2）。
 SKILL_BAR_ICONS = {
     "tang": ("ganlu", "hushen", "pudu"),
@@ -79,12 +79,12 @@ SLOT_TITLES = ("本命", "战技", "绝技")
 # M-2 口径：battle.js:974 notice() 首分支 `s.delay ? (wave===3?'功成':'整装出发')` —— 这两条文案是
 # s.delay（波次间隙 / 战场无敌，battle.js:791 每波必现 1.6s）在 DOM 上的唯一同帧可观测面。
 DELAY_NOTICES = ("整装出发", "功成")
-SKILL_STATE_CLASSES = ("ready", "cool", "used", "locked")
+SKILL_STATE_CLASSES = ("ready", "cool", "locked")
 # 展开槽高度由 clamp(66px,9.6vh,80px) 决定；390 宽下小格铺满三列，不随头像高度缩小。
 SKILL_BAR_HEIGHT = {844: 80.0, 640: 66.0}
 DOTS_TILE_RANGE = (24.0, 27.0)
 
-# 单次同步求值：四态类名、dataset 三键、computed style 指纹、图标与兜底状态一次取回，
+# 单次同步求值：三态类名、dataset 三键、computed style 指纹、图标与兜底状态一次取回，
 # 避免多次 evaluate 之间 rAF 推进导致「读到的是两个帧的状态」。
 # M-2：同时取回同帧战场上下文（.bt-notice 文案 / XY.Field.info().foeRings 数量 / 栏可见性），
 # 因为 battle.js 在 notice()（L1002）与技能槽三键（L1031-1064）在同一次 render() 里顺序写入，
@@ -108,7 +108,7 @@ _SKILL_ROWS_JS = r"""() => {
   const face = b.querySelector('.sk3d-face');
   return {
     id: b.dataset.id, cls: b.className,
-    hits: ['ready', 'cool', 'used', 'locked'].filter(k => b.classList.contains('bt-sk-' + k)),
+    hits: ['ready', 'cool', 'locked'].filter(k => b.classList.contains('bt-sk-' + k)),
     sk: b.getAttribute('data-sk'), st: b.getAttribute('data-st'), f: b.getAttribute('data-f'),
     hasSt: b.hasAttribute('data-st'),
     disabled: b.disabled, aria: b.getAttribute('aria-label'),
@@ -129,9 +129,9 @@ _SKILL_ROWS_JS = r"""() => {
   });
 }"""
 
-# 四态样式契约法（架构 §6.B-4）：打类名读 computed style，用完立刻复原。
-# used / locked（以及 battle_full 存档里不可达的 !skill「未得」分支）不受战斗时序摆布，
-# 又能证明四套指纹两两互异。「无态基线」必须显式剥掉 bt-sk-* 再取快照 ——
+# 三态样式契约法（架构 §6.B-4）：打类名读 computed style，用完立刻复原。
+# locked（以及 battle_full 存档里不可达的 !skill「未得」分支）不受战斗时序摆布，
+# 又能证明三套指纹两两互异。「无态基线」必须显式剥掉 bt-sk-* 再取快照 ——
 # 直接拿当前 className 当基线会把真态（例如 cool 的 conic）误算成基线特征。
 _STATE_CONTRACT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
   const keep = b.className;
@@ -142,14 +142,14 @@ _STATE_CONTRACT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skills 
   const out = { id: b.dataset.id, st: b.getAttribute('data-st'), live: live };
   b.className = 'bt-skill has-ico';
   out.none = snap();
-  for (const k of ['ready', 'cool', 'used', 'locked']) {
+  for (const k of ['ready', 'cool', 'locked']) {
     b.className = 'bt-skill has-ico bt-sk-' + k;
     out[k] = snap();
   }
   b.className = keep;
   out.restored = snap().key === live.key && b.className === keep;
-  out.distinct = new Set([out.ready.key, out.cool.key, out.used.key, out.locked.key]).size;
-  out.noneNe = ['ready', 'cool', 'used', 'locked'].filter(k => out[k].key !== out.none.key).length;
+  out.distinct = new Set([out.ready.key, out.cool.key, out.locked.key]).size;
+  out.noneNe = ['ready', 'cool', 'locked'].filter(k => out[k].key !== out.none.key).length;
   return out;
 })"""
 
@@ -253,7 +253,7 @@ _CAST_PULSE_OFF_JS = r"""() => { const c = window.__xyQaCast; if (!c) return nul
 
 # ── M-2 无态窗口取证（波次间隙 / 战场无敌）─────────────────────────────────────
 # 成因：battle.js:1031 的 ready 条件含 `s.foes.length && !s.delay`，而 L1048 的 st 三元链在
-# `skill && !used && lock<=0 && cdLeft<=0` 但战场不可打时得到 `''` → 三槽同时「无 bt-sk-* + disabled」，
+# `skill && lock<=0 && cdLeft<=0` 但战场不可打时得到 `''` → 三槽同时「无 bt-sk-* + disabled」，
 # 与架构 §2.4「未得 = 无状态类」同形。合法的无态成因共三类：
 #   (a) 未得 `!skill` → battle.js:1064 槽位名写「未得」；
 #   (b) 波次间隙 `s.delay`（battle.js:791 每段必现 1.6 游戏秒；L974 notice() 首分支写「整装出发/功成」）；
@@ -308,7 +308,7 @@ _DELAY_FRAME_JS = r"""() => {
       const tx = b.querySelector('.btn-tx');
       return {
         id: b.dataset.id, cls: b.className,
-        hits: ['ready', 'cool', 'used', 'locked'].filter(k => b.classList.contains('bt-sk-' + k)),
+        hits: ['ready', 'cool', 'locked'].filter(k => b.classList.contains('bt-sk-' + k)),
         hasSt: b.hasAttribute('data-st'), st: b.getAttribute('data-st'),
         f: b.getAttribute('data-f'), skfill: parseFloat(cs.getPropertyValue('--skfill')) || 0,
         disabled: b.disabled, aria: b.getAttribute('aria-label'),
@@ -393,7 +393,7 @@ _DELAY_LIVE_WAIT_JS = r"""() => {
   return f.rows.every(r => r.hasSt && !r.hits.length && r.disabled) && f.foes === 0 && !f.bh;
 }"""
 
-# 离开无态窗口：不再 delay、场上确有目标、三槽重新各自拿到 1 个四态类。
+# 离开无态窗口：不再 delay、场上确有目标、三槽重新各自拿到 1 个三态类。
 _DELAY_OVER_WAIT_JS = r"""() => {
   const f = window.__xyQaFrame ? window.__xyQaFrame() : null;
   return !!f && !f.delayish && f.foes > 0 && f.rows.length === 3
@@ -415,10 +415,10 @@ _FIT_JS = r"""() => { const de = document.documentElement;
       gap: (tr && fr) ? +(tr.top - fr.bottom).toFixed(2) : null,
       txH: tr ? +tr.height.toFixed(2) : null }; }) }; }"""
 
-# 三主题专属四态指纹（S4 新增，不改 _STATE_CONTRACT_JS / _SKILL_ROWS_JS）：
-# 在当前 body[data-skill-theme] 下，逐槽打 bt-sk-{ready,cool,used,locked} 类名、
+# 三主题专属三态指纹（S4 新增，不改 _STATE_CONTRACT_JS / _SKILL_ROWS_JS）：
+# 在当前 body[data-skill-theme] 下，逐槽打 bt-sk-{ready,cool,locked} 类名、
 # 读 getComputedStyle 的原始 boxShadow / borderTopColor / backgroundImage / filter / backgroundColor，
-# 用完立即复原 className。返回每槽四态 key + distinct + restored，供主题内互异与跨主题同状态互异比对。
+# 用完立即复原 className。返回每槽三态 key + distinct + restored，供主题内互异与跨主题同状态互异比对。
 _THEME_FINGERPRINT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skills button')).map(b => {
   const keep = b.className;
   const snap = () => { const c = getComputedStyle(b);
@@ -426,10 +426,10 @@ _THEME_FINGERPRINT_JS = r"""() => Array.from(document.querySelectorAll('.bt-skil
       key: [c.boxShadow, c.borderTopColor, c.backgroundImage, c.filter, c.backgroundColor].join('|') }; };
   const live = snap();
   const out = { id: b.dataset.id, theme: document.body.dataset.skillTheme };
-  for (const k of ['ready', 'cool', 'used', 'locked']) { b.className = 'bt-skill has-ico bt-sk-' + k; out[k] = snap(); }
+  for (const k of ['ready', 'cool', 'locked']) { b.className = 'bt-skill has-ico bt-sk-' + k; out[k] = snap(); }
   b.className = keep;
   out.restored = snap().key === live.key && b.className === keep;
-  out.distinct = new Set([out.ready.key, out.cool.key, out.used.key, out.locked.key]).size;
+  out.distinct = new Set([out.ready.key, out.cool.key, out.locked.key]).size;
   return out;
 })"""
 
@@ -480,7 +480,7 @@ _ICONS_UNLOADED_JS = r"""async () => {
 
 
 def _skill_rows(h):
-    """技能栏三槽的四态类名 / dataset 三键 / computed style 指纹快照。"""
+    """技能栏三槽的三态类名 / dataset 三键 / computed style 指纹快照。"""
     return h.js(_SKILL_ROWS_JS)
 
 
@@ -513,13 +513,13 @@ def _assert_skill_icons(h, hero, ids, rows):
 
 
 def _assert_skill_mutex(h, rows, tag, names=None):
-    """§6.B-3/4 四态类与 dataset/disabled/aria 咬合 + M-2 无态语义（按同帧战场上下文分支）。
+    """§6.B-3/4 三态类与 dataset/disabled/aria 咬合 + M-2 无态语义（按同帧战场上下文分支）。
 
     M-2 口径（不再是「无条件恰好 1 个」的隐式采样假设）：
       · 非无态窗口（同帧 foeRings>0 且 notice 不在 DELAY_NOTICES）：每槽命中数恰好 1，且 data-st 与类名一致；
       · 无态窗口（delay / 场上无可打目标）：零命中槽必须 data-st==='' 且 disabled===true，
-        槽位名仍是技能名（不是读秒、不是「未得」）；带 cd/uses/lock 的槽保留 cool/used/locked 属预期；
-      · 两分支共用：任一槽最多 1 个四态类；data-st 空串 ⟺ 零命中；零命中只能来自 delay/无敌 或 「未得」。
+        槽位名仍是技能名（不是读秒、不是「未得」）；带 cd/lock 的槽保留 cool/locked 属预期；
+      · 两分支共用：任一槽最多 1 个三态类；data-st 空串 ⟺ 零命中；零命中只能来自 delay/无敌 或 「未得」。
     names 传入该角色三槽技能名时，额外把无态槽位名钉到技能名集合（而不只是「非读秒 / 非未得」）。
     """
     h.expect(bool(rows), "%s 同帧快照取到技能槽（M-2 分支前提）" % tag)
@@ -531,7 +531,7 @@ def _assert_skill_mutex(h, rows, tag, names=None):
     window = delayish or foes == 0
     hits = [len(r["hits"]) for r in rows]
     h.expect_eq([bool(r["hasSt"]) for r in rows], [True] * len(rows), "%s 三槽均已写入 data-st（栏已由生产路径渲染过，快照 %r）" % (tag, [r["cls"] for r in rows]))
-    h.expect(all(n <= 1 for n in hits), "%s 四态类互斥：任一槽最多 1 个 bt-sk-*（快照 %r）" % (tag, [r["cls"] for r in rows]))
+    h.expect(all(n <= 1 for n in hits), "%s 三态类互斥：任一槽最多 1 个 bt-sk-*（快照 %r）" % (tag, [r["cls"] for r in rows]))
     zero = [r for r in rows if not r["hits"]]
     one = [r for r in rows if r["hits"]]
     if window:
@@ -544,7 +544,7 @@ def _assert_skill_mutex(h, rows, tag, names=None):
                 h.expect(r["tx"] in list(names), "%s 无态窗口槽%s 槽位名仍为技能名 %r（候选 %r）" % (tag, r["id"], r["tx"], list(names)))
     else:
         h.expect_eq(hits, [1] * len(rows), "%s 非无态窗口：每槽恰好 1 个 bt-sk-*（快照 %r，notice=%r foeRings=%r）" % (tag, [r["cls"] for r in rows], nt, foes))
-        h.expect_eq([r["st"] for r in rows], [r["hits"][0] for r in rows], "%s data-st 与四态类名一致" % tag)
+        h.expect_eq([r["st"] for r in rows], [r["hits"][0] for r in rows], "%s data-st 与三态类名一致" % tag)
     # 两分支共用的咬合契约（把「无态只与 delay/无敌同时出现」锁成契约）
     h.expect_eq([r["st"] == "" for r in rows], [len(r["hits"]) == 0 for r in rows], "%s data-st 空串 ⟺ bt-sk-* 零命中（快照 %r）" % (tag, [(r["st"], r["hits"]) for r in rows]))
     for r in one:
@@ -589,22 +589,21 @@ def _assert_cool_fingerprint(h, rows, tag):
 
 
 def _assert_state_contract(h, tag):
-    """§6.B-4：used / locked（及 battle_full 不可达的「未得」）用契约法校验，用完复原。"""
+    """§6.B-4：locked（及 battle_full 不可达的「未得」）用契约法校验，用完复原。"""
     got = h.js(_STATE_CONTRACT_JS)
-    h.expect_eq(len(got), 3, "%s 三槽均可做四态契约校验" % tag)
+    h.expect_eq(len(got), 3, "%s 三槽均可做三态契约校验" % tag)
     h.expect_eq([g["restored"] for g in got], [True] * 3, "%s 契约校验后 className 与样式完全复原" % tag)
-    h.expect_eq([g["distinct"] for g in got], [4] * 3, "%s ready/cool/used/locked 四套指纹两两互异" % tag)
+    h.expect_eq([g["distinct"] for g in got], [len(SKILL_STATE_CLASSES)] * 3, "%s ready/cool/locked 三套指纹两两互异" % tag)
     for g in got:
         h.expect("rgb(185, 138, 60)" in g["ready"]["sh"], "%s 槽%s ready 契约=绲金外发光" % (tag, g["id"]))
         h.expect(g["cool"]["bi"].startswith("conic-gradient("), "%s 槽%s cool 契约=conic 遮罩（%r）" % (tag, g["id"], g["cool"]["bi"][:44]))
-        h.expect("grayscale" in g["used"]["fi"], "%s 槽%s used 契约=灰度令符（%r）" % (tag, g["id"], g["used"]["fi"]))
         h.expect_eq(g["locked"]["bc"], "rgb(178, 58, 42)", "%s 槽%s locked 契约=朱印描边" % (tag, g["id"]))
         h.expect(
             g["none"]["fi"] == "none" and g["none"]["bi"] == "none"
             and "rgb(185, 138, 60)" not in g["none"]["sh"] and g["none"]["bc"] != "rgb(178, 58, 42)",
-            "%s 槽%s 无态基线（未得/未选中）不带任何四态指纹（快照 %r）" % (tag, g["id"], g["none"]),
+            "%s 槽%s 无态基线（未得/未选中）不带任何三态指纹（快照 %r）" % (tag, g["id"], g["none"]),
         )
-        h.expect(g["noneNe"] >= 3, "%s 槽%s 无态与四态至少 3 项互异（实测 %r）" % (tag, g["id"], g["noneNe"]))
+        h.expect(g["noneNe"] >= 3, "%s 槽%s 无态与三态至少 3 项互异（实测 %r）" % (tag, g["id"], g["noneNe"]))
 
 
 def _assert_cool_progress(h, seq):
@@ -1221,7 +1220,7 @@ def battle_controls(h):
     h.expect_eq(btn_disabled(h, "do:skill@0"), True, "甘露冷却禁用")
     h.expect(re.match(r"^\d+s$", inner_text(h, '.bt-skills [data-id="0"]')), "甘露冷却读秒")
 
-    # S8 新增（AC-3/AC-4/AC-5/AC-7）：真态 cool 指纹、--skfill 推进单调性、四态契约法、静止零 churn。
+    # S8 新增（AC-3/AC-4/AC-5/AC-7）：真态 cool 指纹、--skfill 推进单调性、三态契约法、静止零 churn。
     cool_rows = _skill_rows(h)
     _assert_skill_mutex(h, cool_rows, "甘露冷却", names=SKILL_BAR_NAMES["tang"])
     _assert_cool_fingerprint(h, cool_rows, "甘露冷却")
@@ -1705,10 +1704,10 @@ def battle_ring(h):
     h.expect_in("集火·", picked, "2D 视觉中心点击可集火选中")
 
 
-@case("battle_skill_themes", "battle_full", "三主题战斗图标 src 硬枚举 / 四态指纹主题内与跨主题互异 / 静止无逐帧 churn / 390×844与390×640 底栏不被挤压 / ready 脉冲开关两侧（DEF-2）", timeout=25000)
+@case("battle_skill_themes", "battle_full", "三主题战斗图标 src 硬枚举 / 三态指纹主题内与跨主题互异 / 静止无逐帧 churn / 390×844与390×640 底栏不被挤压 / ready 脉冲开关两侧（DEF-2）", timeout=25000)
 def battle_skill_themes(h):
     """S4：证明 XY.SkillIcon 主题维度在真实战斗中端到端生效（src 按主题目录拼接）、
-    三套主题四态 CSS 指纹各自互异且不互相污染，battle.js 本轮零改动仍无逐帧 churn，
+    三套主题三态 CSS 指纹各自互异且不互相污染，battle.js 本轮零改动仍无逐帧 churn，
     且三主题在两视口下底栏布局均不被主题色/新行挤压。"""
     theme_dir = {"ink": "assets/skills/", "dunhuang": "assets/skills-dunhuang/", "glaze": "assets/skills-glaze/"}
     _READY = {"ink": "rgb(185, 138, 60)", "dunhuang": "rgb(201, 151, 58)", "glaze": "rgb(226, 182, 92)"}
@@ -1738,16 +1737,15 @@ def battle_skill_themes(h):
         h.expect_eq(dots["n"], 12, "%s 护法圈 12 枚 .sk3d" % tname)
         h.expect_eq(sorted(dots["srcs"]), sorted(theme_dir[tname] + i + ".webp" for i in _SKILL_IDS12), "%s 12 枚护法圈 src 硬枚举全命中主题目录" % tname)
         h.expect(all(str(s).startswith(theme_dir[tname]) for s in dots["srcs"]), "%s 护法圈无其它主题 src 残留" % tname)
-        # 四态指纹（新增专属 _THEME_FINGERPRINT_JS）
+        # 三态指纹（新增专属 _THEME_FINGERPRINT_JS）
         fps = h.js(_THEME_FINGERPRINT_JS)
         h.expect_eq(len(fps), 3, "%s 三槽主题指纹可读" % tname)
         h.expect_eq([f["theme"] for f in fps], [tname] * 3, "%s 指纹采样时 body.dataset 均为本主题" % tname)
         h.expect_eq([f["restored"] for f in fps], [True] * 3, "%s 主题指纹读取后 className 完全复原" % tname)
-        h.expect_eq([f["distinct"] for f in fps], [4] * 3, "%s 主题内 ready/cool/used/locked 四态指纹互异" % tname)
+        h.expect_eq([f["distinct"] for f in fps], [len(SKILL_STATE_CLASSES)] * 3, "%s 主题内 ready/cool/locked 三态指纹互异" % tname)
         h.expect(_READY[tname] in fps[0]["ready"]["sh"], "%s ready 环色 == %s（实测 %r）" % (tname, _READY[tname], fps[0]["ready"]["sh"][:64]))
         h.expect_eq(fps[0]["locked"]["bc"], _LOCKED[tname], "%s locked 描边色 == %s（实测 %r）" % (tname, _LOCKED[tname], fps[0]["locked"]["bc"]))
         h.expect(fps[0]["cool"]["bi"].startswith("conic-gradient("), "%s cool 仍为 conic 遮罩（%r）" % (tname, fps[0]["cool"]["bi"][:44]))
-        h.expect("grayscale" in fps[0]["used"]["fi"], "%s used 为灰度令符（%r）" % (tname, fps[0]["used"]["fi"]))
         fp_by_theme[tname] = fps[0]
         # 两视口布局：无横向溢出、三个底栏容器未被挤压、子项数不变
         for vh in (844, 640):

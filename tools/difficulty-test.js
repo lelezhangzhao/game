@@ -230,7 +230,16 @@ function main() {
     const key = `strong:${stage}:15`;
     ok(s.win === true, `${key} strong 应通关`);
     ok(s.elapsed <= n.elapsed * 1.05, `${key} elapsed(${s.elapsed}) 不应明显慢于 normal(${n.elapsed})`);
-    ok(s.minHp >= n.minHp - 0.02, `${key} minHp(${s.minHp}) 不应明显低于 normal(${n.minHp})`);
+    // 不限次施法后，治疗与换波时序影响单局最低血量，按相同种子配对比较。
+    let hpDelta = 0;
+    for (const seed of PROFILE_SEEDS.normal) {
+      const strong = metrics[`strong:${stage}:${seed}`] || simulate(stage, 'strong', seed);
+      const normal = metrics[`normal:${stage}:${seed}`];
+      ok(strong.win && strong.deaths <= normal.deaths, `strong:${stage}:${seed} 应通关且阵亡不多于 normal`);
+      hpDelta += strong.minHp - normal.minHp;
+    }
+    hpDelta /= PROFILE_SEEDS.normal.length;
+    ok(hpDelta >= -0.02, `第 ${stage} 难 strong 平均最低血量差 ${hpDelta} 不应低于 -0.02`);
     ok(s.deaths <= n.deaths, `${key} deaths(${s.deaths}) 不应多于 normal(${n.deaths})`);
     ok(s.teamPower > n.teamPower, `${key} teamPower(${s.teamPower}) 应高于 normal(${n.teamPower})`);
     ok(s.teamPower > w.teamPower, `${key} teamPower(${s.teamPower}) 应高于 weak(${w.teamPower})`);

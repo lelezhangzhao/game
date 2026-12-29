@@ -64,22 +64,6 @@ XY.Battle = (function () {
     }
     return out;
   }
-  function normalizeUses(saved, skills) {
-    const out = {};
-    const allowed = {};
-    (skills || []).forEach(sk => { if (sk && sk.id) allowed[sk.id] = true; });
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      for (const k of Object.keys(saved)) {
-        if (!allowed[k]) continue;
-        const v = Math.floor(Number(saved[k]) || 0);
-        if (v > 0) out[k] = v;
-      }
-    } else if (typeof saved === 'number' && saved > 0) {
-      const legacy = (skills || []).find(sk => sk && sk.uses);
-      if (legacy) out[legacy.id] = Math.floor(saved);
-    }
-    return out;
-  }
   function hint(stage) {
     const tip = patterns[stage.id] || '点敌集火 · 重击切龟甲';
     return tip + (stage.need ? ` · ${stage.need}${keyed(stage) ? '可破' : '可克制'}` : '');
@@ -161,7 +145,7 @@ XY.Battle = (function () {
       const saved = cp.team?.[id];
       const skills = [cfg.skill, cfg.third, cfg.ult];
       const hp = cp.revived ? Math.round(stats.hp*.5) : Math.min(stats.hp, saved?.hp ?? stats.hp);
-      return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), uses:normalizeUses(saved?.uses, skills), next:.3+i*.19, lock:0 };
+      return { id, cfg, stats, max:stats.hp, hp, skills, cd:normalizeCd(saved?.cd), next:.3+i*.19, lock:0 };
     });
     const savedItems = (XY.Cloud?.eligible?.() ?? !!XY.Cloud?.ingots?.()) ? cp.items : null;
     const items = { attack:savedItems?.attack === true, guard:savedItems?.guard === true, revive:savedItems?.revive === true };
@@ -200,10 +184,9 @@ XY.Battle = (function () {
         tauntUntil:0, reflectUntil:0, dashUntil:0, combo:0, bombard:0, guardFxAt:-9, reflectFxAt:-9,
         dotUntil:0, dotDps:0, dotAcc:0, healCutUntil:0, seq:-4+i, target:null, hitAt:-9 });
       if (!Array.isArray(h.cd) || h.cd.length !== 3) h.cd = normalizeCd(h.cd);
-      if (!h.uses || typeof h.uses !== 'object') h.uses = {};
     });
     XY.UI.checkpoint({ stageId:id, wave, items:{...s.items}, team:Object.fromEntries(s.team.map(h => [h.id,{
-      hp:h.hp, cd:h.cd.slice(), uses:Object.assign({}, h.uses)
+      hp:h.hp, cd:h.cd.slice()
     }])), earned:s.earned, formation:s.form, stats:copyStats(s.stats) });
     Object.assign(s, { t:0, delay:0, focus:null, boost:0, guard:0, haste:0, pierce:0, shield:0, turned:0, phase:1,
       copies:false, heavy:10, heavyN:0, healCutUntil:0, cycle:0, round:0, pulse:1, fog:0, status:'', statusUntil:0, event:0, weather:0,
@@ -610,13 +593,10 @@ XY.Battle = (function () {
   function cast(h,i) {
     const skill = h.skills[i];
     if (!skill || (Number(h.cd[i])||0)>0 || h.lock>0 || !alive(h) || !target() || s.delay) return;
-    const used = skill.uses ? ((h.uses && h.uses[skill.id]) || 0) : 0;
-    if (skill.uses && used >= skill.uses) return;
     if (s.shield>0 && ['circle','dispel','flask'].includes(skill.kind) && !(alive(s.main) && ringTouch(s.main))) return;
     const dead = skill.kind === 'revive' ? s.team.find(u => !alive(u)) : null;
     if (skill.kind === 'revive' && !dead) return;
     h.cd[i] = Number(skill.cd) || 0;
-    if (skill.uses) { if (!h.uses) h.uses = {}; h.uses[skill.id] = used + 1; }
     const buff = (key,seconds) => { s[key] = Math.max(s[key],seconds); };
     const free = () => allies().forEach(u => u.lock=0);
     const contacts = () => enemies().filter(e=>!e.fake && ringTouch(e));
@@ -758,10 +738,10 @@ XY.Battle = (function () {
     if (!s.auto || s.t<1.2 || s.selected===h || h.castUntil>s.t || s.delay) return;
     const ready = i => {
       const skill=h.skills[i];
-      return skill && !h.cd[i] && (!skill.uses || (h.uses[skill.id] || 0)<skill.uses);
+      return skill && !h.cd[i];
     };
     if (!h.skills.some((_,i)=>ready(i))) return;
-    // 仅自动托管择机；手动施法仍由 cast 校验冷却、次数和目标。
+    // 仅自动托管择机；手动施法仍由 cast 校验冷却和目标。
     const near=enemies().filter(e=>!e.fake && ringTouch(e));
     const group=near.filter(e=>e.kind!=='scroll' && e.kind!=='boss');
     // 护经卷的任务目标也需要持续输出，但没有妖王的普攻和护盾。
@@ -831,11 +811,12 @@ XY.Battle = (function () {
     if (id === 7 && sec%20 === 0) illusions();
     if (id === 6 && sec%12 === 1) s.fog = 5;
     if (id === 16 && sec%12 === 1) front.lock = 3;
-    if (id === 18 || (id === 61 && s.weather === 1)) team.forEach(h => hurt(h,s.damage*.15));
+    const touching = ringTouch(main);
+    if (touching && (id === 18 || (id === 61 && s.weather === 1))) team.forEach(h => hurt(h,s.damage*.15));
     if (id === 23 && sec%14 === 1) front.lock = 4;
-    if (id === 27) hurt(back,s.damage*.35);
+    if (touching && id === 27) hurt(back,s.damage*.35);
     if (id === 36 && sec%30 === 1) team[Math.floor(sec/30)%team.length].lock = 7;
-    if (id === 42 && sec%12<4) { back.lock = 1; hurt(back,s.damage*.6); }
+    if (touching && id === 42 && sec%12<4) { back.lock = 1; hurt(back,s.damage*.6); }
     if (id === 61 && s.weather === 0 && sec%5 === 1) front.lock = 1.5;
     if (id === 61 && s.weather === 2) s.fog = 1.2;
     if (id === 63 && sec%10 === 0) main.hp = Math.min(main.max,main.hp+main.max*.08);
@@ -846,6 +827,7 @@ XY.Battle = (function () {
     const damage = s.damage*(1+(s.phase-1)*.10);
     if (boss() || s.env) {
       s.heavy -= dt;
+      if (s.heavy<=0 && !ringTouch(s.main)) s.heavy = 20-2*s.phase;
       if (s.heavy<=0) {
         const pure = s.id === 72 && !s.counter;
         party.forEach(h => hurt(h,damage*(s.id>=1 && s.id<=3 ? 14 : 2.4),true,pure));
@@ -866,9 +848,11 @@ XY.Battle = (function () {
     if (s.nextAttack>0) return;
     s.nextAttack += s.phase === 3 ? 1.15 : 1.45;
     const unit = party[s.round++ % party.length];
-    if (boss() && s.id === 45 && !s.counter) party.forEach(h => hurt(h,damage*.6));
-    else { const e=target(); if(e){e.attackUntil=s.t+.3;hurt(unit,damage*1.9,false,false,e);} }
-    foes.forEach(e => { if (e.clone) hurt(unit,e.clone.stats.atk*(s.id === 80 ? 1.2 : .45)); });
+    if (alive(s.main) && ringTouch(s.main)) {
+      if (s.id === 45 && !s.counter) party.forEach(h => hurt(h,damage*.6));
+      else { s.main.attackUntil=s.t+.3; hurt(unit,damage*1.9,false,false,s.main); }
+    }
+    foes.forEach(e => { if (e.clone && alive(e) && ringTouch(e)) hurt(unit,e.clone.stats.atk*(s.id === 80 ? 1.2 : .45)); });
   }
   function advance(dt) {
     s.formCd = Math.max(0,s.formCd-dt);
@@ -888,7 +872,7 @@ XY.Battle = (function () {
 
     for (const key of ['guard','haste','pierce','shield','turned','fog','boost']) s[key] = Math.max(0,s[key]-dt);
     s.effects=s.effects.filter(f=>f.until>s.t);
-    if (!s.main) spawn(); else if (boss()) mechanism();
+    if (!s.main) spawn();
     if (s.auto && !s.formCd && s.foes.length) {
       const want = recommend();
       if (want !== s.form) switchForm(want);
@@ -901,6 +885,7 @@ XY.Battle = (function () {
     if(s.formCd<=2.4)s.shift=null;
     ringGeom();
     moveParty(dt);
+    if (boss()) mechanism();
     while (s.ring.bursts.length && s.ring.bursts[0].at <= s.t) {
       const b = s.ring.bursts.shift();
       ringBurst(b.mul);
@@ -921,7 +906,11 @@ XY.Battle = (function () {
     });
     allies().forEach(h => turn(h,dt));
     for (const h of allies()) {
-      if (h.dotUntil > s.t && h.hp > 0) {
+      if (h.dotUntil > s.t) {
+        if (!alive(s.main) || !ringTouch(s.main)) {
+          h.dotUntil = h.dotAcc = 0;
+          continue;
+        }
         const a2 = 150 + 10*s.stage.lv;
         h.dotAcc = (h.dotAcc||0) + h.dotDps*dt*a2/(a2 + h.stats.def)*(s.items?.guard ? .7 : 1);
         const tick = Math.floor(h.dotAcc);
@@ -1306,15 +1295,13 @@ XY.Battle = (function () {
         if (h.card.getAttribute('aria-label') !== aria) h.card.setAttribute('aria-label', aria);
       }
       h.skills.forEach((skill,i) => {
-        const used = !!(skill && skill.uses && ((h.uses && h.uses[skill.id]) || 0) >= skill.uses);
         const cdLeft = Number(h.cd[i]) || 0;
-        const ready = !!(skill && alive(h) && !used && cdLeft <= 0 && h.lock <= 0 && s.foes.length && !s.delay);
+        const ready = !!(skill && alive(h) && cdLeft <= 0 && h.lock <= 0 && s.foes.length && !s.delay);
         if (h.dots[i]) {
           h.dots[i].classList.toggle('bt-ready',ready);
           h.dots[i].classList.toggle('bt-wait',!!skill && !ready);
           h.dots[i].classList.toggle('bt-fired',h.castUntil>s.t && h.castSlot===i);
-          h.dots[i].classList.toggle('bt-spent',used);
-          if (skill && !ready) h.dots[i].style.setProperty('--fill',used?'0deg':`${360*(1-cdLeft/(Number(skill.cd)||1))}deg`);
+          if (skill && !ready) h.dots[i].style.setProperty('--fill',`${360*(1-cdLeft/(Number(skill.cd)||1))}deg`);
         }
         if (h === selected) {
           const b = $('.bt-skills').children[i];
@@ -1326,13 +1313,12 @@ XY.Battle = (function () {
             const ico = b.querySelector('.bt-sk-ico');
             if (ico) ico.innerHTML = (XY.SkillIcon && XY.SkillIcon.html) ? XY.SkillIcon.html(skill) : '';
           }
-          // 四态互斥（优先级写死）：未得 > 用尽 > 受制 > 冷却 > 就绪；类名只挂 button 自身。
-          const st = !skill ? '' : used ? 'used' : h.lock>0 ? 'locked' : cdLeft>0 ? 'cool' : ready ? 'ready' : '';
+          // 四态互斥（优先级写死）：未得 > 受制 > 冷却 > 就绪；类名只挂 button 自身。
+          const st = !skill ? '' : h.lock>0 ? 'locked' : cdLeft>0 ? 'cool' : ready ? 'ready' : '';
           if (b.dataset.st !== st) {
             b.dataset.st = st;
             b.classList.toggle('bt-sk-ready',st === 'ready');
             b.classList.toggle('bt-sk-cool',st === 'cool');
-            b.classList.toggle('bt-sk-used',st === 'used');
             b.classList.toggle('bt-sk-locked',st === 'locked');
           }
           // 冷却遮罩：--skfill 为「剩余」角（与 .bt-dots 的 --fill「已恢复」角方向相反，不得共用），仅 cooling 态有意义。
@@ -1343,7 +1329,7 @@ XY.Battle = (function () {
             b.style.setProperty('--skfill',deg.toFixed(1)+'deg');
           }
           b.disabled = !ready;
-          const label = !skill ? '未得' : used ? '用尽' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : skill.name;
+          const label = !skill ? '未得' : h.lock>0 ? '受制' : cdLeft>0 ? Math.ceil(cdLeft)+'s' : skill.name;
           const tx = b.querySelector('.btn-tx');
           if (tx) XY.Glyph.setText(tx, label);
           const aria = (skillSlotNames[i] || '技能') + ' · ' + label;
@@ -1473,5 +1459,5 @@ XY.Battle = (function () {
         power:Math.round(recommended.power*ratio)}, recommended };
   }
 
-  return { start, pause, stop, hint, counts, stagePower, normalizeCd, normalizeUses, isBattling:() => !!s && !s.over };
+  return { start, pause, stop, hint, counts, stagePower, normalizeCd, isBattling:() => !!s && !s.over };
 })();

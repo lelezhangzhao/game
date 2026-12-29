@@ -1,4 +1,4 @@
-// 三技与技能栏图标回归：四英雄固定 本命/战技/绝技 三槽，唐僧 甘露/护身/普度，冷却制、每场限次与旧档兼容。
+// 三技与技能栏图标回归：四英雄固定 本命/战技/绝技 三槽，唐僧 甘露/护身/普度，冷却制、不限次数与旧档兼容。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -52,7 +52,7 @@ assert.equal(wukong.skills[0].kind, 'dash');
 assert.equal(wukong.skills[1].kind, 'rush');
 assert.equal(wukong.skills[2].kind, 'combo');
 assert.ok(battle.team.every(h => h.cd.length === 3), '冷却数组应为 3 槽');
-assert.ok(battle.team.every(h => h.uses && typeof h.uses === 'object'), '每场次数应按技能 id 记录');
+assert.ok(battle.team.every(h => !('uses' in h)), '英雄不应记录施法次数');
 
 // 成长属性：唐僧共享其余已入队 3 人 35% 治疗；暴击 60% 封顶、溢出转暴伤（110% 封顶）；攻速 100% 封顶。
 const mkItem = (uid, slot, affixes) => ({ uid, slot, q: 0, school: 'guard', affixes, name: '测', set: 'none' });
@@ -107,14 +107,26 @@ assert.ok(tang.cd[1] > 0, '手动施放护身应进入冷却');
 assert.equal(battle.selected, null, '施法后取消选中，自动托管继续');
 assert.equal(battle.auto, true, '手动施法后仍保持自动托管');
 
-// 护身（战技）：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒；每场限 3 次。
-tang.hp = tang.max; tang.uses = {}; tang.cd[1] = 0;
+// 手动施放至旧上限，下一次由自动托管施放。
+for (let i = 2; i <= 3; i++) {
+  tang.cd[1] = 0;
+  press({do:'select', id:'tang'});
+  press({do:'skill', id:'1'});
+  assert.equal(tang.cd[1], tang.skills[1].cd, `第 ${i} 次护身应进入冷却`);
+}
+tang.cd[1] = 1;
+press({do:'select', id:'tang'});
+press({do:'skill', id:'1'});
+assert.equal(tang.cd[1], 1, '冷却未结束时不得重新施放护身');
+
+// 护身（战技）：全队获得 12% 生命 + 8% 防御护盾，持续 4 秒。
+tang.hp = tang.max; tang.cd[1] = 0;
 tang.castUntil = battle.ring.guardUntil = 0;
 battle.env=true; battle.heavy=.7;
 battle.team.forEach(h => { h.barrier = 0; h.barrierUntil = 0; });
 step(1, 50);
-assert.ok(tang.cd[1] > 19);
-assert.equal(tang.uses.hushen, 1, '护身每场限 3 次（首次）');
+assert.ok(tang.cd[1] > 19, '超过旧上限后仍可自动施放第 4 次护身');
+assert.ok(!('uses' in tang), '施法后不应生成次数记录');
 for (const h of battle.team.filter(u=>u.hp>0)) {
   assert.ok(h.barrier >= h.max*.1, h.cfg.name + ' 应获得护盾');
   assert.ok(h.barrierUntil >= battle.t + 3.9, h.cfg.name + ' 护盾应持续 4 秒');
@@ -128,7 +140,7 @@ step(1, 50);
 assert.ok(tang.cd[2] > 21, '重伤优先普度');
 assert.equal(XY.HEROES.tang.ult.cd, 22);
 XY.Battle.stop();
-// 旧档兼容：5 槽 cd 折成 3 槽，uses 仅保留当前三技 id。
+// 旧档兼容：5 槽 cd 折成 3 槽，忽略对象和数字形式的旧次数。
 assert.deepEqual(XY.Battle.normalizeCd([5,9,12,20,1]), [5,0,1]);
 assert.deepEqual(XY.Battle.normalizeCd([3,4,5]), [3,4,5]);
 assert.deepEqual(XY.Battle.normalizeCd([3,4]), [3,4,0]);
@@ -137,18 +149,17 @@ assert.deepEqual(XY.Battle.normalizeCd([1,2,3,4,5,6]), [1,0,5]);
 assert.deepEqual(XY.Battle.normalizeCd(null), [0,0,0]);
 assert.deepEqual(XY.Battle.normalizeCd('x'), [0,0,0]);
 assert.deepEqual(XY.Battle.normalizeCd([5.5,9,12,20,1]), [5.5,0,1]);
-assert.deepEqual(XY.Battle.normalizeUses({ huanhun: 1, zhaoyao: 2, ganlu: 3 }, tang.skills), { ganlu: 3 }, '旧技能次数应被过滤');
-assert.deepEqual(XY.Battle.normalizeUses({ huanhun: 1, ganlu: 2 }, tang.skills), { ganlu: 2 });
-assert.deepEqual(XY.Battle.normalizeUses(2, tang.skills), { ganlu: 2 }, '数字旧档应迁移到首个带次数的技能');
-assert.deepEqual(XY.Battle.normalizeUses(2, wukong.skills), { chongxiao: 2 });
-assert.deepEqual(XY.Battle.normalizeUses({ ganlu: '2.9' }, tang.skills), { ganlu: 2 });
-assert.deepEqual(XY.Battle.normalizeUses({ ganlu: 0 }, tang.skills), {});
-assert.deepEqual(XY.Battle.normalizeUses([1], tang.skills), {});
-assert.deepEqual(XY.Battle.normalizeUses(null, tang.skills), {});
-XY.Battle.start(XY.STAGES[0], { team: { tang: { cd: [5,9,12,20,1], uses: { huanhun: 1, ganlu: 2 } } } }, '锋矢', false);
+XY.Battle.start(XY.STAGES[0], { team: {
+  tang: { cd: [5,9,12,20,1], uses: { huanhun: 1, ganlu: 99, hushen: 3 } },
+  wukong: { cd: [0,0,0], uses: 99 }
+} }, '锋矢', false);
 const resumed = battle.team.find(h => h.id === 'tang');
 assert.deepEqual(resumed.cd, [5,0,1], '旧检查点 5 槽冷却应折成 3 槽');
-assert.deepEqual(resumed.uses, { ganlu: 2 }, '旧检查点次数应只保留三技 id');
+assert.ok(battle.team.every(h => !('uses' in h)), '旧检查点次数不应恢复');
+for (let i=0; !battle.foes.some(e=>e.hp>0) && i<40; i++) step();
+press({do:'select', id:'tang'});
+press({do:'skill', id:'1'});
+assert.equal(resumed.cd[1], resumed.skills[1].cd, '旧档已达上限的护身仍可施放');
 assert.equal(resumed.skills.length, 3);
 assert.deepEqual(resumed.skills.map(s => s.id), ['ganlu','hushen','pudu']);
 XY.Battle.stop();
@@ -184,5 +195,29 @@ const foe = battle.foes.find(e => e.hp>0 && !e.fake);
 while (battle.foes.length < 30) battle.foes.push({...foe, x:20, y:20, hp:foe.max, base:false});
 frame(clock2 += 100);
 assert.equal(battle.form, '雁行', '自动托管应按妖群密度自动切到雁行阵');
+
+// 模拟撤离时妖王普攻、重击和残留伤害同时到期。
+const healer = battle.team.find(h => h.id === 'tang');
+battle.foes = [foe];
+battle.main = foe;
+Object.assign(foe, {kind:'boss', x:95, y:95, root:0, hp:1e7, max:1e7});
+Object.assign(battle, {auto:false, heavy:0, nextAttack:0, bossAt:battle.t, round:0});
+healer.hp = Math.floor(healer.max*.6);
+healer.cd[0] = .2;
+healer.dotUntil = battle.t+4;
+healer.dotDps = 1000;
+const beforeRetreat = battle.team.map(h => h.hp);
+frame(clock2 += 100);
+assert.deepEqual(battle.team.map(h => h.hp), beforeRetreat, '分离时普攻、重击和持续伤害均不得扣血');
+assert.ok(healer.cd[0]<.2 && !healer.dotUntil && battle.heavy>0, '撤离后清除持续伤害，冷却继续');
+battle.auto = true;
+for (let i=0;i<6;i++) frame(clock2 += 100);
+assert.ok(healer.hp>beforeRetreat[0] && healer.cd[0]>0, '脱离接触仍能自动施放甘露');
+battle.auto = false;
+foe.x = battle.ringC.x+1; foe.y = battle.ringC.y;
+battle.heavy = 0;
+const healed = healer.hp;
+frame(clock2 += 100);
+assert.ok(healer.hp<healed, '重新触圈后重击正常扣血');
 XY.Battle.stop();
-console.log('通过三技（甘露/护身/普度）、三槽全自动（本命/战技/绝技）、异宝仅属性、旧档兼容、阵形自动切换、每场限次与技能栏图标检查');
+console.log('通过三技（甘露/护身/普度）、三槽全自动（本命/战技/绝技）、异宝仅属性、旧档兼容、阵形自动切换、不限次数与技能栏图标检查');

@@ -44,7 +44,7 @@ Nginx（makefuturable.xyz）
 1. **前端零构建**：单 HTML 顺序加载 23 个业务脚本 + 2 个 vendor 脚本（共 25 个 `<script>`），统一挂 `window.XY`，便于 Web 与 WebView 同源复用；代价是全局状态耦合，依赖靠加载顺序保证。
 2. **本地存档为权威，云端做同步与冲突备份**：`revision` 乐观锁 CAS（PUT 带 revision，409 返回当前档由前端让玩家选择），本地保留 `:bak` 滚动备份与 `:conflict` 双份备份。
 3. **数值热更新**：后端 `static/manifest.json` + 白名单字段，前端 `balance.js` 缓存后下次启动生效。
-4. **战斗检查点**：每段开局把 `{stageId, wave, team:{id:{hp, cd[3], uses}}, earned, formation, stats}` 写入 `s.run.point` 并落盘，重进从该段续战且不重复发奖；护法圈状态 `s.ring` 不入档，每段重建。
+4. **战斗检查点**：每段开局把 `{stageId, wave, team:{id:{hp, cd[3]}}, earned, formation, stats}` 写入 `s.run.point` 并落盘，重进从该段续战且不重复发奖；护法圈状态 `s.ring` 不入档，每段重建。
 5. **发布采用 Pull 模式**：CI 只发 Release 产物，服务器主动拉取并自检，无需仓库 Secrets 与 SSH 入站。
 6. **全界面文字图字化（方案 B）**：静态文字（B 类）以逐字 SVG 轮廓内联渲染——`demo/js/glyphs.js` 提供 `XY.Glyphs` 数据块 + `XY.Glyph` 运行时，字体 Noto Serif CJK SC Bold / SIL OFL 1.1，生成脚本 `tools/glyphs-build.py`，字符清单 `tools/glyphs-chars.txt` 991 字；DOM 为 `<span class="gx" role="img" aria-label="原文" data-text="原文"><svg class="gx-svg" aria-hidden="true" focusable="false"><path d="…"/></svg><span class="sr-only">原文</span></span>`；`?gx=0` / `localStorage.xy_glyph_off='1'` 时全局降级为纯文本。C 类动态数值、长文、公告、日志保留文本（容器 `[data-gx-keep]`）。取舍：离线零依赖、不依赖系统字体，体积 raw 569,742B / gzip 201,487B（zlib level 9）符合 80MB 级 APK 口径；代价是每字一个 SVG path 节点、原文仅存 `.sr-only`（e2e 统一用 `window.__xyE2EText` 读取原文，并以每步可见 CJK 扫描防回归）。
 
@@ -71,7 +71,7 @@ Nginx（makefuturable.xyz）
 - **`attack(dt)`**：先 `approach()`（boss 也走，被墙挡在圈边吃 tick）；boss / 环境仍保留重击链路，boss 保留既有普攻。
 - **`approach(dt,party,foes)`**：`ringGeom()` → 逐怪选目标（评分含 `+(e.target===h?3:0)` 滞回并写回 `e.target`）、技能（healer 治疗/summoner 召唤）、`touch=ringTouch(e)`；**影袭绕后一次性锁存**：`if(e.kind==='assassin' && e.x<=unit.x) e.flankDone=true;`，`flank = e.kind==='assassin' && !e.flankDone && unit!==sand && e.x>unit.x`（goal `{x:26, y:e.y<50?22:80}`；置位后不复位，缩圈后不再活锁）；非触圈且 `root<=0` 且非 `scroll` 才移动；触圈非 boss/scroll 每 2.0s 隔圈攻 `hurt(unit, s.damage*cfg.atk*.06)`（hexer healCut 3s、breaker 清盾）→ 记录 `wasTouch`（与 `ringTouch` 同容差，R-3）→ 2 轮成对对称分离（环度量圆碰圆 `lim=foeR(p)+foeR(q)`、`k=(lim-d)*.5/d`，flying/scroll 跳过，重合按 `seq` 取角度最小步）→ `settle(e)`：clamp 候选 → 触圈/圈内按 `lim=R+foeR(kind)` 径向贴回 → 边界折回（墙优先、不二次 clamp），`scroll` 跳过；**触圈叮噹声（settle 之后）**：逐怪 `on = !fake && ringTouch(e)`，`!on → e.touchSfx=false`（离圈复位可再触），`on && !e.touchSfx` 为上升沿（置 `touchSfx=true`），且 `s.t - (e.touchSfxAt ?? -9) >= 0.4`（单怪 0.4 战斗秒冷却）才候选，同帧只取一只最优先（`boss(2) > elite(1) > 其他(0)`，`pri>sfxPri` 严格大于→与遍历顺序无关），取中后写 `touchSfxAt=s.t` 并 `sound('ringDing', v, {pitch})`（`boss {v:1.1,p:.74} / elite {v:1.0,p:.88} / 其他 {v:.85,p:1}`，`pitch = p×(1+((seq%5)-2)×0.012)`）；`scroll`/`fake`/未触圈不参与，`XY.Sound` 缺失或静音安全；`scroll` 全程跳过走位/分离/墙，仍吃圈伤。
 - **`advance(dt)` 新帧序**：状态/effects 衰减 → `spawn()/mechanism()` → 阵形自动跟随 → 英雄归位 lerp（`formCd<=2.4` 清 `shift`）→ `ringGeom()` → 到期 `bursts`（`ringBurst(b.mul)` + 圆心 `jiuchi` 特效）→ `while(s.t>=s.ring.next){ ringTick(); s.ring.next += tick }` → `tally()`/阵形匹配 → 敌 `bleed/root/slow` → `turn()` → 英雄 DoT（`markHit`）→ 焦点清理 → `attack(dt)`。
-- **`begin()`**：重建 `s.ring` 与英雄 `seq/target/hitAt`、末尾 `ringGeom()`；产出 checkpoint `{stageId, wave, team:{id:{hp, cd[3], uses}}, earned, formation, stats}`（`s.ring` 不入档）。
+- **`begin()`**：重建 `s.ring` 与英雄 `seq/target/hitAt`、末尾 `ringGeom()`；产出 checkpoint `{stageId, wave, team:{id:{hp, cd[3]}}, earned, formation, stats}`（`s.ring` 不入档）。
 
 ### field.js 契约
 

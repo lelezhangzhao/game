@@ -54,7 +54,6 @@
 .bt-dots .bt-ready{background:var(--mint);color:#fff9ea;border-color:#dfac4c;animation:skDotReady 2.4s ease-in-out infinite}
 .bt-dots .bt-wait{color:#4b3d28;border-color:#bda66e}
 .bt-dots .bt-wait::after{content:'';position:absolute;inset:0;background:conic-gradient(transparent var(--fill),#17120f99 0);pointer-events:none}
-.bt-dots .bt-spent{filter:grayscale(1);opacity:.6}
 .bt-dots .bt-fired{animation:skDotFire .32s ease-out 1}
 .bt-dots .bt-fired::before{content:'';position:absolute;inset:0;z-index:1;background:radial-gradient(#fff,#ffdf78);opacity:0;pointer-events:none;animation:skDotFlash .32s ease-out 1}
 @keyframes skDotReady{50%{border-color:#ffe59b;box-shadow:0 0 3px 1px #e4ae4973}}
@@ -106,7 +105,6 @@
 /* --sk 用 min(…,100%) 兜底并高度驱动宽高比：令牌永远不超出 .bt-sk-ico 实际高度，杜绝与槽位名重叠 */
 .battle .bt-skills .sk3d{--sk:var(--sk-tile);width:auto;height:min(var(--sk),100%);aspect-ratio:1;border-radius:22%}
 .battle .bt-skills button.bt-sk-locked .sk3d{--sk:calc(var(--sk-tile) - 4px)}
-.battle .bt-skills button.bt-sk-used .sk3d{--sk:calc(var(--sk-tile) - 8px)}
 .bt-sk-ico{display:flex;align-items:center;justify-content:center;width:100%;flex:1;min-height:0;overflow:visible;border-radius:10px;pointer-events:none;position:relative}
 /* 令符质感：深色底托绲边（.sk3d::before，绘制在令牌之下只露边缘）+ 牌面朱金内描边 */
 .battle .bt-skills .sk3d::before{content:'';position:absolute;inset:-4.5%;border-radius:26%;background:linear-gradient(150deg,#8a5a33,#2b1d16);box-shadow:0 1px 2px #0d1f1a66;pointer-events:none}
@@ -119,8 +117,6 @@
    故同一遮罩再落一份到前景层；并覆写 style.css 的 button:disabled{opacity:.53} 与浅米底。 */
 .battle .bt-skills button.bt-sk-cool{opacity:1;background-color:#1b3d35;color:#ffdfa8;background-image:conic-gradient(#2b1d16d9 var(--skfill),transparent 0)}
 .battle .bt-skills button.bt-sk-cool .bt-sk-ico::after{content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:auto;height:min(var(--sk-tile),100%);aspect-ratio:1;border-radius:22%;background:conic-gradient(#2b1d16d9 var(--skfill),#2b1d1600 0);pointer-events:none}
-/* 四态：用尽 */
-.battle .bt-skills button.bt-sk-used{filter:grayscale(1);opacity:.55}
 /* 四态：受制 */
 .battle .bt-skills button.bt-sk-locked{border-color:#b23a2a;border-style:solid}
 /* 仅施法时缩放一次，普攻不触发。 */

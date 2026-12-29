@@ -136,7 +136,7 @@ for (const stage of XY.STAGES) {
     assert.equal(tang.skills[2].kind, 'pudu', '第 3 槽为绝技');
     assert.match(tang.skills[2].desc, /冷却/);
     assert.deepEqual(tang.cd, [0,0,0]);
-    assert.equal(typeof tang.uses, 'object');
+    assert.ok(battle.team.every(h => !('uses' in h)), '英雄不应记录施法次数');
     assert.ok(tang.expBar && tang.expTrack, 'HUD 应挂载经验条');
     assert.equal(typeof node.style.width, 'string', '经验条应随渲染更新宽度');
   }
@@ -198,6 +198,7 @@ for (const stage of XY.STAGES) {
       assert.notEqual(battle.form,'锋矢', '自动托管应切离初始阵形');
     }
     if (checkpoint.wave===2 && !resumed) {
+      assert.ok(Object.values(checkpoint.team).every(h => !('uses' in h)), '换波检查点不应保存施法次数');
       const switches = checkpoint.stats.switches;
       XY.Battle.start(stage,checkpoint,'锋矢',true);
       assert.equal(battle.stats.switches,switches, '断点恢复保留切换次数');
@@ -324,17 +325,17 @@ assert.equal(battle.auto, true, '点选英雄不应关闭自动托管');
 assert.equal(battle.selected?.id, 'wukong', '应选中悟空');
 assert.equal(modeCalls, 0, '点选英雄不应写回托管设置');
 assert.equal(settings.saved, savedBefore, '点选英雄不应触发设置保存');
-wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0]; wukong.uses = {};
-other.hp = other.max*.7; other.lock = 0; other.cd = [0,0,0]; other.uses = {};
+wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0];
+other.hp = other.max*.7; other.lock = 0; other.cd = [0,0,0];
 battle.t = 1.3;
 frame(clock2+=50);
 assert.ok(wukong.cd.every(cd => cd === 0), '手动接管期间悟空不应自动施法');
 assert.ok(other.cd.some(cd => cd > 0), '其他英雄仍应自动施法');
-wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0]; wukong.uses = {};
+wukong.hp = wukong.max; wukong.lock = 0; wukong.cd = [0,0,0];
 press({do:'skill', id:'0'});
 assert.ok(wukong.cd[0] > 0, '点选后手动施放悟空技能生效');
 assert.equal(battle.selected, null, '手动施法后取消选中');
-wukong.cd = [0,0,0]; wukong.uses = {}; wukong.lock = 0; wukong.hp = wukong.max;
+wukong.cd = [0,0,0]; wukong.lock = 0; wukong.hp = wukong.max;
 battle.t = 2.1;
 battle.ring.formUntil = 0;
 Object.assign(battle.foes[0], battle.ringC);

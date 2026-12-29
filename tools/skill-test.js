@@ -73,13 +73,13 @@ for (const hid of XY.HERO_ORDER) {
     assert.ok(KINDS.has(sk.kind), sk.id + ' kind 无对应分支: ' + sk.kind);
     assert.ok(SI.IDS.includes(sk.id), sk.id + ' 应在 IDS');
     assert.ok(Number.isFinite(sk.cd) && sk.cd > 0, sk.id + ' cd 应 > 0');
+    assert.ok(!('uses' in sk), sk.id + ' 不应配置施法次数');
     if (sk.short != null) assert.match(sk.short, /^[\u4e00-\u9fff]$/, sk.id + ' short 应为单字');
   }
   assert.deepEqual([h.skill.id, h.third.id, h.ult.id], expectedIds[hid], hid + ' 三技 id 冻结');
-  for (const k of ['id', 'name', 'short', 'kind', 'cd', 'uses', 'desc']) {
+  for (const k of ['id', 'name', 'short', 'kind', 'cd', 'desc']) {
     assert.ok(k in h.third, hid + '.third 应含 ' + k);
   }
-  assert.ok(Number.isInteger(h.third.uses) && h.third.uses >= 1, hid + '.third.uses 应为正整数');
   assert.ok(Number.isFinite(h.third.cd) && h.third.cd > 0, hid + '.third.cd 应 > 0');
 }
 assert.equal(ids.size, 12, '四英雄三技应共 12 个唯一 id');
@@ -213,10 +213,10 @@ for (const token of ['.sk-book{', '.sk-fix{', '.sk-cell{']) {
 }
 assert.ok(!fs.existsSync(path.join(ROOT, 'demo/js/skills.js')), 'demo/js/skills.js 应已删除');
 
-// S8 静态契约 1：battle.css 必须自带技能栏四态类名、conic 冷却遮罩与 --skfill 令牌
-//（e2e 的四态指纹断言直接建立在这些选择器与函数名之上）。
-for (const token of ['.bt-sk-ready{', '.bt-sk-cool{', '.bt-sk-used{', '.bt-sk-locked{', 'conic-gradient(', '--skfill', '@property --skfill{']) {
-  assert.ok(battleCss.includes(token), 'battle.css 缺少技能栏四态契约令牌 ' + token);
+// S8 静态契约 1：battle.css 必须自带技能栏三态类名、conic 冷却遮罩与 --skfill 令牌
+//（e2e 的三态指纹断言直接建立在这些选择器与函数名之上）。
+for (const token of ['.bt-sk-ready{', '.bt-sk-cool{', '.bt-sk-locked{', 'conic-gradient(', '--skfill', '@property --skfill{']) {
+  assert.ok(battleCss.includes(token), 'battle.css 缺少技能栏三态契约令牌 ' + token);
 }
 assert.ok(battleCss.includes('.bt-skills button{height:clamp(66px,9.6vh,80px)'), 'battle.css 技能槽高度应为 clamp(66px,9.6vh,80px)');
 assert.match(battleCss, /\.bt-skills\{[^}]*--sk-tile:clamp\(40px,6\.5vh,54px\)/, '展开图标应随视口高度在 40~54px 间缩放');
@@ -228,13 +228,14 @@ assert.match(battleSrc, /h\.castSlot\s*=\s*i;/, '施放时记录技能槽索引'
 const fired = battleSrc.match(/h\.dots\[i\]\.classList\.toggle\('bt-fired',([^)]*)\)/);
 assert.deepEqual(fired?.[1].replace(/\s/g, '').split('&&').sort(), ['h.castSlot===i', 'h.castUntil>s.t'], '仅在施放窗口内点亮对应技能槽');
 
-// S8 静态契约 2：battle.js 必须保留 dataset 三键守卫与施放脉冲类名（DOM churn 与四态互斥的前提）。
+// S8 静态契约 2：battle.js 必须保留 dataset 三键守卫与施放脉冲类名（DOM churn 与三态互斥的前提）。
 // 头像脉冲与施法金光共用施法状态。
 for (const token of ['b.dataset.sk', 'b.dataset.st', 'b.dataset.f', "classList.toggle('bt-atk-pulse'", "ico.innerHTML"]) {
   assert.ok(battleSrc.includes(token), 'battle.js 缺少 ' + token);
 }
 assert.ok(/if \(b\.dataset\.sk !== sk\)[\s\S]{0,200}ico\.innerHTML/.test(battleSrc), 'battle.js 图标注入应受 dataset.sk 守卫（防每帧重写）');
-assert.ok(/const st = !skill \? '' : used \? 'used' : h\.lock>0 \? 'locked' : cdLeft>0 \? 'cool' : ready \? 'ready' : ''/.test(battleSrc), 'battle.js 四态优先级应为 未得>用尽>受制>冷却>就绪');
+assert.ok(!battleCss.includes('.bt-sk-used'), '技能栏不应保留用尽状态样式');
+assert.ok(/const st = !skill \? '' : h\.lock>0 \? 'locked' : cdLeft>0 \? 'cool' : ready \? 'ready' : ''/.test(battleSrc), 'battle.js 状态优先级应为 未得>受制>冷却>就绪');
 
 // S8 静态契约 3：减弱动效覆写必须是文件末尾的独立 @media 块（不并入既有块），且覆盖新增动画。
 const rmBlocks = [];
@@ -429,6 +430,6 @@ async function testBattleItems() {
   assert.equal(XY.State.addExp(10).gained,10,'普通发奖不翻倍');
   assert.ok(!B.start(stage,null,'雁行',false).items.attack,'新一轮刷关重置道具');
 }
-testBattleItems().then(() => console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏四态静态契约 / 战斗道具与限时加成'))
+testBattleItems().then(() => console.log('skill-test OK: 三技 12 图标 ' + (total / 1024).toFixed(1) + ' KB / 40 kind / 17 特效 / 异宝仅属性 / 技能栏三态静态契约 / 战斗道具与限时加成'))
   .catch(err => { console.error(err); process.exitCode = 1; });
 
