@@ -1,6 +1,6 @@
 # 来源: demo/index.html, demo/js/*.js（不含 glyphs.js、music-manifest.js）
 # 字体: Noto Serif CJK Bold（SC, TTC index 2）· SIL OFL 1.1
-# 计数: 1143 字 + 10 数字 + 5 符号
+# 计数: 1142 字 + 10 数字 + 5 符号
 、
 。
 「
@@ -774,7 +774,6 @@
 等
 筋
 策
-筛
 签
 简
 箍
