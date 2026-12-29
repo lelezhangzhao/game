@@ -84,19 +84,20 @@ def test_reply_once(client, owner, worker, job, kind):
     assert client.post(event, headers=worker, json=ask).status_code == 409
 
 
-def test_checked(client, db_session, owner, worker, job):
+@pytest.mark.parametrize("terminal", ["checked", "planned"])
+def test_read_only_result(client, db_session, owner, worker, job, terminal):
     tid, lease = job
     event = ROOT + f"/worker/{tid}/event"
     url = ROOT + f"/tasks/{tid}"
-    body = {"lease": lease, "status": "checked"}
+    body = {"lease": lease, "status": terminal}
     for invalid in (body, {**body, "text": "  "}):
         assert client.post(event, headers=worker, json=invalid).status_code == 422
-    body["text"] = "链路正常"
-    assert client.post(event, headers=worker, json=body).json() == {"status": "checked", "answer": None}
+    body["text"] = "链路正常" if terminal == "checked" else "方案：先修改接口，再更新客户端"
+    assert client.post(event, headers=worker, json=body).json() == {"status": terminal, "answer": None}
     task = db_session.get(DevTask, tid)
     assert task.lease_hash is None and task.expires is None
     result, = client.get(ROOT + "/tasks", headers=owner).json()["tasks"]
-    assert result["status"] == "checked" and result["builds"] == []
+    assert result["status"] == terminal and result["builds"] == []
     assert result["messages"][-1] == {"role": "assistant", "text": body["text"]}
     assert client.post(event, headers=worker, json=body).status_code == 409
     assert client.post(url + "/approve", headers=owner).status_code == 409
@@ -105,21 +106,22 @@ def test_checked(client, db_session, owner, worker, job):
     assert resumed["status"] == "queued" and resumed["builds"] == []
 
 
-def test_checked_requires_running_without_pending_reply(client, owner, worker, job):
+@pytest.mark.parametrize("terminal", ["checked", "planned"])
+def test_read_only_result_requires_running_without_pending_reply(client, owner, worker, job, terminal):
     tid, lease = job
     event = ROOT + f"/worker/{tid}/event"
-    checked = {"lease": lease, "status": "checked", "text": "检查完成"}
+    finish = {"lease": lease, "status": terminal, "text": "检查完成"}
     for status in ("testing", "building", "waiting"):
         body = {"lease": lease, "status": status}
         if status == "waiting":
             body["question"] = {"id": "q", "kind": "text", "text": "检查什么？"}
         assert client.post(event, headers=worker, json=body).json()["status"] == status
-        assert client.post(event, headers=worker, json=checked).status_code == 409
+        assert client.post(event, headers=worker, json=finish).status_code == 409
     answer = {"question_id": "q", "text": "链路"}
     assert client.post(ROOT + f"/tasks/{tid}/reply", headers=owner, json=answer).json()["status"] == "running"
-    assert client.post(event, headers=worker, json=checked).status_code == 409
+    assert client.post(event, headers=worker, json=finish).status_code == 409
     assert client.post(event, headers=worker, json={"lease": lease}).json()["answer"]["text"] == "链路"
-    assert client.post(event, headers=worker, json=checked).json()["status"] == "checked"
+    assert client.post(event, headers=worker, json=finish).json()["status"] == terminal
 
 
 def test_expiry_cancel(client, db_session, owner, worker, job):

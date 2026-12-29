@@ -52,15 +52,28 @@ def tiangong(h):
       }}}};
     }''')
     history.select_option('ready')
-    history.select_option('checked')
-    wait_text(h, '#tg-thread .tg-progress', '自检通过，未打包')
-    wait_text(h, '#tg-interact', '进度 · 自检通过')
-    for key in ('approve', 'download:0', 'cancel'):
-        h.expect(not has_key(h, 'do:tg-' + key), '自检通过不展示 ' + key)
-    h.fill('#tiangong textarea', '继续修改')
-    h.click('do:tg-send')
+    for state, label, hint in [('checked', '自检通过', '自检通过，未打包'), ('planned', '方案已完成', '方案已完成')]:
+        history.select_option(state)
+        wait_text(h, '#tg-thread .tg-progress', hint)
+        wait_text(h, '#tg-interact', '进度 · ' + label)
+        if state == 'planned':
+            wait_text(h, '.tg-log p:not(.tg-step):not(.tg-mine)', '天工 · 方案：调整按钮间距')
+        for key in ('approve', 'download:0', 'cancel', 'retry'):
+            h.expect(not has_key(h, 'do:tg-' + key), label + '不展示 ' + key)
+        h.fill('#tiangong textarea', '继续修改')
+        h.click('do:tg-send')
+        wait_text(h, '#tg-interact', '排队中')
+        h.expect_eq(h.mock.requests('POST', '/' + state + '/continue')[-1]['body'], {'text':'继续修改'}, label + '可继续修改')
+    history.select_option('failed')
+    rows = h.page.locator('.tg-log p')
+    before = rows.all_text_contents()
+    h.fill('#tiangong textarea', '未发送的草稿')
+    h.click('do:tg-retry')
     wait_text(h, '#tg-interact', '排队中')
-    h.expect_eq(h.mock.requests('POST', '/checked/continue')[-1]['body'], {'text':'继续修改'}, '自检通过可继续修改')
+    request = '增大间距\n  保留颜色'
+    h.expect_eq([r['body'] for r in h.mock.requests('POST', '/failed/continue')], [{'text':request}], '重试跳过授权，原样提交最近需求')
+    h.expect_eq(rows.all_text_contents(), before + ['我 · ' + request], '重试保留完整历史')
+    h.expect(not has_key(h, 'do:tg-retry'), '排队后不能重复重试')
     history.select_option('ready')
     h.click('do:tg-download:0')
     h.expect(h.js('() => window.privateOK'), '私有下载地址、裸令牌和摘要')

@@ -252,6 +252,26 @@ class ACP:
             text = text.partition('\n')[2]
         return result, text
 
+    def plans(self, task, latest, count):
+        self.rpc('initialize', {'protocolVersion': 1, 'clientCapabilities': {}})
+        context = ''
+        if '天工坊' in latest:
+            context = '天工坊现状：手机单页，历史对话下拉框显示状态和首条消息前32字，另有新建按钮。下方是消息列表、进展及操作区。'
+        for i, focus in enumerate(('产品与信息结构', '视觉与布局', '交互与可用性')[:count], 1):
+            label = f'{i}/{count} · {focus}'
+            self.job.event(text=PROGRESS + '正在生成方案 ' + label)
+            session, _ = self.rpc('session/new', {'cwd': '/work', 'mcpServers': []})
+            prompt = [{'type': 'text', 'text': (
+                f'你是已分配的独立顾问，从{focus}角度仅给一套具体方案，其他顾问由外部调度。'
+                '只输出中文纯文本，含做法、取舍和验收点，限300字。不要调用工具、修改文件或返回操作指令。'
+                + context + '下面是用户需求：' + latest)}]
+            self.attach_image(task, prompt)
+            result, text = self.prompt({'sessionId': session['sessionId'], 'prompt': prompt})
+            if result.get('stopReason') != 'end_turn' or not text.strip() or len(text) > 8000:
+                raise TaskError('方案 ' + label + ' 未完整返回，请重试。')
+            self.job.event(text='方案 ' + label + '\n' + text.strip())
+        self.job.event(status='planned', text=f'{count} 份方案已返回，未改代码或打包。')
+
     def run(self, task):
         self.rpc('initialize', {'protocolVersion': 1, 'clientCapabilities': {}})
         session, _ = self.rpc('session/new', {'cwd': '/work', 'mcpServers': []})
@@ -267,11 +287,7 @@ class ACP:
         history = [m for m in task['messages'] if not (m['role'] == 'assistant' and m['text'].startswith(PROGRESS))]
         prompt = [{'type': 'text', 'text': INSTRUCTIONS + json.dumps({
             'files': sorted(self.files), 'history': history}, ensure_ascii=False)}]
-        if task.get('image'):
-            mime, data = task['image'].split(';base64,', 1)
-            if mime not in ('data:image/png', 'data:image/jpeg', 'data:image/webp') or len(base64.b64decode(data, validate=True)) > 1 << 20:
-                raise ValueError('image')
-            prompt.append({'type': 'image', 'mimeType': mime[5:], 'data': data})
+        self.attach_image(task, prompt)
         for _ in range(80):
             result, text = self.prompt({'sessionId': session['sessionId'], 'prompt': prompt})
             if result['stopReason'] != 'end_turn':
@@ -286,6 +302,14 @@ class ACP:
                 reply = self.file_action(action)
             prompt = [{'type': 'text', 'text': json.dumps({'result': reply}, ensure_ascii=False)}]
         raise RuntimeError('ACP turn limit')
+
+    @staticmethod
+    def attach_image(task, prompt):
+        if task.get('image'):
+            mime, data = task['image'].split(';base64,', 1)
+            if mime not in ('data:image/png', 'data:image/jpeg', 'data:image/webp') or len(base64.b64decode(data, validate=True)) > 1 << 20:
+                raise ValueError('image')
+            prompt.append({'type': 'image', 'mimeType': mime[5:], 'data': data})
 
     def file_action(self, action):
         path = action.get('path')
@@ -336,12 +360,22 @@ def snapshot(work):
 
 
 def process(job, task):
-    job.event(status='running', text=PROGRESS + '正在准备临时副本。')
+    latest = next(m['text'] for m in reversed(task['messages']) if m['role'] == 'user')
+    request = re.sub(r'\s+', '', latest).rstrip('！!。?？')
     with tempfile.TemporaryDirectory(prefix='tiangong-') as tmp:
         work, apk = Path(tmp) / 'trial', Path(tmp) / 'trial.apk'
+        env = {'HOME': '/home/worker', 'PATH': '/bin', 'LANG': 'C.UTF-8'}
+        if re.search(r'(?:给我|给出|提供|设计|出|讨论)(?:[一二两三123]?[套个份种])?(?:改进|设计|优化|解决)?方案$', request):
+            agents = re.search(r'(?<!\d)([123一二两三])(?:个?(?:agents?|智能体)|[套个份种]方案)', request, re.I)
+            count = int(agents[1].translate(str.maketrans('一二两三', '1223'))) if agents else 1
+            work.mkdir()
+            with child(acp_command(work), work, env, True) as proc:
+                ACP(proc, job, {}).plans(task, latest, count)
+            return
+        job.event(status='running', text=PROGRESS + '正在准备临时副本。')
         files = snapshot(work)
         before = {k: hashlib.sha256(p.read_bytes()).digest() for k, p in files.items()}
-        with child(acp_command(work), work, {'HOME': '/home/worker', 'PATH': '/bin', 'LANG': 'C.UTF-8'}, True) as proc:
+        with child(acp_command(work), work, env, True) as proc:
             summary = ACP(proc, job, files).run(task)
         if summary is None:
             job.event(status='checked', text='任务收发、开发机和 TRAE 回执验证通过。未改代码，未测试打包和下载安装。')

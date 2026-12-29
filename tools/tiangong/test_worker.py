@@ -133,7 +133,7 @@ class WorkerTests(unittest.TestCase):
 
         def post(path, body, lease=None, beat=None):
             if path == 'claim':
-                return {'task': {'id': 'task'}, 'lease': 'lease'}
+                return {'task': {'id': 'task', 'messages': [{'role': 'user', 'text': '按方案改色'}]}, 'lease': 'lease'}
             if path == 'task/apk':
                 self.assertEqual((body.read(), lease), (b'PK03', 'lease'))
                 stages.append('uploaded')
@@ -243,6 +243,29 @@ class DevRouteTests(unittest.TestCase):
         created = self.owner.post('/tasks', json={'text': '改色'}).raise_for_status().json()
         self.task = created['id']
         self.url = '/tasks/' + self.task
+
+    def test_three_plans_after_check(self):
+        self.owner.post(self.url + '/cancel', json={}).raise_for_status()
+        request = '天工坊这个页面的历史对话框太简陋了，你用3个agent给我方案'
+        self.owner.post(self.url + '/continue', json={'text': request}).raise_for_status()
+        sessions = []
+
+        def rpc(method, params):
+            if method == 'session/new':
+                return {'sessionId': str(len(sessions))}, ''
+            if method == 'session/prompt':
+                sessions.append(params['sessionId'])
+                self.assertIn(request, params['prompt'][0]['text'])
+                return {'stopReason': 'end_turn'}, '建议' + sessions[-1]
+
+        with patch.object(w, 'snapshot') as snapshot, patch.object(w, 'child'), patch.object(w.ACP, 'rpc', side_effect=rpc):
+            w.poll(self.api)
+        snapshot.assert_not_called()
+        self.assertEqual(sessions, ['0', '1', '2'])
+        task = self.owner.get('/tasks').json()['tasks'][0]
+        self.assertEqual(task['status'], 'planned')
+        self.assertFalse(task['builds'])
+        self.assertEqual(sum(m['text'].startswith('方案 ') for m in task['messages']), 3)
 
     def test_real_questions_upload_and_review(self):
         sample = b'PK\x03\x04' + bytes(300000)

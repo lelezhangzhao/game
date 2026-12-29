@@ -1,7 +1,7 @@
 XY.Tiangong = (() => {
   'use strict';
   const $ = id => document.getElementById('tg-' + id);
-  const labels = {queued:'排队中', running:'开发中', waiting:'等待确认', testing:'测试中', building:'打包中', checked:'自检通过', ready:'待验收', approved:'已申请发布', failed:'未完成', cancelled:'已取消'};
+  const labels = {queued:'排队中', running:'开发中', waiting:'等待确认', testing:'测试中', building:'打包中', planned:'方案已完成', checked:'自检通过', ready:'待验收', approved:'已申请发布', failed:'未完成', cancelled:'已取消'};
   const active = ['queued', 'running', 'waiting', 'testing', 'building'];
   let tasks = [], selected, generation = 0, timer, busy, online, error, recording;
   const current = () => tasks.find(t => t.id === selected);
@@ -130,7 +130,7 @@ XY.Tiangong = (() => {
       queued:'排队中，等待工坊接手', running:latest || 'TRAE 正在开发',
       building:latest || '正在打包测试版', testing:'正在运行测试',
       waiting:task.question?.kind === 'permission' ? '等待你确认操作授权' : '请在下方回复',
-      checked:'自检通过，未打包，可继续修改', ready:'开发完成，等待验收', approved:'已申请发布',
+      planned:'方案已完成，可继续修改', checked:'自检通过，未打包，可继续修改', ready:'开发完成，等待验收', approved:'已申请发布',
       failed:'任务失败，可补充说明后继续修改', cancelled:'任务已取消'
     }[task.status] || status(task);
     const text = '当前进展 · ' + hint;
@@ -156,7 +156,11 @@ XY.Tiangong = (() => {
     add(line, 'strong', '进度 · ' + status(task));
     if (active.includes(task.status) || task.status === 'ready') button(line, 'cancel', '取消任务', () => submit('cancel'));
     if (task.status === 'waiting' && task.question) question(panel, task.question);
-    if (task.status === 'checked') return composer(panel, 'continue');
+    if (task.status === 'checked' || task.status === 'planned') return composer(panel, 'continue');
+    if (task.status === 'failed') {
+      const request = task.messages.slice().reverse().find(m => m.role === 'user' && !['允许', '拒绝'].includes(m.text.trim()));
+      if (request) button(line, 'retry', '重试', () => submit('continue', {text:request.text}));
+    }
     task.builds.forEach((build, i) => {
       button(panel, 'download:' + i, '下载安装测试包 ' + (i + 1), async e => {
         const btn = e.currentTarget;

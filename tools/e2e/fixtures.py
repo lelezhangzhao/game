@@ -778,6 +778,18 @@ def _tiangong():
         mock.dev_tasks.append(dict(id='checked', status='checked', question=None,
                                    builds=[dict(id='old-apk', sha256='b' * 64)],
                                    messages=[dict(role='user', text='运行自检')]))
+        mock.dev_tasks.append(dict(id='planned', status='planned', question=None,
+                                   builds=[dict(id='old-apk', sha256='b' * 64)], messages=[
+            dict(role='user', text='先给出方案'),
+            dict(role='assistant', text='方案：调整按钮间距'),
+        ]))
+        mock.dev_tasks.append(dict(id='failed', status='failed', question=None, builds=[], messages=[
+            dict(role='user', text='调整按钮'),
+            dict(role='user', text='增大间距\n  保留颜色'),
+            dict(role='user', text='允许'),
+            dict(role='user', text='拒绝'),
+            dict(role='assistant', text='任务执行失败'),
+        ]))
         mock.dev_tasks.append(dict(id='running', status='running', question=None, builds=[], messages=[
             dict(role='user', text='查看界面代码'),
             dict(role='assistant', text='[进展] 正在查看 demo/js/ui.js'),
