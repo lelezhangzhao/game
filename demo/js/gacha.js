@@ -181,8 +181,7 @@ XY.Gacha = (function () {
   }
 
   function offers(s, now = Date.now()) {
-    if (!XY.Meta.unlocked(s, 'gacha')) return [];
-    const stage = XY.STAGES.filter(x => s.cleared[x.id]).pop();
+    const stage = XY.STAGES.filter(x => s.cleared[x.id]).pop() || XY.STAGES[0];
     const ec = XY.BALANCE.econ;
     const base = Math.round(ec.clearBase + stage.lv * ec.clearLv);
     const g = s.meta.gacha;

@@ -394,6 +394,7 @@ XY.Field = (function () {
   const FIG_CAP = 32;
   const figures = new Map();
   const yaoSheet = typeof Image === 'function' ? new Image() : null;
+  if (yaoSheet) yaoSheet.src='assets/yao.webp';
   const yaoColumns = ['rat','wolf','tiger','ox','lion','elephant','eagle','fish','spider','bug','leopard','rhino'];
   function yaoFrame(u) {
     if (!yaoSheet?.naturalWidth) return null;
@@ -402,8 +403,14 @@ XY.Field = (function () {
     const y = (named < 0 ? u.tier-1 : 4+Math.floor(named/12))*tile;
     const key = `yao:${x}:${y}`;
     if (!frames.has(key)) {
-      const f = {source:yaoSheet,x,y};
-      if (renderer) {
+      const f = {key,source:yaoSheet,x,y};
+      if (mode3d) {
+        // 三维立绘使用整张纹理，每种造型只裁一次。
+        f.source = document.createElement('canvas');
+        f.source.width = f.source.height = tile;
+        f.source.getContext('2d').drawImage(yaoSheet,x,y,tile,tile,0,0,tile,tile);
+        f.x = f.y = 0;
+      } else if (renderer) {
         yaoBase ||= new window.PIXI.BaseTexture(yaoSheet);
         f.tex = new window.PIXI.Texture(yaoBase,new window.PIXI.Rectangle(x,y,tile,tile));
       }
@@ -451,7 +458,7 @@ XY.Field = (function () {
       if (XY.Field3D.mount(host)) { use3d=true; mode3d=true; }
       else { under.remove(); under=uctx=null; }
     }
-    if (!use3d && yaoSheet && !yaoSheet.src) yaoSheet.src='assets/yao.webp';
+
     if (!use3d && P) {
       try {
         renderer=new P.Renderer({width:1,height:1,resolution:ratio,backgroundAlpha:0});
@@ -1830,7 +1837,7 @@ XY.Field = (function () {
       const rawKind=ally?u.id:copy?'bone':u.portrait||u.kind;
       // 造型立绘取键：复制体用本体名、妖王用 u.name（未命中则回退 figure('boss')）、其他取 kind/portrait；经卷不用立绘。
       const name=copy?s.main.name:rawKind==='boss'?u.name:rawKind;
-      const figurine=rawKind==='scroll'||(mode3d && u.yao)?null:
+      const figurine=rawKind==='scroll'?null:
         (u.yao && yaoFrame(u)) || figure(name) || (u.kind==='boss'?figure('boss'):null);
       const scale=Math.min(.76,3.8/Math.sqrt(s.foes.length));
       const factor=ally?1:copy||rawKind==='boss'?1.32:rawKind==='elite'?scale*1.4:rawKind==='scroll'?1:scale;

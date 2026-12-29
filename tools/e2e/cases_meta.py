@@ -569,7 +569,7 @@ def market_ingots(h):
     h.wait_title("一路向西")
     h.click("do:tab:inn")
     h.click("do:goMarket")
-    h.wait_title("三界仙市")
+    h.wait_title("商城")
     h.click("do:ingotLoad")
     h.expect_toast("钱包暂不可用")
     h.mock.wallet_error = None
@@ -600,7 +600,7 @@ def market_ingots(h):
         else:
             h.expect_eq(h.mock.wallet['items'][item], 1, item + ' 库存')
         h.expect_eq(meta_active(h), 'tab:inn', '交易保留客栈底栏')
-        h.wait_title('三界仙市')
+        h.wait_title('商城')
     h.click_disabled('do:ingotBuy-peach')
     after = h.state()
     h.expect_eq(after['meta']['tickets'], before['meta']['tickets'] + 1, '寻宝令直接到账')
@@ -615,7 +615,7 @@ def market_rich(h):
     h.wait_title("一路向西")
     h.click("do:tab:inn", settle=0.1)
     h.click("do:goMarket", settle=0.1)
-    h.wait_title("三界仙市")
+    h.wait_title("商城")
     h.expect_eq(inner_text(h, '.ingot-shop'), None, '游客不可见仙丹阁')
     before = h.state()
     for rate in (5, 10):

@@ -293,7 +293,8 @@ XY.Meta = (function () {
     const rate = 50 + 15 * (s.maxStage || 1);
     const silver = Math.floor(hours * rate);
     const incense = elapsed >= 8 * 3600e3 ? 1 : 0;
-    return { unlocked: unlocked(s, 'offline'), cap, rate, elapsed, hours, silver, incense, at, ready: silver > 0 };
+    const open = unlocked(s, 'offline');
+    return { unlocked: open, cap, rate, elapsed, hours, silver, incense, at, ready: silver > 0, dot: open && hours >= 1 };
   }
   function claimOffline(s, now) {
     now = now == null ? Date.now() : now;
@@ -433,8 +434,7 @@ XY.Meta = (function () {
     now = now == null ? Date.now() : now;
     tick(s, now);
     if (signInfo(s, now).can) return true;
-    const off = offlineInfo(s, now);
-    if (off.unlocked && (off.silver >= 100 || (off.incense && off.elapsed >= 8 * 3600e3))) return true;
+    if (offlineInfo(s, now).dot) return true;
     if (activityInfo(s, now).chests.some(c => c.can)) return true;
     if (weekInfo(s, now).tasks.some(t => t.can) || weekInfo(s, now).chest.can) return true;
     if (codexInfo(s).milestones.some(m => m.can)) return true;

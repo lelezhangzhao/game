@@ -141,13 +141,13 @@ XY.UI = (() => {
     const count = XY.STAGES.filter(x => s.cleared[x.id]).length;
     const lv = XY.State.expInfo ? XY.State.expInfo() : null;
     const lvHTML = lv ? `<div class="lv-row"><span class="lv-tag">Lv.${lv.level}</span><div class="progress lv-bar"><i style="width:${Math.round(lv.pct*100)}%"></i></div><small>${XY.Glyph.render(lv.maxed ? '已满级' : lv.exp + ' / ' + lv.need)}</small></div>` : '';
-    const body = `<div class="camp-art" style="background-position:${positions[(st.id-1)%9][0]}% center"><span class="ribbon">${XY.Glyph.render(`卷${cn(st.volume)} · ${st.volumeName}`)}</span></div>
+    const body = `<div class="camp-art" style="background-position:${positions[(st.id-1)%9][0]}% center"><span class="ribbon">${XY.Glyph.render(`卷${cn(st.volume)} · ${st.volumeName}`)}</span>${btn('goMarket','商城',false,false,'exchange','商城')}</div>
       <section class="camp-body"><div><h1>${XY.Glyph.render(`${number(st)}　${st.name}`)}</h1>
       <p>${XY.Glyph.render(count===81?'九九归真 · 可重游旧地':(count ? cn(count)+'难已渡' : '一人上路')+'　/　下一站 · '+st.boss)}</p>${lvHTML}</div>
       ${crew()}${btn('prepare','整备出发',true)}</section>
       <nav class="hub hub3" aria-label="营地功能">${HUB_ITEMS.map(plaque).join('')}</nav>`;
     page('一路向西',body,'',{
-      prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team,about:about
+      goMarket:()=>XY.MetaUI.market(home),prepare:()=>scout(st,home),map:()=>atlas(st.id),bag:()=>bag(home),team:()=>team('tang'),hero:team,about:about
     },null,'camp','<span class="seal">西行</span>','home',true);
   }
   const positions = [[9,31],[21,54],[32,30],[48,34],[60,56],[69,29],[48,74],[79,66],[93,50]];

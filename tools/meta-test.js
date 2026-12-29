@@ -160,6 +160,12 @@ assert.equal(offClaim.ok, true);
 assert.equal(s.silver, 320 + 1600);
 assert.equal(s.incense, 4);
 assert.equal(XY.Meta.claimOffline(s, BASE).ok, false, '领取后立即再领应失败');
+assert.equal(XY.Meta.offlineInfo(s, BASE).dot, false, '领取后清除红点');
+assert.equal(XY.Meta.offlineInfo(s, BASE + 3600e3 - 1).dot, false, '不足一小时即使超过100两也不提醒');
+assert.equal(XY.Meta.offlineInfo(s, BASE + 3600e3).dot, true, '满一小时显示红点');
+assert.ok(XY.Meta.claimOffline(s, BASE + 3600e3).ok);
+assert.ok(XY.Meta.claimOffline(s, BASE + 5400e3).ok, '未满一小时仍可主动领取');
+assert.equal(XY.Meta.offlineInfo(s, BASE + 7200e3).dot, false, '提前领取后重新计时');
 
 let sCap = newState();
 sCap.cleared[3] = true;

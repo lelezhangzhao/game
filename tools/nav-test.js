@@ -148,10 +148,11 @@ test('AC-6 metaPage 每个调用点 opts 必含主 tab 或白名单 back', () =>
   }
 });
 
-test('AC-6 仙丹阁仅为三界仙市行内交易，保留客栈底栏与返回', () => {
+test('AC-6 仙丹阁仅为商城行内交易，按入口保留底栏与返回', () => {
   const market = fnBody('market');
-  A(() => assert.ok(market.includes('ingotShop(s, actions)')));
-  A(() => assert.ok(/back:\s*inn,\s*tab:\s*'inn'/.test(market)));
+  A(() => assert.ok(market.includes('ingotShop(s, actions, refresh)')));
+  A(() => assert.ok(market.includes("back: inn, tab: 'inn'")));
+  A(() => assert.ok(market.includes("back: XY.UI.home, tab: 'home'")));
   A(() => assert.ok(!/\b(?:metaPage|page|open|play)\s*\(/.test(stripLiterals(fnBody('ingotShop')))));
 });
 

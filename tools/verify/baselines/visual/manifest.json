@@ -27,11 +27,11 @@
     },
     "home": {
       "file": "home.png",
-      "sha256": "2bcafef8e7be40805ce9c5a93def220b99267c2e7a7bd10f5391d689d47d2a8d"
+      "sha256": "b1e0e15c1505c9ad5fc5c9379aabfbf1a4f0ed0c19d55308f44ca5469e28d75a"
     },
     "inn": {
       "file": "inn.png",
-      "sha256": "510be69f93fd3ac7cea5077687bd5af405ce317f6cd728be61449f147f6ea857"
+      "sha256": "ccdb3f73e993e0b68b697e35cc5d20223606ca2a8cf7e36685e1cc762793d746"
     },
     "profile": {
       "file": "profile.png",

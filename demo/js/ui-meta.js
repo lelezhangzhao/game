@@ -97,7 +97,7 @@ XY.MetaUI = (function () {
     const dotSign = sign.can || act.chests.some(c => c.can) || week.tasks.some(t => t.can) || week.chest.can;
     const npcs = [
       { key: 'sign', glyph: '签', icon: 'sign', title: '翠兰掌柜', sub: '签到 · 日常周常', need: XY.Meta.FEATURES.sign, unlocked: sign.unlocked, dot: dotSign },
-      { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.unlocked && (off.ready || !!off.incense) },
+      { key: 'offline', glyph: '土', icon: 'offline', title: '土地公', sub: '离线收益', need: XY.Meta.FEATURES.offline, unlocked: off.unlocked, dot: off.dot },
       { key: 'goDungeon', glyph: '书', icon: 'dungeon', title: '说书人', sub: '十二档 · 每十级一档', need: XY.Meta.FEATURES.dungeon_garden, unlocked: XY.Meta.unlocked(s, 'dungeon_garden'), dot: false },
       { key: 'goGacha', glyph: '宝', icon: 'gacha', title: '货郎', sub: '乾坤袋 · 寻宝', need: XY.Meta.FEATURES.gacha, unlocked: XY.Meta.unlocked(s, 'gacha'), dot: XY.Meta.unlocked(s, 'gacha') && (m.tickets || 0) > 0 },
       { key: 'goWardrobe', glyph: '衣', icon: 'wardrobe', title: '织女', sub: XY.Meta.unlocked(s, 'fashion') ? ('风华值 ' + XY.Fashion.glamour(s)) : '时装外观', need: XY.Meta.FEATURES.fashion, unlocked: XY.Meta.unlocked(s, 'fashion'), dot: false },
@@ -107,13 +107,12 @@ XY.MetaUI = (function () {
       ? `<button class="npc" data-do="${n.key}">${icoTag(n.icon, n.glyph)}<span><b>${XY.Glyph.render(n.title)}</b><small>${XY.Glyph.render(n.sub)}</small></span>${n.dot ? '<em></em>' : ''}</button>`
       : `<button class="npc locked" disabled>${icoTag(n.icon, n.glyph)}<span><b>${XY.Glyph.render(n.title)}</b><small>${XY.Glyph.render(`通关第${n.need}难解锁`)}</small></span></button>`
     ).join('');
-    const open = XY.Meta.unlocked(s, 'gacha');
-    const body = strip(s) + `<button class="has-ico" data-do="goMarket" ${open ? '' : 'disabled'}>${btnIco('exchange', '兑')}<span class="btn-tx">${XY.Glyph.render(open ? '三界仙市 · 强化与兑换' : `三界仙市 · 通关第${XY.Meta.FEATURES.gacha}难解锁`)}</span></button><div class="npc-grid">${grid}</div>`;
+    const body = strip(s) + btn('goMarket', '商城', false, false, 'exchange', '商城') + `<div class="npc-grid">${grid}</div>`;
     metaPage('客栈', body, {
       sign: signPage,
       offline: offlinePage,
       goDungeon: () => tab('dungeon'),
-      goMarket: market,
+      goMarket: () => market(inn),
       goGacha: () => gacha(),
       goWardrobe: () => wardrobe(),
       goCodex: () => codex()
@@ -515,7 +514,7 @@ XY.MetaUI = (function () {
     ['silver10', '强化符 10%', 300, 1]
   ];
 
-  function ingotShop(s, actions) {
+  function ingotShop(s, actions, refresh) {
     if (!XY.Cloud?.eligible?.()) return '';
     const wallet = XY.Cloud.ingots();
     const title = XY.Glyph.render('仙丹阁 · 金元宝');
@@ -531,7 +530,7 @@ XY.MetaUI = (function () {
           message = err.message;
         }
         if (!panel.isConnected) return;
-        market();
+        refresh();
         toast(message);
       };
       return `<button data-do="${key}" ${enabled ? '' : 'disabled'}>${XY.Glyph.render(label)}</button>`;
@@ -556,16 +555,18 @@ XY.MetaUI = (function () {
     return `<section class="card ingot-shop"><h3>${title} ${wallet.balance}</h3>${rows}</section>`;
   }
 
-  function market() {
+  function market(back) {
     const s = state(), actions = {};
-    if (!XY.Meta.unlocked(s, 'gacha')) return inn();
-    const { silverShop, meritShop, fashionShop } = shopRows(s, actions, market);
+    const refresh = () => market(back);
+    const { silverShop, meritShop, fashionShop } = shopRows(s, actions, refresh);
     const body = `<div class="meta-strip"><span>${XY.Glyph.render('银两')} <b>${s.silver}</b></span><span>${XY.Glyph.render('功德')} <b>${s.meta.merit}</b></span><span>${XY.Glyph.render('灵蕴')} <b>${s.meta.essence}</b></span></div>
-      ${ingotShop(s, actions)}
+      ${ingotShop(s, actions, refresh)}
       <section class="card"><h3>${XY.Glyph.render('兜率宫 · 强化符')}</h3><p data-gx-keep>银两价格随最高通关进度变化，每日早五点补货。</p>${silverShop}</section>
       <section class="card"><h3>${XY.Glyph.render('灵山宝阁 · 功德兑换')}</h3>${meritShop}</section>
       <details class="fold"><summary>${XY.Glyph.render('天衣阁 · 灵蕴兑换永久外观')}</summary>${fashionShop}</details>`;
-    metaPage('三界仙市', body, actions, { back: inn, tab: 'inn', seal: '仙市', scene: 'inn', keepScroll: true });
+    const marketOpts = { seal: '商城', scene: 'inn', keepScroll: true };
+    if (back === inn) metaPage('商城', body, actions, { ...marketOpts, back: inn, tab: 'inn' });
+    else metaPage('商城', body, actions, { ...marketOpts, back: XY.UI.home, tab: 'home' });
   }
 
   function gacha() {
@@ -992,7 +993,7 @@ XY.MetaUI = (function () {
   }
 
   return {
-    tab, inn, signPage, activityPage, offlinePage,
+    tab, inn, market, signPage, activityPage, offlinePage,
     dungeonTab, dungeonWin, dungeonFail, world, gacha, wardrobe, codex, equipCodex
   };
 })();

@@ -25,6 +25,16 @@ const starts = [];
 XY.Battle = { start(...args) { starts.push(args); }, stop() {}, isBattling: () => false, hint: () => '应对之策' };
 const s = XY.State.load();
 const BASE = Date.now();
+const click = doStr => screen.onclick({ target: { closest: () => ({ dataset: { do: doStr } }) } });
+XY.UI.home();
+assert.match(screen.innerHTML, /data-do="goMarket"[^>]*aria-label="商城"/);
+click('goMarket');
+assert.match(ungx(screen.innerHTML), /商城/);
+assert.match(screen.innerHTML, /data-do="buy-silver5"/);
+assert.ok(XY.Gacha.offers(s).every(e => e.price > 0));
+assert.equal(XY.Meta.unlocked(s, 'gacha'), false);
+click('back');
+assert.equal(screen.className, 'camp');
 for (let i = 1; i <= 9; i++) s.cleared[i] = true;
 s.cleared[27] = true;
 s.stage = 10;
@@ -32,7 +42,6 @@ s.maxStage = 10;
 s.silver = 50000;
 s.meta.tickets = 10;
 XY.Meta.boot(s, BASE);
-const click = doStr => screen.onclick({ target: { closest: () => ({ dataset: { do: doStr } }) } });
 
 // 首页：5 页签 + 3 按钮（取经图/装备/队伍）。
 XY.UI.home();
@@ -65,7 +74,7 @@ for (const [key, ic] of [['sign', 'sign'], ['offline', 'offline'], ['goDungeon',
 assert.equal((screen.innerHTML.match(/class="npc[ "]/g) || []).length, 6, '客栈应有 6 张 NPC 竖牌');
 
 click('goMarket');
-assert.match(ungx(screen.innerHTML), /三界仙市/);
+assert.match(ungx(screen.innerHTML), /商城/);
 for (const key of ['buy-silver5', 'buy-charm5', 'redeem-']) assert.ok(screen.innerHTML.includes('data-do="' + key));
 click('tab:inn');
 

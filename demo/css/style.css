@@ -24,6 +24,7 @@ h1,h2,h3,p{margin:0}h2{font-size:21px}small,.note{color:var(--muted);font-size:1
 .mast h2{letter-spacing:.04em}.seal{color:var(--accent);border:1.5px solid;border-radius:3px;line-height:1.1;padding:4px 3px;font-size:14px;font-weight:bold;transform:rotate(3deg)}
 .camp-art,.vista,.chart{position:relative;background:center/cover no-repeat;isolation:isolate}
 .camp-art{flex:1;min-height:130px;background-image:url(../assets/map/world.webp)}
+.camp-art button[data-do="goMarket"]{position:absolute;top:12px;right:16px;z-index:1;min-height:44px;padding:0 12px;background:linear-gradient(#ffecac,#e8ae48);color:#592d0d;border:2px solid #93501c;box-shadow:0 3px 0 #693c20,0 4px 9px #39220855;font-weight:700}
 .camp-art:after,.vista:after{content:'';position:absolute;inset:0;background:linear-gradient(#45351110,transparent 78%,#f8f1df60 94%,var(--paper));pointer-events:none}
 .ribbon{position:absolute;left:16px;top:16px;padding:7px 17px;background:var(--ink);border-radius:7px;color:#ffefcb;font-weight:700;letter-spacing:.1em;box-shadow:0 3px 7px #16251d22}
 .camp-body{padding:10px 20px 0;display:grid;gap:clamp(12px,2.5vh,35px)}
