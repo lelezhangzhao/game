@@ -32,7 +32,7 @@
 
 纯链路检查由开发机发送随机字符串并核对 ACP 回执，通过后上报 `checked`；只读规划完成后上报 `planned`。两种终态都只能从 `running` 进入，须先完成问答并取回答复，上报时必须附非空 `text`。服务端保存结果并释放租约，不产生构建或发布申请；用户可通过 `continue` 继续任务。
 
-Worker 复用事件接口写入 `[进展] ` 开头的 assistant 消息，记录实际操作阶段，不转发推理流或原始 ACP 数据；继续任务时从模型上下文排除这些摘要。
+Worker 复用事件接口写入 `[进展] ` 开头的 assistant 消息，记录实际操作阶段，不转发推理流或原始 ACP 数据；继续任务时从模型上下文排除这些摘要。受控文件白名单含 `demo/index.html`、`demo/js/*.js`、`demo/css/*.css`，其中 `cloud.js`、`tiangong.js`、`voice.js` 仅允许读取、拒绝写入；模型返回无法解析或不在白名单的操作时不立即失败，而是回传可用文件清单与错误提示重新决策，连续 3 次无效才终止任务。
 
 以下路径相对 `/api/v1/dev`。未配置 `TIANGONG_OWNER_ID` 时关闭；必须绑定未禁用且用户名精确为 `lelezhangzhao` 的账号。用户端还须持该 ID 的 access JWT，worker 使用独立 Bearer `TIANGONG_WORKER_TOKEN`，两者不可互换。
 

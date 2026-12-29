@@ -32,6 +32,7 @@ class WorkerTests(unittest.TestCase):
         work = self.root / 'work'
         files = w.snapshot(work)
         self.assertIn('demo/index.html', files)
+        self.assertIn('demo/js/cloud.js', files)
         self.assertNotIn('demo/vendor/pixi/pixi.min.js', files)
         self.assertEqual([p.name for p in work.iterdir()], ['demo'])
         self.assertFalse(any(p.name.startswith('.') or p.is_symlink() for p in work.rglob('*')))
@@ -63,9 +64,33 @@ class WorkerTests(unittest.TestCase):
                        'options': [{'kind': 'allow_once', 'optionId': 'one'}]}
             self.assertEqual(self.acp.permission(request), {'outcome': 'cancelled'})
         for path in ('demo/../server/.env', '/etc/hosts', 'demo/js/new.js', 'demo/vendor/a.js'):
-            with self.assertRaises(ValueError):
-                self.acp.file_action({'kind': 'edit', 'path': path})
+            result = self.acp.file_action({'kind': 'edit', 'path': path})
+            self.assertIn('invalid', result)
+            self.assertIn('demo/index.html', result['invalid'])
+        self.assertIn('invalid', self.acp.file_action({'kind': 'delete', 'path': 'demo/index.html'}))
+        cloud = self.root / 'demo/js/cloud.js'
+        cloud.parent.mkdir(exist_ok=True)
+        cloud.write_text('cloud')
+        self.files['demo/js/cloud.js'] = cloud
+        self.api.post.return_value = {'status': 'running'}
+        self.assertIn('只读', self.acp.file_action({'kind': 'edit', 'path': 'demo/js/cloud.js'})['invalid'])
+        self.assertEqual(self.acp.file_action({'kind': 'read', 'path': 'demo/js/cloud.js'})['content'], 'cloud')
+        self.api.post.reset_mock()
+        self.assertIn('invalid', self.acp.file_action({'kind': 'edit', 'path': None}))
         self.api.post.assert_not_called()
+
+    def test_invalid_actions_retry_then_fail(self):
+        self.api.post.return_value = {'status': 'running'}
+        turns = [{'kind': 'grep', 'path': 'demo/js/ui.js'}] * 5
+        self.acp.rpc = Mock(side_effect=[({}, ''), ({'sessionId': 's'}, '')] + [
+            ({'stopReason': 'end_turn'}, json.dumps(turn)) for turn in turns])
+        task = {'messages': [{'role': 'user', 'text': '改色'}]}
+        with self.assertRaises(w.TaskError):
+            self.acp.run(task)
+        prompts = [c.args[1]['prompt'][0]['text'] for c in self.acp.rpc.call_args_list[2:]]
+        self.assertEqual(len(prompts), 4)
+        self.assertIn('不支持的操作或文件', prompts[1])
+        self.assertIn('demo/index.html', prompts[1])
 
     def test_rejected_edit_and_cancel(self):
         action = {'kind': 'edit', 'path': 'demo/index.html', 'old': 'before', 'new': 'after'}

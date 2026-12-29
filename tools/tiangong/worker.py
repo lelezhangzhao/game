@@ -22,12 +22,14 @@ BUILD = ROOT / 'tools/tiangong/build-trial.sh'
 HEARTBEAT = 5
 PROGRESS = '[进展] '
 EDITABLE = re.compile(r'demo/(?:index\.html|js/[\w-]+\.js|css/[\w-]+\.css)')
+READONLY = frozenset(('demo/js/cloud.js', 'demo/js/tiangong.js', 'demo/js/voice.js'))
 INSTRUCTIONS = '''你在全新临时副本中制作西游游戏试用版。按历史需求及最新反馈重做完整修改，历史授权无效。
-只能读写已有 demo/index.html、demo/js/*.js、demo/css/*.css。不得执行命令、联网、读其他路径或部署。
+只能读已有 demo/index.html、demo/js/*.js、demo/css/*.css；其中 demo/js/cloud.js、demo/js/tiangong.js、demo/js/voice.js 只读不可改（试玩版会替换为离线桩，通常无需读取）。不得执行命令、联网、读其他路径或部署。
 每轮只返回一个 JSON 对象，不用 Markdown。需要澄清时返回 {"kind":"single|multi|text","text":"问题","options":["选项"]}，kind 三选一。
-优先使用下面的受控文件接口，不能调用 shell。列出的文件可分段读取（按字符，从 0 开始）：
+优先使用下面的受控文件接口，不能调用 shell。可分段读取（按字符，从 0 开始）：
 {"kind":"read","path":"demo/js/ui.js","start":0}；精确替换唯一一处：
 {"kind":"edit","path":"demo/js/ui.js","old":"原片段","new":"新片段"}。每次等待结果再继续。
+请求不在 files 清单中的文件或未知操作会返回错误提示，请按提示改用受支持的 read/edit；连续 3 次无效将终止任务。
 完成后返回 {"kind":"done","text":"修改摘要"}。测试、构建由本机负责，正式发布只能人工申请。
 '''
 
@@ -185,6 +187,7 @@ class ACP:
         self.buffer = bytearray()
         self.calls = {}
         self.reported_reads = set()
+        self.invalid = 0
 
     def send(self, **data):
         self.proc.stdin.write(json.dumps({'jsonrpc': '2.0', **data}, ensure_ascii=False).encode() + b'\n')
@@ -292,14 +295,31 @@ class ACP:
             result, text = self.prompt({'sessionId': session['sessionId'], 'prompt': prompt})
             if result['stopReason'] != 'end_turn':
                 raise RuntimeError('ACP incomplete')
-            action = json.loads(text.strip().removeprefix('```json').removesuffix('```'))
-            kind = action['kind']
+            try:
+                action = json.loads(text.strip().removeprefix('```json').removesuffix('```'))
+                kind = action['kind']
+            except (ValueError, TypeError, KeyError):
+                self.invalid += 1
+                if self.invalid > 3:
+                    raise TaskError('TRAE 多次返回无法解析的操作，已停止。请说明具体游戏改动；仅检查通信请发送「链路自检」。')
+                prompt = [{'type': 'text', 'text': json.dumps({
+                    'error': '每轮只返回一个 JSON 对象，kind 只能是 read/edit/single/multi/text/done；可用文件见 files。',
+                    'files': sorted(self.files)}, ensure_ascii=False)}]
+                continue
             if kind == 'done':
                 return action['text'][:8192]
             if kind in ('single', 'multi', 'text'):
+                self.invalid = 0
                 reply = self.job.ask(kind, action['text'], action.get('options', []))
             else:
                 reply = self.file_action(action)
+                if isinstance(reply, dict) and reply.get('invalid'):
+                    self.invalid += 1
+                    reply = reply['invalid']
+                    if self.invalid > 3:
+                        raise TaskError('TRAE 请求了不支持的操作或文件，已停止。请说明具体游戏改动；仅检查通信请发送「链路自检」。')
+                else:
+                    self.invalid = 0
             prompt = [{'type': 'text', 'text': json.dumps({'result': reply}, ensure_ascii=False)}]
         raise RuntimeError('ACP turn limit')
 
@@ -313,11 +333,15 @@ class ACP:
 
     def file_action(self, action):
         path = action.get('path')
-        if action['kind'] not in ('read', 'edit') or path not in self.files:
-            raise TaskError('TRAE 请求了不支持的操作或文件，已停止。请说明具体游戏改动；仅检查通信请发送「链路自检」。')
+        kind = action.get('kind')
+        files = ', '.join(sorted(self.files))
+        if kind not in ('read', 'edit') or not isinstance(path, str) or path not in self.files:
+            return {'invalid': f'不支持的操作或文件。只能对以下文件使用 read/edit：{files}'}
+        if kind == 'edit' and path in READONLY:
+            return {'invalid': f'{path} 为只读文件（试玩版会替换为离线桩），不能修改；请改其他文件或返回 done 说明限制。'}
         file = self.files[path]
         source = file.read_text(encoding='utf-8')
-        if action['kind'] == 'read':
+        if kind == 'read':
             start = max(0, int(action.get('start', 0)))
             if path not in self.reported_reads and len(self.reported_reads) < 5:
                 self.job.event(text=PROGRESS + '已读取 ' + path)
@@ -351,7 +375,7 @@ def snapshot(work):
                 file = work / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(archive.extractfile(item).read())
-                if EDITABLE.fullmatch(item.name) and file.name not in ('cloud.js', 'tiangong.js', 'voice.js'):
+                if EDITABLE.fullmatch(item.name):
                     files[item.name] = file
         proc.stdout.read()
         if proc.wait() or not files:
