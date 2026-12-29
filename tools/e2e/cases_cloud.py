@@ -52,6 +52,16 @@ def tiangong(h):
       }}}};
     }''')
     history.select_option('ready')
+    history.select_option('checked')
+    wait_text(h, '#tg-thread .tg-progress', '自检通过，未打包')
+    wait_text(h, '#tg-interact', '进度 · 自检通过')
+    for key in ('approve', 'download:0', 'cancel'):
+        h.expect(not has_key(h, 'do:tg-' + key), '自检通过不展示 ' + key)
+    h.fill('#tiangong textarea', '继续修改')
+    h.click('do:tg-send')
+    wait_text(h, '#tg-interact', '排队中')
+    h.expect_eq(h.mock.requests('POST', '/checked/continue')[-1]['body'], {'text':'继续修改'}, '自检通过可继续修改')
+    history.select_option('ready')
     h.click('do:tg-download:0')
     h.expect(h.js('() => window.privateOK'), '私有下载地址、裸令牌和摘要')
     def speak(cancel=False):

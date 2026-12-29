@@ -30,6 +30,8 @@
 
 ## 天工坊
 
+纯链路检查由开发机发送随机字符串并核对 ACP 回执。通过后从 running 进入 checked，释放租约，可继续，不产生构建或发布申请。
+
 Worker 复用事件接口写入 `[进展] ` 开头的 assistant 消息，记录实际操作阶段，不转发推理流或原始 ACP 数据；继续任务时从模型上下文排除这些摘要。
 
 以下路径相对 `/api/v1/dev`。未配置 `TIANGONG_OWNER_ID` 时关闭；必须绑定未禁用且用户名精确为 `lelezhangzhao` 的账号。用户端还须持该 ID 的 access JWT，worker 使用独立 Bearer `TIANGONG_WORKER_TOKEN`，两者不可互换。

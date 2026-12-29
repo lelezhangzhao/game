@@ -111,6 +111,23 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('红、蓝', calls[2].args[1]['prompt'][0]['text'])
         self.assertEqual(self.file.read_text(), 'after')
 
+    def test_link_check(self):
+        for text in ('验证一遍链路是否正确', '链路自检', '请帮我测试一下链路是否正常？'):
+            self.assertTrue(w.link_check(text))
+        self.assertFalse(w.link_check('验证一遍链路是否正确，然后改标题'))
+        task = {'messages': [{'role': 'user', 'text': '链路自检'}]}
+        self.api.post.return_value = {'status': 'running'}
+        for reply in ('错误回执', 'good'):
+            self.acp.rpc = Mock(side_effect=[({}, ''), ({'sessionId': 's'}, ''),
+                ({'stopReason': 'end_turn'}, 'Warning: Code Mode is unavailable because disabled.\n' + reply)])
+            with patch.object(w, 'uuid4', return_value=Mock(hex='good')):
+                if reply == 'good':
+                    self.assertIsNone(self.acp.run(task))
+                else:
+                    with self.assertRaises(w.TaskError):
+                        self.acp.run(task)
+        self.assertEqual(self.file.read_text(), 'before')
+
     def test_fixed_build_and_stream_upload(self):
         stages = []
 

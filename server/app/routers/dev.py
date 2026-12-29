@@ -104,7 +104,7 @@ class Question(Message):
 
 class Event(BaseModel):
     lease: str = Field(min_length=1, max_length=128)
-    status: Literal["running", "waiting", "testing", "building", "failed"] | None = None
+    status: Literal["running", "waiting", "testing", "building", "failed", "checked"] | None = None
     text: Text | None = None
     question: Question | None = None
 
@@ -215,7 +215,7 @@ def approve(task_id: str, uid: Owner, db: DB):
 @router.post("/tasks/{task_id}/continue")
 def resume(task_id: str, body: Message, uid: Owner, db: DB):
     task = _get(db, uid, task_id)
-    if task.status not in ("ready", "approved", "failed", "cancelled"):
+    if task.status not in ("ready", "approved", "failed", "cancelled", "checked"):
         raise HTTPException(409, "任务尚未结束")
     _append(task, "user", body.text)
     task.status, task.queued_at = "queued", utcnow()
@@ -269,6 +269,11 @@ def event(task_id: str, body: Event, uid: Worker, db: DB):
         raise HTTPException(422, "等待状态必须附问题")
     if body.status and (task.status == "waiting" or task.answer) and body.status != "failed":
         raise HTTPException(409, "请先完成问答")
+    if body.status == "checked":
+        if task.status != "running" or task.question is not None:
+            raise HTTPException(409, "当前不能结束检查")
+        if not body.text:
+            raise HTTPException(422, "缺少检查结果")
     if body.question:
         q = body.question
         if q.id in task.question_ids:
@@ -285,7 +290,10 @@ def event(task_id: str, body: Event, uid: Worker, db: DB):
     if task.status == "failed":
         task.question = task.answer = None
     answer, task.answer = task.answer, None
-    task.expires = utcnow() + LEASE
+    if task.status == "checked":
+        task.lease_hash = task.expires = None
+    else:
+        task.expires = utcnow() + LEASE
     _commit(db)
     return {"status": task.status, "answer": answer}
 

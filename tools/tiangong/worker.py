@@ -32,6 +32,15 @@ INSTRUCTIONS = '''你在全新临时副本中制作西游游戏试用版。按�
 '''
 
 
+def link_check(text):
+    text = re.sub(r'[\s。！？?!，,]', '', text)
+    return re.fullmatch(r'(?:请)?(?:帮我)?(?:验证|检查|测试|自检)(?:一下|一遍|一次)?(?:天工坊|开发|消息)?链路(?:是否|是不是)?(?:正确|正常|通畅|通|连通)?|链路自检', text) is not None
+
+
+class TaskError(ValueError):
+    pass
+
+
 class LostLease(Exception):
     pass
 
@@ -117,7 +126,7 @@ class Job:
     def event(self, **fields):
         self.api.check_reviews()
         result = self.api.post(self.task_id + '/event', {'lease': self.lease, **fields})
-        if result['status'] not in ('waiting', 'running', 'testing', 'building') and fields.get('status') != 'failed':
+        if result['status'] not in ('waiting', 'running', 'testing', 'building') and result['status'] != fields.get('status'):
             raise LostLease
         self.next_beat = time.monotonic() + HEARTBEAT
         return result
@@ -236,9 +245,24 @@ class ACP:
                 else:
                     self.send(id=msg['id'], error={'code': -32601, 'message': 'unsupported'})
 
+    def prompt(self, params):
+        result, text = self.rpc('session/prompt', params)
+        # 沙箱没有 Code Mode，CLI 会在首轮消息前插入一行警告。
+        if text.startswith('Warning: Code Mode is unavailable because '):
+            text = text.partition('\n')[2]
+        return result, text
+
     def run(self, task):
         self.rpc('initialize', {'protocolVersion': 1, 'clientCapabilities': {}})
         session, _ = self.rpc('session/new', {'cwd': '/work', 'mcpServers': []})
+        if link_check(task['messages'][-1]['text']):
+            self.job.event(text=PROGRESS + '开发机已接收，正在验证 TRAE 回执。')
+            nonce = uuid4().hex
+            result, text = self.prompt({'sessionId': session['sessionId'], 'prompt': [
+                {'type': 'text', 'text': '只读通信自检。不要调用工具，只原样回复这串字符：' + nonce}]})
+            if result.get('stopReason') != 'end_turn' or text.strip() != nonce:
+                raise TaskError('TRAE 自检回执不匹配，请重新发送「链路自检」。')
+            return None
         self.job.event(text=PROGRESS + '初始化完成，正在分析需求。')
         history = [m for m in task['messages'] if not (m['role'] == 'assistant' and m['text'].startswith(PROGRESS))]
         prompt = [{'type': 'text', 'text': INSTRUCTIONS + json.dumps({
@@ -249,12 +273,9 @@ class ACP:
                 raise ValueError('image')
             prompt.append({'type': 'image', 'mimeType': mime[5:], 'data': data})
         for _ in range(80):
-            result, text = self.rpc('session/prompt', {'sessionId': session['sessionId'], 'prompt': prompt})
+            result, text = self.prompt({'sessionId': session['sessionId'], 'prompt': prompt})
             if result['stopReason'] != 'end_turn':
                 raise RuntimeError('ACP incomplete')
-            # 沙箱没有 Code Mode，CLI 会在首轮消息前插入一行警告。
-            if text.startswith('Warning: Code Mode is unavailable because '):
-                text = text.partition('\n')[2]
             action = json.loads(text.strip().removeprefix('```json').removesuffix('```'))
             kind = action['kind']
             if kind == 'done':
@@ -269,7 +290,7 @@ class ACP:
     def file_action(self, action):
         path = action.get('path')
         if action['kind'] not in ('read', 'edit') or path not in self.files:
-            raise ValueError('unsupported operation')
+            raise TaskError('TRAE 请求了不支持的操作或文件，已停止。请说明具体游戏改动；仅检查通信请发送「链路自检」。')
         file = self.files[path]
         source = file.read_text(encoding='utf-8')
         if action['kind'] == 'read':
@@ -322,9 +343,12 @@ def process(job, task):
         before = {k: hashlib.sha256(p.read_bytes()).digest() for k, p in files.items()}
         with child(acp_command(work), work, {'HOME': '/home/worker', 'PATH': '/bin', 'LANG': 'C.UTF-8'}, True) as proc:
             summary = ACP(proc, job, files).run(task)
+        if summary is None:
+            job.event(status='checked', text='任务收发、开发机和 TRAE 回执验证通过。未改代码，未测试打包和下载安装。')
+            return
         job.event(status='testing', text=summary)
         if all(hashlib.sha256(p.read_bytes()).digest() == before[k] for k, p in files.items()):
-            raise ValueError('no changes')
+            raise TaskError('没有产生代码改动，未生成试玩包。请补充具体改动，或发送「链路自检」。')
         job.event(status='building', text=PROGRESS + '开始检查并打包试用版。')
         env = {k: os.environ[k] for k in ('PATH', 'HOME', 'JAVA_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'LANG') if k in os.environ}
         with child(['/bin/bash', BUILD, work, apk], ROOT, env) as proc:
@@ -358,6 +382,8 @@ def poll(api):
         process(job, task)
     except LostLease:
         raise
+    except TaskError as exc:
+        job.event(status='failed', text=str(exc))
     except Exception as exc:
         # 不外传异常正文、命令输出、凭据或本地路径。
         print('试包失败:', type(exc).__name__, file=sys.stderr)
