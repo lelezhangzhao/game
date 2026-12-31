@@ -46,8 +46,8 @@
 
 1. 更新受影响的 `wiki/*.md` / `strategy.md`「当前状态」/ `xiyou-journey/deploy-plan.md`（如涉及）。
 2. 跑统一门禁并留存证据（命令 + 退出码 + 用例/断言计数 + `.artifacts/verify/latest.json` 指向的 `report.json` 路径；按需附五领域聚合与 `browser:buttons` 覆盖证据）。
-3. 显式路径提交并 push，核验 `origin/master` 与本地 HEAD 一致；涉及线上时核验 CI run、Release/部署与公网产物；涉及 APK 时核验 versionCode/versionName 与真机安装（设备不可用如实标注「未验证」）。
-4. 回复用户必须附证据：分支（临时分支名 + 合并到 `master` 的提交 + 临时分支已删除确认）、短提交号、push 结果、门禁退出码、CI run 结论、线上/APK 状态与未验证项。
+3. 显式路径提交并 push，核验 `origin/master` 与本地 HEAD 一致；涉及线上时核验 CI run、Release/部署与公网产物；涉及 APK 时核验 versionCode/versionName 与真机安装；**手机未连到 Windows 电脑时（所有 agent 强制执行）**，必须把生成的 APK 上传到腾讯服务器 `/var/www/xiyou-dl/xiyou-<XY.VERSION>.apk`，核验服务器 SHA-256 与本地一致且公网 `https://makefuturable.xyz/xiyou-dl/xiyou-<XY.VERSION>.apk` 返回 200，并在回复中汇报上传文件名、路径与核验结果；真机安装如实标注「未验证（设备未连接）」。
+4. 回复用户必须附证据：分支（临时分支名 + 合并到 `master` 的提交 + 临时分支已删除确认）、短提交号、push 结果、门禁退出码、CI run 结论、线上/APK 状态与未验证项；涉及 APK 且手机未连到 Windows 时，附腾讯服务器上传文件名、SHA-256 比对与公网 200 核验结果。
 
 门禁或推送失败时必须修复或明确上报阻塞，不得以「改动仍在工作区未提交」结束任务。
 

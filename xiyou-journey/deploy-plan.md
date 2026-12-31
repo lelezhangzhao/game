@@ -714,3 +714,9 @@ location ^~ /xiyou/api/ {
 
 - 目标账号登录后首次联网时，由服务端一次性发放 1 万元宝。定向仙丹阁提供九种商品。
 - 上线前核验：目标账号能查看九种商品，首次联网到账 1 万元宝，重连或重新登录不重复发放；非目标账号不获赠元宝。
+
+### APK 交付兜底规则（所有 agent 强制）
+
+- 手机未连到 Windows 电脑（`adb devices -l` 为空或无在线设备）时，必须把本次生成的 APK 上传腾讯服务器：`scp <APK> tencent:/tmp/xiyou-<XY.VERSION>.apk` → `ssh tencent 'sudo install -m 644 -o root -g root /tmp/xiyou-<XY.VERSION>.apk /var/www/xiyou-dl/xiyou-<XY.VERSION>.apk && rm -f /tmp/xiyou-<XY.VERSION>.apk'`。
+- 上传后核验服务器 `sha256sum` 与本地一致、公网 `https://makefuturable.xyz/xiyou-dl/xiyou-<XY.VERSION>.apk` 返回 HTTP 200，并在回复中汇报文件名、路径与核验结果；真机安装如实标注「未验证（设备未连接）」。
+- 规则来源与完整条款：`.trae/skills/push-after-changes/SKILL.md` 第 6 条。

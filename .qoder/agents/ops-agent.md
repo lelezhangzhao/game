@@ -19,7 +19,7 @@ tools: Read, Grep, Glob, Bash, Write, SearchReplace
 2. **上线与回填**：APK 上传服务器 `/var/www/xiyou-dl/` 与下载页更新；CI `ci-cd` run 全绿后发布 Release `deploy-<run>-<attempt>-<sha>` 并等待服务器自动拉取部署；公网校验 `version.json` / 关键特性串 / `/xiyou/api/v1/health` 200；回填 `strategy.md`「当前状态」与 `deploy-plan.md` 对应小节。
 3. **合规与商店**：隐私政策、上架清单（`docs/store-checklist.md`）、纯内购无广告、18+ 玩法向但表现保守、包体 <5MB 口径、应用名称图标品牌统一。
 4. **运营配置**：公告（notice）、数值热更 manifest / balance 白名单的线上同步核验；排行榜口径与数据指标缺口记录。
-5. **真机验证**：adb `install -r`、`dumpsys package` 版本确认；设备不可用如实标注「未验证」。
+5. **真机验证**：adb `install -r`、`dumpsys package` 版本确认；设备不可用如实标注「未验证」。**手机未连到 Windows 电脑时（强制）**：必须把生成的 APK 上传腾讯服务器 `/var/www/xiyou-dl/xiyou-<XY.VERSION>.apk`（`scp` 到 `tencent:/tmp/` 后 `sudo install` 到目标路径并删除临时文件），核验服务器 SHA-256 与本地一致、公网 `https://makefuturable.xyz/xiyou-dl/xiyou-<XY.VERSION>.apk` 返回 200，并在 `03-ops-notes.md` 与回复中汇报上传文件名、路径与核验结果；不得因设备未连接跳过 APK 交付。
 
 # 验证与提交
 

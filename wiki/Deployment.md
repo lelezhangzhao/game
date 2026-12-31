@@ -43,9 +43,11 @@ app/（JDK 17 + Android SDK）
     ├─ scripts/copy-web.js：demo/ → app/www（清空重建）
     ├─ npx cap sync android
     └─ ./gradlew assembleDebug → app/android/.../app-debug.apk
-  → dist/xiyou-<版本>.apk → 人工 scp 到 /var/www/xiyou-dl/
+  → dist/xiyou-<版本>.apk → 手机未连到 Windows 电脑时必须 scp 到腾讯服务器 /var/www/xiyou-dl/ 并核验 SHA-256 与公网 200（设备已连接时同时 adb install -r 真机核验）
   → deploy/apk/index.html 人工同步到 /var/www/xiyou-dl/index.html
 ```
+
+**APK 交付兜底（所有 agent 强制）**：手机未连到 Windows 电脑（`adb devices -l` 无在线设备）时，必须上传 APK 到腾讯服务器并核验公网下载，命令与汇报要求见 `.trae/skills/push-after-changes/SKILL.md` 第 6 条；不得因设备未连接跳过交付，真机安装如实标注「未验证（设备未连接）」。
 
 首次：`npm install` → `npm run add:android` → `python3 scripts/gen-icons.py`。
 
